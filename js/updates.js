@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-11-28-feedback-lid', date: '2026-11-28', title: 'Atendente IA responde o feedback de quem já conversou no dia', items: [
+    ['correcao', 'Cliente que já tinha conversado com a barbearia no mesmo dia e depois respondeu o pedido de feedback (ou outra mensagem automática) ficava sem resposta da atendente. Agora ela junta as conversas e responde com o link de avaliação.'],
+  ] },
   { id: '2026-11-28-relatorio-equipe', date: '2026-11-28', title: 'Relatório semanal da equipe no WhatsApp', items: [
     ['novo', 'Toda semana, no dia e hora escolhidos, cada profissional recebe no WhatsApp dele os números da semana (faturamento, comissão, clientes, ticket, produtos e meta do mês), um destaque e 3 sugestões para a próxima semana. Você recebe o resumo da equipe. Em Integração › Relatório semanal da equipe, com botão para enviar um teste só para você.'],
     ['novo', 'A sincronização com a AppBarber passa a trazer a comissão de cada profissional (calculada pela AppBarber).'],

@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "9.4";
+export const SOFIA_VERSAO = "9.5";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -1555,12 +1555,27 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
         break;
       }
     }
+    // Já existe conversa neste endereço, mas a mensagem automática (feedback, convite, lembrete…) foi registrada no
+    // outro endereço do mesmo cliente: junta as duas, para ela saber do pedido e responder (ex.: feedback das 19h).
+    if (c && msg && msg.key) {
+      const f = foneDe(msg), k = f && chaveFone(f);
+      for (const [j2, c2] of conversas) if (j2 !== jid && c2 !== c && ((k && c2.fone && chaveFone(c2.fone) === k) || (c2.lid && c2.lid === jid)) && (c2.esperaAte || 0) > Date.now() && (c2.esperaAte || 0) > (c.esperaAte || 0)) {
+        juntar(c, c2); conversas.delete(j2); break;
+      }
+    }
     if (!c || (Date.now() - c.ultima > 6 * 3600000 && !c.noturna)) {
       c = { mensagens: [], inicio: Date.now(), ultima: Date.now(), ultimaSofia: 0, humanoEm: 0, contexto: [], contada: false, nome: "", agenda: null, recepcao: false, fone: "", fila: [], ocupado: false };
       conversas.set(jid, c);
     }
     if (!c.fone && msg && !msg.key.fromMe) c.fone = foneDe(msg);
     return c;
+  }
+  // Junta na conversa `c` o que a outra (`c2`, mesmo cliente em outro endereço) sabe da mensagem automática.
+  function juntar(c, c2) {
+    c.contexto = [...(c.contexto || []), ...(c2.contexto || [])].sort((a, b) => a.ts - b.ts).slice(-40);
+    for (const k of ["esperaAte", "esperaDe", "origem", "lid", "pushName"]) if (c2[k] !== undefined && c2[k] !== null && c2[k] !== "" && (k !== "pushName" || !c.pushName) && (k !== "lid" || !c.lid)) c[k] = c2[k];
+    if (!c.fone && c2.fone) c.fone = c2.fone;
+    c.recepcao = false; c.ultima = Math.max(c.ultima || 0, c2.ultima || 0);
   }
   // O que foi conversado sem a Sofia (cliente com a recepção, lembretes automáticos): ela lê quando voltar.
   function anotar(c, quem, t, max = 600) { if (t && typeof t === "object") t = "[mandou um áudio]"; if (!t) return; c.contexto.push({ ts: Date.now(), linha: `${quem}: ${t.slice(0, max)}` }); if (c.contexto.length > 40) c.contexto.splice(0, c.contexto.length - 40); }
@@ -1749,7 +1764,12 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
   // responde o cliente nas próximas horas, mesmo fora do horário dela (se a recepção entrar na conversa, ela sai).
   function conviteEnviado(jid, id, { fone = "", nome = "", texto = "", detalhe = "", tipo = "convite de retorno: o cliente costuma voltar nesse prazo", horas = 3, origem = "retorno" } = {}) {
     if (id) daSofia.add(id);
-    const c = obter(jid, null); c.origem = origem;
+    // O cliente já conversa por outro endereço (ex.: o código "@lid") hoje: o convite vai para essa conversa.
+    const kf = fone && chaveFone(fone);
+    let c = conversas.get(jid);
+    if (!c && kf) for (const [j2, c2] of conversas) if (j2 !== jid && c2.fone && chaveFone(c2.fone) === kf && Date.now() - (c2.ultima || 0) < 6 * 3600000) { c = c2; if (!c.lid && /@lid$/.test(j2)) c.lid = j2; break; }
+    if (!c) c = obter(jid, null);
+    c.origem = origem;
     if (/@s\.whatsapp\.net$/.test(jid) && !c.lid) lidDoPn(jid).then((l) => { if (l) c.lid = l; }).catch(() => {});
     if (resultados && cfg) resultados.evento(cfg.company_id, { tipo: "convite", origem }); if (!c.fone && fone) c.fone = fone; if (!c.pushName && nome) c.pushName = nome;
     anotar(c, `Mensagem automática da barbearia (${tipo})`, `${texto} ${detalhe}`.trim(), 4000); // a instrução traz textos que a Sofia copia inteiros (presente, elogio): não pode cortar
