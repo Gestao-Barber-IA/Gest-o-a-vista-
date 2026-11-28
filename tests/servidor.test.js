@@ -13,3 +13,10 @@ test('contexto da atendente IA tem registro, artes e enviarArte', () => {
   for (const linha of bloco.split('\n')) assert.ok(!/(^|[^:])\/\/(?!.*\*\/)/.test(linha.replace(/`[^`]*`/g, '').replace(/"[^"]*"/g, '')), 'comentário de linha dentro do ctx: ' + linha.slice(0, 80));
   for (const k of ['registro:', 'artes:', 'enviarArte:', 'falha:', 'pendencia:', 'carga:', 'fidelizacao:']) assert.ok(bloco.includes(k), 'falta ' + k);
 });
+
+// A API da Anthropic aceita no máximo 20 ferramentas com strict: true (a 21ª derrubou todas as conversas).
+test('atendente IA tem no máximo 20 ferramentas estritas', async () => {
+  const { TOOLS } = await import(path.join(__dirname, '..', 'integracoes', 'servidor', 'sofia.mjs'));
+  const n = TOOLS.filter((t) => t.strict).length;
+  assert.ok(n <= 20, `${n} ferramentas com strict: true (máximo 20)`);
+});

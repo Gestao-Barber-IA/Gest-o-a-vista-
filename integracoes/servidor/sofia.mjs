@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "9.0";
+export const SOFIA_VERSAO = "9.1";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -259,18 +259,18 @@ export const TOOLS = [
     input_schema: obj({ codigo: { type: "string", description: "Código como o cliente escreveu" } }, ["codigo"]) },
   { name: "informar_celular", description: "Registra o celular (com DDD) que o cliente informou, quando você ainda não tem o número dele (ex.: conversa pelo Instagram). Depois disso as outras ferramentas (consultar_cliente, agendar…) passam a usar esse número.", strict: true,
     input_schema: obj({ celular: { type: "string", description: "Celular com DDD, só números ou como o cliente escreveu" } }, ["celular"]) },
-  { name: "lembrar", description: "Guarda na memória do cliente uma preferência ou informação útil para os PRÓXIMOS atendimentos, que ele contou (ex.: prefere horários depois das 18h; leva o filho junto; gosta do degradê mais baixo; vai viajar em dezembro). Uma frase curta por vez. NUNCA guarde saúde, religião, política, dinheiro, documentos ou senhas, nem o que já está no de sempre.", strict: true,
+  { name: "lembrar", description: "Guarda na memória do cliente uma preferência ou informação útil para os PRÓXIMOS atendimentos, que ele contou (ex.: prefere horários depois das 18h; leva o filho junto; gosta do degradê mais baixo; vai viajar em dezembro). Uma frase curta por vez. NUNCA guarde saúde, religião, política, dinheiro, documentos ou senhas, nem o que já está no de sempre.", strict: false,
     input_schema: obj({ nota: { type: "string", description: "Frase curta (até 120 caracteres), em terceira pessoa" } }, ["nota"]) },
-  { name: "esquecer", description: "Apaga TODA a memória guardada deste cliente. Use quando ele pedir para esquecer ou apagar os dados dele.", strict: true, input_schema: obj({}, []) },
+  { name: "esquecer", description: "Apaga TODA a memória guardada deste cliente. Use quando ele pedir para esquecer ou apagar os dados dele.", strict: false, input_schema: obj({}, []) },
   { name: "confirmar_presenca", description: "Marca como CONFIRMADO na agenda o(s) horário(s) do cliente, quando ele responde a confirmação de presença dizendo que vem (sim, confirmo, 👍, estarei aí). Use os códigos da mensagem de confirmação ou de consultar_cliente.", strict: true,
     input_schema: obj({ codigos: { type: "array", items: { type: "integer" }, description: "Códigos dos horários a confirmar" } }, ["codigos"]) },
   { name: "cancelar", description: "Cancela um horário marcado do cliente. SÓ use depois que o cliente confirmou que quer cancelar aquele horário.", strict: true,
     input_schema: obj({ codigo_agendamento: { type: "integer", description: "Código do horário (de consultar_cliente)" } }, ["codigo_agendamento"]) },
   { name: "enviar_arte", description: "Envia ao cliente, no WhatsApp, uma das artes (imagens) da barbearia listadas nas instruções, como a tabela de planos. Use quando a situação da arte acontecer (ex.: cliente perguntou de planos). Depois de enviar, termine sua resposta com a pergunta indicada no resultado.", strict: true,
     input_schema: obj({ arte: { type: "string", description: "Nome exato da arte, como aparece na lista de artes" } }, ["arte"]) },
-  { name: "parabenizar_profissional", description: "Manda para o WhatsApp do profissional os parabéns pelo elogio que o cliente fez ao atendimento dele (resposta a um pedido de feedback). Use uma vez, só quando o cliente elogiar.", strict: true,
+  { name: "parabenizar_profissional", description: "Manda para o WhatsApp do profissional os parabéns pelo elogio que o cliente fez ao atendimento dele (resposta a um pedido de feedback). Use uma vez, só quando o cliente elogiar.", strict: false,
     input_schema: obj({ profissional: { type: "string", description: "Nome do profissional que atendeu" }, elogio: { type: "string", description: "As palavras do cliente sobre o atendimento, como ele escreveu" } }, ["profissional", "elogio"]) },
-  { name: "registrar_critica", description: "Feedback negativo: o cliente criticou ou reclamou de um atendimento (do profissional, do corte, da espera, do ambiente). Manda o relato direto para o WhatsApp do dono e avisa o profissional para procurar a gerência. Use uma vez por conversa, com as palavras do cliente. Depois disso a conversa passa para a gerência.", strict: true,
+  { name: "registrar_critica", description: "Feedback negativo: o cliente criticou ou reclamou de um atendimento (do profissional, do corte, da espera, do ambiente). Manda o relato direto para o WhatsApp do dono e avisa o profissional para procurar a gerência. Use uma vez por conversa, com as palavras do cliente. Depois disso a conversa passa para a gerência.", strict: false,
     input_schema: obj({ profissional: { type: ["string", "null"], description: "Nome do profissional que atendeu (do pedido de feedback ou de consultar_cliente), ou null se não souber" }, relato: { type: "string", description: "O que o cliente disse, com as palavras dele (e o dia/serviço se souber)" } }, ["profissional", "relato"]) },
   { name: "avisar_equipe", description: "Manda um recado para a equipe (WhatsApp de avisos) SEM sair da conversa. Use para avisos que a equipe precisa saber na hora, principalmente atraso de cliente com horário hoje (ex.: 'Francis vai atrasar uns 15 min por causa da chuva (horário 15h com o Well)').", strict: true,
     input_schema: obj({ recado: { type: "string", description: "Recado curto e completo: quem, o quê e o horário" }, profissional: { type: ["string", "null"], description: "Nome do barbeiro(a) do horário (de consultar_cliente) para avisá-lo também, ex. no atraso; ou null" } }, ["recado", "profissional"]) },
