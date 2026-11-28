@@ -8,3 +8,6 @@ alter table public.integrations add column if not exists rs_status text;
 alter table public.integrations add column if not exists rs_status_at timestamptz;
 alter table public.integrations add column if not exists rs_teste_req timestamptz;                 -- "Enviar teste para mim"
 alter table public.integrations add column if not exists rs_teste_done timestamptz;
+-- Comissão informada pelo dono para uma semana (ex.: copiada do Dashboard Profissional da AppBarber), usada quando
+-- as comandas daquela semana foram lidas antes de a sincronização trazer a comissão. { de, ate, valores: { barber_id: R$ } }
+alter table public.integrations add column if not exists rs_com jsonb not null default '{}'::jsonb;

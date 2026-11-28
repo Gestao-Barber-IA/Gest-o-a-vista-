@@ -100,7 +100,7 @@ async function dadosDaSemana(db: any, cid: string, ate: string) {
     db.from("profiles").select("barber_id, phone, status").eq("company_id", cid),
     db.from("entries").select("barber_id, date, data").eq("company_id", cid).gte("date", ini).lte("date", ate).limit(20000),
     db.from("ia_eventos").select("em, tipo, dados").eq("company_id", cid).in("tipo", ["elogio", "critica"]).gte("em", de + "T00:00:00-03:00").lte("em", ate + "T23:59:59-03:00").limit(500),
-    db.from("integrations").select("rs_sem").eq("company_id", cid).maybeSingle(),
+    db.from("integrations").select("rs_sem, rs_com").eq("company_id", cid).maybeSingle(),
   ]);
   const st: any = co?.settings || {}, goals = st.goals || {}, sem = new Set((Array.isArray(it?.rs_sem) ? it.rs_sem : []).map(String));
   const fone = new Map((profs || []).filter((p: any) => p.barber_id && p.phone && p.status !== "bloqueado").map((p: any) => [String(p.barber_id), String(p.phone).replace(/\D/g, "")]));
@@ -116,10 +116,14 @@ async function dadosDaSemana(db: any, cid: string, ate: string) {
   };
   const ativos = (bs || []).filter((b: any) => b.active !== false && !/recep/i.test(String(b.role || "")));
   const prim = (n: string) => String(n || "").trim().split(/\s+/)[0].toLowerCase();
+  // Comissão informada pelo dono para a semana (vale se cobre os dias da semana do relatório, tirando o domingo da ponta).
+  const rc: any = it?.rs_com || {}, rcOk = rc.valores && rc.de && rc.ate && rc.de <= dia(de, 1) && rc.de >= de && rc.ate <= ate && rc.ate >= dia(ate, -1);
   const lista = ativos.map((b: any) => {
     const id = String(b.id), g = { ...(goals.team || {}), ...((goals.byBarber || {})[id] || {}) };
     const evs = (ev || []).filter((x: any) => prim(x.dados?.profissional) === prim(b.name));
-    return { id, nome: b.name, fone: fone.get(id) || "", recebe: !sem.has(id), semana: soma(id, de, ate), semana_anterior: soma(id, deAnt, ateAnt), mes: soma(id, mes, ate),
+    const semana: any = soma(id, de, ate);
+    if (rcOk && !semana.comissao_completa && Number.isFinite(Number(rc.valores[id]))) { semana.comissao = r2(Number(rc.valores[id])); semana.comissao_completa = true; semana.comissao_fonte = "dono"; }
+    return { id, nome: b.name, fone: fone.get(id) || "", recebe: !sem.has(id), semana, semana_anterior: soma(id, deAnt, ateAnt), mes: soma(id, mes, ate),
       meta_mes: { faturamento: Number(g.fat) || null, clientes: Number(g.cli) || null, produtos: Number(g.prod) || null, ticket: Number(g.ticket) || null },
       elogios: evs.filter((x: any) => x.tipo === "elogio").map((x: any) => String(x.dados?.elogio || "").slice(0, 160)),
       criticas: evs.filter((x: any) => x.tipo === "critica").length };
