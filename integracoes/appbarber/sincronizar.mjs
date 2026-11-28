@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const VERSAO = "3.4";
+const VERSAO = "3.5";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const TESTE = process.argv.includes("--teste");
 const CARGA = process.argv.includes("--carga"); // carga inicial: lê todas as comandas no ritmo máximo permitido
@@ -71,6 +71,8 @@ const num = (v) => {
   if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
   const n = Number(s); return Number.isFinite(n) ? n : 0;
 };
+// Comissão do item na comanda da AppBarber (valor em R$), ou undefined se ela não mandou.
+const comissaoDoItem = (it) => { for (const k of ["employee_commission_value", "item_commission"]) { const v = it && it[k]; if (v !== undefined && v !== null && v !== "") return Math.round(num(v) * 100) / 100; } return undefined; };
 // "2026-12-21 08:40:00.000000" ou "21/12/2026 08:40" → minutos desde 1970 (hora local, só para diferenças)
 const minutos = (s) => {
   let m = String(s || "").match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
@@ -294,7 +296,7 @@ async function main() {
     // Sem valor provisório: atendimento com comanda aberta ou ainda não lida entra quando a comanda for finalizada e lida.
     const acc = new Map();
     const agNome = new Map(lista.map((a) => [String(a.appointment_code || a.scheduling_code), nomeDeServico(a)]));
-    const add = (nome, d) => { const k = nome + "|" + d; if (!acc.has(k)) acc.set(k, { nome, d, fat: 0, serv: 0, prod: 0, sv: 0, pv: 0, svc: {}, cli: new Set(), com: new Map(), int: [] }); return acc.get(k); };
+    const add = (nome, d) => { const k = nome + "|" + d; if (!acc.has(k)) acc.set(k, { nome, d, fat: 0, serv: 0, prod: 0, sv: 0, pv: 0, svc: {}, cli: new Set(), com: new Map(), int: [], cm: 0, cmSem: 0, n: 0 }); return acc.get(k); };
     const usadas = new Set();
     // A AppBarber pode escrever o nome do profissional diferente na agenda e na comanda
     // (ex.: "Izaque Macedo" x "Izaquias Macedo"). Liga os dois pelo agendamento da comanda e usa o nome da agenda.
@@ -319,6 +321,7 @@ async function main() {
         if (!it.p) continue;
         if (it.prod && consumo(it)) continue; // geladeira/bar: não é faturamento do profissional
         const x = add(nomeDe(it.p), d);
+        x.n++; if (typeof it.cm === "number") x.cm += it.cm; else x.cmSem++;
         x.fat += it.v; if (it.pl) { /* plano mensal: entra no faturamento, mas não como produto nem serviço */ } else if (it.prod) { x.prod += it.q; x.pv += it.v; } else { x.serv += it.q; x.sv += it.v; const n = it.sn || agNome.get(it.ag) || (it.sc ? "Serviço " + it.sc : "Serviço sem nome"); const a = x.svc[n] || (x.svc[n] = [0, 0]); a[0] += it.q; a[1] += it.v; }
         if (!it.prod && it.ini != null && it.fim > it.ini && it.fim - it.ini <= 600) x.int.push([it.ini, it.fim]);
         x.cli.add(inv.cli); if (!inv.pl && inv.pago) x.com.set(c, (x.com.get(c) || 0) + it.v); // maior comanda: só paga e sem plano
@@ -337,6 +340,8 @@ async function main() {
       servicos_detalhe: Object.fromEntries(Object.entries(x.svc).map(([n, a]) => [n, [a[0], Math.round(a[1] * 100) / 100]])),
       maior_comanda: Math.round(Math.max(0, ...x.com.values()) * 100) / 100,
       ...(x.int.length ? { horas_ocupadas: horasJuntas(x.int) } : {}),
+      // Comissão só quando todos os itens do dia vieram com ela (comandas lidas antes da versão 3.5 não têm).
+      ...(x.n && !x.cmSem ? { comissao: Math.round(x.cm * 100) / 100 } : {}),
     }));
   }
   // Diagnóstico (testar.bat): mostra os campos que a AppBarber manda num produto vendido de comanda finalizada e
@@ -472,7 +477,9 @@ async function main() {
     cache[c] = {
       d, cli: String(inv.person_code || inv.person_name || c), final: pago || !!antiga, pago: pago || undefined, lida: Date.now(), h: 3, pl: ehPlano(inv) || undefined,
       itens: itensV.map((it) => ({ pl: itemPlano(it) || undefined,
-        p: String(it.employee_name || "").trim(), ag: it.scheduling_code ? String(it.scheduling_code) : undefined, ini: minutos(it.scheduling_start) ?? undefined, fim: minutos(it.scheduling_end) ?? undefined, v: num(it.item_value), q: Number(it.item_quantity) || 1, prod: !!it.product_code && !it.service_code, pc: it.product_code ? String(it.product_code) : undefined, nm: it.product_description ? String(it.product_description).slice(0, 60) : undefined, sc: it.service_code ? String(it.service_code) : undefined, sn: !it.product_code && it.service_code ? nomeDeServico(it) || undefined : undefined,
+        p: String(it.employee_name || "").trim(), ag: it.scheduling_code ? String(it.scheduling_code) : undefined, ini: minutos(it.scheduling_start) ?? undefined, fim: minutos(it.scheduling_end) ?? undefined, v: num(it.item_value), q: Number(it.item_quantity) || 1, prod: !!it.product_code && !it.service_code, pc: it.product_code,
+        // Comissão do profissional nesse item, como a AppBarber calculou (sem o campo: fica de fora e o dia não manda comissão).
+        cm: comissaoDoItem(it) ? String(it.product_code) : undefined, nm: it.product_description ? String(it.product_description).slice(0, 60) : undefined, sc: it.service_code ? String(it.service_code) : undefined, sn: !it.product_code && it.service_code ? nomeDeServico(it) || undefined : undefined,
       })),
     };
     lidas++;

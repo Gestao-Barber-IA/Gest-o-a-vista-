@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-11-28-relatorio-equipe', date: '2026-11-28', title: 'Relatório semanal da equipe no WhatsApp', items: [
+    ['novo', 'Toda semana, no dia e hora escolhidos, cada profissional recebe no WhatsApp dele os números da semana (faturamento, comissão, clientes, ticket, produtos e meta do mês), um destaque e 3 sugestões para a próxima semana. Você recebe o resumo da equipe. Em Integração › Relatório semanal da equipe, com botão para enviar um teste só para você.'],
+    ['novo', 'A sincronização com a AppBarber passa a trazer a comissão de cada profissional (calculada pela AppBarber).'],
+  ] },
   { id: '2026-11-28-presente-inteiro', date: '2026-11-28', title: 'Presente da reconquista chega inteiro', items: [
     ['correcao', 'A mensagem do presente de retorno chegava cortada no final (ex.: "Você prefer"). Agora a atendente envia o texto completo, e se o cliente perguntar como vocês estão, ela responde antes.'],
   ] },

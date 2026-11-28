@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "9.3";
+export const SOFIA_VERSAO = "9.4";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -708,6 +708,7 @@ export async function executar(nomeTool, input, ctx) {
       const modelo = ctx.parabens || "Parabéns, {profissional}! 👏 O cliente {cliente} elogiou seu atendimento: \"{elogio}\". Continue fazendo esse excelente trabalho! 💈";
       const t = modelo.replace(/\{profissional\}/g, prof.split(" ")[0]).replace(/\{cliente\}/g, cli).replace(/\{elogio\}/g, elogio);
       conv.parabenizou = true;
+      if (ctx.evento && !simular) ctx.evento({ tipo: "elogio", dados: { profissional: prof, elogio } });
       if (simular) { ctx.registro(`parabenizaria ${prof}: ${t}`); return { ok: true, simulado: true }; }
       if (ctx.avisarProfissional) await ctx.avisarProfissional(prof, t);
       ctx.registro(`parabenizou ${prof.split(" ")[0]} pelo elogio de um cliente`);
@@ -869,6 +870,59 @@ export function clientesSumidos(dir, hoje = hojeSP()) {
     if (a.dias > Math.max(2 * a.media, a.media + 21) && a.dias <= 150) out.push({ cliente: primeiroNome(cl.n), profissional: primeiroNome(a.prof), vinha_a_cada_dias: a.media, sem_vir_ha_dias: a.dias, visitas: a.visitas }); }
   return out.sort((x, y) => y.visitas - x.visitas);
 }
+// ---------- relatório semanal da equipe (cada profissional recebe o dele) ----------
+// Os números são montados aqui (exatos); a IA escreve só o destaque, 3 sugestões e uma frase final.
+const EQUIPE_SCHEMA = { type: "object", additionalProperties: false, required: ["destaque", "sugestoes", "fechamento"], properties: {
+  destaque: { type: "string", description: "1 ou 2 frases: o melhor ponto da semana dele, com o número" },
+  sugestoes: { type: "array", items: { type: "string" }, description: "Exatamente 3 sugestões práticas para a próxima semana, cada uma com 1 frase, ligadas aos números dele" },
+  fechamento: { type: "string", description: "Uma frase curta e motivadora, sem clichê exagerado" } } };
+const pctVar = (a, b) => (b > 0 ? Math.round(((a - b) / b) * 100) : null);
+const dm = (iso) => iso.slice(8, 10) + "/" + iso.slice(5, 7);
+export async function gerarDicasProfissional({ client, modelo, p, dados }) {
+  const r = await client.messages.create({
+    model: modelo, max_tokens: 3000, output_config: { effort: "low", format: { type: "json_schema", schema: EQUIPE_SCHEMA } },
+    system: `Você é o coach de performance da ${dados.barbearia}. Escreva em português do Brasil, para o(a) profissional ${primeiroNome(p.nome)}, como um técnico que motiva o atleta: direto, positivo e prático, nunca bronca.
+- Use só os números recebidos; não invente dado. Valores em reais sem centavos.
+- Compare com a semana anterior quando houver (se semana_anterior.faturamento for 0, é a primeira semana dele no sistema: não compare).
+- A meta do mês é mensal; faltam ${dados.dias_restantes_no_mes} dia(s) no mês.
+- Posição na equipe (1 = melhor, entre ${dados.equipe_com_movimento}): cite só se for 1º, 2º ou 3º; nunca cite colegas nem posições ruins.
+- Sugestões possíveis (escolha as que os números pedem): oferecer adicionais/combos para subir o ticket (ticket = faturamento ÷ clientes); indicar produtos para o cliente usar em casa (pomada, shampoo, óleo) quando vende pouco; agendar o retorno do cliente antes de ele sair; postar trabalhos no Instagram e chamar clientes antigos quando a agenda tem buracos; pontualidade e experiência para fidelizar.
+- Críticas de clientes já foram tratadas com a gerência: não comente.`,
+    messages: [{ role: "user", content: JSON.stringify({ profissional: primeiroNome(p.nome), semana: p.semana, semana_anterior: p.semana_anterior, mes_ate_agora: p.mes, meta_mes: p.meta_mes, posicao: p.posicao, elogios: p.elogios }) }],
+  });
+  if (r.stop_reason === "refusal") throw new Error("a IA recusou gerar o relatório");
+  const j = JSON.parse(r.content.filter((b) => b.type === "text").map((b) => b.text).join(""));
+  return { ...j, sugestoes: (j.sugestoes || []).slice(0, 3), custo: custo(modelo, r.usage || {}) };
+}
+// Mensagem do profissional: números exatos + o que a IA escreveu.
+export function textoProfissional(p, dados, dicas) {
+  const s = p.semana, a = p.semana_anterior, m = p.mes, meta = p.meta_mes || {}, v = pctVar(s.faturamento, a.faturamento);
+  const L = [`📊 *Sua semana, ${primeiroNome(p.nome)}* (${dm(dados.de)} a ${dm(dados.ate)})`, ""];
+  L.push(`💰 Faturamento: *R$ ${reais0(s.faturamento)}*${v !== null && a.faturamento > 0 ? ` (${v >= 0 ? "+" : ""}${v}% vs. semana anterior)` : ""}`);
+  if (s.comissao_completa) L.push(`💵 Sua comissão: *R$ ${reais0(s.comissao)}*`);
+  L.push(`👥 ${s.clientes} clientes · ticket médio R$ ${reais0(s.ticket)}${s.maior_comanda ? ` · maior comanda R$ ${reais0(s.maior_comanda)}` : ""}`);
+  L.push(`✂️ ${s.servicos} serviços · 🧴 ${s.produtos} produto(s)${s.valor_produtos ? ` (R$ ${reais0(s.valor_produtos)})` : ""}${s.horas ? ` · ⏱️ ${String(s.horas).replace(".", ",")} h atendendo` : ""}`);
+  if (meta.faturamento) L.push(`📅 No mês: R$ ${reais0(m.faturamento)} de R$ ${reais0(meta.faturamento)} (${Math.round((m.faturamento / meta.faturamento) * 100)}% da meta)${m.comissao_completa ? ` · comissão no mês R$ ${reais0(m.comissao)}` : ""}`);
+  if ((p.elogios || []).length) L.push(`⭐ ${p.elogios.length} elogio(s) de cliente${p.elogios[0] ? `: "${p.elogios[0]}"` : ""}`);
+  L.push("", `✅ *Destaque:* ${dicas.destaque}`, "", "🎯 *Para a próxima semana:*", ...dicas.sugestoes.map((x, i) => `${i + 1}. ${x}`), "", dicas.fechamento);
+  return L.join("\n");
+}
+// Resumo para o dono: uma linha por profissional (sem IA).
+export function textoResumoEquipe(dados, enviados, custoUsd, teste = false) {
+  const ps = [...dados.profissionais].filter((p) => p.semana.faturamento > 0).sort((x, y) => y.semana.faturamento - x.semana.faturamento);
+  const tot = ps.reduce((t, p) => t + p.semana.faturamento, 0), totA = dados.profissionais.reduce((t, p) => t + p.semana_anterior.faturamento, 0), v = pctVar(tot, totA);
+  const L = [`📊 *${teste ? "TESTE · " : ""}Relatório semanal da equipe* (${dm(dados.de)} a ${dm(dados.ate)}) · ${dados.barbearia}`, "",
+    `💰 Equipe: *R$ ${reais0(tot)}*${v !== null ? ` (${v >= 0 ? "+" : ""}${v}% vs. semana anterior)` : ""}`, ""];
+  for (const p of ps) { const s = p.semana, vv = pctVar(s.faturamento, p.semana_anterior.faturamento);
+    L.push(`• *${primeiroNome(p.nome)}*: R$ ${reais0(s.faturamento)}${vv !== null && p.semana_anterior.faturamento > 0 ? ` (${vv >= 0 ? "+" : ""}${vv}%)` : ""} · ${s.clientes} cli · ticket R$ ${reais0(s.ticket)} · ${s.produtos} prod${s.comissao_completa ? ` · comissão R$ ${reais0(s.comissao)}` : ""}${p.criticas ? ` · ⚠️ ${p.criticas} crítica(s)` : ""}`); }
+  const semCom = ps.filter((p) => !p.semana.comissao_completa).length;
+  L.push("", teste ? `Teste: os relatórios individuais acima chegaram só para você.` : `Relatório individual enviado para ${enviados.length} profissional(is)${enviados.length ? `: ${enviados.join(", ")}` : ""}.`);
+  if (semCom) L.push(`Comissão: aparece quando todas as comandas da semana tiverem sido lidas com a comissão da AppBarber.`);
+  L.push(`Custo da IA: US$ ${custoUsd.toFixed(3).replace(".", ",")} (≈ R$ ${(custoUsd * COTACAO_DOLAR).toFixed(2).replace(".", ",")}).`);
+  return L.join("\n");
+}
+const COTACAO_DOLAR = 5.9; // só para mostrar o custo em reais (aproximado)
+
 // ---------- relatório semanal ----------
 const RELATORIO_SCHEMA = { type: "object", additionalProperties: false, required: ["resumo", "motivos", "sugestoes"], properties: {
   resumo: { type: "string", description: "2 a 4 frases sobre como foi a semana da atendente, para o dono da barbearia" },
@@ -1156,7 +1210,7 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
   async function configurar(e) {
     if (!e || !e.sofia || !e.appbarber) { cfg = null; return; }
     const novo = { company_id: e.company_id, barbearia: e.nome, brand: e.brand, nome: e.sofia.nome || "Sofia", modelo: MODELOS.includes(e.sofia.modelo) ? e.sofia.modelo : MODELO_PADRAO,
-      janelas: e.sofia.janelas || JANELAS_PADRAO, horario: e.horario || null, artes: Array.isArray(e.sofia.artes) ? e.sofia.artes.filter((a) => a && a.url && a.nome) : [], avisar: so(e.sofia.avisar || ""), alerta: so(e.sofia.alerta || ""), critica: so(e.sofia.critica || ""), equipe: Array.isArray(e.barbers) ? e.barbers : [], nomesAB: (e.sofia && e.sofia.nomes) || {}, pausaMin: Math.max(15, Math.min(1440, Number(e.sofia.pausa) || 60)), parabens: (e.feedback && e.feedback.parabens) || "", aniversario: (e.aniversario && e.aniversario.texto) || "", indicacao: e.indicacao ? { beneficio: e.indicacao.beneficio, premio: e.indicacao.premio } : null, mensalPedido: e.mensal_pedido || null, mensalPedidoEm: e.mensal_pedido_em || "", planos: e.planos || null, notas: e.sofia.notas || "", upsell: Array.isArray(e.sofia.upsell) ? e.sofia.upsell : [], ab: e.appbarber };
+      janelas: e.sofia.janelas || JANELAS_PADRAO, horario: e.horario || null, artes: Array.isArray(e.sofia.artes) ? e.sofia.artes.filter((a) => a && a.url && a.nome) : [], avisar: so(e.sofia.avisar || ""), alerta: so(e.sofia.alerta || ""), critica: so(e.sofia.critica || ""), semanal: e.sofia.semanal || null, equipe: Array.isArray(e.barbers) ? e.barbers : [], nomesAB: (e.sofia && e.sofia.nomes) || {}, pausaMin: Math.max(15, Math.min(1440, Number(e.sofia.pausa) || 60)), parabens: (e.feedback && e.feedback.parabens) || "", aniversario: (e.aniversario && e.aniversario.texto) || "", indicacao: e.indicacao ? { beneficio: e.indicacao.beneficio, premio: e.indicacao.premio } : null, mensalPedido: e.mensal_pedido || null, mensalPedidoEm: e.mensal_pedido_em || "", planos: e.planos || null, notas: e.sofia.notas || "", upsell: Array.isArray(e.sofia.upsell) ? e.sofia.upsell : [], ab: e.appbarber };
     cfg = novo;
     aplicarMemoriasDoApp(e.memorias);
     if (abKey !== e.appbarber.appbarber_api_key + e.appbarber.codigo_estabelecimento) {
@@ -1175,6 +1229,7 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
     }
     await relatorioDaSemana().catch((err) => log("Sofia: relatório semanal: " + err.message));
     await relatorioDoMes().catch((err) => { log("Sofia: relatório mensal: " + err.message); });
+    await relatorioEquipe().catch((err) => { log("Sofia: relatório da equipe: " + err.message); });
     for (const [j, t] of pausas) if (t < Date.now()) pausas.delete(j);
     // Conexão caiu ou voltou: atualiza o status na hora; senão, a cada 30 minutos.
     const con = !!conectado(); if (con !== ultimaCon) { ultimaCon = con; statusEm = 0; }
@@ -1228,6 +1283,41 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
         catch (e) { log("Sofia: não mandei a análise do mês no WhatsApp: " + e.message); }
       }
     } catch (err) { await api("POST", { company_id: cfg.company_id, acao: "relatorio_mensal", ym, erro: err.message }).catch(() => {}); throw err; }
+  }
+  // Relatório semanal da equipe: no dia/hora escolhidos (até as 22h) ou na hora pelo "Enviar teste para mim".
+  const EQUIPE = join(dir, "sofia-equipe.json");
+  async function relatorioEquipe() {
+    const rs = cfg && cfg.semanal; if (!rs || !client || !sock() || !conectado()) return;
+    const hoje = hojeSP(), est = lerJ(EQUIPE, {}), agora = agoraSP();
+    const teste = !!(rs.teste && est.teste !== rs.teste);
+    const hora = (() => { const [h, m] = String(rs.hora || "19:00").split(":").map(Number); return h * 60 + (m || 0); })();
+    const agendado = rs.ligado && diaSemanaSP() === rs.dia && agora >= hora && agora < 22 * 60 && est.ultimo !== hoje;
+    if (!teste && !agendado) return;
+    if (teste) est.teste = rs.teste; else est.ultimo = hoje;
+    writeFileSync(EQUIPE, JSON.stringify(est));
+    const enviarPara = async (numero, texto) => { const d = so(numero), [w] = await sock().onWhatsApp(d.length <= 11 ? "55" + d : d); if (!w || !w.exists) throw new Error("número sem WhatsApp");
+      const r = await sock().sendMessage(w.jid, { text: texto }); marcarMinha(r && r.key && r.key.id); };
+    try {
+      const { dados } = await api("GET", null, `?acao=semana&empresa=${encodeURIComponent(cfg.company_id)}&ate=${hoje}`);
+      let gasto = 0; const enviados = [], falhas = [];
+      for (const p of dados.profissionais) {
+        if (!p.recebe || p.semana.faturamento <= 0) continue;
+        if (!teste && !p.fone) { falhas.push(`${primeiroNome(p.nome)} (sem WhatsApp na Equipe)`); continue; }
+        try {
+          const dicas = await gerarDicasProfissional({ client, modelo: cfg.modelo, p, dados }); gasto += dicas.custo;
+          const txt = textoProfissional(p, dados, dicas);
+          if (teste) { if (rs.dono) await enviarPara(rs.dono, `🧪 *Teste* · relatório que ${primeiroNome(p.nome)} vai receber:\n\n${txt}`); }
+          else await enviarPara(p.fone, txt);
+          enviados.push(primeiroNome(p.nome));
+          await espera(3000 + Math.random() * 3000);
+        } catch (e) { falhas.push(`${primeiroNome(p.nome)} (${e.message})`); log(`Relatório da equipe: ${p.nome}: ${e.message}`); }
+      }
+      if (resultados && gasto > 0) resultados.evento(cfg.company_id, { tipo: "uso", valor: Math.round(gasto * 10000) / 10000, origem: "equipe" });
+      if (rs.dono) await enviarPara(rs.dono, textoResumoEquipe(dados, enviados, gasto, teste) + (falhas.length ? `\nNão enviado: ${falhas.join("; ")}.` : "")).catch((e) => log("Relatório da equipe: resumo do dono: " + e.message));
+      const quando = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date());
+      await api("POST", { company_id: cfg.company_id, acao: "rs_status", teste, status: `${falhas.length && !enviados.length ? "erro" : "ok"}: ${quando} · ${teste ? "teste enviado para o dono" : "enviado"} (${enviados.length} profissional(is)) · custo US$ ${gasto.toFixed(3)} (≈ R$ ${(gasto * COTACAO_DOLAR).toFixed(2).replace(".", ",")})${falhas.length ? ` · não enviado: ${falhas.join("; ")}` : ""}` });
+      log(`Sofia: relatório semanal da equipe ${teste ? "(teste) " : ""}enviado para ${enviados.length} profissional(is), custo US$ ${gasto.toFixed(3)}.`);
+    } catch (err) { await api("POST", { company_id: cfg.company_id, acao: "rs_status", teste, status: "erro: " + err.message }).catch(() => {}); throw err; }
   }
   async function relatorioDaSemana(forcar = false) {
     const hoje = hojeSP(), est = lerJ(REL, {});

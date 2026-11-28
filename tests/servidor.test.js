@@ -28,3 +28,16 @@ test('mensagem automática entra inteira no contexto da atendente', () => {
   const m = src.match(/anotar\(c, `Mensagem automática da barbearia[^\n]*?, (\d+)\);/);
   assert.ok(m && Number(m[1]) >= 3000, 'limite do contexto da mensagem automática menor que 3000');
 });
+
+// Relatório semanal da equipe: a comissão só aparece quando todas as comandas da semana vieram com ela.
+test('relatório semanal do profissional mostra a comissão só quando completa', async () => {
+  const { textoProfissional } = await import(path.join(__dirname, '..', 'integracoes', 'servidor', 'sofia.mjs'));
+  const sem = (x) => ({ faturamento: 1000, clientes: 10, servicos: 12, produtos: 2, valor_produtos: 100, maior_comanda: 150, horas: 20, comissao: 400, ticket: 100, comissao_completa: true, ...x });
+  const dados = { de: '2026-11-23', ate: '2026-11-29', barbearia: 'X' };
+  const dicas = { destaque: 'd', sugestoes: ['a', 'b', 'c'], fechamento: 'f' };
+  const p = { nome: 'igor silva', semana: sem(), semana_anterior: sem({ faturamento: 800 }), mes: sem(), meta_mes: { faturamento: 4000 }, elogios: [] };
+  const t = textoProfissional(p, dados, dicas);
+  assert.match(t, /Sua semana, Igor/); assert.match(t, /comissão: \*R\$ 400\*/); assert.match(t, /\+25% vs\. semana anterior/); assert.match(t, /25% da meta/);
+  const t2 = textoProfissional({ ...p, semana: sem({ comissao_completa: false }) }, dados, dicas);
+  assert.doesNotMatch(t2, /Sua comissão/);
+});
