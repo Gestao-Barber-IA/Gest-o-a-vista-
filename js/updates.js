@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-11-28-presente-inteiro', date: '2026-11-28', title: 'Presente da reconquista chega inteiro', items: [
+    ['correcao', 'A mensagem do presente de retorno chegava cortada no final (ex.: "Você prefer"). Agora a atendente envia o texto completo, e se o cliente perguntar como vocês estão, ela responde antes.'],
+  ] },
   { id: '2026-11-28-sofia-adiantar', date: '2026-11-28', title: 'Atendente IA: adiantar horário com o mesmo profissional', items: [
     ['correcao', 'Quando o cliente aceita adiantar o próprio horário com o mesmo profissional (ex.: Agenda sem buracos, de 15h40 para 15h20), a atendente faz a troca direto na agenda. Se a agenda recusar, o horário antigo volta e ela oferece outro.'],
     ['correcao', 'Corrigido um erro de hoje à tarde em que a atendente parava de responder com a mensagem "Too many strict tools".'],

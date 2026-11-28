@@ -20,3 +20,11 @@ test('atendente IA tem no máximo 20 ferramentas estritas', async () => {
   const n = TOOLS.filter((t) => t.strict).length;
   assert.ok(n <= 20, `${n} ferramentas com strict: true (máximo 20)`);
 });
+
+// A instrução das mensagens automáticas traz textos que a atendente copia inteiros (ex.: o presente da reconquista);
+// cortada em 600 caracteres, ela mandou o presente pela metade ("Você prefer").
+test('mensagem automática entra inteira no contexto da atendente', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'integracoes', 'servidor', 'sofia.mjs'), 'utf8');
+  const m = src.match(/anotar\(c, `Mensagem automática da barbearia[^\n]*?, (\d+)\);/);
+  assert.ok(m && Number(m[1]) >= 3000, 'limite do contexto da mensagem automática menor que 3000');
+});

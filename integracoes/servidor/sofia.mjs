@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "9.2";
+export const SOFIA_VERSAO = "9.3";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -1473,7 +1473,7 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
     return c;
   }
   // O que foi conversado sem a Sofia (cliente com a recepção, lembretes automáticos): ela lê quando voltar.
-  function anotar(c, quem, t) { if (t && typeof t === "object") t = "[mandou um áudio]"; if (!t) return; c.contexto.push({ ts: Date.now(), linha: `${quem}: ${t.slice(0, 600)}` }); if (c.contexto.length > 40) c.contexto.splice(0, c.contexto.length - 40); }
+  function anotar(c, quem, t, max = 600) { if (t && typeof t === "object") t = "[mandou um áudio]"; if (!t) return; c.contexto.push({ ts: Date.now(), linha: `${quem}: ${t.slice(0, max)}` }); if (c.contexto.length > 40) c.contexto.splice(0, c.contexto.length - 40); }
 
   // Créditos da Anthropic acabaram: ela para (sem mandar erro para o cliente), a conversa fica para a recepção como
   // não lida, e o dono recebe UM aviso para recarregar. Tenta de novo a cada 30 minutos.
@@ -1662,7 +1662,7 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
     const c = obter(jid, null); c.origem = origem;
     if (/@s\.whatsapp\.net$/.test(jid) && !c.lid) lidDoPn(jid).then((l) => { if (l) c.lid = l; }).catch(() => {});
     if (resultados && cfg) resultados.evento(cfg.company_id, { tipo: "convite", origem }); if (!c.fone && fone) c.fone = fone; if (!c.pushName && nome) c.pushName = nome;
-    anotar(c, `Mensagem automática da barbearia (${tipo})`, `${texto} ${detalhe}`.trim());
+    anotar(c, `Mensagem automática da barbearia (${tipo})`, `${texto} ${detalhe}`.trim(), 4000); // a instrução traz textos que a Sofia copia inteiros (presente, elogio): não pode cortar
     c.ultima = Date.now();
     if (ligada()) { c.esperaDe = Date.now(); c.esperaAte = Date.now() + horas * 3600000; c.recepcao = false; }
   }
