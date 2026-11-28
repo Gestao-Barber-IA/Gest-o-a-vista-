@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "8.9";
+export const SOFIA_VERSAO = "9.0";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -270,11 +270,13 @@ export const TOOLS = [
     input_schema: obj({ arte: { type: "string", description: "Nome exato da arte, como aparece na lista de artes" } }, ["arte"]) },
   { name: "parabenizar_profissional", description: "Manda para o WhatsApp do profissional os parabéns pelo elogio que o cliente fez ao atendimento dele (resposta a um pedido de feedback). Use uma vez, só quando o cliente elogiar.", strict: true,
     input_schema: obj({ profissional: { type: "string", description: "Nome do profissional que atendeu" }, elogio: { type: "string", description: "As palavras do cliente sobre o atendimento, como ele escreveu" } }, ["profissional", "elogio"]) },
+  { name: "registrar_critica", description: "Feedback negativo: o cliente criticou ou reclamou de um atendimento (do profissional, do corte, da espera, do ambiente). Manda o relato direto para o WhatsApp do dono e avisa o profissional para procurar a gerência. Use uma vez por conversa, com as palavras do cliente. Depois disso a conversa passa para a gerência.", strict: true,
+    input_schema: obj({ profissional: { type: ["string", "null"], description: "Nome do profissional que atendeu (do pedido de feedback ou de consultar_cliente), ou null se não souber" }, relato: { type: "string", description: "O que o cliente disse, com as palavras dele (e o dia/serviço se souber)" } }, ["profissional", "relato"]) },
   { name: "avisar_equipe", description: "Manda um recado para a equipe (WhatsApp de avisos) SEM sair da conversa. Use para avisos que a equipe precisa saber na hora, principalmente atraso de cliente com horário hoje (ex.: 'Francis vai atrasar uns 15 min por causa da chuva (horário 15h com o Well)').", strict: true,
     input_schema: obj({ recado: { type: "string", description: "Recado curto e completo: quem, o quê e o horário" }, profissional: { type: ["string", "null"], description: "Nome do barbeiro(a) do horário (de consultar_cliente) para avisá-lo também, ex. no atraso; ou null" } }, ["recado", "profissional"]) },
   { name: "lista_de_espera", description: "Coloca o cliente na lista de espera para um dia e uma faixa de horário (ou tira dela). Use quando ele quer um dia/horário específico que está cheio e NÃO pode em outro dia ou horário, depois de oferecer e ele aceitar. Se abrir uma vaga nessa faixa, ele recebe uma mensagem no WhatsApp perguntando se quer agendar.", strict: true,
     input_schema: obj({ acao: { type: "string", enum: ["entrar", "sair"] }, data: { type: "string", description: "AAAA-MM-DD" }, servicos: { type: "array", items: { type: "integer" }, description: "Códigos dos serviços (de ver_servicos)" }, profissional: { type: ["string", "null"], description: "Nome do barbeiro(a) se o cliente só quer com ele, ou null para qualquer um" }, de: { type: "string", description: "Início da faixa de horário que serve, HH:MM" }, ate: { type: "string", description: "Fim da faixa de horário que serve, HH:MM" } }, ["acao", "data", "servicos", "profissional", "de", "ate"]) },
-  { name: "chamar_recepcao", description: "Passa a conversa para a recepção (uma pessoa). Use para reclamação, cliente irritado, pedido de desconto, pagamento, assunto pessoal ou delicado, pedido que as outras ferramentas não resolvem, erro da AppBarber, ou quando o cliente pedir para falar com alguém. Depois disso a Sofia não responde mais esta conversa.", strict: true,
+  { name: "chamar_recepcao", description: "Passa a conversa para a recepção (uma pessoa). Use para reclamação que não seja sobre um atendimento (crítica ao atendimento: registrar_critica), cliente irritado, pedido de desconto, pagamento, assunto pessoal ou delicado, pedido que as outras ferramentas não resolvem, erro da AppBarber, ou quando o cliente pedir para falar com alguém. Depois disso a Sofia não responde mais esta conversa.", strict: true,
     input_schema: obj({ motivo: { type: "string", description: "Resumo curto do que o cliente precisa" } }, ["motivo"]) },
 ];
 
@@ -342,7 +344,8 @@ Regras (muito importantes):
 - Depois de marcar, confirme de forma calorosa com dia, hora e profissional.
 - Áudio: chega para você já transcrito, marcado como [áudio do cliente, transcrito]; responda normalmente, como se ele tivesse escrito (não comente que era áudio). Se vier só "[o cliente mandou um(a) áudio]" sem texto, ou se a transcrição não fizer sentido, peça com carinho para ele escrever ou mandar de novo.
 - Foto ou figurinha: você não consegue ver; peça com carinho para o cliente escrever.
-- Reclamação, cliente irritado, desconto, pagamento, assunto delicado, algo fora de agenda/serviços/preços, ou se o cliente pedir uma pessoa: use chamar_recepcao e avise que a equipe já vai responder.
+- Crítica ou reclamação sobre um atendimento (feedback negativo: corte, profissional, espera, ambiente): agradeça a sinceridade, peça desculpas sem discutir, use registrar_critica com o profissional e as palavras do cliente, e diga que a gerência vai entrar em contato para resolver.
+- Outra reclamação, cliente irritado, desconto, pagamento, assunto delicado, algo fora de agenda/serviços/preços, ou se o cliente pedir uma pessoa: use chamar_recepcao e avise que a equipe já vai responder.
 - Se uma ferramenta der erro, não tente adivinhar: peça desculpas e use chamar_recepcao. Exceção: se o erro for de horário (não cabe, choque, não está livre), explique com naturalidade e ofereça outros horários ou outro profissional, sem chamar a recepção.
 - Não fale de outros clientes nem mostre códigos internos.
 - Cada mensagem do cliente começa com [Agora: …], com o dia e a hora atuais e o WhatsApp do cliente. Use para saber "hoje", "amanhã" e que horários já passaram; não comente essa linha com o cliente.
@@ -706,6 +709,20 @@ export async function executar(nomeTool, input, ctx) {
       ctx.registro(`parabenizou ${prof.split(" ")[0]} pelo elogio de um cliente`);
       return { ok: true, nota: "o profissional recebeu os parabéns. Não precisa contar isso ao cliente." };
     }
+    case "registrar_critica": {
+      if (conv.critica) return { ok: true, nota: "a crítica já foi registrada nesta conversa; a gerência já sabe" };
+      const relato = String(input.relato || "").replace(/\s+/g, " ").trim().slice(0, 500); if (!relato) return { erro: "falta o relato do cliente" };
+      const prof = String(input.profissional || "").trim(), cli = String(conv.nome || conv.pushName || "").trim() || "Cliente";
+      conv.critica = true; conv.recepcao = true; ctx.stats.recepcao++; ctx.pendencia(`crítica de cliente${prof ? ` sobre ${prof.split(" ")[0]}` : ""}: ${relato.slice(0, 120)}`);
+      if (ctx.evento) ctx.evento({ tipo: "critica", dados: { profissional: prof, relato: relato.slice(0, 160) } });
+      const tDono = `⚠️ Feedback negativo de cliente\nCliente: {quem}\n${prof ? `Profissional: ${prof}\n` : ""}O que disse: "${relato}"\nA conversa ficou para a gerência responder.`;
+      const tProf = `⚠️ ${prof.split(" ")[0] || "Oi"}, o cliente ${cli.split(" ")[0]} fez uma crítica sobre o atendimento: "${relato}". A gerência já foi avisada. Procure a gerência para conversarem e resolverem o ocorrido com o cliente.`;
+      if (simular) { ctx.registro(`avisaria o dono: ${tDono}`); if (prof) ctx.registro(`avisaria ${prof}: ${tProf}`); return { ok: true, simulado: true }; }
+      if (ctx.avisarDono) await ctx.avisarDono(tDono);
+      if (prof && ctx.avisarProfissional) await ctx.avisarProfissional(prof, tProf);
+      ctx.registro(`registrou crítica de cliente${prof ? ` sobre ${prof.split(" ")[0]}` : ""}`);
+      return { ok: true, nota: "O dono e o profissional foram avisados. Agradeça a sinceridade, peça desculpas e diga que a gerência vai entrar em contato para resolver. Não discuta nem prometa desconto." };
+    }
     case "avisar_equipe": {
       const t = String(input.recado || "").trim().slice(0, 300); if (!t) return { erro: "recado vazio" };
       if (ctx.evento && !simular && /incluir na comanda/i.test(t)) { const m = t.match(/R\$\s*([\d.,]+)/); ctx.evento({ tipo: "adicional", valor: m ? Number(m[1].replace(/\./g, "").replace(",", ".")) || null : null, dados: { recado: t.slice(0, 160) } }); }
@@ -1068,7 +1085,7 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
   const conversas = new Map(); // jid → { mensagens, ultima, ultimaSofia, humanoEm, contexto, nome, agenda, recepcao, fone, fila, ocupado }
   // As conversas sobrevivem a reinícios (atualização, instalador): ficam num arquivo do servidor por até 6 horas.
   const CONV = join(dir, "sofia-conversas.json");
-  const CAMPOS = ["recepcaoEm", "parabenizou", "origem", "jaAgendou", "mensagens", "inicio", "ultima", "ultimaSofia", "humanoEm", "contexto", "contada", "nome", "recepcao", "fone", "cadastro", "verificado", "sistema", "artes", "feitos", "gasto", "motivo", "pushName", "esperaAte", "esperaDe", "registrada", "regId", "fila", "noturna", "pendTipo", "ultimaCliente", "lid"];
+  const CAMPOS = ["recepcaoEm", "parabenizou", "critica", "origem", "jaAgendou", "mensagens", "inicio", "ultima", "ultimaSofia", "humanoEm", "contexto", "contada", "nome", "recepcao", "fone", "cadastro", "verificado", "sistema", "artes", "feitos", "gasto", "motivo", "pushName", "esperaAte", "esperaDe", "registrada", "regId", "fila", "noturna", "pendTipo", "ultimaCliente", "lid"];
   // Mensagens esperando resposta (fila) também ficam salvas: um reinício não faz ninguém ficar sem resposta.
   // Áudio não dá para guardar (o arquivo fica no WhatsApp): vira um aviso para a Sofia pedir de novo.
   let avisouSemAudio = false;
@@ -1135,7 +1152,7 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
   async function configurar(e) {
     if (!e || !e.sofia || !e.appbarber) { cfg = null; return; }
     const novo = { company_id: e.company_id, barbearia: e.nome, brand: e.brand, nome: e.sofia.nome || "Sofia", modelo: MODELOS.includes(e.sofia.modelo) ? e.sofia.modelo : MODELO_PADRAO,
-      janelas: e.sofia.janelas || JANELAS_PADRAO, horario: e.horario || null, artes: Array.isArray(e.sofia.artes) ? e.sofia.artes.filter((a) => a && a.url && a.nome) : [], avisar: so(e.sofia.avisar || ""), alerta: so(e.sofia.alerta || ""), equipe: Array.isArray(e.barbers) ? e.barbers : [], nomesAB: (e.sofia && e.sofia.nomes) || {}, pausaMin: Math.max(15, Math.min(1440, Number(e.sofia.pausa) || 60)), parabens: (e.feedback && e.feedback.parabens) || "", aniversario: (e.aniversario && e.aniversario.texto) || "", indicacao: e.indicacao ? { beneficio: e.indicacao.beneficio, premio: e.indicacao.premio } : null, mensalPedido: e.mensal_pedido || null, mensalPedidoEm: e.mensal_pedido_em || "", planos: e.planos || null, notas: e.sofia.notas || "", upsell: Array.isArray(e.sofia.upsell) ? e.sofia.upsell : [], ab: e.appbarber };
+      janelas: e.sofia.janelas || JANELAS_PADRAO, horario: e.horario || null, artes: Array.isArray(e.sofia.artes) ? e.sofia.artes.filter((a) => a && a.url && a.nome) : [], avisar: so(e.sofia.avisar || ""), alerta: so(e.sofia.alerta || ""), critica: so(e.sofia.critica || ""), equipe: Array.isArray(e.barbers) ? e.barbers : [], nomesAB: (e.sofia && e.sofia.nomes) || {}, pausaMin: Math.max(15, Math.min(1440, Number(e.sofia.pausa) || 60)), parabens: (e.feedback && e.feedback.parabens) || "", aniversario: (e.aniversario && e.aniversario.texto) || "", indicacao: e.indicacao ? { beneficio: e.indicacao.beneficio, premio: e.indicacao.premio } : null, mensalPedido: e.mensal_pedido || null, mensalPedidoEm: e.mensal_pedido_em || "", planos: e.planos || null, notas: e.sofia.notas || "", upsell: Array.isArray(e.sofia.upsell) ? e.sofia.upsell : [], ab: e.appbarber };
     cfg = novo;
     aplicarMemoriasDoApp(e.memorias);
     if (abKey !== e.appbarber.appbarber_api_key + e.appbarber.codigo_estabelecimento) {
@@ -1301,6 +1318,17 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
     // Ex.: "Izaquias Macedo" na AppBarber e "Izaque Macedo" no Gestão: o sobrenome resolve quando só um bate.
     if (!b && alvo.includes(" ")) { const sn = alvo.split(" ").at(-1), achados = eq.filter((x) => normN(x.name).split(" ").at(-1) === sn); if (achados.length === 1) b = achados[0]; }
     return b && b.phone ? { nome: b.name, fone: so(b.phone) } : (b ? { nome: b.name, fone: "" } : null);
+  }
+  // Crítica de cliente: vai para o WhatsApp do dono (Feedback › WhatsApp do dono); sem número, vai para o de avisos.
+  async function avisarDono(c, t) {
+    const s = sock(); if (!s || !cfg) return;
+    const f = String(c.fone || ""), quem = `${c.nome || c.pushName || "Cliente"}${f ? ` (+${f.slice(0, 2)} ${f.slice(2, 4)} ${f.slice(4, -4)}-${f.slice(-4)})` : ""}`, txt = t.replace("{quem}", quem);
+    if (!cfg.critica) return alertaEquipe(c, txt);
+    try {
+      const d = cfg.critica, [w] = await s.onWhatsApp(d.length <= 11 ? "55" + d : d); if (!w || !w.exists) throw new Error("número do dono sem WhatsApp");
+      const r = await s.sendMessage(w.jid, { text: `${cfg.nome} · ${cfg.barbearia}\n${txt}` }); marcarMinha(r && r.key && r.key.id);
+      log("Sofia: crítica de cliente enviada ao dono.");
+    } catch (e) { log("Sofia: crítica não enviada ao dono: " + e.message); await alertaEquipe(c, txt); }
   }
   async function avisarProfissional(c, nomeAB, t) {
     const s = sock(); if (!s || !cfg) return;
@@ -1509,7 +1537,7 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
         if (!c.artes) c.artes = cfg.artes; // congeladas junto com as instruções
         const ctx = { ab, fone: c.fone, stats, simular: false, evento: (ev) => ev && resultados && cfg && resultados.evento(cfg.company_id, { origem: c.origem || "whatsapp", ...ev }), dir, indicacao: cfg.indicacao || null, jaVeio: !!(c.fone && jaVeioAntes(c.fone)), lembrar: (t) => guardarMemoria(c, t), esquecer: () => apagarMemoria(c), carga: cargaDoDia, fidelizacao: (n) => { const b = barbeiroDoAB(n); return b && Number.isFinite(b.fid) ? b.fid : null; }, parabens: cfg.parabens || "", equipe: [...(cfg.equipe || []).map((b) => b.name), cfg.barbearia].filter(Boolean), /* o dono costuma ter o nome da barbearia */ artes: c.artes, enviarArte: (a) => enviarArte(jid, a), registro: (t) => log(`Sofia: ${t}.`),
           falha: (t) => { log(`Sofia: (…${String(c.fone).slice(-4)}) ${t}`); pendencias.push(`(${c.fone ? "…" + c.fone.slice(-4) : "sem fone"}) ${t}`); status().catch(() => {}); },
-          listaEspera: (x) => listaEspera(jid, c, x), alertar: (t) => alertaEquipe(c, t), avisarProfissional: (nome, t) => avisarProfissional(c, nome, t), pendencia: (t) => { c.motivo = t; pendencias.push(`${c.nome ? c.nome.split(" ")[0] + " " : ""}(${c.fone ? "…" + c.fone.slice(-4) : "sem fone"}) ${t}`); } };
+          listaEspera: (x) => listaEspera(jid, c, x), alertar: (t) => alertaEquipe(c, t), avisarProfissional: (nome, t) => avisarProfissional(c, nome, t), avisarDono: (t) => avisarDono(c, t), pendencia: (t) => { c.motivo = t; pendencias.push(`${c.nome ? c.nome.split(" ")[0] + " " : ""}(${c.fone ? "…" + c.fone.slice(-4) : "sem fone"}) ${t}`); } };
         const antesStats = { agendou: stats.agendados, remarcou: stats.remarcados, cancelou: stats.cancelados };
         const artesAntes = (c.artesEnviadas || []).length;
         // Instruções congeladas no começo da conversa (mudanças no app valem para as próximas conversas).
