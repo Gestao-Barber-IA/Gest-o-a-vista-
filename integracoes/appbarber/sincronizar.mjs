@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const VERSAO = "3.5";
+const VERSAO = "3.6";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const TESTE = process.argv.includes("--teste");
 const CARGA = process.argv.includes("--carga"); // carga inicial: lê todas as comandas no ritmo máximo permitido
@@ -296,7 +296,7 @@ async function main() {
     // Sem valor provisório: atendimento com comanda aberta ou ainda não lida entra quando a comanda for finalizada e lida.
     const acc = new Map();
     const agNome = new Map(lista.map((a) => [String(a.appointment_code || a.scheduling_code), nomeDeServico(a)]));
-    const add = (nome, d) => { const k = nome + "|" + d; if (!acc.has(k)) acc.set(k, { nome, d, fat: 0, serv: 0, prod: 0, sv: 0, pv: 0, svc: {}, cli: new Set(), com: new Map(), int: [], cm: 0, cmSem: 0, n: 0 }); return acc.get(k); };
+    const add = (nome, d) => { const k = nome + "|" + d; if (!acc.has(k)) acc.set(k, { nome, d, fat: 0, serv: 0, prod: 0, sv: 0, pv: 0, svc: {}, cli: new Set(), com: new Map(), int: [], cm: 0, cmSem: 0, n: 0, cons: 0, plv: 0, gor: 0 }); return acc.get(k); };
     const usadas = new Set();
     // A AppBarber pode escrever o nome do profissional diferente na agenda e na comanda
     // (ex.: "Izaque Macedo" x "Izaquias Macedo"). Liga os dois pelo agendamento da comanda e usa o nome da agenda.
@@ -317,12 +317,13 @@ async function main() {
       usadas.add(c);
       const d = inv.d || dia((lista.find((a) => String(a.invoice_code) === c) || {}).scheduling_start);
       if (!d || d < iso(ini)) continue;
+      for (const g of inv.gj || []) if (g.p) add(nomeDe(g.p), d).gor += g.v;
       for (const it of inv.itens) {
         if (!it.p) continue;
-        if (it.prod && consumo(it)) continue; // geladeira/bar: não é faturamento do profissional
+        if (it.prod && consumo(it)) { add(nomeDe(it.p), d).cons += it.v; continue; } // geladeira/bar: não é faturamento do profissional (guardado para conferência)
         const x = add(nomeDe(it.p), d);
         x.n++; if (typeof it.cm === "number") x.cm += it.cm; else x.cmSem++;
-        x.fat += it.v; if (it.pl) { /* plano mensal: entra no faturamento, mas não como produto nem serviço */ } else if (it.prod) { x.prod += it.q; x.pv += it.v; } else { x.serv += it.q; x.sv += it.v; const n = it.sn || agNome.get(it.ag) || (it.sc ? "Serviço " + it.sc : "Serviço sem nome"); const a = x.svc[n] || (x.svc[n] = [0, 0]); a[0] += it.q; a[1] += it.v; }
+        x.fat += it.v; if (it.pl) x.plv += it.v; if (it.pl) { /* plano mensal: entra no faturamento, mas não como produto nem serviço */ } else if (it.prod) { x.prod += it.q; x.pv += it.v; } else { x.serv += it.q; x.sv += it.v; const n = it.sn || agNome.get(it.ag) || (it.sc ? "Serviço " + it.sc : "Serviço sem nome"); const a = x.svc[n] || (x.svc[n] = [0, 0]); a[0] += it.q; a[1] += it.v; }
         if (!it.prod && it.ini != null && it.fim > it.ini && it.fim - it.ini <= 600) x.int.push([it.ini, it.fim]);
         x.cli.add(inv.cli); if (!inv.pl && inv.pago) x.com.set(c, (x.com.get(c) || 0) + it.v); // maior comanda: só paga e sem plano
       }
@@ -342,6 +343,8 @@ async function main() {
       ...(x.int.length ? { horas_ocupadas: horasJuntas(x.int) } : {}),
       // Comissão só quando todos os itens do dia vieram com ela (comandas lidas antes da versão 3.5 não têm).
       ...(x.n && !x.cmSem ? { comissao: Math.round(x.cm * 100) / 100 } : {}),
+      // Conferência com o "Total realizado" da AppBarber (não entram no faturamento do ranking).
+      ...(x.cons ? { valor_consumo: Math.round(x.cons * 100) / 100 } : {}), ...(x.plv ? { valor_planos: Math.round(x.plv * 100) / 100 } : {}), ...(x.gor ? { gorjetas: Math.round(x.gor * 100) / 100 } : {}),
     }));
   }
   // Diagnóstico (testar.bat): mostra os campos que a AppBarber manda num produto vendido de comanda finalizada e
@@ -474,8 +477,10 @@ async function main() {
     const pago = num(inv.invoice_payed_value) > 0 || !!inv.payment_type_code;
     const antiga = d && d < iso(hoje);
     const itensV = (inv.items || []).filter((it) => Number(it.product_is_tip) !== 1 && Number(it.product_is_cashback) !== 1);
+    // Gorjetas (fora do faturamento, mas a AppBarber soma no "Total realizado"): guardadas para conferência.
+    const gj = (inv.items || []).filter((it) => Number(it.product_is_tip) === 1).map((it) => ({ p: String(it.employee_name || "").trim(), v: num(it.item_value) })).filter((x) => x.v);
     cache[c] = {
-      d, cli: String(inv.person_code || inv.person_name || c), final: pago || !!antiga, pago: pago || undefined, lida: Date.now(), h: 3, pl: ehPlano(inv) || undefined,
+      ...(gj.length ? { gj } : {}), d, cli: String(inv.person_code || inv.person_name || c), final: pago || !!antiga, pago: pago || undefined, lida: Date.now(), h: 3, pl: ehPlano(inv) || undefined,
       itens: itensV.map((it) => ({ pl: itemPlano(it) || undefined,
         p: String(it.employee_name || "").trim(), ag: it.scheduling_code ? String(it.scheduling_code) : undefined, ini: minutos(it.scheduling_start) ?? undefined, fim: minutos(it.scheduling_end) ?? undefined, v: num(it.item_value), q: Number(it.item_quantity) || 1, prod: !!it.product_code && !it.service_code, pc: it.product_code,
         // Comissão do profissional nesse item, como a AppBarber calculou (sem o campo: fica de fora e o dia não manda comissão).
