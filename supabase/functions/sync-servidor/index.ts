@@ -118,12 +118,18 @@ async function dadosDaSemana(db: any, cid: string, ate: string) {
   const prim = (n: string) => String(n || "").trim().split(/\s+/)[0].toLowerCase();
   // Comissão informada pelo dono para a semana (vale se cobre os dias da semana do relatório, tirando o domingo da ponta).
   const rc: any = it?.rs_com || {}, rcOk = rc.valores && rc.de && rc.ate && rc.de <= dia(de, 1) && rc.de >= de && rc.ate <= ate && rc.ate >= dia(ate, -1);
+  const mesAjuste = new Map<string, number>();
   const lista = ativos.map((b: any) => {
     const id = String(b.id), g = { ...(goals.team || {}), ...((goals.byBarber || {})[id] || {}) };
     const evs = (ev || []).filter((x: any) => prim(x.dados?.profissional) === prim(b.name));
     const semana: any = soma(id, de, ate);
     if (rcOk && !semana.comissao_completa && Number.isFinite(Number(rc.valores[id]))) { semana.comissao = r2(Number(rc.valores[id])); semana.comissao_completa = true; semana.comissao_fonte = "dono"; }
-    return { id, nome: b.name, fone: fone.get(id) || "", recebe: !sem.has(id), semana, semana_anterior: soma(id, deAnt, ateAnt), mes: soma(id, mes, ate),
+    // Faturamento da semana informado pelo dono ("Total realizado/vendido" da AppBarber): substitui o da sincronização
+    // nesta semana (e ajusta o do mês pela mesma diferença), para o profissional ver o mesmo número da AppBarber.
+    const fx = rcOk && rc.faturamento ? Number(rc.faturamento[id]) : NaN;
+    if (Number.isFinite(fx) && fx > 0) { const dif = fx - semana.faturamento; semana.faturamento = r2(fx); semana.ticket = semana.clientes ? r2(fx / semana.clientes) : 0; mesAjuste.set(id, dif); }
+    const mesS: any = soma(id, mes, ate); if (mesAjuste.has(id) && de >= mes) { mesS.faturamento = r2(mesS.faturamento + (mesAjuste.get(id) || 0)); mesS.ticket = mesS.clientes ? r2(mesS.faturamento / mesS.clientes) : 0; }
+    return { id, nome: b.name, fone: fone.get(id) || "", recebe: !sem.has(id), semana, semana_anterior: soma(id, deAnt, ateAnt), mes: mesS,
       meta_mes: { faturamento: Number(g.fat) || null, clientes: Number(g.cli) || null, produtos: Number(g.prod) || null, ticket: Number(g.ticket) || null },
       elogios: evs.filter((x: any) => x.tipo === "elogio").map((x: any) => String(x.dados?.elogio || "").slice(0, 160)),
       criticas: evs.filter((x: any) => x.tipo === "critica").length };
