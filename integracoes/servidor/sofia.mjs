@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "9.1";
+export const SOFIA_VERSAO = "9.2";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -416,7 +416,7 @@ async function blocosDoCliente(ab, agenda, data) {
 // Horários em que cabe um serviço de `duracao` minutos com o profissional, contando o bloco do cliente como livre
 // (inclui o horário atual do cliente: trocar só o serviço, ex.: corte por pezinho no mesmo horário).
 async function livresSemOBloco(ab, data, bloco, duracao) {
-  const todos = (await ab.servicos()).filter((x) => x.tipo === 1).sort((a, b) => a.minutos - b.minutos);
+  const todos = (await ab.servicos()).filter((x) => x.tipo === 1 && Number(x.minutos) > 0).sort((a, b) => a.minutos - b.minutos); // serviço de 0 min não mede nada
   for (const curto of todos.slice(0, 3)) {
     const p = (await ab.horarios(data, curto.codigo).catch(() => [])).find((x) => mesmoNome(x.completo || x.nome, bloco.profissional) || mesmoNome(x.nome, bloco.profissional));
     if (!p) continue;
@@ -600,7 +600,11 @@ export async function executar(nomeTool, input, ctx) {
       const sobrepoe = bloco && mins(horaN) < bloco.fim && mins(horaN) + durN > bloco.ini;
       if (sobrepoe) {
         const l = await livresSemOBloco(ab, diaN, bloco, durN).catch(() => null);
-        if (!l || Number(l.profissional.codigo) !== Number(input.profissional) || !l.horarios.includes(horaN)) return { erro: `esse horário não está livre nem trocando o horário atual; livres trocando: ${(l && l.horarios.join(", ")) || "nenhum"}` };
+        // A conta acima é só uma prévia: com o mesmo profissional, quem decide é a AppBarber (se recusar, o horário antigo volta).
+        const previaOk = l && Number(l.profissional.codigo) === Number(input.profissional) && l.horarios.includes(horaN);
+        const mesmoProf = l ? Number(l.profissional.codigo) === Number(input.profissional) : !!((await ab.horarios(diaN, servs[0].codigo).catch(() => [])).find((x) => Number(x.codigo) === Number(input.profissional) && (mesmoNome(x.completo || x.nome, bloco.profissional) || mesmoNome(x.nome, bloco.profissional))));
+        if (!previaOk && !mesmoProf) return { erro: `esse horário não está livre nem trocando o horário atual; livres trocando: ${(l && l.horarios.join(", ")) || "nenhum"}` };
+        if (!previaOk && mins(horaN) < agoraSP() + 10 && diaN === hojeSP()) return { erro: "esse horário já passou ou está em cima da hora" };
         if (simular) { ctx.stats.remarcados++; return { ok: true, simulado: true }; }
         const comandas = [...new Set(bloco.itens.map((i) => i.comanda).filter(Boolean))];
         if (comandas.length !== bloco.itens.length && comandas.length < 1) return { erro: "não consegui liberar o horário atual; peça para a recepção trocar" };
@@ -611,7 +615,7 @@ export async function executar(nomeTool, input, ctx) {
           const todos = await ab.servicos(), antigos = bloco.itens.map((i) => todos.find((x) => semAcentoP(x.nome) === semAcentoP(i.servico))).filter(Boolean);
           try { await ab.criar({ fone, nome: velho.nome || conv.nome || "Cliente", servicos: antigos, profissional: input.profissional, quando: `${diaN} ${hhmmM(bloco.ini)}` }); }
           catch { ctx.pendencia(`ao adiantar o horário de ${velho.quando}, o novo não foi marcado e o antigo não voltou: confira na agenda`); }
-          return { erro: `não consegui trocar (${e.message}); o horário antigo foi mantido` };
+          return { erro: `não consegui trocar (${e.message}); o horário antigo foi mantido${l && l.horarios.length ? `; livres trocando: ${l.horarios.join(", ")}` : ""}` };
         }
         conv.agenda = null; ctx.stats.remarcados++; ctx.registro(`remarcou de ${velho.quando} para ${input.data_hora}`);
         if (ctx.evento) ctx.evento({ tipo: "remarcacao", dados: { de: velho.quando, para: input.data_hora, antigos: bloco.itens.map((i) => i.codigo), codigos: (novoR && novoR.codigos) || [] } });

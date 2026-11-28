@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-11-28-sofia-adiantar', date: '2026-11-28', title: 'Atendente IA: adiantar horário com o mesmo profissional', items: [
+    ['correcao', 'Quando o cliente aceita adiantar o próprio horário com o mesmo profissional (ex.: Agenda sem buracos, de 15h40 para 15h20), a atendente faz a troca direto na agenda. Se a agenda recusar, o horário antigo volta e ela oferece outro.'],
+    ['correcao', 'Corrigido um erro de hoje à tarde em que a atendente parava de responder com a mensagem "Too many strict tools".'],
+  ] },
   { id: '2026-11-28-critica', date: '2026-11-28', title: 'Feedback negativo direto no WhatsApp do dono', items: [
     ['novo', 'Quando um cliente critica ou reclama de um atendimento, a atendente IA pede desculpas, manda o relato direto para o WhatsApp do dono e avisa o profissional para procurar a gerência e resolver com o cliente. Configure o número em Pedido de feedback › WhatsApp do dono para críticas.'],
   ] },
