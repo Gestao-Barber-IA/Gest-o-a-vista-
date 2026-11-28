@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "9.5";
+export const SOFIA_VERSAO = "9.6";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -1291,7 +1291,8 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
     const hoje = hojeSP(), est = lerJ(EQUIPE, {}), agora = agoraSP();
     const teste = !!(rs.teste && est.teste !== rs.teste);
     const hora = (() => { const [h, m] = String(rs.hora || "19:00").split(":").map(Number); return h * 60 + (m || 0); })();
-    const agendado = rs.ligado && diaSemanaSP() === rs.dia && agora >= hora && agora < 22 * 60 && est.ultimo !== hoje;
+    // (já enviado nos últimos 5 dias, ex.: mandado antes do dia pelo dono: não manda de novo na mesma semana)
+    const agendado = rs.ligado && diaSemanaSP() === rs.dia && agora >= hora && agora < 22 * 60 && est.ultimo !== hoje && !(est.ultimo && est.ultimo > somaDias(hoje, -5));
     if (!teste && !agendado) return;
     if (teste) est.teste = rs.teste; else est.ultimo = hoje;
     writeFileSync(EQUIPE, JSON.stringify(est));
