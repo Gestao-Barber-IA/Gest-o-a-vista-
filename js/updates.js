@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-11-28-critica', date: '2026-11-28', title: 'Feedback negativo direto no WhatsApp do dono', items: [
+    ['novo', 'Quando um cliente critica ou reclama de um atendimento, a atendente IA pede desculpas, manda o relato direto para o WhatsApp do dono e avisa o profissional para procurar a gerência e resolver com o cliente. Configure o número em Pedido de feedback › WhatsApp do dono para críticas.'],
+  ] },
   { id: '2026-11-28-sofia-troca', date: '2026-11-28', title: 'Atendente IA troca o serviço no mesmo horário', items: [
     ['correcao', 'Cliente pede para trocar o serviço do horário marcado (ex.: corte por pezinho) mantendo o mesmo horário: a atendente agora faz a troca. Antes ela dizia que o horário não aceitava a troca.'],
   ] },

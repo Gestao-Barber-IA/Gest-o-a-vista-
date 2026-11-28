@@ -4382,9 +4382,11 @@ Content-Type: application/json</pre>
           <small class="muted">Use {cliente}, {saudacao} (bom dia, boa tarde ou boa noite, conforme o horário), {profissional} e {barbearia}. Para versões diferentes sorteadas a cada envio, separe com uma linha só com <b>---</b>.</small></label>
         <details class="wa-prev"><summary>Ver como chega para o cliente</summary><p class="wa-bubble">${esc(prev).replace(/\n/g, '<br>')}</p></details>
         <label class="field"><span>Resposta ao elogio (${iaNome()})</span><textarea class="input" name="reply" rows="5" maxlength="1200" placeholder="Ex.: Ficamos felizes com esse feedback, {cliente}! 😁 Pode nos ajudar avaliando nosso trabalho no Google? 🙏 (link)">${esc(it.fb_reply || '')}</textarea>
-          <small class="muted">Quando o cliente responder com um elogio, a ${iaNome()} manda este texto (até 24 h depois do pedido). Use {cliente} e {profissional}. Vazio: quem responder fala com a recepção. Crítica ou reclamação vai para a recepção.</small></label>
+          <small class="muted">Quando o cliente responder com um elogio, a ${iaNome()} manda este texto (até 24 h depois do pedido). Use {cliente} e {profissional}. Vazio: quem responder fala com a recepção. Crítica ou reclamação vai para o dono e para o profissional (veja abaixo).</small></label>
         <label class="field"><span>Parabéns para o profissional (WhatsApp dele)</span><textarea class="input" name="pro" rows="4" maxlength="800" placeholder="Parabéns, {profissional}! 👏 O cliente {cliente} elogiou seu atendimento: &quot;{elogio}&quot;. Continue fazendo esse excelente trabalho! 💈">${esc(it.fb_pro_text || '')}</textarea>
           <small class="muted">Vai para o WhatsApp do profissional (cadastrado na Equipe) quando o cliente elogiar. Use {profissional}, {cliente} e {elogio} (as palavras do cliente). Vazio: usa o texto de exemplo.</small></label>
+        <label class="field"><span>WhatsApp do dono para críticas</span><input class="input" name="dono" inputmode="tel" maxlength="20" placeholder="(19) 99999-9999" value="${esc(it.fb_dono || '')}">
+          <small class="muted">Quando um cliente criticar ou reclamar de um atendimento, a ${iaNome()} pede desculpas, manda o relato para este número e avisa o profissional para procurar a gerência. Vazio: vai para o WhatsApp de avisos da equipe.</small></label>
         <p class="form-msg" data-msg></p>
         <div><button class="btn btn-primary" type="submit">${icon('check')} Salvar</button></div>
       </form>
@@ -10559,7 +10561,8 @@ Content-Type: application/json</pre>
         .catch(e => { const m = Cloud.message(e); setMsg(f, /wb_|column|schema cache/i.test(m) ? 'A reconquista ainda está sendo ativada no servidor.' : m); });
     },
     fbRemind(f) {
-      const row = { fb_on: !!f.elements.on.checked, fb_text: (f.elements.text.value || '').trim().slice(0, 1000), fb_reply: (f.elements.reply.value || '').trim().slice(0, 1200), fb_pro_text: (f.elements.pro.value || '').trim().slice(0, 800) };
+      const row = { fb_on: !!f.elements.on.checked, fb_text: (f.elements.text.value || '').trim().slice(0, 1000), fb_reply: (f.elements.reply.value || '').trim().slice(0, 1200), fb_pro_text: (f.elements.pro.value || '').trim().slice(0, 800), fb_dono: (f.elements.dono.value || '').replace(/\D/g, '').slice(0, 15) };
+      if (row.fb_dono && row.fb_dono.length < 10) return setMsg(f, 'Digite o WhatsApp do dono com DDD.');
       if (row.fb_text === FB_TEXT) row.fb_text = '';
       const cur = (Cloud.enabled ? ui.integ : state.integ) || {};
       if (!Cloud.enabled) { state.integ = { ...cur, ...row }; save(); toast('Pedido de feedback salvo.'); return render(); }
