@@ -11,6 +11,7 @@ const FIELDS: Record<string, string> = {
   valor_servicos: "servV", valor_produtos: "prodV",
   servicos_extras: "extra", valor_servicos_extras: "extraV",
   retorno_antigos_base: "raB", retorno_antigos_voltaram: "raV", retorno_novos_base: "fnB", retorno_novos_voltaram: "fnV",
+  comissao: "comis",
 };
 
 const cors = {

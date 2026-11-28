@@ -4123,6 +4123,7 @@ ${rows.length ? '' : emptyBarbers()}
     ['clientes', 'Lembrete de agendamento', 'bell', 'Aviso do horário para o cliente no WhatsApp', () => clRemindCard(), 'whats', it => intSt(it.cl_on, it.cl_status)],
     ['confirmacao', 'Confirmação de presença', 'checksq', 'Pedido na véspera para evitar faltas', () => cfCard(), 'whats', it => intSt(it.cf_on, it.cf_status)],
     ['boletim', 'Boletim do dono', 'chart', 'Resumo do dia no seu WhatsApp', () => boCard(), 'whats', it => it.bo_on ? (/^erro/.test(String(it.bo_status || '')) ? ['Com erro', 'chip-bad'] : ['Ligado', 'chip-ok']) : ['Desligado', '']],
+    ['semanal', 'Relatório semanal da equipe', 'chart', 'Cada profissional recebe a semana dele, com comissão e dicas', () => rsCard(), 'whats', it => intSt(it.rs_on, it.rs_status)],
     ['instagram', 'Instagram (Direct)', 'chat', 'A atendente IA responde o Direct do Instagram', () => igCard(), 'whats', it => intSt(it.ig_on, it.ig_status)],
     ['memoria', 'Memória dos clientes', 'idcard', 'O de sempre e as preferências de cada cliente', () => memCard(), 'whats'],
     ['equipe', 'Lembretes para a equipe', 'users', 'Checklist do dia no WhatsApp de cada profissional', () => waRemindCard(), 'whats', it => intSt(it.wa_on, it.wa_status)],
@@ -4556,6 +4557,38 @@ Content-Type: application/json</pre>
   }
   // Boletim do dono: resumo do dia no WhatsApp do dono, no horário escolhido (montado no Supabase, enviado pelo servidor).
   const BO_EXEMPLO = '📊 *Boletim de hoje* (quarta, 25/11) · {barbearia}\n💰 Faturamento: *R$ 2.080* · 31 clientes · ticket R$ 67\n🏆 Carlos R$ 850 · Igor R$ 640 · Lucas R$ 590\n🤖 *Atendente IA*: 34 conversas · 9 agendamentos (R$ 610) · 2 adicional(is) (R$ 30) · 3 para a recepção · custo ≈ R$ 2,10\n✅ *Confirmação de presença*: 18 pedidos · 11 confirmaram · 2 remarcaram · 1 cancelaram (vaga liberada)\n⚡ Vagas preenchidas: 3 convites, 1 agendado (R$ 50)\n📅 Agenda cheia: 6 convites, 2 agendados (R$ 95)\n💎 *Planos*: 2 convites · 1 fechado (R$ 270/mês)\n🔮 *Ocupação amanhã*: Carlos 45%, Igor 80%, Lucas 62%\n\nDetalhes no app: Resultado da atendente IA.';
+  // Relatório semanal da equipe: cada profissional recebe no WhatsApp dele os números da semana, a comissão (AppBarber),
+  // a meta do mês, um destaque e 3 sugestões escritas pela atendente IA; o dono recebe o resumo da equipe.
+  const RS_DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+  const RS_EXEMPLO = '📊 *Sua semana, Igor* (23/11 a 29/11)\n\n💰 Faturamento: *R$ 3.222* (-12% vs. semana anterior)\n💵 Sua comissão: *R$ 1.289*\n👥 42 clientes · ticket médio R$ 77 · maior comanda R$ 230\n✂️ 53 serviços · 🧴 6 produto(s) (R$ 420) · ⏱️ 37,5 h atendendo\n📅 No mês: R$ 14.922 de R$ 12.000 (124% da meta)\n\n✅ *Destaque:* você bateu a meta do mês com 2 dias de folga e foi o 1º da equipe em produtos!\n\n🎯 *Para a próxima semana:*\n1. Ofereça a barba junto do corte para quem só fez corte: o ticket sobe sem mais clientes.\n2. Antes do cliente sair, já agende o próximo horário dele.\n3. Poste 2 trabalhos no Instagram na terça para encher o começo da semana.\n\nSemana forte, Igor. Bora manter o ritmo! 💈';
+  function rsCard() {
+    if (!isGestor(currentUser())) return '';
+    const it = Cloud.enabled ? ui.integ : (state.integ || {});
+    if (!it || it.erro) return '';
+    const st = String(it.rs_status || ''), on = !!it.rs_on, bad = /^erro/.test(st), hora = /^\d{2}:\d{2}$/.test(it.rs_hora || '') ? it.rs_hora : '19:00', dia = Number.isInteger(it.rs_dia) ? it.rs_dia : 0;
+    const when = d => new Date(d).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const sem = Array.isArray(it.rs_sem) ? it.rs_sem.map(String) : [], equipe = state.barbers.filter(b => b.active !== false && !isRecep(b.id));
+    const dono = String(it.fb_dono || it.bo_phone || it.ia_report_phone || '').replace(/\D/g, '');
+    const testando = it.rs_teste_req && (!it.rs_teste_done || new Date(it.rs_teste_req) > new Date(it.rs_teste_done));
+    return `<section class="section card as-card">
+      <h2 class="section-title">${icon('chart')} Relatório semanal da equipe</h2>
+      <p class="section-note">No dia e hora escolhidos, cada profissional recebe <b>no WhatsApp dele</b> os números da semana: faturamento (comparado com a semana anterior), <b>comissão</b> (calculada pela AppBarber), clientes, ticket médio, produtos, horas atendendo e o andamento da <b>meta do mês</b>. A ${iaNome()} escreve um <b>destaque</b> e <b>3 sugestões</b> para a próxima semana. Cada um vê só os próprios números; posição na equipe só aparece se for 1º, 2º ou 3º. Você recebe o resumo da equipe.</p>
+      <p class="section-note">${icon('alert')} Precisa da ${iaNome()} ligada e do WhatsApp de cada profissional na Equipe. Custo da IA: cerca de R$ 0,20 por profissional por semana (o valor exato aparece aqui depois de cada envio). A comissão aparece quando todas as comandas da semana foram lidas com ela (a partir de 28/11/2026).</p>
+      ${!it.ia_on ? `<p class="section-note">${icon('alert')} Ligue antes a atendente IA: é ela quem escreve as dicas.</p>` : ''}
+      <div class="as-status">${!on && !st ? '<span class="chip">Desligado</span>' : st ? `<span class="chip ${bad ? 'chip-bad' : 'chip-ok'}">${bad ? 'Com erro' : on ? 'Funcionando' : 'Desligado'}</span> <small class="muted">${it.rs_status_at ? when(it.rs_status_at) + ' · ' : ''}${esc(st.replace(/^(ok|erro): /, ''))}</small>` : '<span class="chip chip-ok">Ligado</span> <small class="muted">Aguardando o primeiro envio.</small>'}</div>
+      <form class="form" data-form="rsSave" novalidate>
+        <label class="check"><input type="checkbox" name="on" ${on ? 'checked' : ''}><span><b>Relatório semanal ligado</b><small>Uma mensagem por semana para cada profissional.</small></span></label>
+        <div class="grid-2">
+          <label class="field"><span>Dia</span><select class="input" name="dia">${RS_DIAS.map((d, i) => `<option value="${i}" ${i === dia ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
+          <label class="field"><span>Horário</span><input class="input" type="time" name="hora" value="${esc(hora)}"></label>
+        </div>
+        <div class="field"><span>Quem NÃO recebe</span><div class="pl-dias">${equipe.map(b => `<label class="chip-check"><input type="checkbox" name="sem" value="${esc(b.id)}" ${sem.includes(String(b.id)) ? 'checked' : ''}><span>${esc(b.name)}</span></label>`).join('')}</div></div>
+        <p class="section-note">Resumo da equipe e testes vão para ${dono ? `o WhatsApp do dono (final ${esc(dono.slice(-4))})` : '<b>nenhum número</b>: preencha o WhatsApp do dono em Pedido de feedback ou no Boletim do dono'}.</p>
+        <details class="wa-prev"><summary>Ver um exemplo</summary><p class="wa-bubble">${esc(RS_EXEMPLO).replace(/\n/g, '<br>')}</p></details>
+        <p class="form-msg" data-msg></p>
+        <div class="btn-row"><button class="btn btn-primary" type="submit">${icon('check')} Salvar</button>${Cloud.enabled && it.ia_on && dono ? `<button class="btn" type="button" data-action="rsTeste" ${testando ? 'disabled' : ''}>${icon('upload')} ${testando ? 'Teste a caminho…' : 'Enviar teste para mim'}</button>` : ''}</div>
+      </form></section>`;
+  }
   function boCard() {
     if (!isGestor(currentUser())) return '';
     const it = Cloud.enabled ? ui.integ : (state.integ || {});
@@ -9350,6 +9383,9 @@ Content-Type: application/json</pre>
       Cloud.integ.save({ srv_update_req: new Date().toISOString() }).then(r => { ui.integ = r || ui.integ; toast('Pedido enviado: o servidor atualiza em 1 a 2 minutos.'); render(); })
         .catch(e => { const m = Cloud.message(e); toast(/srv_|column|schema cache/i.test(m) ? 'O botão ainda está sendo ativado no servidor.' : m); });
     },
+    rsTeste() {
+      Cloud.integ.save({ rs_teste_req: new Date().toISOString() }).then(r => { ui.integ = r || ui.integ; toast('O teste chega no seu WhatsApp em até 5 minutos: todos os relatórios da semana, só para você.'); render(); }).catch(e => toast(Cloud.message(e)));
+    },
     boDeNovo() {
       Cloud.integ.save({ bo_force: true }).then(r => { ui.integ = r || ui.integ; toast('O boletim de agora sai em até 2 minutos.'); render(); }).catch(e => toast(Cloud.message(e)));
     },
@@ -10434,6 +10470,17 @@ Content-Type: application/json</pre>
       setMsg(f, 'Salvando…', true);
       Cloud.integ.save(row).then(r => { ui.integ = r || { ...cur, ...row }; toast(row.ig_on ? 'Instagram ligado: a atendente responde o Direct.' : 'Instagram salvo.'); render(); })
         .catch(e => { const m = Cloud.message(e); setMsg(f, /ig_|column|schema cache/i.test(m) ? 'O Instagram ainda está sendo ativado no servidor.' : m); });
+    },
+    rsSave(f) {
+      const E = f.elements, hora = E.hora.value || '19:00', dia = Math.max(0, Math.min(6, Number(E.dia.value) || 0));
+      if (!/^\d{2}:\d{2}$/.test(hora)) return setMsg(f, 'Escolha o horário do envio.');
+      if (hora >= '22:00' || hora < '08:00') return setMsg(f, 'Escolha um horário entre 08:00 e 21:59 (de noite o WhatsApp fica em silêncio).');
+      const row = { rs_on: !!E.on.checked, rs_dia: dia, rs_hora: hora, rs_sem: [...f.querySelectorAll('input[name="sem"]:checked')].map(x => x.value) };
+      const cur = (Cloud.enabled ? ui.integ : state.integ) || {};
+      if (!Cloud.enabled) { state.integ = { ...cur, ...row }; save(); toast('Relatório semanal salvo.'); return render(); }
+      setMsg(f, 'Salvando…', true);
+      Cloud.integ.save(row).then(r => { ui.integ = r || { ...cur, ...row }; toast(row.rs_on ? `Relatório semanal ligado: ${RS_DIAS[dia].toLowerCase()} às ${hora}.` : 'Relatório semanal desligado.'); render(); })
+        .catch(e => { const m = Cloud.message(e); setMsg(f, /rs_|column|schema cache/i.test(m) ? 'O relatório semanal ainda está sendo ativado no servidor.' : m); });
     },
     boSave(f) {
       const E = f.elements, hora = E.hora.value || '20:30', fone = (E.fone.value || '').replace(/\D/g, '');

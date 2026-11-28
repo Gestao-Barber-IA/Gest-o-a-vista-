@@ -24,9 +24,16 @@ function igual(a: string, b: string) {
 // Ofertas no final do agendamento (upsell): até 6, só com texto e serviço preenchidos.
 const upsellCfg = (i: any) => (Array.isArray(i.upsell) ? i.upsell : []).filter((o: any) => o && o.texto && o.servicos).slice(0, 6)
   .map((o: any) => ({ texto: String(o.texto).slice(0, 60), valor: Math.max(0, Math.min(9999, Number(o.valor) || 0)), servicos: String(o.servicos).slice(0, 160), quando: String(o.quando || "").slice(0, 120), semTempo: o.semTempo === true }));
+// Relatório semanal da equipe (cada profissional recebe o dele; o dono recebe o resumo). teste = "Enviar teste para mim".
+const semanalCfg = (i: any) => {
+  const teste = !!(i.rs_teste_req && (!i.rs_teste_done || new Date(i.rs_teste_req) > new Date(i.rs_teste_done)));
+  if (!i.rs_on && !teste) return null;
+  const dono = String(i.fb_dono || i.bo_phone || i.ia_report_phone || "").replace(/\D/g, "").slice(0, 15);
+  return { ligado: !!i.rs_on, dia: Math.max(0, Math.min(6, Number(i.rs_dia) || 0)), hora: /^\d{2}:\d{2}$/.test(i.rs_hora || "") ? i.rs_hora : "19:00", dono, teste: teste ? String(i.rs_teste_req) : "" };
+};
 // Configuração da Sofia (atendente IA) que vai para o servidor.
 const sofiaCfg = (i: any) => ({ nome: String(i.ia_name || "Sofia").slice(0, 40), modelo: i.ia_model || "claude-sonnet-5-5", janelas: i.ia_hours || null, pausa: Number(i.ia_pause) || 60,
-  notas: String(i.ia_notes || "").slice(0, 8000), avisar: String(i.ia_report_phone || "").replace(/\D/g, "").slice(0, 15), alerta: String(i.ia_alert_phone || "").replace(/\D/g, "").slice(0, 15), critica: String(i.fb_dono || "").replace(/\D/g, "").slice(0, 15), nomes: i.names || {},
+  notas: String(i.ia_notes || "").slice(0, 8000), avisar: String(i.ia_report_phone || "").replace(/\D/g, "").slice(0, 15), alerta: String(i.ia_alert_phone || "").replace(/\D/g, "").slice(0, 15), critica: String(i.fb_dono || "").replace(/\D/g, "").slice(0, 15), semanal: semanalCfg(i), nomes: i.names || {},
   // Artes (imagens) que a Sofia pode enviar, com a pergunta depois e o retorno de 15 minutos.
   upsell: upsellCfg(i),
   artes: (Array.isArray(i.ia_arts) ? i.ia_arts : []).filter((a: any) => a && a.url && a.nome).slice(0, 6)
@@ -81,6 +88,47 @@ async function dadosDoMes(db: any, cid: string, ym: string) {
   const st = co?.settings || {}, metaM = ((st.houseGoalsM || {})[ym] || {}).fat, meta = Number(metaM > 1000 ? metaM : (st.houseGoals || {}).fat) || null;
   return { barbearia: co?.name || "", mes: ym, mes_anterior: ant, meta_faturamento: meta, atual: resumo(ym), anterior: resumo(ant),
     equipe_ativa: (bs || []).filter((b: any) => b.active !== false).map((b: any) => b.name) };
+}
+// Relatório semanal da equipe: números de cada profissional na semana (7 dias até `ate`), na anterior e no mês,
+// com a meta do mês, a posição na equipe (sem os nomes dos outros) e os elogios/críticas que a atendente registrou.
+async function dadosDaSemana(db: any, cid: string, ate: string) {
+  const dia = (iso: string, n: number) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const de = dia(ate, -6), deAnt = dia(ate, -13), ateAnt = dia(ate, -7), mes = ate.slice(0, 7) + "-01", ini = deAnt < mes ? deAnt : mes;
+  const [{ data: co }, { data: bs }, { data: profs }, { data: ent }, { data: ev }, { data: it }] = await Promise.all([
+    db.from("companies").select("name, settings").eq("id", cid).maybeSingle(),
+    db.from("barbers").select("id, name, active, role").eq("company_id", cid),
+    db.from("profiles").select("barber_id, phone, status").eq("company_id", cid),
+    db.from("entries").select("barber_id, date, data").eq("company_id", cid).gte("date", ini).lte("date", ate).limit(20000),
+    db.from("ia_eventos").select("em, tipo, dados").eq("company_id", cid).in("tipo", ["elogio", "critica"]).gte("em", de + "T00:00:00-03:00").lte("em", ate + "T23:59:59-03:00").limit(500),
+    db.from("integrations").select("rs_sem").eq("company_id", cid).maybeSingle(),
+  ]);
+  const st: any = co?.settings || {}, goals = st.goals || {}, sem = new Set((Array.isArray(it?.rs_sem) ? it.rs_sem : []).map(String));
+  const fone = new Map((profs || []).filter((p: any) => p.barber_id && p.phone && p.status !== "bloqueado").map((p: any) => [String(p.barber_id), String(p.phone).replace(/\D/g, "")]));
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+  const soma = (id: string, a: string, b: string) => {
+    const t = { faturamento: 0, clientes: 0, servicos: 0, produtos: 0, valor_produtos: 0, maior_comanda: 0, horas: 0, comissao: 0, dias: 0, dias_com_comissao: 0 };
+    for (const e of ent || []) { if (String(e.barber_id) !== id || e.date < a || e.date > b) continue; const d: any = e.data || {}, f = Number(d.fat) || 0;
+      t.faturamento += f; t.clientes += Number(d.cli) || 0; t.servicos += Number(d.serv) || 0; t.produtos += Number(d.prod) || 0; t.valor_produtos += Number(d.prodV) || 0;
+      t.maior_comanda = Math.max(t.maior_comanda, Number(d.comanda) || 0); t.horas += Number(d.hOcup) || 0;
+      if (f > 0) { t.dias++; if (d.comis !== undefined && d.comis !== null) { t.dias_com_comissao++; t.comissao += Number(d.comis) || 0; } } }
+    return { ...t, faturamento: r2(t.faturamento), valor_produtos: r2(t.valor_produtos), horas: Math.round(t.horas * 10) / 10, comissao: r2(t.comissao),
+      comissao_completa: t.dias > 0 && t.dias_com_comissao === t.dias, ticket: t.clientes ? r2(t.faturamento / t.clientes) : 0 };
+  };
+  const ativos = (bs || []).filter((b: any) => b.active !== false && !/recep/i.test(String(b.role || "")));
+  const prim = (n: string) => String(n || "").trim().split(/\s+/)[0].toLowerCase();
+  const lista = ativos.map((b: any) => {
+    const id = String(b.id), g = { ...(goals.team || {}), ...((goals.byBarber || {})[id] || {}) };
+    const evs = (ev || []).filter((x: any) => prim(x.dados?.profissional) === prim(b.name));
+    return { id, nome: b.name, fone: fone.get(id) || "", recebe: !sem.has(id), semana: soma(id, de, ate), semana_anterior: soma(id, deAnt, ateAnt), mes: soma(id, mes, ate),
+      meta_mes: { faturamento: Number(g.fat) || null, clientes: Number(g.cli) || null, produtos: Number(g.prod) || null, ticket: Number(g.ticket) || null },
+      elogios: evs.filter((x: any) => x.tipo === "elogio").map((x: any) => String(x.dados?.elogio || "").slice(0, 160)),
+      criticas: evs.filter((x: any) => x.tipo === "critica").length };
+  });
+  // Posição na equipe (1 = melhor) em faturamento, ticket e produtos, só entre quem trabalhou na semana.
+  const comMov = lista.filter((x: any) => x.semana.faturamento > 0);
+  for (const k of ["faturamento", "ticket", "produtos"]) { const ord = [...comMov].sort((a: any, b: any) => b.semana[k] - a.semana[k]); ord.forEach((x: any, i: number) => { x.posicao = x.posicao || {}; x.posicao[k] = i + 1; }); }
+  const [y, m] = ate.split("-").map(Number), fimMes = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { barbearia: co?.name || "", de, ate, de_anterior: deAnt, ate_anterior: ateAnt, dias_restantes_no_mes: fimMes - Number(ate.slice(8, 10)), equipe_com_movimento: comMov.length, profissionais: lista };
 }
 // Boletim do dono: texto do resumo do dia (faturamento lançado, atendente IA, confirmações, vagas, agenda cheia, planos).
 const brl = (v: number) => "R$ " + Math.round(v || 0).toLocaleString("pt-BR");
@@ -190,6 +238,11 @@ Deno.serve(async (req) => {
     return json({ pedidos: [] });
   }
   // Lembretes no WhatsApp: dados do dia de quem ligou os lembretes (checklist, agenda e telefones).
+  if (req.method === "GET" && url.searchParams.get("acao") === "semana") {
+    const cid = url.searchParams.get("empresa") || "", ate = url.searchParams.get("ate") || "";
+    if (!/^[0-9a-f-]{36}$/i.test(cid) || !/^\d{4}-\d{2}-\d{2}$/.test(ate)) return json({ erro: "Pedido inválido." }, 400);
+    return json({ ok: true, dados: await dadosDaSemana(db, cid, ate) });
+  }
   if (req.method === "GET" && url.searchParams.get("acao") === "mensal") {
     const cid = String(url.searchParams.get("empresa") || ""), ym = String(url.searchParams.get("ym") || "");
     if (!/^[0-9a-f-]{36}$/i.test(cid) || !/^\d{4}-\d{2}$/.test(ym)) return json({ erro: "Pedido inválido." }, 400);
@@ -198,7 +251,7 @@ Deno.serve(async (req) => {
   if (req.method === "GET" && url.searchParams.get("acao") === "lembretes") {
     const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
     const { data: ints, error } = await db.from("integrations")
-      .select("company_id, est_code, api_key, branch_code, pl_sem, oa_on, oa_daily, oa_text, cl_lead_pm, cl_pm_from, in_on, in_daily, in_min, in_beneficio, in_premio, in_text, ig_on, ig_token, rm_pedido, fc_agenda, srv_update_req, srv_update_done, bo_on, bo_hour, bo_phone, bo_sent_on, bo_force, ia_report_phone, ac_status, cf_status, ac_on, ac_limit, ac_daily, ac_days, ac_text, pl_on, pl_chat, pl_daily, pl_days, pl_plans, pl_text, cf_on, cf_hour, cf_second, cf_before, cf_text, cf_text2, fv_on, fv_per, fv_daily, fv_lead, fv_days, fv_text, wa_on, wa_hour, wa_min, wa_text, cl_on, cl_lead, cl_text, cl_reply, cl_numero, fb_on, fb_text, fb_reply, fb_pro_text, wb_on, wb_daily, wb_min_days, wb_max_days, wb_text, wb_gift, wb_gift_done, cl_status, cl_status_at, rt_on, rt_daily, rt_lead, rt_text, tt_on, tt_notify, tt_days, upsell, bd_on, bd_text, ia_on, ia_name, ia_model, ia_hours, ia_pause, ia_notes, ia_report_phone, ia_alert_phone, fb_dono, ia_arts, names").or("wa_on.eq.true,cl_on.eq.true,fb_on.eq.true,wb_on.eq.true,rt_on.eq.true,tt_on.eq.true,bd_on.eq.true,ia_on.eq.true");
+      .select("company_id, est_code, api_key, branch_code, pl_sem, oa_on, oa_daily, oa_text, cl_lead_pm, cl_pm_from, in_on, in_daily, in_min, in_beneficio, in_premio, in_text, ig_on, ig_token, rm_pedido, fc_agenda, srv_update_req, srv_update_done, bo_on, bo_hour, bo_phone, bo_sent_on, bo_force, ia_report_phone, ac_status, cf_status, ac_on, ac_limit, ac_daily, ac_days, ac_text, pl_on, pl_chat, pl_daily, pl_days, pl_plans, pl_text, cf_on, cf_hour, cf_second, cf_before, cf_text, cf_text2, fv_on, fv_per, fv_daily, fv_lead, fv_days, fv_text, wa_on, wa_hour, wa_min, wa_text, cl_on, cl_lead, cl_text, cl_reply, cl_numero, fb_on, fb_text, fb_reply, fb_pro_text, wb_on, wb_daily, wb_min_days, wb_max_days, wb_text, wb_gift, wb_gift_done, cl_status, cl_status_at, rt_on, rt_daily, rt_lead, rt_text, tt_on, tt_notify, tt_days, upsell, bd_on, bd_text, ia_on, ia_name, ia_model, ia_hours, ia_pause, ia_notes, ia_report_phone, ia_alert_phone, fb_dono, ia_arts, names, rs_on, rs_dia, rs_hora, rs_sem, rs_teste_req, rs_teste_done").or("wa_on.eq.true,cl_on.eq.true,fb_on.eq.true,wb_on.eq.true,rt_on.eq.true,tt_on.eq.true,bd_on.eq.true,ia_on.eq.true");
     if (error) return json({ erro: error.message }, 500);
     const { data: agc } = await db.from("ag_config").select("company_id, ativo");
     const agOn = new Set((agc || []).filter((x: any) => x.ativo).map((x: any) => x.company_id)), agUsa = new Set((agc || []).map((x: any) => x.company_id));
@@ -428,6 +481,12 @@ Deno.serve(async (req) => {
       const upd: any = { srv_version: v, srv_version_at: new Date().toISOString(), srv_msg: String(b.msg || "").slice(0, 200) || null };
       if (at && at.srv_update_req) upd.srv_update_done = new Date().toISOString();
       const { error } = await db.from("integrations").update(upd).eq("company_id", b.company_id);
+      return error ? json({ erro: error.message }, 500) : json({ ok: true });
+    }
+    if (b.acao === "rs_status") {
+      const up: any = { rs_status: String(b.status || "").slice(0, 400), rs_status_at: new Date().toISOString() };
+      if (b.teste) up.rs_teste_done = new Date().toISOString();
+      const { error } = await db.from("integrations").update(up).eq("company_id", b.company_id);
       return error ? json({ erro: error.message }, 500) : json({ ok: true });
     }
     if (b.acao === "bo_enviado") {
