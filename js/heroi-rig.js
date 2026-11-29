@@ -269,6 +269,10 @@
       // o tronco e os braços também estão virados e são espelhados junto
       if (rostoEsq && botaEsq) for (const k of ['tronco', 'braco', 'ante']) P[k] = espelha(P[k]);
       if (P.espada.h > P.espada.w) P.espada = gira90(P.espada);
+      // onde fica a ombreira no tronco pintado (centro do dourado na metade de cima): é ali que o braço encaixa
+      try { const t = P.tronco, q = t.c.getContext('2d').getImageData(0, 0, t.w, t.h).data; let sx = 0, sy = 0, n = 0;
+        for (let y = 0; y < t.h * 0.45; y++) for (let i = 0; i < t.w; i++) { const k = (y * t.w + i) * 4; if (q[k + 3] > 150 && q[k] > 150 && q[k + 1] > 95 && q[k + 2] < 90) { sx += i; sy += y; n++; } }
+        t.ombro = n > 30 ? { fx: sx / n / t.w, fy: sy / n / t.h } : null; } catch (e) { /* sem acesso aos pixels */ }
       for (const k of ['braco', 'ante', 'coxa', 'canela', 'pe']) P[k + 'T'] = Object.assign(escurece(P[k], 0.5), { larg: P[k].larg, centro: P[k].centro });
       return P;
     } catch (e) { return null; }
@@ -402,11 +406,17 @@
       membroS(cx, J.baseP, J.pesc, 6.2, 5.6, P.pele || '#6b4a3a', false);
       { const h = 21, w = P.cabeca.w * h / P.cabeca.h; cx.save(); cx.translate(J.pesc[0], J.pesc[1]); cx.rotate(J.cab); cx.drawImage(P.cabeca.c, -w * 0.45, -h * 0.92, w, h); cx.restore(); }
       // tronco: da cintura até o pescoço
-      { const h = (L.tronco + L.pesc + 1) * 1.18, w = Math.max(17, Math.min(23, P.tronco.w * h / P.tronco.h));
-        emDuasPartes(cx, J, () => cx.drawImage(P.tronco.c, -w * 0.5, -h * 0.94, w, h)); }
+      const hT = (L.tronco + L.pesc + 1) * 1.18, wT = Math.max(17, Math.min(23, P.tronco.w * hT / P.tronco.h));
+      // ombro da frente = ombreira pintada no tronco (no espaço do peito); o braço inteiro é levado para lá
+      { const om = P.tronco.ombro || { fx: 0.55, fy: 0.2 }, larg = 1 - Math.abs(J.torc) * 0.08;
+        const px = (-wT * 0.5 + om.fx * wT) * larg, py = -hT * 0.94 + om.fy * hT + ABD, c = Math.cos(J.trP), sn = Math.sin(J.trP);
+        const sh = [J.A[0] + px * c - py * sn, J.A[1] + px * sn + py * c], dx = sh[0] - J.oF[0], dy = sh[1] - J.oF[1];
+        for (const k of ['oF', 'cF', 'mF']) J[k] = [J[k][0] + dx, J[k][1] + dy]; }
+      // braço (parte de cima) por baixo do tronco: a ombreira do tronco cobre a junta, sem ombreira dupla
+      pecaOsso(cx, P.braco, J.oF, J.cF, 0.1, 10);
+      emDuasPartes(cx, J, () => cx.drawImage(P.tronco.c, -wT * 0.5, -hT * 0.94, wT, hT));
       pecaOsso(cx, P.coxa, J.Q, J.jF, 0.18, 13); bota(cx, P.canela, P.pe, J.jF, J.tF);
-      // braço da frente e espada
-      pecaOsso(cx, P.braco, J.oF, J.cF, 0.22, 11);
+      // antebraço e espada
       { const a = J.aEsp, comp = LAMINA + 10, h = Math.min(9, P.espada.h * comp / P.espada.w); cx.save(); cx.translate(J.mF[0], J.mF[1]); cx.rotate(Math.atan2(Math.cos(a), Math.sin(a))); cx.globalAlpha *= laminaVisivel(); cx.shadowColor = vis.cor; cx.shadowBlur = 10; cx.drawImage(P.espada.c, -comp * 0.16, -h / 2, comp, h); cx.restore(); }
       pecaOsso(cx, P.ante, J.cF, J.mF, 0.14, 9.5);
     }
