@@ -74,9 +74,17 @@
       energiaMax, energia: Math.max(0, energiaMax - usadas), metas };
   }
   function equipado(dados) { const e = { ...INICIAIS, ...((dados && dados.equip) || {}) }; return { arma: item(e.arma) || item('a0'), armadura: item(e.armadura) || item('r0'), capa: item(e.capa) || item('c0') }; }
+  // Nível de cada equipamento (melhorado com moedas): +15% do bônus do item por nível e um extra fixo por tipo.
+  const NIVEL_MAX_ITEM = 10, EXTRA_NIVEL = { arma: { atq: 2 }, armadura: { vida: 12 }, capa: { vel: 1 } };
+  const nivelItem = (dados, id) => Math.max(1, Math.min(NIVEL_MAX_ITEM, Number(((dados && dados.niveis) || {})[id]) || 1));
+  const custoMelhoria = (it, nv) => Math.round((it.preco ? (it.preco.m || it.preco.g * 8) : 160) * 0.3 * nv + 40 * nv);
   function atributos(nivel, dados) {
     const eq = equipado(dados), b = { atq: 0, vida: 0, crit: 0, vel: 0 };
-    for (const it of Object.values(eq)) for (const [k, v] of Object.entries(it.bonus || {})) b[k] = (b[k] || 0) + v;
+    for (const it of Object.values(eq)) {
+      const nv = nivelItem(dados, it.id);
+      for (const [k, v] of Object.entries(it.bonus || {})) b[k] = (b[k] || 0) + Math.round(v * (1 + 0.15 * (nv - 1)));
+      for (const [k, v] of Object.entries(EXTRA_NIVEL[it.tipo] || {})) b[k] = (b[k] || 0) + v * (nv - 1);
+    }
     return { atq: 10 + 2 * nivel + b.atq, vida: 100 + 10 * nivel + b.vida, crit: 5 + b.crit, vel: b.vel, eq };
   }
   const poder = (nivel, dados) => { const a = atributos(nivel, dados); return Math.round(a.atq * 4 + a.vida + a.crit * 3 + a.vel * 2); };
@@ -98,6 +106,22 @@
     return { g, xp, novas };
   }
   const BAUS = [{ em: 15, g: 30 }, { em: 30, g: 60 }];
+  // Dificuldades de cada fase: a Normal dá as estrelas; as outras abrem em sequência (Difícil pede 3★ na Normal)
+  // e dão gemas e XP só na primeira vitória em cada uma.
+  const DIFICULDADES = [
+    { nome: 'Normal', forca: 1, g: 0, xp: 0, cor: '#7fd3ff' },
+    { nome: 'Difícil', forca: 1.5, g: 10, xp: 40, cor: '#e2b04a' },
+    { nome: 'Extremo', forca: 2.1, g: 15, xp: 60, cor: '#4fd1c5' },
+    { nome: 'Pesadelo', forca: 2.9, g: 25, xp: 90, cor: '#b06bff' },
+    { nome: 'Inferno', forca: 3.9, g: 40, xp: 140, cor: '#ff4b3a' },
+  ];
+  const difFeita = (dados, mundo, fase) => { const v = (((dados || {}).dif || {})[mundo] || {})[fase]; return v == null ? (((dados.fases || {})[mundo] || {})[fase] > 0 ? 0 : -1) : Number(v); };
+  function difLivre(dados, mundo, fase, k) {
+    if (k === 0) return { ok: true };
+    if (k === 1) return (((dados.fases || {})[mundo] || {})[fase] || 0) >= 3 ? { ok: true } : { ok: false, por: 'Faça 3★ na Normal' };
+    return difFeita(dados, mundo, fase) >= k - 1 ? { ok: true } : { ok: false, por: 'Vença no ' + DIFICULDADES[k - 1].nome };
+  }
+  function recompensaDif(dados, mundo, fase, k) { if (!k) return { g: 0, xp: 0 }; return difFeita(dados, mundo, fase) >= k ? { g: 0, xp: 0 } : { g: DIFICULDADES[k].g, xp: DIFICULDADES[k].xp }; }
 
   // ---------- motor da fase (canvas) ----------
   // Ação em silhueta com "peso" de golpe: meia-lua, tremor, pausa de impacto, tinta, inimigos voando e essências.
@@ -152,7 +176,7 @@
 
     // --- estado da luta ---
     const A = o.atributos, eq = A.eq, mundoI = o.mundoI || 0, fase = o.fase, chefao = fase === FASES;
-    const dif = 1 + 0.12 * (fase - 1) + 0.35 * mundoI;
+    const dif = (1 + 0.12 * (fase - 1) + 0.35 * mundoI) * ((DIFICULDADES[o.dificuldade || 0] || DIFICULDADES[0]).forca);
     const COMP = chefao ? 1500 : 2300 + 180 * fase;
     const chao = () => H - 104 * ESC;
     const HH = 112; // altura do herói (unidades do mundo)
@@ -707,5 +731,112 @@
   }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
 
-  window.Lendas = { VISUAIS, visualDe, JOGO_INICIO, ITENS, INICIAIS, HABILIDADES, RAR_COR, FASES, TEMPO, BAUS, item, meses, mundos, nivelDe, xpDoNivel, carteira, equipado, atributos, poder, possui, estrelasDe, recompensa, abrirFase };
+  // ---------- lobby: o herói no pedestal, dentro da barbearia ----------
+  // Cenário desenhado no próprio jogo: parede com espelhos de camarim, cadeiras de barbeiro, poste listrado girando,
+  // prateleira de produtos, piso xadrez com reflexo, o logo da barbearia aceso na parede e um foco de luz no pedestal.
+  function lobby(cv, o) {
+    const cx = cv.getContext('2d'), vis = o.visual || VISUAIS[0];
+    const rigOp = { corpo: null, perfil: null, pecas: null, visual: vis, eq: atributos(o.nivel || 1, o.dados).eq };
+    const rig = window.HeroiRig ? window.HeroiRig.criar(rigOp) : null;
+    const carrega = url => new Promise(ok => { if (!url) return ok(null); const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => ok(im); im.onerror = () => ok(null); im.src = url; });
+    carrega(o.corpo).then(im => { rigOp.corpo = im; }); carrega(o.perfil).then(im => { rigOp.perfil = im; }); carrega(o.pecas).then(im => { rigOp.pecas = im; });
+    let logo = null; carrega(o.logo).then(im => { logo = im; });
+    let W = 0, H = 0, raf = 0, ult = performance.now(), t = 0, golpe = -1, combo = 0, vivo = true;
+    const pelos = Array.from({ length: 26 }, (_, i) => ({ x: Math.random(), y: Math.random(), v: 0.02 + Math.random() * 0.05, r: Math.random() * 6, l: 3 + Math.random() * 5 }));
+    function tam() { const r = cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1); W = r.width; H = r.height; cv.width = Math.max(1, W * dpr); cv.height = Math.max(1, H * dpr); cx.setTransform(dpr, 0, 0, dpr, 0, 0); }
+    tam(); window.addEventListener('resize', tam);
+    const toque = () => { if (golpe < 0) { golpe = 0; combo = 0; } else if (combo < 4) combo = Math.max(combo, Math.floor(golpe / 0.4) + 1); };
+    cv.addEventListener('pointerdown', toque);
+    function cadeira(x, base, s, cor) {
+      cx.fillStyle = cor; // encosto, assento, braços, coluna cromada e base
+      cx.beginPath(); cx.moveTo(x - 22 * s, base - 70 * s); cx.quadraticCurveTo(x - 24 * s, base - 108 * s, x, base - 110 * s); cx.quadraticCurveTo(x + 24 * s, base - 108 * s, x + 22 * s, base - 70 * s); cx.closePath(); cx.fill();
+      cx.fillRect(x - 30 * s, base - 72 * s, 60 * s, 14 * s); cx.fillRect(x - 34 * s, base - 84 * s, 8 * s, 18 * s); cx.fillRect(x + 26 * s, base - 84 * s, 8 * s, 18 * s);
+      cx.fillStyle = '#5c6066'; cx.fillRect(x - 4 * s, base - 58 * s, 8 * s, 46 * s); cx.beginPath(); cx.ellipse(x, base - 10 * s, 26 * s, 7 * s, 0, 0, 7); cx.fill();
+      cx.fillStyle = 'rgba(255,255,255,.12)'; cx.fillRect(x - 3 * s, base - 58 * s, 2 * s, 46 * s);
+    }
+    function cena() {
+      const chao = H * 0.74, s = H / 400;
+      // parede
+      const pg = cx.createLinearGradient(0, 0, 0, chao); pg.addColorStop(0, '#120d0a'); pg.addColorStop(1, '#2a1e16'); cx.fillStyle = pg; cx.fillRect(0, 0, W, chao);
+      cx.strokeStyle = 'rgba(0,0,0,.35)'; cx.lineWidth = 1; for (let y = 10; y < chao * 0.55; y += 14 * s) { cx.beginPath(); cx.moveTo(0, y); cx.lineTo(W, y); cx.stroke(); } // tijolinho
+      cx.fillStyle = '#1a120c'; cx.fillRect(0, chao * 0.62, W, chao * 0.38); // lambri de madeira
+      cx.strokeStyle = 'rgba(232,181,60,.35)'; cx.lineWidth = 2 * s; cx.beginPath(); cx.moveTo(0, chao * 0.62); cx.lineTo(W, chao * 0.62); cx.stroke();
+      for (let x = 20 * s; x < W; x += 60 * s) { cx.strokeStyle = 'rgba(0,0,0,.4)'; cx.strokeRect(x, chao * 0.66, 48 * s, chao * 0.28); }
+      // espelhos de camarim com lâmpadas, e cadeiras na frente
+      const n = Math.max(2, Math.round(W / (210 * s))), passo = W / n;
+      for (let i = 0; i < n; i++) {
+        const mx = passo * (i + 0.5), mw = 92 * s, mh = 120 * s, my = chao * 0.12;
+        if (Math.abs(mx - W * 0.5) < 70 * s) continue; // o centro fica para o logo
+        const eg = cx.createLinearGradient(mx - mw / 2, my, mx + mw / 2, my + mh); eg.addColorStop(0, '#3b4a52'); eg.addColorStop(0.5, '#1a2227'); eg.addColorStop(1, '#2c383f');
+        cx.fillStyle = '#0a0806'; cx.fillRect(mx - mw / 2 - 8 * s, my - 8 * s, mw + 16 * s, mh + 16 * s); cx.fillStyle = eg; cx.fillRect(mx - mw / 2, my, mw, mh);
+        cx.fillStyle = 'rgba(255,255,255,.07)'; cx.beginPath(); cx.moveTo(mx - mw / 2 + 10 * s, my); cx.lineTo(mx - mw / 2 + 34 * s, my); cx.lineTo(mx - mw / 2 + 4 * s, my + mh); cx.lineTo(mx - mw / 2, my + mh); cx.fill();
+        for (let k = 0; k < 5; k++) for (const lado of [-1, 1]) { const by = my + 6 * s + k * (mh - 12 * s) / 4, bx = mx + lado * (mw / 2 + 4 * s), acesa = 0.75 + 0.25 * Math.sin(t * 2 + i + k); const g = cx.createRadialGradient(bx, by, 0, bx, by, 9 * s); g.addColorStop(0, `rgba(255,236,190,${acesa})`); g.addColorStop(1, 'rgba(255,200,120,0)'); cx.fillStyle = g; cx.fillRect(bx - 9 * s, by - 9 * s, 18 * s, 18 * s); }
+        cadeira(mx, chao + 4 * s, s * 0.95, '#0b0b0d');
+      }
+      // prateleira com produtos
+      cx.fillStyle = '#2b1d12'; cx.fillRect(W * 0.03, chao * 0.52, W * 0.16, 4 * s);
+      for (let k = 0; k < 6; k++) { const px = W * 0.035 + k * W * 0.026, ph = (14 + (k % 3) * 6) * s; cx.fillStyle = ['#c9a227', '#3a6ea5', '#8a2b2b', '#d8d8d8'][k % 4]; cx.fillRect(px, chao * 0.52 - ph, 9 * s, ph); cx.fillStyle = 'rgba(255,255,255,.25)'; cx.fillRect(px + 1.5 * s, chao * 0.52 - ph + 2 * s, 2 * s, ph - 4 * s); }
+      // poste de barbeiro girando
+      { const px = W * 0.93, py = chao * 0.18, ph = 110 * s, pw = 18 * s;
+        cx.save(); cx.beginPath(); cx.rect(px - pw / 2, py, pw, ph); cx.clip(); cx.fillStyle = '#f4f4f4'; cx.fillRect(px - pw / 2, py, pw, ph);
+        for (let k = -8; k < 14; k++) { const yy = py + ((k * 16 * s + t * 30 * s) % (ph + 64 * s)) - 32 * s; cx.fillStyle = k % 2 ? '#c8202a' : '#1f4fa8'; cx.beginPath(); cx.moveTo(px - pw / 2, yy); cx.lineTo(px + pw / 2, yy - 14 * s); cx.lineTo(px + pw / 2, yy - 8 * s); cx.lineTo(px - pw / 2, yy + 6 * s); cx.fill(); }
+        cx.restore(); cx.fillStyle = '#c9a227'; cx.fillRect(px - pw / 2 - 3 * s, py - 8 * s, pw + 6 * s, 8 * s); cx.fillRect(px - pw / 2 - 3 * s, py + ph, pw + 6 * s, 8 * s); }
+      // logo da barbearia aceso na parede (moldura dourada com brilho)
+      { const lx = W * 0.5, ly = chao * 0.3, r = Math.min(62 * s, H * 0.17);
+        const halo = cx.createRadialGradient(lx, ly, r * 0.6, lx, ly, r * 2.2); halo.addColorStop(0, 'rgba(232,181,60,.35)'); halo.addColorStop(1, 'rgba(232,181,60,0)'); cx.fillStyle = halo; cx.fillRect(lx - r * 2.3, ly - r * 2.3, r * 4.6, r * 4.6);
+        cx.save(); cx.beginPath(); cx.arc(lx, ly, r, 0, 7); cx.clip(); cx.fillStyle = '#0b0b0b'; cx.fillRect(lx - r, ly - r, 2 * r, 2 * r); if (logo) cx.drawImage(logo, lx - r, ly - r, 2 * r, 2 * r); cx.restore();
+        cx.strokeStyle = '#e8b53c'; cx.lineWidth = 3 * s; cx.shadowColor = '#ffcf6b'; cx.shadowBlur = 14; cx.beginPath(); cx.arc(lx, ly, r + 2 * s, 0, 7); cx.stroke(); cx.shadowBlur = 0;
+        if (o.nomeCasa) { cx.font = `800 ${Math.round(14 * s)}px Archivo, sans-serif`; cx.textAlign = 'center'; cx.fillStyle = '#f2d48a'; cx.shadowColor = '#ffb84a'; cx.shadowBlur = 10; cx.fillText(o.nomeCasa.toUpperCase(), lx, ly + r + 22 * s); cx.shadowBlur = 0; } }
+      // piso xadrez em perspectiva com reflexo
+      const fg = cx.createLinearGradient(0, chao, 0, H); fg.addColorStop(0, '#1c1c1e'); fg.addColorStop(1, '#070708'); cx.fillStyle = fg; cx.fillRect(0, chao, W, H - chao);
+      for (let r = 0; r < 7; r++) {
+        const y0 = chao + (H - chao) * Math.pow(r / 7, 1.6), y1 = chao + (H - chao) * Math.pow((r + 1) / 7, 1.6), cols = 16;
+        for (let c = -cols; c < cols * 2; c++) {
+          if ((r + c) % 2) continue;
+          const k0 = 1 + r * 0.25, k1 = 1 + (r + 1) * 0.25, cxw = W / cols;
+          const xa = W / 2 + (c * cxw - W / 2) * k0, xb = W / 2 + ((c + 1) * cxw - W / 2) * k0, xc = W / 2 + ((c + 1) * cxw - W / 2) * k1, xd = W / 2 + (c * cxw - W / 2) * k1;
+          cx.fillStyle = 'rgba(225,225,220,.13)'; cx.beginPath(); cx.moveTo(xa, y0); cx.lineTo(xb, y0); cx.lineTo(xc, y1); cx.lineTo(xd, y1); cx.fill();
+        }
+      }
+    }
+    function pedestal(px, py, s) {
+      const g = cx.createRadialGradient(px, py, 0, px, py, 120 * s); g.addColorStop(0, vis.cor + '55'); g.addColorStop(1, vis.cor + '00'); cx.fillStyle = g; cx.beginPath(); cx.ellipse(px, py, 120 * s, 34 * s, 0, 0, 7); cx.fill();
+      cx.fillStyle = '#0d0d10'; cx.beginPath(); cx.ellipse(px, py + 14 * s, 74 * s, 20 * s, 0, 0, 7); cx.fill(); cx.fillRect(px - 74 * s, py, 148 * s, 14 * s);
+      const tg = cx.createLinearGradient(px - 70 * s, 0, px + 70 * s, 0); tg.addColorStop(0, '#26272c'); tg.addColorStop(0.5, '#4a4c54'); tg.addColorStop(1, '#1d1e22'); cx.fillStyle = tg; cx.beginPath(); cx.ellipse(px, py, 74 * s, 20 * s, 0, 0, 7); cx.fill();
+      cx.strokeStyle = '#e8b53c'; cx.lineWidth = 2 * s; cx.beginPath(); cx.ellipse(px, py, 74 * s, 20 * s, 0, 0, 7); cx.stroke();
+      const pulso = 0.55 + Math.sin(t * 2.4) * 0.25; cx.strokeStyle = vis.brilho; cx.globalAlpha = pulso; cx.lineWidth = 3 * s; cx.shadowColor = vis.cor; cx.shadowBlur = 16;
+      cx.beginPath(); cx.ellipse(px, py, 52 * s, 13 * s, 0, t * 0.6, t * 0.6 + 4.4); cx.stroke(); cx.globalAlpha = 1; cx.shadowBlur = 0;
+    }
+    function quadro(agora) {
+      if (!vivo) return;
+      if (!cv.isConnected) { vivo = false; window.removeEventListener('resize', tam); return; } // saiu da tela
+      const dt = Math.min(0.05, (agora - ult) / 1000); ult = agora; t += dt;
+      if (!W || !H) tam();
+      cena();
+      const s = H / 400, px = W * 0.5, py = H * 0.86;
+      // foco de luz de cima no pedestal
+      cx.save(); cx.globalCompositeOperation = 'lighter'; const fl = cx.createLinearGradient(0, 0, 0, py); fl.addColorStop(0, 'rgba(255,230,180,0)'); fl.addColorStop(1, 'rgba(255,230,180,.16)'); cx.fillStyle = fl;
+      cx.beginPath(); cx.moveTo(px - 30 * s, 0); cx.lineTo(px + 30 * s, 0); cx.lineTo(px + 110 * s, py); cx.lineTo(px - 110 * s, py); cx.fill(); cx.restore();
+      pedestal(px, py, s);
+      // herói: parado; tocando, faz um combo
+      if (rig) {
+        let atq = -1, cb = 0;
+        if (golpe >= 0) { golpe += dt; const i = Math.floor(golpe / 0.4); if (i > combo) { golpe = -1; } else { atq = (golpe % 0.4) / 0.4; cb = i; } }
+        rig.atualiza(dt, { mov: false, noChao: true, vy: 0, atq, combo: cb, dash: false, giro: -1, aereo: -1, ferido: false, vitoria: false });
+        rig.desenha(cx, { x: px, y: py - 6 * s, s: s * 1.55, d: 1, rot: 0, dt, atacando: atq >= 0 });
+        rig.desenhaRastro(cx);
+      }
+      // fios de cabelo flutuando na luz
+      cx.save(); cx.globalCompositeOperation = 'lighter';
+      for (const p of pelos) { p.y += p.v * dt; p.r += dt; if (p.y > 1) { p.y = 0; p.x = Math.random(); } const x = W * 0.5 + (p.x - 0.5) * 220 * s + Math.sin(p.r) * 8 * s, y = p.y * py; cx.strokeStyle = 'rgba(255,230,180,.35)'; cx.lineWidth = 1; cx.beginPath(); cx.moveTo(x, y); cx.lineTo(x + Math.cos(p.r) * p.l * s, y + Math.sin(p.r) * p.l * s); cx.stroke(); }
+      cx.restore();
+      // vinheta
+      const v = cx.createRadialGradient(W / 2, H * 0.6, H * 0.35, W / 2, H * 0.6, W * 0.75); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.65)'); cx.fillStyle = v; cx.fillRect(0, 0, W, H);
+      raf = requestAnimationFrame(quadro);
+    }
+    raf = requestAnimationFrame(quadro);
+    return { parar() { vivo = false; cancelAnimationFrame(raf); window.removeEventListener('resize', tam); cv.removeEventListener('pointerdown', toque); }, golpe: toque };
+  }
+
+  window.Lendas = { VISUAIS, visualDe, JOGO_INICIO, ITENS, INICIAIS, HABILIDADES, RAR_COR, FASES, TEMPO, BAUS, item, meses, mundos, nivelDe, xpDoNivel, carteira, equipado, atributos, poder, possui, estrelasDe, recompensa, abrirFase, lobby, DIFICULDADES, difFeita, difLivre, recompensaDif, nivelItem, custoMelhoria, NIVEL_MAX_ITEM };
 })();
