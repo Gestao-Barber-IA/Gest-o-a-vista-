@@ -506,7 +506,10 @@
       const alpha = pisca ? 0.45 : 1;
       // quadro do vídeo (andar/golpe) ou herói ilustrado ou silhueta
       if (rig) {
-        const est = { mov: !!(tecla.dir || tecla.esq) && heroi.atq <= 0, noChao: heroi.noChao, vy: heroi.vy, atq: heroi.atq > 0 ? 1 - heroi.atq / heroi.atqDur : -1, combo: heroi.combo,
+        // olhar: ângulo até o inimigo vivo mais próximo à frente (cabeça mira nele)
+        let olha = 0, perto = 1e9;
+        for (const e of inimigos) { if (e.morto) continue; const dx = (e.x - heroi.x) * heroi.dir; if (dx < -20 || dx > 460 || dx >= perto) continue; perto = dx; const ey = e.voa ? e.y : e.y - e.r * 1.2; olha = Math.atan2(ey - (heroi.y - 98), Math.max(60, dx)); }
+        const est = { olha, mov: !!(tecla.dir || tecla.esq) && heroi.atq <= 0, noChao: heroi.noChao, vy: heroi.vy, atq: heroi.atq > 0 ? 1 - heroi.atq / heroi.atqDur : -1, combo: heroi.combo,
           aereo: heroi.aereo > 0 ? 1 - heroi.aereo / heroi.aereoDur : -1, dash: heroi.dash > 0, giro: heroi.giro > 0 ? 1 - heroi.giro / 0.5 : -1, ferido: heroi.inv > 0.42 && heroi.dash <= 0, vitoria: !!(fim && fim.venceu) };
         rig.atualiza(dtq, est);
         const sr = s * 1.18; // herói um pouco maior, como na referência
