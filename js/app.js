@@ -7811,15 +7811,44 @@ Content-Type: application/json</pre>
     if (c.url) return `<span class="${cls} lg-crop" style="background-image:url('${esc(c.url)}')"></span>`;
     return `<span class="${cls}">${gmAvatar(bid) ? `<img src="${esc(gmAvatar(bid))}" alt="">` : esc((b.name || '?')[0])}</span>`;
   }
+  // Vídeo do herói (fal.ai): monta a imagem do palco (céu do visual + herói) no próprio app e pede os 2 vídeos.
+  function gmVideo(bid, n) { const p = gmPerfis()[bid] || {}; return ((p.avatar_video || {})[n]) || {}; }
+  function gmPalcoImagem(url, v) {
+    return new Promise((ok, falha) => {
+      const im = new Image(); im.crossOrigin = 'anonymous';
+      im.onload = () => {
+        const W = 1080, H = 1440, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d');
+        const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, v.ceu[0]); g.addColorStop(0.55, v.ceu[1]); g.addColorStop(1, v.ceu[2]); x.fillStyle = g; x.fillRect(0, 0, W, H);
+        x.save(); x.translate(W / 2, H * 0.62); x.fillStyle = 'rgba(255,255,255,.13)'; for (let k = 0; k < 24; k++) { x.rotate(Math.PI / 12); x.beginPath(); x.moveTo(0, 0); x.lineTo(3000, -160); x.lineTo(3000, 160); x.fill(); } x.restore();
+        const a = x.createRadialGradient(W / 2, H * 0.58, 40, W / 2, H * 0.58, W * 0.55); a.addColorStop(0, v.cor + 'aa'); a.addColorStop(1, v.cor + '00'); x.fillStyle = a; x.fillRect(0, 0, W, H);
+        x.fillStyle = 'rgba(0,0,0,.28)'; x.beginPath(); x.ellipse(W / 2, H * 0.935, W * 0.22, 22, 0, 0, 7); x.fill();
+        const h = H * 0.84, w = im.width * h / im.height; x.drawImage(im, (W - w) / 2, H * 0.935 - h, w, h);
+        try { ok(cv.toDataURL('image/jpeg', 0.9)); } catch (e) { falha(e); }
+      };
+      im.onerror = () => falha(new Error('Não consegui abrir a imagem do herói.')); im.src = url + (url.includes('?') ? '&' : '?') + 'cors=1';
+    });
+  }
+  function gmVidAcompanhar() {
+    if (ui.gmVidTimer || !Cloud.enabled) return;
+    const pend = Object.entries(gmPerfis()).flatMap(([bid, p]) => Object.entries(p.avatar_video || {}).filter(([, v]) => v && v.gerando).map(([n]) => [bid, Number(n)]));
+    if (!pend.length) return;
+    ui.gmVidTimer = setTimeout(async () => {
+      ui.gmVidTimer = null;
+      for (const [bid, n] of pend) { try { const r = await Cloud.game.video({ acao: 'status', barber_id: bid, tier: n }); const p = gmPerfis(); p[bid] = { ...(p[bid] || {}), ...(r || {}) }; const v = gmVideo(bid, n); if (v.parado && v.golpe) toast('🎬 Vídeo do herói pronto!'); else if (!v.gerando) toast('O vídeo não foi gerado: ' + Object.values(v.jobs || {}).map(j => j && j.erro).filter(Boolean)[0], 7000, 'alert'); } catch (e) { /* tenta de novo */ } }
+      if ((location.hash || '').includes('game')) render();
+    }, 20000);
+  }
   function gmPalco(bid, c, meu) {
     const co = gmCorpo(bid, c.nivel), v = co.v, b = barberById(bid), p = gmPerfis()[bid] || {};
-    const falta = !co.atual, gerando = (ui.gmGerando || {})[bid];
+    const falta = !co.atual, gerando = (ui.gmGerando || {})[bid], vid = co.url ? gmVideo(bid, co.n) : {}; gmVidAcompanhar();
     const pode = meu && Cloud.enabled && p.avatar_ok && b && b.photo;
     const parts = Array.from({ length: 14 }, (_, i) => `<i style="left:${(i * 37) % 100}%;animation-delay:${(i * 0.43) % 4}s;animation-duration:${3 + (i % 4)}s"></i>`).join('');
-    return `<div class="lg-palco lg-v${v.n}" style="--c:${v.cor};--b:${v.brilho};--c0:${v.ceu[0]};--c1:${v.ceu[1]};--c2:${v.ceu[2]}">
+    return `<div class="lg-palco lg-v${v.n}${vid.parado ? ' lg-com-video' : ''}" style="--c:${v.cor};--b:${v.brilho};--c0:${v.ceu[0]};--c1:${v.ceu[1]};--c2:${v.ceu[2]}">
       <div class="lg-raios"></div><div class="lg-parts">${parts}</div><div class="lg-aura"></div><div class="lg-chao"></div>
-      ${co.url ? `<img class="lg-corpo" src="${esc(co.url)}" alt="Herói de ${esc(b.name)}" data-action="gmGolpe">` : `<div class="lg-sem">${b && b.photo ? `<img src="${esc(b.photo)}" alt="">` : ''}<span>Herói ainda sem ilustração</span></div>`}
-      <span class="lg-vis">${esc(v.nome)}</span>
+      ${vid.parado ? `<video class="lg-video" src="${esc(vid.parado)}" ${vid.palco ? `poster="${esc(vid.palco)}"` : ''} autoplay muted loop playsinline data-action="gmGolpeVideo"></video>${vid.golpe ? `<video class="lg-video lg-video-golpe" src="${esc(vid.golpe)}" muted playsinline preload="auto" hidden></video>` : ''}`
+        : co.url ? `<img class="lg-corpo" src="${esc(co.url)}" alt="Herói de ${esc(b.name)}" data-action="gmGolpe">` : `<div class="lg-sem">${b && b.photo ? `<img src="${esc(b.photo)}" alt="">` : ''}<span>Herói ainda sem ilustração</span></div>`}
+      <span class="lg-vis">${esc(v.nome)}${vid.parado ? ' · toque no herói' : ''}</span>
+      ${!falta && co.url && !vid.parado ? (vid.gerando ? '<span class="lg-novo lg-novo-off">🎬 Animando o herói… (2 a 5 minutos)</span>' : pode ? `<button type="button" class="lg-novo" data-action="gmVidGerar" data-id="${esc(bid)}" data-tier="${co.n}">🎬 Animar meu herói (vídeo)</button>` : '') : ''}
       ${falta ? (gerando ? '<span class="lg-novo">Criando o seu herói… (até 1 minuto)</span>' : pode ? `<button type="button" class="lg-novo" data-action="gmAvGerar" data-id="${esc(bid)}" data-tier="${v.n}">✨ ${co.url ? 'Novo visual desbloqueado: ' + esc(v.nome) + '! Criar agora' : 'Criar o meu herói'}</button>` : meu && !p.avatar_ok ? '<span class="lg-novo lg-novo-off">Peça ao gestor para autorizar a sua ilustração</span>' : '') : ''}
     </div>`;
   }
@@ -7915,7 +7944,10 @@ Content-Type: application/json</pre>
         return `<div class="lg-avrow"><span class="lg-mini">${b.photo ? `<img src="${esc(b.photo)}" alt="">` : esc(b.name[0])}</span>
         <span class="lg-rn">${esc(b.name)}<small>nível ${nv} · ${esc(LG().visualDe(nv).nome)}${!b.photo ? ' · sem foto no cadastro' : ''}${g ? ' · gerando…' : ''}</small></span>
         <label class="check"><input type="checkbox" data-change="gmAvOk" data-id="${esc(b.id)}" ${p.avatar_ok ? 'checked' : ''}><span>Autorizou</span></label>
-        <div class="lg-tiers">${LG().VISUAIS.map(v => `<button type="button" class="lg-tier" style="--c:${v.cor}" data-action="gmAvGerar" data-id="${esc(b.id)}" data-tier="${v.n}" ${ok ? '' : 'disabled'} title="${cs[v.n] ? 'Gerar de novo: ' : 'Gerar: '}${esc(v.nome)}">${cs[v.n] ? `<span class="lg-crop" style="background-image:url('${esc(cs[v.n])}')"></span>` : '<b>+</b>'}<small>${v.n}</small></button>`).join('')}</div></div>`; }).join('')}</div>`;
+        <div class="lg-tiers">${LG().VISUAIS.map(v => `<button type="button" class="lg-tier" style="--c:${v.cor}" data-action="gmAvGerar" data-id="${esc(b.id)}" data-tier="${v.n}" ${ok ? '' : 'disabled'} title="${cs[v.n] ? 'Gerar de novo: ' : 'Gerar: '}${esc(v.nome)}">${cs[v.n] ? `<span class="lg-crop" style="background-image:url('${esc(cs[v.n])}')"></span>` : '<b>+</b>'}<small>${v.n}</small></button>`).join('')}</div>
+        <div class="lg-tiers">${LG().VISUAIS.filter(v => cs[v.n]).map(v => { const vd = (p.avatar_video || {})[v.n] || {}; return `<button type="button" class="lg-tier lg-tier-vid" style="--c:${v.cor}" data-action="gmVidGerar" data-id="${esc(b.id)}" data-tier="${v.n}" ${p.avatar_ok && !vd.gerando && !(ui.gmGerando || {})[b.id] ? '' : 'disabled'} title="${vd.parado ? 'Vídeo pronto (gerar de novo)' : vd.gerando ? 'Gerando o vídeo…' : 'Gerar o vídeo animado'}: ${esc(v.nome)}"><b>${vd.gerando ? '⏳' : vd.parado ? '✅' : '🎬'}</b><small>${v.n}</small></button>`; }).join('')}</div></div>`; }).join('')}
+      <label class="field lg-modelo"><span>Modelo do vídeo</span><select data-change="gmModelo"><option value="kling" ${(ui.gmModelo || 'kling') === 'kling' ? 'selected' : ''}>Kling 3.0 (melhor movimento, ~US$ 0,50 por vídeo)</option><option value="wan" ${ui.gmModelo === 'wan' ? 'selected' : ''}>Wan 2.6 (econômico, ~US$ 0,15 por vídeo)</option></select></label>
+      <p class="muted">🎬 = criar os 2 vídeos animados do visual (parado e golpe). Leva de 2 a 5 minutos; pode sair da tela que ele termina sozinho.</p></div>`;
   }
   function gmJogarFase(user, m, f) {
     const bid = gmEu(user); if (!bid) return;
@@ -9546,6 +9578,22 @@ Content-Type: application/json</pre>
         .catch(e => { const m = Cloud.message(e); toast(/srv_|column|schema cache/i.test(m) ? 'O botão ainda está sendo ativado no servidor.' : m); });
     },
     gmTab(el) { ui.gmTab = el.dataset.t; render(); },
+    gmVidGerar(el) {
+      const bid = el.dataset.id, n = Number(el.dataset.tier) || 1, p = gmPerfis()[bid] || {}, url = (p.avatar_corpo || {})[n];
+      if (!Cloud.enabled) return toast('Disponível com o app na nuvem.');
+      if (!url) return toast('Crie antes o herói ilustrado desse visual.');
+      if ((ui.gmGerando || {})[bid]) return;
+      ui.gmGerando = { ...(ui.gmGerando || {}), [bid]: true }; render();
+      gmPalcoImagem(url, Lendas.VISUAIS[n - 1]).then(palco => Cloud.game.video({ acao: 'gerar', barber_id: bid, tier: n, palco, modelo: ui.gmModelo || 'kling' }))
+        .then(r => { const pp = gmPerfis(); pp[bid] = { ...(pp[bid] || {}), ...(r || {}) }; toast('🎬 Animando o herói: leva de 2 a 5 minutos. Pode continuar usando o app.', 5000); })
+        .catch(e => toast(Cloud.message ? Cloud.message(e) : String(e.message || e), 7000, 'alert')).finally(() => { delete ui.gmGerando[bid]; render(); });
+    },
+    gmGolpeVideo(el) {
+      const g = el.parentElement.querySelector('.lg-video-golpe'); if (!g || !g.hidden) return;
+      g.hidden = false; g.currentTime = 0; el.style.visibility = 'hidden';
+      const volta = () => { g.hidden = true; el.style.visibility = ''; g.removeEventListener('ended', volta); };
+      g.addEventListener('ended', volta); g.play().catch(volta);
+    },
     gmGolpe(el) { el.classList.remove('lg-golpe'); void el.offsetWidth; el.classList.add('lg-golpe'); const pa = el.closest('.lg-palco'); if (pa) { pa.classList.remove('lg-flash'); void pa.offsetWidth; pa.classList.add('lg-flash'); } },
     gmLojaTab(el) { ui.gmLoja = el.dataset.t; render(); },
     gmJogar(el) { gmJogarFase(currentUser(), el.dataset.m, Number(el.dataset.f)); },
@@ -10978,6 +11026,7 @@ Content-Type: application/json</pre>
     },
     barberRole(el) { const b = barberById(el.dataset.id); if (!b) return; b.role = el.value.trim().slice(0, 60) || B().role; save(); toast('Função salva.'); },
     gmVer(el) { ui.gmVer = el.value; render(); },
+    gmModelo(el) { ui.gmModelo = el.value; },
     gmMundo(el) { ui.gmMundo = el.value; render(); },
     gmAvOk(el) {
       const bid = el.dataset.id, ok = !!el.checked, p = gmPerfis(); p[bid] = { ...(p[bid] || { barber_id: bid, dados: {} }), avatar_ok: ok };
