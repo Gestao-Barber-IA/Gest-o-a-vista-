@@ -7798,10 +7798,11 @@ Content-Type: application/json</pre>
   const gmEquipe = () => state.barbers.filter(x => x.active !== false && !isRecep(x.id));
   function gmCarteira(bid) {
     if (bid === GM_DONO) {
-      // Números do dono = média da equipe (para o herói evoluir no mesmo ritmo); energia cheia para testar.
+      // Números do dono = média da equipe (para o herói evoluir no mesmo ritmo); energia sem limite para testar.
       const eq = gmEquipe(), hoje = todayIso(), n = Math.max(1, eq.length);
       const media = (a, b2) => { const t = { fat: 0, cli: 0, serv: 0, prod: 0 }; for (const x of eq) { const s = window.GB.aggregate(state, x.id, { type: 'custom', start: a, end: b2 }); for (const k in t) t[k] += Number(s[k]) || 0; } for (const k in t) t[k] /= n; return t; };
       const c = LG().carteira({ hoje, dados: gmDados(bid), cliHoje: 30, somaMes: m => { const r = monthRange(m); return media(r.start, r.end < hoje ? r.end : hoje); }, metaFat: () => Number((state.goals && state.goals.team && state.goals.team.fat) || 0) });
+      c.energia = c.energiaMax; // herói de teste do dono: energia sem limite
       return c;
     }
     const hoje = todayIso(), ag = (a, b) => window.GB.aggregate(state, bid, { type: 'custom', start: a, end: b });
