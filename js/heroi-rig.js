@@ -160,11 +160,11 @@
       // manchas conectadas (com tolerância de 2px), com medidas de cor
       for (let p = 0; p < sw * sh; p++) {
         if (m[p] || d[p * 4 + 3] < 50) continue;
-        const e = { x0: sw, y0: sh, x1: 0, y1: 0, n: 0, pele: 0, peleX: 0, sx: 0, ouro: 0, quente: 0 }; pilha.push(p); m[p] = 1;
+        const e = { x0: sw, y0: sh, x1: 0, y1: 0, n: 0, pele: 0, peleX: 0, sx: 0, ouro: 0, quente: 0, pr: 0, pg: 0, pb: 0 }; pilha.push(p); m[p] = 1;
         while (pilha.length) {
           const q = pilha.pop(), qy = (q / sw) | 0, qx = q - qy * sw, k = q * 4, R = d[k], G = d[k + 1], B = d[k + 2]; e.n++; e.sx += qx;
           if (qx < e.x0) e.x0 = qx; if (qx > e.x1) e.x1 = qx; if (qy < e.y0) e.y0 = qy; if (qy > e.y1) e.y1 = qy;
-          if (R > 90 && R > G && G > B && B / R > 0.3 && G / R > 0.5 && G / R < 0.85) { e.pele++; e.peleX += qx; }
+          if (R > 90 && R > G && G > B && B / R > 0.3 && G / R > 0.5 && G / R < 0.85) { e.pele++; e.peleX += qx; e.pr += R; e.pg += G; e.pb += B; }
           if (R > 150 && G > 100 && B < 90 && G / R > 0.55) e.ouro++;
           if (R > 150 && G < 0.55 * R && B < 80) e.quente++;
           for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const nx = qx + dx, ny = qy + dy; if (nx < 0 || ny < 0 || nx >= sw || ny >= sh) continue; const v = ny * sw + nx; if (!m[v] && d[v * 4 + 3] >= 50) { m[v] = 1; pilha.push(v); } }
@@ -197,6 +197,7 @@
       // o rosto tem que olhar para a direita: se a pele estiver do lado esquerdo da cabeça, espelha
       const rostoEsq = (() => { const h = E.cabeca; return !!(h.pele && h.peleX / h.pele < h.sx / h.n); })();
       if (rostoEsq) P.cabeca = espelha(P.cabeca);
+      { const h = E.cabeca; if (h.pele) P.pele = `rgb(${Math.round(h.pr / h.pele * 0.82)},${Math.round(h.pg / h.pele * 0.78)},${Math.round(h.pb / h.pele * 0.78)})`; }
       // pernas: o bico do pé tem que apontar para a frente (direita); se o peso do pé estiver à esquerda, espelha
       const peEsq = e => { // compara o pé (linhas de baixo) com o cano (meio da peça): o bico é o lado que passa mais do cano
         const faixa = (y0, y1) => { let a = 1e9, b = -1, sx = 0, n = 0; for (let y = Math.round(y0); y <= Math.round(y1); y++) for (let i = e.x0; i <= e.x1; i++) if (d[(y * sw + i) * 4 + 3] > 120) { if (i < a) a = i; if (i > b) b = i; sx += i; n++; } return { a, b, c: n ? sx / n : 0, n }; };
@@ -235,6 +236,8 @@
     const OURO = '#e8b53c', TERNO = '#15171d', SOMBRA = '#08090c', BOTA = '#0b0c10';
     const arma = eq.arma || { forma: 'navalha', cor: '#cfd6dd' };
     let cabeca = null, pose = parado(0), t = 0, fase = 0, antesChao = true, amassa = 0, giroU = -1;
+    // cabeça com peso: ângulo próprio (no espaço do corpo), puxado por uma mola até o olhar desejado
+    const CAB = { a: 0, v: 0, atqAntes: -1, feridoAntes: false, aceno: 3 };
     let capa = null; const rastroLamina = [];
     let J = null; // juntas calculadas
 
@@ -247,13 +250,15 @@
       const sobe = pt => [pt[0], pt[1] + dy];
       const Q = sobe(q), tr = p.tronco;
       const ombro = soma(Q, [Math.sin(tr) * (L.tronco - 3), -Math.cos(tr) * (L.tronco - 3)]);
-      const pesc = soma(Q, [Math.sin(tr) * (L.tronco + L.pesc), -Math.cos(tr) * (L.tronco + L.pesc)]);
+      // pescoço: base no alto do tronco; dobra metade na base e metade na nuca, rumo ao ângulo da cabeça
+      const baseP = soma(Q, [Math.sin(tr) * (L.tronco - 1), -Math.cos(tr) * (L.tronco - 1)]), angP = (tr + CAB.a) / 2;
+      const pesc = soma(baseP, [Math.sin(angP) * (L.pesc + 2), -Math.cos(angP) * (L.pesc + 2)]);
       const oF = soma(ombro, [Math.cos(tr) * 2, Math.sin(tr) * 2]), oT = soma(ombro, [-Math.cos(tr) * 3, -Math.sin(tr) * 3]);
       const aBF = p.bF + tr, aBT = p.bT + tr;
       const cF = soma(oF, v(aBF, L.braco)), mF = soma(cF, v(aBF + p.aF, L.ante));
       const cT = soma(oT, v(aBT, L.braco)), mT = soma(cT, v(aBT + p.aT, L.ante));
       return { Q, tr, ombro, pesc, oF, oT, cF, mF, cT, mT, aAnteF: aBF + p.aF, aAnteT: aBT + p.aT, aEsp: aBF + p.aF + p.esp,
-        jF: sobe(jF), tF: sobe(tF), jT: sobe(jT), tT: sobe(tT), aCanF: p.pF - p.jF, aCanT: p.pT - p.jT, cab: tr + p.cabeca };
+        jF: sobe(jF), tF: sobe(tF), jT: sobe(jT), tT: sobe(tT), aCanF: p.pF - p.jF, aCanT: p.pT - p.jT, cab: CAB.a, baseP };
     }
 
     // estado: { mov, noChao, vy, atq (0..1 ou -1), combo, dash, giro (0..1 ou -1), ferido, vitoria }
@@ -271,8 +276,23 @@
       else if (e.mov) { fase += dt * 13; alvo = corrida(fase); k = 18; }
       else { fase = 0; alvo = parado(t); k = 10; }
       pose = mix(pose, alvo, 1 - Math.exp(-k * dt));
-      if (e.noChao && !antesChao) amassa = 1;
+      if (e.noChao && !antesChao) { amassa = 1; CAB.v += 4.5; } // pouso: o queixo afunda e volta
       antesChao = e.noChao; amassa = Math.max(0, amassa - dt * 6);
+      // olhar estabilizado: a cabeça compensa a inclinação do tronco e mira o inimigo (ou o horizonte)
+      const olha = lim(Number(e.olha) || 0, -0.5, 0.5);
+      let alvoCab = pose.tronco * 0.3 + olha * 0.8 + pose.cabeca * 0.6;
+      if (e.mov && e.noChao) alvoCab += Math.sin(fase * 2) * 0.05 + 0.06; // balanço do passo, um pouco à frente
+      if (!e.mov && e.noChao && e.atq < 0) { alvoCab += Math.sin(t * 2.2) * 0.025; CAB.aceno -= dt; if (CAB.aceno <= 0) { CAB.v += 1.6; CAB.aceno = 3 + Math.random() * 3; } } // respiração e um aceno de vez em quando
+      if (e.aereo >= 0) alvoCab = pose.tronco * 0.6;
+      // trancos: corte saindo (a cabeça vai junto com o golpe) e dano (joga para trás)
+      if (e.atq >= 0.38 && CAB.atqAntes < 0.38) CAB.v += e.combo % 5 === 4 ? 6 : 3.5;
+      CAB.atqAntes = e.atq;
+      if (e.ferido && !CAB.feridoAntes) CAB.v -= 9;
+      CAB.feridoAntes = !!e.ferido;
+      // mola amortecida (passa um pouco do ponto e volta)
+      const kM = 170, cM = 2 * Math.sqrt(kM) * 0.5, passo = Math.min(dt, 1 / 30);
+      CAB.v += (kM * (alvoCab - CAB.a) - cM * CAB.v) * passo; CAB.a += CAB.v * passo;
+      CAB.a = lim(CAB.a, -0.9, 1.1);
     }
 
     // Converte um ponto do esqueleto (unidades) em pixels da tela.
@@ -318,12 +338,13 @@
       // larguras de herói (proporção de 7 a 8 cabeças): braço 11, antebraço 9,5, coxa 13; a canela leva a bota, então mantém o desenho
       pecaOsso(cx, P.bracoT, J.oT, J.cT, 0.2, 11); pecaOsso(cx, P.anteT, J.cT, J.mT, 0.14, 9.5);
       pecaOsso(cx, P.coxaT, J.Q, J.jT, 0.18, 13); bota(cx, P.canelaT, P.peT, J.jT, J.tT);
+      // pescoço e cabeça antes do tronco: a gola do tronco pintado cobre a emenda do pescoço
+      membroS(cx, J.baseP, J.pesc, 6.2, 5.6, P.pele || '#6b4a3a', false);
+      { const h = 21, w = P.cabeca.w * h / P.cabeca.h; cx.save(); cx.translate(J.pesc[0], J.pesc[1]); cx.rotate(J.cab); cx.drawImage(P.cabeca.c, -w * 0.45, -h * 0.92, w, h); cx.restore(); }
       // tronco: da cintura até o pescoço
-      { const topo = J.pesc, h = Math.hypot(topo[0] - J.Q[0], topo[1] - J.Q[1]) * 1.18, w = Math.max(17, Math.min(23, P.tronco.w * h / P.tronco.h));
+      { const topo = J.baseP, h = (Math.hypot(topo[0] - J.Q[0], topo[1] - J.Q[1]) + L.pesc + 2) * 1.18, w = Math.max(17, Math.min(23, P.tronco.w * h / P.tronco.h));
         cx.save(); cx.translate(J.Q[0], J.Q[1]); cx.rotate(J.tr); cx.drawImage(P.tronco.c, -w * 0.5, -h * 0.94, w, h); cx.restore(); }
       pecaOsso(cx, P.coxa, J.Q, J.jF, 0.18, 13); bota(cx, P.canela, P.pe, J.jF, J.tF);
-      // cabeça de perfil
-      { const h = 21, w = P.cabeca.w * h / P.cabeca.h; cx.save(); cx.translate(J.pesc[0], J.pesc[1]); cx.rotate(J.cab); cx.drawImage(P.cabeca.c, -w * 0.45, -h * 0.92, w, h); cx.restore(); }
       // braço da frente e espada
       pecaOsso(cx, P.braco, J.oF, J.cF, 0.22, 11);
       { const a = J.aEsp, comp = LAMINA + 10, h = Math.min(9, P.espada.h * comp / P.espada.w); cx.save(); cx.translate(J.mF[0], J.mF[1]); cx.rotate(Math.atan2(Math.cos(a), Math.sin(a))); cx.shadowColor = vis.cor; cx.shadowBlur = 10; cx.drawImage(P.espada.c, -comp * 0.16, -h / 2, comp, h); cx.restore(); }
@@ -355,7 +376,7 @@
       // tronco, gola de trás, pescoço e cabeça
       tronco(cx, J);
       golaTras(cx, J);
-      membroS(cx, J.ombro, J.pesc, 6.2, 6, cabeca && cabeca.pele ? cabeca.pele : '#6b4a3a', false);
+      membroS(cx, J.baseP, J.pesc, 6.4, 5.8, cabeca && cabeca.pele ? cabeca.pele : '#6b4a3a', false);
       desenhaCabeca(cx, J);
       golaFrente(cx, J);
       // perna da frente e saiote
