@@ -34,6 +34,20 @@
       { u: 0.56, e: suave, p: P({ pF: 0.3, jF: 0.1, pT: -0.3, jT: 0.2, bF: 3.3, aF: 0.25, esp: 0.5, tronco: -0.26, bT: -1.3, aT: 0.3, cabeca: -0.24, y: -5, x: 4 }) },
       { u: 1, e: suave, p: P({ pF: 0.4, jF: 0.3, pT: -0.35, jT: 0.3, bF: 2.7, aF: 0.4, esp: 0.35, tronco: -0.1, bT: -0.7, aT: 0.5 }) },
     ],
+    [ // corte duplo: desce e sobe em seguida (acerta duas vezes)
+      { u: 0, p: P({ ...PERNA_BASE, bF: 2.7, aF: 0.5, esp: 0.4, tronco: -0.1, bT: 0.4, aT: 0.7 }) },
+      { u: 0.12, e: suave, p: P({ ...PERNA_BASE, bF: 3.2, aF: 0.6, esp: 0.5, tronco: -0.18, bT: 0.6, aT: 0.8, cabeca: -0.1 }) },
+      { u: 0.3, e: rapido, p: P({ ...AVANCO, bF: 0.7, aF: 0.2, esp: 0.1, tronco: 0.42, bT: -0.9, aT: 0.4, x: 6 }) },
+      { u: 0.42, e: suave, p: P({ ...AVANCO, bF: 0.5, aF: 0.3, esp: -0.2, tronco: 0.45, bT: -1.0, aT: 0.4, x: 7 }) },
+      { u: 0.66, e: rapido, p: P({ pF: 0.5, jF: 0.3, pT: -0.4, jT: 0.2, bF: 3.1, aF: 0.2, esp: 0.4, tronco: -0.2, bT: -1.2, aT: 0.3, cabeca: -0.2, x: 9, y: -3 }) },
+      { u: 1, e: suave, p: P({ pF: 0.45, jF: 0.35, pT: -0.4, jT: 0.3, bF: 2.6, aF: 0.4, esp: 0.35, tronco: -0.08, bT: -0.6, aT: 0.5, x: 6 }) },
+    ],
+    [ // estocada: recolhe a lâmina e dispara para a frente
+      { u: 0, p: P({ pF: 0.4, jF: 0.6, pT: -0.5, jT: 0.6, bF: -0.6, aF: 1.9, esp: 0.3, tronco: -0.12, bT: 1.0, aT: 0.6 }) },
+      { u: 0.28, e: suave, p: P({ pF: 0.35, jF: 0.8, pT: -0.55, jT: 0.8, bF: -0.9, aF: 2.3, esp: 0.2, tronco: -0.22, bT: 1.3, aT: 0.5, x: -3, y: 2 }) },
+      { u: 0.46, e: rapido, p: P({ pF: 1.15, jF: 0.95, pT: -0.95, jT: 0.1, bF: 1.45, aF: 0, esp: 0.12, tronco: 0.48, bT: -1.4, aT: 0.2, cabeca: 0.15, x: 14 }) },
+      { u: 1, e: suave, p: P({ pF: 1.05, jF: 0.9, pT: -0.85, jT: 0.15, bF: 1.3, aF: 0.15, esp: 0.2, tronco: 0.38, bT: -1.1, aT: 0.4, x: 11 }) },
+    ],
     [ // golpe pesado: salta e desce a lâmina
       { u: 0, p: P({ pF: 0.9, jF: 1.4, pT: -0.5, jT: 1.0, bF: -0.9, aF: 0.3, esp: -0.3, tronco: 0.3, bT: 0.4, aT: 0.6 }) },
       { u: 0.25, e: suave, p: P({ pF: 0.9, jF: 1.3, pT: 0.1, jT: 1.2, bF: 3.4, aF: 0.3, esp: 0.3, tronco: -0.3, bT: 3.0, aT: 0.3, cabeca: -0.2, y: -18 }) },
@@ -55,6 +69,7 @@
   const INVESTIDA = P({ tronco: 0.8, pF: 1.2, jF: 1.5, pT: -1.0, jT: 0.5, bF: -1.4, aF: -0.1, esp: -0.1, bT: -1.3, aT: 0.2, cabeca: -0.4, y: 4 });
   const FERIDO = P({ tronco: -0.4, cabeca: -0.3, bF: 1.8, aF: 0.8, esp: 0.3, bT: 2.2, aT: 0.6, pF: 0.6, jF: 0.9, pT: -0.1, jT: 0.4 });
   const VITORIA = P({ bF: 3.1, aF: 0.15, esp: 0.05, bT: 0.2, aT: 0.6, tronco: -0.05, cabeca: -0.15, pF: 0.25, jF: 0.1, pT: -0.25, jT: 0.1 });
+  const MORTAL = P({ pF: 1.5, jF: 2.1, pT: 1.1, jT: 2.0, bF: 1.55, aF: 0.05, esp: 0, tronco: 0.35, bT: 2.2, aT: 0.5, cabeca: 0.1 });
   const GIRO = P({ bF: 1.57, aF: 0, esp: 0, bT: -1.57, aT: 0, tronco: 0.1, pF: 0.4, jF: 0.5, pT: -0.4, jT: 0.4 });
   const parado = t => P({ x: Math.sin(t * 1.1) * 1.2, pF: 0.3 + Math.sin(t * 1.1) * 0.04, pT: -0.25 + Math.sin(t * 1.1) * 0.04, tronco: 0.08 + Math.sin(t * 2.2) * 0.025, bT: -0.1 + Math.sin(t * 2.2 + 1) * 0.04, esp: 0.9 + Math.sin(t * 2.2) * 0.05, bF: 0.35 + Math.sin(t * 2.2 + 0.5) * 0.03, cabeca: -0.04 + Math.sin(t * 1.1) * 0.03 });
   const corrida = f => P({
@@ -147,8 +162,9 @@
       let alvo, k = 16;
       giroU = e.giro >= 0 ? e.giro : -1;
       if (e.vitoria) { alvo = VITORIA; k = 8; }
+      else if (e.aereo >= 0) { alvo = MORTAL; k = 28; }
       else if (giroU >= 0) { alvo = GIRO; k = 30; }
-      else if (e.atq >= 0) { alvo = amostra(GOLPES[e.combo % 3], e.atq); k = 45; }
+      else if (e.atq >= 0) { alvo = amostra(GOLPES[e.combo % GOLPES.length], e.atq); k = 45; }
       else if (e.dash) { alvo = INVESTIDA; k = 30; }
       else if (e.ferido) { alvo = FERIDO; k = 22; }
       else if (!e.noChao) { alvo = mix(PULO_SOBE, PULO_DESCE, lim((e.vy + 150) / 600, 0, 1)); k = 12; }

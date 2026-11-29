@@ -154,7 +154,7 @@
     const COMP = chefao ? 1500 : 2300 + 180 * fase;
     const chao = () => H - 104 * ESC;
     const HH = 112; // altura do herói (unidades do mundo)
-    const heroi = { x: 120, y: 0, vy: 0, dir: 1, vida: A.vida, vidaMax: A.vida, furia: 0, atq: 0, atqDur: 0.3, combo: 0, comboAte: 0, dash: 0, dashRec: 0, inv: 0, noChao: true, pulos: 0, gira: 0, anda: 0, rec: [0, 0, 0, 0], giro: 0, rastro: [] };
+    const heroi = { x: 120, y: 0, vy: 0, dir: 1, vida: A.vida, vidaMax: A.vida, furia: 0, atq: 0, atqDur: 0.3, combo: 0, comboAte: 0, dash: 0, dashRec: 0, inv: 0, noChao: true, pulos: 0, gira: 0, anda: 0, rec: [0, 0, 0, 0], giro: 0, rastro: [], aereo: 0, aereoDur: 0.5, aereos: 0, agenda: [] };
     const inimigos = [], tiros = [], flechas = [], parts = [], textos = [], cortes = [], manchas = [], essencias = [], impactos = [];
     const TIPOS = {
       desgrenhado: { vida: 40, dano: 8, vel: 80, alc: 48, r: 26 },
@@ -176,6 +176,7 @@
     }
     if (window.__lgTeste) window.__lg = { heroi, inimigos }; // só nos testes automáticos
     let tempo = TEMPO, fim = null, pausa = false, cam = 0, hits = 0, hitsAte = 0, ultimo = performance.now(), raf = 0;
+    let lento = 0, zoom = 1, soco = 0, faixas = 0;
     let congela = 0, tremor = 0, vinheta = 0, clarao = 0, mortos = 0, coletadas = 0, melhorCombo = 0;
     const tecla = {};
     // --- controles ---
@@ -243,17 +244,55 @@
       const n = e.t === 'chefe' ? 12 : e.pesado ? 4 : 1 + Math.floor(Math.random() * 3);
       for (let i = 0; i < n; i++) essencias.push({ x: e.x, y: e.y - e.r, vx: rnd(-160, 160), vy: -rnd(260, 420), t: 0 });
       tremor = Math.max(tremor, e.pesado ? 12 : 7);
+      const vivos = inimigos.filter(x => !x.morto).length;
+      if (e.t === 'chefe' || !vivos || (heroi.combo === 4 && heroi.atq > 0) || heroi.aereo > 0) { lento = Math.max(lento, e.t === 'chefe' || !vivos ? 0.9 : 0.32); soco = Math.max(soco, 0.08); }
+    }
+    // Combo de 5 golpes: diagonal, subindo, corte duplo (acerta 2x), estocada (alcance longo) e golpe pesado saltando.
+    // No ar: mortal girando com a espada (acerta em volta, 2x). Durante a investida: estocada em disparada.
+    const GOLPE = [
+      { dur: 0.36, alc: 0, mult: 1, avanco: 12, corte: { dur: 0.2 } },
+      { dur: 0.36, alc: 0, mult: 1.1, avanco: 10, corte: { dur: 0.2, virado: true } },
+      { dur: 0.46, alc: 6, mult: 0.8, avanco: 14, corte: { dur: 0.18 }, segundo: 0.22 },
+      { dur: 0.42, alc: 46, mult: 1.35, avanco: 30, corte: { dur: 0.22, estocada: true } },
+      { dur: 0.56, alc: 26, mult: 2.1, avanco: 30, corte: { dur: 0.32, grande: true }, pesado: true },
+    ];
+    function acerta(alc, mult, forte, roda) {
+      let acertou = false;
+      for (const e of inimigos) {
+        if (e.morto) continue;
+        const ey = e.voa ? -100 : e.y, perto = roda ? Math.hypot(e.x - heroi.x, ey - (heroi.y - 50)) < alc + e.r : Math.abs(ey - heroi.y) < 150 && (e.x - heroi.x) * heroi.dir > -24 && Math.abs(e.x - heroi.x) < alc + e.r;
+        if (perto) { dano(e, A.atq * mult, roda ? (Math.sign(e.x - heroi.x) || heroi.dir) : heroi.dir, forte); acertou = true; }
+      }
+      for (const f of flechas) if (f.v > 0 && (roda || (f.x - heroi.x) * heroi.dir > -10) && Math.abs(f.x - heroi.x) < alc) { f.v = 0; tinta(f.x, -60, 5, 200, ['#f4f4f4']); }
+      if (!acertou) tremor = Math.max(tremor, 1.5);
+      return acertou;
     }
     function atacar() {
+      const base = eq.arma.forma === 'foice' ? 118 : eq.arma.forma === 'maquina' ? 104 : 92;
+      if (!heroi.noChao && rig) {
+        if (heroi.aereo > 0 || heroi.aereos >= 2) return;
+        heroi.aereos++; heroi.aereo = heroi.aereoDur = 0.5; heroi.vy = Math.min(heroi.vy, -260); heroi.atq = 0;
+        cortes.push({ x: heroi.x, y: heroi.y - HH * 0.5, dir: heroi.dir, R: 128, t: 0, dur: 0.45, circulo: true, segue: true });
+        acerta(120, 1.2, false, true);
+        heroi.agenda.push({ t: 0.22, f: () => acerta(120, 1.2, true, true) });
+        return;
+      }
       if (heroi.atq > heroi.atqDur * 0.45) return;
-      heroi.combo = heroi.comboAte > 0 ? (heroi.combo + 1) % 3 : 0; heroi.comboAte = rig || anim.golpe ? 0.8 : 0.65; heroi.atqDur = rig ? (heroi.combo === 2 ? 0.5 : 0.36) : anim.golpe ? (heroi.combo === 2 ? 0.5 : 0.42) : (heroi.combo === 2 ? 0.38 : 0.28); heroi.atq = heroi.atqDur;
-      const alc = (eq.arma.forma === 'foice' ? 118 : eq.arma.forma === 'maquina' ? 104 : 92) + (heroi.combo === 2 ? 24 : 0), mult = heroi.combo === 2 ? 1.7 : 1;
-      heroi.x += heroi.dir * (heroi.combo === 2 ? 26 : 12);
-      cortes.push({ x: heroi.x + heroi.dir * 30, y: heroi.y - HH * 0.5, dir: heroi.dir, R: alc, t: 0, dur: heroi.combo === 2 ? 0.3 : 0.2, grande: heroi.combo === 2, virado: heroi.combo === 1 });
-      let acertou = false;
-      for (const e of inimigos) if (!e.morto && Math.abs((e.voa ? -100 : e.y) - heroi.y) < 150 && (e.x - heroi.x) * heroi.dir > -24 && Math.abs(e.x - heroi.x) < alc + e.r) { dano(e, A.atq * mult, heroi.dir, heroi.combo === 2); acertou = true; }
-      for (const f of flechas) if (f.v > 0 && (f.x - heroi.x) * heroi.dir > -10 && Math.abs(f.x - heroi.x) < alc) { f.v = 0; tinta(f.x, -60, 5, 200, ['#f4f4f4']); }
-      if (!acertou) tremor = Math.max(tremor, 1.5);
+      if (heroi.dash > 0 && rig) { // investida + estocada
+        heroi.combo = 3; heroi.comboAte = 0.8; heroi.atqDur = heroi.atq = 0.4; heroi.x += heroi.dir * 40;
+        cortes.push({ x: heroi.x + heroi.dir * 30, y: heroi.y - HH * 0.5, dir: heroi.dir, R: base + 70, t: 0, dur: 0.24, estocada: true });
+        acerta(base + 70, 1.6, true); return;
+      }
+      const n = rig ? GOLPE.length : 3;
+      heroi.combo = heroi.comboAte > 0 ? (heroi.combo + 1) % n : 0; heroi.comboAte = rig || anim.golpe ? 0.8 : 0.65;
+      const G = rig ? GOLPE[heroi.combo] : heroi.combo === 2 ? GOLPE[4] : GOLPE[heroi.combo];
+      heroi.atqDur = rig ? G.dur : anim.golpe ? (heroi.combo === 2 ? 0.5 : 0.42) : (heroi.combo === 2 ? 0.38 : 0.28); heroi.atq = heroi.atqDur;
+      const alc = base + G.alc;
+      heroi.x += heroi.dir * G.avanco;
+      cortes.push(Object.assign({ x: heroi.x + heroi.dir * 30, y: heroi.y - HH * 0.5, dir: heroi.dir, R: alc, t: 0 }, G.corte));
+      acerta(alc, G.mult, !!G.pesado);
+      if (G.segundo) heroi.agenda.push({ t: G.segundo, f: () => { cortes.push({ x: heroi.x + heroi.dir * 30, y: heroi.y - HH * 0.5, dir: heroi.dir, R: alc, t: 0, dur: 0.18, virado: true }); acerta(alc, G.mult, false); } });
+      if (G.pesado) soco = Math.max(soco, 0.06);
       if (eq.arma.forma === 'maquina') for (let i = 0; i < 5; i++) parts.push({ x: heroi.x + heroi.dir * 60, y: heroi.y - 55, vx: heroi.dir * 220 + rnd(-60, 60), vy: rnd(-120, 120), v: 0.25, c: '#7fd3ff', r: 2 });
     }
     function habilidade(i) {
@@ -289,8 +328,9 @@
       if (heroi.dash > 0 || (mv && !heroi.noChao)) { heroi.rastro.push({ x: heroi.x, y: heroi.y, t: 0.22, dir: heroi.dir }); }
       heroi.x = Math.max(40, Math.min(COMP + 60, heroi.x));
       const antesChao = heroi.noChao;
-      heroi.vy += G * dt; heroi.y += heroi.vy * dt; if (heroi.y >= 0) { heroi.y = 0; heroi.vy = 0; heroi.noChao = true; heroi.pulos = 0; if (!antesChao) poeira(heroi.x, 8); }
-      for (const k of ['atq', 'comboAte', 'dash', 'dashRec', 'inv', 'giro', 'gira']) heroi[k] = Math.max(0, heroi[k] - dt);
+      heroi.vy += G * dt; heroi.y += heroi.vy * dt; if (heroi.y >= 0) { heroi.y = 0; heroi.vy = 0; heroi.noChao = true; heroi.pulos = 0; heroi.aereos = 0; if (!antesChao) { poeira(heroi.x, 8); if (heroi.aereo > 0) { heroi.aereo = 0; tremor = Math.max(tremor, 6); poeira(heroi.x, 14); } } }
+      for (const k of ['atq', 'comboAte', 'dash', 'dashRec', 'inv', 'giro', 'gira', 'aereo']) heroi[k] = Math.max(0, heroi[k] - dt);
+      for (const g of heroi.agenda) { g.t -= dt; if (g.t <= 0 && !g.ok) { g.ok = true; g.f(); } } heroi.agenda = heroi.agenda.filter(g => !g.ok);
       heroi.rec = heroi.rec.map(r => Math.max(0, r - dt)); hitsAte = Math.max(0, hitsAte - dt); if (!hitsAte) hits = 0;
       for (const r of heroi.rastro) r.t -= dt; heroi.rastro = heroi.rastro.filter(r => r.t > 0).slice(-8);
       for (const e of inimigos) {
@@ -319,7 +359,7 @@
       for (const t of tiros) { t.x += t.vx * dt; t.v -= dt; for (const e of inimigos) if (!e.morto && t.v > 0 && Math.abs(e.x - t.x) < e.r + 16) { dano(e, t.d, Math.sign(t.vx)); t.v = 0; } }
       for (const p of parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += (p.tinta ? 900 : 700) * dt; p.v -= dt; if (p.tinta && p.y > 0) { p.y = 0; p.vx *= 0.3; p.vy = 0; } }
       for (const t of textos) { t.y -= (t.dano ? 70 : 45) * dt; t.v -= dt; }
-      for (const c of cortes) c.t += dt;
+      for (const c of cortes) { c.t += dt; if (c.segue) { c.x = heroi.x; c.y = heroi.y - HH * 0.5; } }
       for (const m of impactos) m.t += dt; for (let i = impactos.length - 1; i >= 0; i--) if (impactos[i].t > 0.22) impactos.splice(i, 1);
       for (const m of manchas) m.v -= dt;
       for (const s of essencias) {
@@ -348,6 +388,9 @@
       const g = cx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, T[0]); g.addColorStop(0.55, T[1] + '99'); g.addColorStop(1, '#07080a'); cx.fillStyle = g; cx.fillRect(0, 0, W, H);
       const lx = W * 0.72 - cam * ESC * 0.03, ly = H * 0.22; const lg = cx.createRadialGradient(lx, ly, 10, lx, ly, 160 * ESC); lg.addColorStop(0, 'rgba(235,245,240,.35)'); lg.addColorStop(1, 'rgba(235,245,240,0)'); cx.fillStyle = lg; cx.fillRect(0, 0, W, H);
       cx.fillStyle = 'rgba(235,245,240,.22)'; cx.beginPath(); cx.arc(lx, ly, 48 * ESC, 0, 7); cx.fill();
+      { const t = performance.now() / 1000; cx.save(); cx.globalCompositeOperation = 'lighter';
+        for (let k = 0; k < 6; k++) { const a = 1.75 + (k - 2.5) * 0.17 + Math.sin(t * 0.25 + k) * 0.03, w = 0.035 + (k % 3) * 0.012, L = H * 1.3; cx.fillStyle = `rgba(200,235,230,${0.035 + (k % 2) * 0.02})`; cx.beginPath(); cx.moveTo(lx, ly); cx.lineTo(lx + Math.cos(a - w) * L, ly + Math.sin(a - w) * L); cx.lineTo(lx + Math.cos(a + w) * L, ly + Math.sin(a + w) * L); cx.closePath(); cx.fill(); }
+        cx.restore(); }
       // camadas do castelo (longe → perto)
       for (const [par, cor, base, sem, esp] of [[0.08, '#2a3a3c', 0.62, 3, 190], [0.2, '#1c2729', 0.7, 11, 150], [0.38, '#111819', 0.8, 19, 120]]) {
         const passo = esp * ESC, off = -(cam * ESC * par) % passo, i0 = Math.floor(cam * par / esp);
@@ -365,6 +408,40 @@
       for (let k = 0; k < 4; k++) { const x = ((k * 340 - cam * 0.5 * ESC - t * 18 * (k + 1)) % (W + 600)) + W + 300; cx.fillStyle = 'rgba(200,220,215,.05)'; cx.beginPath(); cx.ellipse(x % (W + 600) - 300, H * (0.55 + k * 0.06), 260 * ESC, 34 * ESC, 0, 0, 7); cx.fill(); }
     }
     const X = x => (x - cam) * ESC, Y = y => chao() + y * ESC;
+    // poeira de luz no ar (parallax) e peças escuras em primeiro plano, para dar profundidade
+    const POEIRA = Array.from({ length: 34 }, (_, i) => ({ x: hashR(i, 3), y: hashR(i, 5), p: 0.3 + hashR(i, 9) * 0.9, r: 0.8 + hashR(i, 11) * 1.8 }));
+    function primeiroPlano() {
+      const t = performance.now() / 1000;
+      cx.save(); cx.globalCompositeOperation = 'lighter';
+      for (const q of POEIRA) { const x = ((q.x * (W + 200) - cam * ESC * q.p * 0.6 + t * 12 * q.p) % (W + 200) + W + 200) % (W + 200) - 100, y = q.y * H * 0.85 + Math.sin(t * 0.7 + q.x * 9) * 10 * ESC; cx.globalAlpha = 0.18 + q.p * 0.25; cx.fillStyle = vis.brilho; cx.beginPath(); cx.arc(x, y, q.r * ESC, 0, 7); cx.fill(); }
+      cx.restore();
+      // correntes penduradas e ruínas na frente (passam mais rápido que o chão)
+      const esp = 760 * ESC, off = -((cam * ESC * 1.45) % esp);
+      cx.fillStyle = '#020203'; cx.strokeStyle = '#020203';
+      for (let x = off - esp, k = Math.floor(cam * 1.45 / 760) - 1; x < W + esp; x += esp, k++) {
+        const r = hashR(k, 21);
+        if (r > 0.35) { // corrente do alto
+          const cxx = x + esp * 0.3, tam = (60 + r * 120) * ESC, bal = Math.sin(t * 1.3 + k) * 6 * ESC; cx.lineWidth = 4 * ESC;
+          for (let y = 0; y < tam; y += 14 * ESC) { cx.beginPath(); cx.ellipse(cxx + bal * (y / tam), y, 5 * ESC, 8 * ESC, 0, 0, 7); cx.stroke(); }
+        }
+        if (hashR(k, 23) > 0.45) { // ruína/pilar quebrado embaixo
+          const bx = x + esp * 0.75, h = (60 + hashR(k, 25) * 70) * ESC;
+          cx.beginPath(); cx.moveTo(bx, H); cx.lineTo(bx, H - h); cx.lineTo(bx + 18 * ESC, H - h - 14 * ESC); cx.lineTo(bx + 34 * ESC, H - h + 8 * ESC); cx.lineTo(bx + 52 * ESC, H - h - 4 * ESC); cx.lineTo(bx + 56 * ESC, H); cx.closePath(); cx.fill();
+        }
+      }
+    }
+    // gradação de cor de cinema, luz da cor do nível no herói, vinheta e faixas pretas nos momentos fortes
+    function cinema() {
+      cx.save();
+      cx.globalCompositeOperation = 'soft-light';
+      const g = cx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(20,110,130,.55)'); g.addColorStop(0.6, 'rgba(60,70,90,.2)'); g.addColorStop(1, 'rgba(150,70,20,.45)'); cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+      cx.globalCompositeOperation = 'lighter';
+      const hx = X(heroi.x) , hy = Y(heroi.y - 50), lg = cx.createRadialGradient(hx, hy, 0, hx, hy, 150 * ESC); lg.addColorStop(0, vis.cor + '22'); lg.addColorStop(1, vis.cor + '00'); cx.fillStyle = lg; cx.fillRect(hx - 160 * ESC, hy - 160 * ESC, 320 * ESC, 320 * ESC);
+      cx.globalCompositeOperation = 'source-over';
+      const v = cx.createRadialGradient(W / 2, H * 0.55, H * 0.45, W / 2, H * 0.55, W * 0.68); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.6)'); cx.fillStyle = v; cx.fillRect(0, 0, W, H);
+      if (faixas > 0.01) { cx.fillStyle = '#000'; const fh = H * 0.075 * faixas; cx.fillRect(0, 0, W, fh); cx.fillRect(0, H - fh, W, fh); }
+      cx.restore();
+    }
     function ponte() {
       // tabuleiro da ponte
       cx.fillStyle = '#060708'; cx.fillRect(0, chao(), W, H - chao());
@@ -399,16 +476,16 @@
       const h = HH * s;
       cx.fillStyle = 'rgba(0,0,0,.45)'; cx.beginPath(); cx.ellipse(X(heroi.x), chao() + 2 * s, 26 * s * Math.max(0.4, 1 + heroi.y / 300), 6 * s, 0, 0, 7); cx.fill();
       const g = cx.createRadialGradient(x, y - h * 0.5, 0, x, y - h * 0.5, h * 0.5); g.addColorStop(0, vis.cor + '30'); g.addColorStop(1, vis.cor + '00'); cx.fillStyle = g; cx.beginPath(); cx.arc(x, y - h * 0.5, h * 0.5, 0, 7); cx.fill();
-      const rot = heroi.gira > 0 ? d * (1 - heroi.gira / 0.45) * Math.PI * 2 : (heroi.noChao ? 0 : d * Math.max(-0.12, Math.min(0.12, heroi.vy / 2500)));
+      const rot = heroi.aereo > 0 ? d * (1 - heroi.aereo / heroi.aereoDur) * Math.PI * 2 : heroi.gira > 0 ? d * (1 - heroi.gira / 0.45) * Math.PI * 2 : (heroi.noChao ? 0 : d * Math.max(-0.12, Math.min(0.12, heroi.vy / 2500)));
       const alpha = pisca ? 0.45 : 1;
       // quadro do vídeo (andar/golpe) ou herói ilustrado ou silhueta
       if (rig) {
         const est = { mov: !!(tecla.dir || tecla.esq) && heroi.atq <= 0, noChao: heroi.noChao, vy: heroi.vy, atq: heroi.atq > 0 ? 1 - heroi.atq / heroi.atqDur : -1, combo: heroi.combo,
-          dash: heroi.dash > 0, giro: heroi.giro > 0 ? 1 - heroi.giro / 0.5 : -1, ferido: heroi.inv > 0.42 && heroi.dash <= 0, vitoria: !!(fim && fim.venceu) };
+          aereo: heroi.aereo > 0 ? 1 - heroi.aereo / heroi.aereoDur : -1, dash: heroi.dash > 0, giro: heroi.giro > 0 ? 1 - heroi.giro / 0.5 : -1, ferido: heroi.inv > 0.42 && heroi.dash <= 0, vitoria: !!(fim && fim.venceu) };
         rig.atualiza(dtq, est);
         const sr = s * 1.18; // herói um pouco maior, como na referência
         for (const r of heroi.rastro) rig.desenha(cx, { x: X(r.x), y: Y(r.y), s: sr, d: r.dir, rot: 0, dt: 0, fantasma: vis.cor, alpha: r.t * 1.6 * 0.45 });
-        rig.desenha(cx, { x, y, s: sr, d, rot, dt: dtq, alpha, atacando: heroi.atq > 0 || heroi.giro > 0 });
+        rig.desenha(cx, { x, y, s: sr, d, rot, dt: dtq, alpha, atacando: heroi.atq > 0 || heroi.giro > 0 || heroi.aereo > 0 });
         rig.desenhaRastro(cx);
         if (Math.random() < 0.3) parts.push({ x: heroi.x + rnd(-24, 24), y: heroi.y - rnd(10, 100), vx: 0, vy: -50, v: 0.45, c: vis.brilho, r: 1.5 });
         return;
@@ -453,6 +530,13 @@
     // meia-lua do golpe (com rastro de movimento)
     function desenhaCorte(c) {
       const p = c.t / c.dur, x = X(c.x), y = Y(c.y), R = c.R * ESC, a = Math.max(0, 1 - p);
+      if (c.estocada) {
+        cx.save(); cx.translate(x - c.dir * 20 * ESC, y + 4 * ESC); cx.scale(c.dir, 1); cx.globalCompositeOperation = 'lighter'; cx.globalAlpha = a;
+        const L = R * (0.6 + p * 0.6), gr = cx.createLinearGradient(0, 0, L, 0); gr.addColorStop(0, vis.cor + '00'); gr.addColorStop(0.7, vis.brilho); gr.addColorStop(1, '#ffffff');
+        cx.fillStyle = gr; cx.beginPath(); cx.moveTo(0, -9 * ESC); cx.lineTo(L, -1.5 * ESC); cx.lineTo(L + 26 * ESC, 0); cx.lineTo(L, 1.5 * ESC); cx.lineTo(0, 9 * ESC); cx.closePath(); cx.fill();
+        cx.strokeStyle = '#ffffff'; cx.lineWidth = 2 * ESC; cx.beginPath(); cx.moveTo(L * 0.2, 0); cx.lineTo(L + 26 * ESC, 0); cx.stroke();
+        cx.restore(); cx.globalAlpha = 1; return;
+      }
       cx.save(); cx.translate(x, y); cx.globalCompositeOperation = 'lighter';
       if (c.circulo) { cx.rotate(p * Math.PI * 4); }
       else { cx.scale(c.dir, c.virado ? -1 : 1); }
@@ -525,6 +609,7 @@
     function quadro() {
       cx.save();
       if (tremor > 0) cx.translate(rnd(-tremor, tremor) * ESC * 0.6, rnd(-tremor, tremor) * ESC * 0.6);
+      if (zoom > 1.001) { const fx = X(heroi.x), fy = Y(heroi.y - 50); cx.translate(fx, fy); cx.scale(zoom, zoom); cx.translate(-fx, -fy); }
       fundo(); ponte();
       for (const e of inimigos) desenhaInimigo(e);
       for (const f of flechas) { const x = X(f.x), y = Y(f.y); cx.strokeStyle = '#0a0a0b'; cx.lineWidth = 2.5 * ESC; cx.beginPath(); cx.moveTo(x - Math.sign(f.vx) * 26 * ESC, y); cx.lineTo(x, y); cx.stroke(); cx.fillStyle = '#0a0a0b'; cx.beginPath(); cx.moveTo(x + Math.sign(f.vx) * 8 * ESC, y); cx.lineTo(x, y - 4 * ESC); cx.lineTo(x, y + 4 * ESC); cx.fill(); }
@@ -549,7 +634,9 @@
         cx.lineWidth = 5 * ESC; cx.strokeStyle = '#000'; cx.strokeText(t.t, X(t.x), Y(t.y)); cx.fillStyle = t.c; cx.fillText(t.t, X(t.x), Y(t.y));
       }
       cx.globalAlpha = 1;
+      primeiroPlano();
       cx.restore();
+      cinema();
       // combo com pincelada
       if (hits >= 2) {
         const zoom = 1 + Math.max(0, hitsAte - 1.6) * 3; cx.save(); cx.translate(58 * ESC, H * 0.4); cx.rotate(-0.08); cx.scale(zoom, zoom);
@@ -563,7 +650,10 @@
     }
     function laco(t) {
       const dt = Math.min(0.05, (t - ultimo) / 1000); ultimo = t;
-      dtq = 0; if (!pausa) { if (congela > 0) congela -= dt; else { passo(dt); dtq = dt; } }
+      const esc = lento > 0 ? 0.3 : 1; if (!pausa) lento = Math.max(0, lento - dt);
+      dtq = 0; if (!pausa) { if (congela > 0) congela -= dt; else { passo(dt * esc); dtq = dt * esc; } }
+      zoom += ((1 + (lento > 0 ? 0.09 : 0) + (heroi.aereo > 0 ? 0.04 : 0) + soco) - zoom) * Math.min(1, dt * 8); soco = Math.max(0, soco - dt * 0.5);
+      faixas += (((lento > 0 || chefao) ? 1 : 0) - faixas) * Math.min(1, dt * 5);
       if (fim && fim.venceu && !pausa) dtq = dt;
       quadro();
       raf = requestAnimationFrame(laco);
