@@ -79,6 +79,10 @@
       if (!musica) return; const m = musica; musica = null; clearInterval(m.pulso);
       try { const t = agora(); m.saida.gain.cancelScheduledValues(t); m.saida.gain.setValueAtTime(Math.max(0.0001, m.saida.gain.value), t); m.saida.gain.exponentialRampToValueAtTime(0.0001, t + 0.8); setTimeout(() => m.osc.forEach(o => { try { o.stop(); } catch (e) { /* já parou */ } }), 900); } catch (e) { /* sem áudio */ }
     },
+    // esquiva perfeita: brilho subindo; guarda quebrada: estalo metálico; aviso do chefe: rugido grave
+    esquiva() { if (!pronto()) return; [880, 1320, 1760].forEach((f, i) => tom(f, f * 1.02, 0.2, { tipo: 'sine', vol: 0.18, atraso: i * 0.05 })); ruido(0.25, { f0: 6000, f1: 2000, q: 2, vol: 0.15 }); },
+    quebra() { if (!pronto()) return; tom(900, 300, 0.18, { tipo: 'square', vol: 0.18 }); ruido(0.3, { f0: 5000, f1: 900, q: 3, vol: 0.4 }); vibra(50); },
+    aviso() { if (!pronto()) return; tom(70, 55, 0.6, { tipo: 'sawtooth', vol: 0.35 }); ruido(0.5, { f0: 300, f1: 120, tipo: 'lowpass', q: 0.8, vol: 0.3 }); },
     vibra,
   };
   window.Som = Som;

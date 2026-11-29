@@ -41,6 +41,15 @@
       else { const k = rapido((u - corte) / (1 - corte)); bF = lerp(3.3, 0.7, k); aF = 0.2; tr = T.curva + 0.4 * k; bT = lerp(0.8, -0.8, k); pF = 0.75; jF = 0.75; pT = -0.55; jT = 0.3; avanco = 6 * k; }
     }
     if (hit) { tr -= 0.45 * hit; bF += 0.6 * hit; bT += 0.8 * hit; avanco -= 4 * hit; }
+    // atordoado: cambaleia para trás com os braços soltos
+    const at = e.atord > 0 ? Math.min(1, e.atord / 0.3) : 0;
+    if (at) { const bal = Math.sin((e.fase || 0) * 18) * 0.15; tr = tr - 0.55 * at + bal; bF = 2.2 * at + bF * (1 - at); bT = 2.6 * at + bT * (1 - at); pF = 0.6; jF = 0.3; pT = -0.6 * at; avanco -= 4 * at; }
+    // guarda quebrada: de joelhos, cabeça baixa
+    if (e.joelho > 0) { pF = 1.45; jF = 2.25; pT = -0.15; jT = 2.05; tr = T.curva + 0.55; bF = 0.25; aF = 0.2; bT = 0.15; aT = 0.2; }
+    // chefe: agacha antes da investida, inclina disparando, encolhe no ar no salto
+    if (e.t === 'chefe' && e.padrao === 'investida') { if (e.pt < 0.8) { pF = 0.95; jF = 1.5; pT = -0.5; jT = 1.2; tr = T.curva + 0.6; bF = -0.6; bT = -0.9; } else if (e.pt < 1.5) { tr = T.curva + 0.95; bF = 1.4; aF = 0; bT = -1.2; const f2 = (e.fase || 0) * 30; pF = 0.8 * Math.sin(f2); pT = 0.8 * Math.sin(f2 + Math.PI); jF = 0.6; jT = 0.6; } else { tr = T.curva + 0.3; bF = 0.3; bT = 0.2; } }
+    if (e.t === 'chefe' && e.padrao === 'salto') { if (e.pt < 0.45) { pF = 1.0; jF = 1.6; pT = -0.4; jT = 1.4; tr = T.curva + 0.4; bF = -1.0; bT = -1.2; } else if (e.noAr) { pF = 1.3; jF = 2.0; pT = 0.4; jT = 1.8; bF = 3.2; aF = 0.3; bT = 3.0; tr = T.curva - 0.2; } }
+    if (e.t === 'chefe' && e.padrao === 'tesouras') { const k = Math.min(1, e.pt / 0.55); bF = e.pt < 0.55 ? -1.4 * k : 1.6; aF = 0.1; tr = T.curva + (e.pt < 0.55 ? -0.2 : 0.4); }
     // esqueleto
     const q = [avanco, 0];
     const jFp = soma(q, v(pF, T.coxa)), tFp = soma(jFp, v(pF - jF, T.canela)), jTp = soma(q, v(pT, T.coxa)), tTp = soma(jTp, v(pT - jT, T.canela));
@@ -83,7 +92,7 @@
     if (T.cabelo) { cx.beginPath(); for (let k = 0; k <= 10; k++) { const a = -Math.PI * 1.05 + k * 0.13, rr = T.cab * (k % 2 ? 1.25 : 1.85), bal = Math.sin((e.fase || 0) * 6 + k * 1.3) * 1.2; cx.lineTo(Math.cos(a) * rr - 2 + bal, Math.sin(a) * rr); } cx.lineTo(-T.cab * 0.4, T.cab * 0.3); cx.closePath(); cx.fill(); }
     if (T.chifres) { cx.beginPath(); cx.moveTo(-2, -T.cab * 0.7); cx.quadraticCurveTo(-T.cab * 1.2, -T.cab * 1.9, -T.cab * 0.2, -T.cab * 2.4); cx.quadraticCurveTo(-T.cab * 0.4, -T.cab * 1.5, 3, -T.cab * 0.8); cx.closePath(); cx.fill(); cx.beginPath(); cx.moveTo(3, -T.cab * 0.8); cx.quadraticCurveTo(T.cab * 1.4, -T.cab * 1.6, T.cab * 1.3, -T.cab * 2.3); cx.quadraticCurveTo(T.cab * 0.9, -T.cab * 1.3, 7, -T.cab * 0.4); cx.closePath(); cx.fill(); }
     if (T.coroa) { cx.fillStyle = '#c9a227'; cx.beginPath(); cx.moveTo(-T.cab * 0.8, -T.cab * 0.75); for (let k = 0; k < 5; k++) cx.lineTo(-T.cab * 0.8 + k * T.cab * 0.4, -T.cab * 0.75 - (k % 2 ? 0 : T.cab * 0.8)); cx.lineTo(T.cab * 0.8, -T.cab * 0.75); cx.closePath(); cx.fill(); }
-    if (!e.morto) { cx.fillStyle = OLHO; cx.shadowColor = OLHO; cx.shadowBlur = 8; const r = Math.max(1.4, T.cab * 0.2); cx.beginPath(); cx.ellipse(T.cab * 0.25, -T.cab * 0.05, r, r * 0.55, -0.2, 0, 7); cx.ellipse(T.cab * 0.75, -T.cab * 0.02, r * 0.85, r * 0.5, -0.2, 0, 7); cx.fill(); cx.shadowBlur = 0; }
+    if (!e.morto) { const bravo = (e.golpe > 0 && e.golpe / (e.golpeDur || 0.4) > 0.3) || (e.t === 'chefe' && (e.padrao || e.etapa === 3)); cx.fillStyle = bravo ? '#ff3b2b' : OLHO; cx.shadowColor = bravo ? '#ff3b2b' : OLHO; cx.shadowBlur = 8; const r = Math.max(1.4, T.cab * 0.2); cx.beginPath(); cx.ellipse(T.cab * 0.25, -T.cab * 0.05, r, r * 0.55, -0.2, 0, 7); cx.ellipse(T.cab * 0.75, -T.cab * 0.02, r * 0.85, r * 0.5, -0.2, 0, 7); cx.fill(); cx.shadowBlur = 0; }
     // boca com dentes no ataque
     if (bate && T.arma !== 'arco') { cx.fillStyle = '#9b0f14'; cx.beginPath(); cx.ellipse(T.cab * 0.55, T.cab * 0.45, T.cab * 0.35, T.cab * 0.2, 0, 0, 7); cx.fill(); }
     cx.restore();
@@ -125,7 +134,7 @@
     cx.strokeStyle = claro; cx.lineWidth = 1.2; const ab = bate ? 0.6 : 0.25 + Math.sin(f * 0.7) * 0.1;
     cx.beginPath(); cx.moveTo(15, 2); cx.lineTo(19, 2 - ab * 6); cx.moveTo(15, 3); cx.lineTo(19, 3 + ab * 6); cx.stroke(); // pinças
     cx.beginPath(); cx.moveTo(12, -3); cx.quadraticCurveTo(16, -12, 22, -10 + Math.sin(f * 0.3) * 2); cx.stroke(); // antena
-    if (!e.morto) { cx.fillStyle = OLHO; cx.shadowColor = OLHO; cx.shadowBlur = 6; cx.beginPath(); cx.ellipse(12, -1.5, 1.6, 1.1, 0, 0, 7); cx.fill(); cx.shadowBlur = 0; }
+    if (!e.morto) { const bravo = (e.golpe > 0 && e.golpe / (e.golpeDur || 0.4) > 0.3) || (e.t === 'chefe' && (e.padrao || e.etapa === 3)); cx.fillStyle = bravo ? '#ff3b2b' : OLHO; cx.shadowColor = bravo ? '#ff3b2b' : OLHO; cx.shadowBlur = 6; cx.beginPath(); cx.ellipse(12, -1.5, 1.6, 1.1, 0, 0, 7); cx.fill(); cx.shadowBlur = 0; }
     cx.restore(); cx.restore();
     return o.y - 30 * s;
   }
@@ -145,7 +154,7 @@
       cx.strokeStyle = claro; cx.lineWidth = 3; cx.beginPath(); cx.arc(-7, k * 7, 5.5, 0, 7); cx.stroke();
       cx.restore();
     }
-    if (!e.morto) { cx.fillStyle = OLHO; cx.shadowColor = OLHO; cx.shadowBlur = 8; cx.beginPath(); cx.ellipse(-7, -7, 1.8, 1.1, 0, 0, 7); cx.ellipse(-7, 7, 1.8, 1.1, 0, 0, 7); cx.fill(); cx.shadowBlur = 0; }
+    if (!e.morto) { const bravo = (e.golpe > 0 && e.golpe / (e.golpeDur || 0.4) > 0.3) || (e.t === 'chefe' && (e.padrao || e.etapa === 3)); cx.fillStyle = bravo ? '#ff3b2b' : OLHO; cx.shadowColor = bravo ? '#ff3b2b' : OLHO; cx.shadowBlur = 8; cx.beginPath(); cx.ellipse(-7, -7, 1.8, 1.1, 0, 0, 7); cx.ellipse(-7, 7, 1.8, 1.1, 0, 0, 7); cx.fill(); cx.shadowBlur = 0; }
     cx.restore();
     return o.y - 52 * o.s;
   }
