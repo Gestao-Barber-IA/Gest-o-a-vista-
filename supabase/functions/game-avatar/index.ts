@@ -1,6 +1,6 @@
 // Gestão Barber IA — Lendas da Navalha: personagem ilustrado (IA de imagem) a partir da foto do profissional.
 // Chamada pelo app, só pelo gestor, e só com a autorização do profissional marcada (game_perfis.avatar_ok).
-// Segredo (Supabase → Edge Functions → Secrets): OPENAI_API_KEY. Opcional: OPENAI_IMAGE_MODEL (padrão gpt-image-1).
+// Segredo (Supabase → Edge Functions → Secrets): OPENAI_API_KEY. Opcional: OPENAI_IMAGE_MODEL (padrão gpt-image-2, com alternativas).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
 const cors = {
@@ -39,14 +39,21 @@ Deno.serve(async (req) => {
     let foto: Blob;
     if (String(barber.photo).startsWith("data:")) { const [h, d] = String(barber.photo).split(","); foto = new Blob([Uint8Array.from(atob(d), (c) => c.charCodeAt(0))], { type: (h.match(/data:([^;]+)/) || [])[1] || "image/jpeg" }); }
     else { const r = await fetch(barber.photo); if (!r.ok) return json({ erro: "Não consegui abrir a foto do cadastro." }, 400); foto = await r.blob(); }
-    const fd = new FormData();
-    fd.append("model", Deno.env.get("OPENAI_IMAGE_MODEL") || "gpt-image-1");
-    fd.append("image", new File([foto], "foto." + (foto.type.includes("png") ? "png" : foto.type.includes("webp") ? "webp" : "jpg"), { type: foto.type || "image/jpeg" }));
-    fd.append("prompt", PROMPT);
-    fd.append("size", "1024x1024");
-    fd.append("quality", "medium");
-    const ai = await fetch("https://api.openai.com/v1/images/edits", { method: "POST", headers: { Authorization: "Bearer " + key }, body: fd });
-    const aj = await ai.json().catch(() => ({}));
+    // Modelos de imagem em ordem de preferência (se um sair do ar, tenta o próximo).
+    const modelos = [Deno.env.get("OPENAI_IMAGE_MODEL"), "gpt-image-2", "gpt-image-1.5", "chatgpt-image-latest", "gpt-image-1"].filter(Boolean) as string[];
+    let ai: Response | null = null, aj: any = {};
+    for (const modelo of [...new Set(modelos)]) {
+      const fd = new FormData();
+      fd.append("model", modelo);
+      fd.append("image", new File([foto], "foto." + (foto.type.includes("png") ? "png" : foto.type.includes("webp") ? "webp" : "jpg"), { type: foto.type || "image/jpeg" }));
+      fd.append("prompt", PROMPT);
+      fd.append("size", "1024x1024");
+      fd.append("quality", "medium");
+      ai = await fetch("https://api.openai.com/v1/images/edits", { method: "POST", headers: { Authorization: "Bearer " + key }, body: fd });
+      aj = await ai.json().catch(() => ({}));
+      if (ai.ok || !/does not exist|not found|invalid_value|model_not_found/i.test(String(aj?.error?.message || aj?.error?.code || ""))) break;
+    }
+    if (!ai) return json({ erro: "Sem modelo de imagem disponível." }, 502);
     if (!ai.ok || !aj?.data?.[0]?.b64_json) return json({ erro: "O serviço de imagens não gerou o avatar: " + (aj?.error?.message || `erro ${ai.status}`) }, 502);
     const png = Uint8Array.from(atob(aj.data[0].b64_json), (c) => c.charCodeAt(0));
     const path = `${cid}/game-${bid.replace(/[^a-zA-Z0-9_-]/g, "")}-${Date.now()}.png`;
