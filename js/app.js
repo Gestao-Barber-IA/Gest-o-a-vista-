@@ -7951,8 +7951,8 @@ Content-Type: application/json</pre>
     if (!Cloud.enabled || bid !== GM_DONO || !Cloud.game || !Cloud.game.video) return;
     const p = gmPerfis()[bid] || {}, co = gmCorpo(bid, nivel); if (!p.avatar_ok || !co.n) return;
     const v = gmVideo(bid, co.n), k = bid + ':' + co.n; ui.gmPecasPed = ui.gmPecasPed || {};
-    if (v.pecas || ui.gmPecasPed[k]) return; ui.gmPecasPed[k] = 1;
-    toast('🎨 Pintando as peças do seu herói para a luta (até 2 minutos). Pode continuar usando o app.', 6000);
+    if ((v.pecas && (v.pecas_v || 1) >= 2) || ui.gmPecasPed[k]) return; ui.gmPecasPed[k] = 1;
+    toast('🎨 Pintando as peças do seu herói em alta qualidade (até 3 minutos). Pode continuar usando o app.', 6000);
     Cloud.game.video({ acao: 'pecas', barber_id: bid, tier: co.n }).then(r => { if (r && r.avatar_video) { const q = gmPerfis(); q[bid] = { ...(q[bid] || {}), ...r }; toast('🎨 Peças do herói prontas! Jogue uma fase para ver.', 5000); } }).catch(e => toast('Não consegui pintar as peças: ' + (e && e.message || e), 6000));
   }
   function pageGame(user) {

@@ -282,23 +282,24 @@
     let pecas = null; // peças pintadas pela IA (quando houver)
     // Peça pintada presa a um osso: o topo da imagem no início do osso, a base no fim (com uma sobra para encaixar).
     function pecaOsso(cx, p, a, b, sobra, larg) {
-      const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, h = l * (1 + sobra * 2), w = Math.min(p.w * h / p.h, (larg || 99));
+      const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, h = l * (1 + sobra * 2), nat = p.w * h / p.h, w = larg ? Math.max(larg * 0.85, Math.min(larg * 1.15, nat)) : nat;
       cx.save(); cx.translate(a[0], a[1]); cx.rotate(Math.atan2(dy, dx) - Math.PI / 2); cx.drawImage(p.c, -w / 2, -l * sobra, w, h); cx.restore();
     }
     function desenhaPintado(cx) {
-      const P = pecas;
-      pecaOsso(cx, P.bracoT, J.oT, J.cT, 0.22, 13); pecaOsso(cx, P.anteT, J.cT, J.mT, 0.16, 11);
-      pecaOsso(cx, P.coxaT, J.Q, J.jT, 0.2, 15); pecaOsso(cx, P.canelaT, J.jT, J.tT, 0.14, 19);
+      const P = pecas; cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high';
+      // larguras de herói (proporção de 7 a 8 cabeças): braço 11, antebraço 9,5, coxa 13; a canela leva a bota, então mantém o desenho
+      pecaOsso(cx, P.bracoT, J.oT, J.cT, 0.2, 11); pecaOsso(cx, P.anteT, J.cT, J.mT, 0.14, 9.5);
+      pecaOsso(cx, P.coxaT, J.Q, J.jT, 0.18, 13); pecaOsso(cx, P.canelaT, J.jT, J.tT, 0.12, 0);
       // tronco: da cintura até o pescoço
-      { const topo = J.pesc, h = Math.hypot(topo[0] - J.Q[0], topo[1] - J.Q[1]) * 1.18, w = P.tronco.w * h / P.tronco.h;
+      { const topo = J.pesc, h = Math.hypot(topo[0] - J.Q[0], topo[1] - J.Q[1]) * 1.18, w = Math.max(17, Math.min(23, P.tronco.w * h / P.tronco.h));
         cx.save(); cx.translate(J.Q[0], J.Q[1]); cx.rotate(J.tr); cx.drawImage(P.tronco.c, -w * 0.5, -h * 0.94, w, h); cx.restore(); }
-      pecaOsso(cx, P.coxa, J.Q, J.jF, 0.2, 15); pecaOsso(cx, P.canela, J.jF, J.tF, 0.14, 19);
+      pecaOsso(cx, P.coxa, J.Q, J.jF, 0.18, 13); pecaOsso(cx, P.canela, J.jF, J.tF, 0.12, 0);
       // cabeça de perfil
-      { const h = L.cab * 1.15, w = P.cabeca.w * h / P.cabeca.h; cx.save(); cx.translate(J.pesc[0], J.pesc[1]); cx.rotate(J.cab); cx.drawImage(P.cabeca.c, -w * 0.45, -h * 0.92, w, h); cx.restore(); }
+      { const h = 21, w = P.cabeca.w * h / P.cabeca.h; cx.save(); cx.translate(J.pesc[0], J.pesc[1]); cx.rotate(J.cab); cx.drawImage(P.cabeca.c, -w * 0.45, -h * 0.92, w, h); cx.restore(); }
       // braço da frente e espada
-      pecaOsso(cx, P.braco, J.oF, J.cF, 0.25, 14);
-      { const a = J.aEsp, comp = LAMINA + 16, h = P.espada.h * comp / P.espada.w; cx.save(); cx.translate(J.mF[0], J.mF[1]); cx.rotate(Math.atan2(Math.cos(a), Math.sin(a))); cx.shadowColor = vis.cor; cx.shadowBlur = 10; cx.drawImage(P.espada.c, -comp * 0.16, -h / 2, comp, h); cx.restore(); }
-      pecaOsso(cx, P.ante, J.cF, J.mF, 0.16, 11);
+      pecaOsso(cx, P.braco, J.oF, J.cF, 0.22, 11);
+      { const a = J.aEsp, comp = LAMINA + 10, h = Math.min(9, P.espada.h * comp / P.espada.w); cx.save(); cx.translate(J.mF[0], J.mF[1]); cx.rotate(Math.atan2(Math.cos(a), Math.sin(a))); cx.shadowColor = vis.cor; cx.shadowBlur = 10; cx.drawImage(P.espada.c, -comp * 0.16, -h / 2, comp, h); cx.restore(); }
+      pecaOsso(cx, P.ante, J.cF, J.mF, 0.14, 9.5);
     }
     const hex = c => { const m = /^#?([0-9a-f]{6})/i.exec(c || ''); if (!m) return [128, 128, 128]; const n = parseInt(m[1], 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
     const tom = (c, f) => { const [r, g, b] = hex(c), m = v => Math.round(f >= 0 ? v + (255 - v) * f : v * (1 + f)); return `rgb(${m(r)},${m(g)},${m(b)})`; };
