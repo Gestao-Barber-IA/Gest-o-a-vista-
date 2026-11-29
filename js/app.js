@@ -7812,8 +7812,12 @@ Content-Type: application/json</pre>
   const gmAvatar = bid => { const p = gmPerfis()[bid], b = gmB(bid) || {}; return (p && p.avatar_url) || b.photo || ''; };
   // Herói de corpo inteiro: o visual da faixa de nível (ou o mais alto já criado abaixo dela).
   function gmCorpo(bid, nivel) {
-    const p = gmPerfis()[bid] || {}, cs = p.avatar_corpo || {}, v = LG().visualDe(nivel);
+    const p = gmPerfis()[bid] || {}, cs = p.avatar_corpo || {}, v = LG().visualDe(nivel), pv = (ui.gmPrevia || {})[bid];
+    // Prévia escolhida em Avatares (o gestor confere qualquer visual já criado no palco).
+    if (pv && cs[pv]) return { url: cs[pv], n: pv, atual: true, v: LG().VISUAIS[pv - 1], previa: true };
     for (let n = v.n; n >= 1; n--) if (cs[n]) return { url: cs[n], n, atual: n === v.n, v };
+    // Herói do dono (teste): sem o visual da faixa dele, mostra o que ele tiver criado.
+    if (bid === GM_DONO) for (let n = 3; n > v.n; n--) if (cs[n]) return { url: cs[n], n, atual: true, v: LG().VISUAIS[n - 1] };
     return { url: '', n: 0, atual: false, v };
   }
   // Rosto pequeno (ranking, medalhão): recorte do herói de corpo inteiro; sem ele, o avatar antigo ou a foto.
@@ -7955,7 +7959,9 @@ Content-Type: application/json</pre>
         return `<div class="lg-avrow"><span class="lg-mini">${b.photo ? `<img src="${esc(b.photo)}" alt="">` : esc(b.name[0])}</span>
         <span class="lg-rn">${esc(b.name)}${b.id === GM_DONO ? ' <em class="chip">você</em>' : ''}<small>${b.id === GM_DONO ? `<label class="lg-foto">📷 ${b.photo ? 'Trocar sua foto' : 'Enviar sua foto'}<input type="file" accept="image/*" hidden data-change="gmDonoFoto"></label> · ` : ''}nível ${nv} · ${esc(LG().visualDe(nv).nome)}${!b.photo ? ' · sem foto no cadastro' : ''}${g ? ' · gerando…' : ''}</small></span>
         <label class="check"><input type="checkbox" data-change="gmAvOk" data-id="${esc(b.id)}" ${p.avatar_ok ? 'checked' : ''}><span>Autorizou</span></label>
-        <div class="lg-tiers">${LG().VISUAIS.map(v => `<button type="button" class="lg-tier" style="--c:${v.cor}" data-action="gmAvGerar" data-id="${esc(b.id)}" data-tier="${v.n}" ${ok ? '' : 'disabled'} title="${cs[v.n] ? 'Gerar de novo: ' : 'Gerar: '}${esc(v.nome)}">${cs[v.n] ? `<span class="lg-crop" style="background-image:url('${esc(cs[v.n])}')"></span>` : '<b>+</b>'}<small>${v.n}</small></button>`).join('')}</div>
+        <div class="lg-tiers">${LG().VISUAIS.map(v => cs[v.n]
+          ? `<span class="lg-tier-w"><button type="button" class="lg-tier ${(ui.gmPrevia || {})[b.id] === v.n ? 'lg-tier-on' : ''}" style="--c:${v.cor}" data-action="gmVerVisual" data-id="${esc(b.id)}" data-tier="${v.n}" title="Ver no palco: ${esc(v.nome)}"><span class="lg-crop" style="background-image:url('${esc(cs[v.n])}')"></span><small>${v.n}</small></button><button type="button" class="lg-refaz" data-action="gmAvGerar" data-id="${esc(b.id)}" data-tier="${v.n}" ${ok ? '' : 'disabled'} title="Gerar de novo: ${esc(v.nome)} (~US$ 0,05)">↻</button></span>`
+          : `<button type="button" class="lg-tier" style="--c:${v.cor}" data-action="gmAvGerar" data-id="${esc(b.id)}" data-tier="${v.n}" ${ok ? '' : 'disabled'} title="Gerar: ${esc(v.nome)}"><b>+</b><small>${v.n}</small></button>`).join('')}</div>
         <div class="lg-tiers">${LG().VISUAIS.filter(v => cs[v.n]).map(v => { const vd = (p.avatar_video || {})[v.n] || {}; return `<button type="button" class="lg-tier lg-tier-vid" style="--c:${v.cor}" data-action="gmVidGerar" data-id="${esc(b.id)}" data-tier="${v.n}" ${p.avatar_ok && !vd.gerando && !(ui.gmGerando || {})[b.id] ? '' : 'disabled'} title="${vd.parado ? 'Vídeo pronto (gerar de novo)' : vd.gerando ? 'Gerando o vídeo…' : 'Gerar o vídeo animado'}: ${esc(v.nome)}"><b>${vd.gerando ? '⏳' : vd.parado ? '✅' : '🎬'}</b><small>${v.n}</small></button>`; }).join('')}</div></div>`; }).join('')}
       <label class="field lg-modelo"><span>Modelo do vídeo</span><select data-change="gmModelo"><option value="kling" ${(ui.gmModelo || 'kling') === 'kling' ? 'selected' : ''}>Kling O3 (repetição contínua, sem emenda; recomendado)</option><option value="wan" ${ui.gmModelo === 'wan' ? 'selected' : ''}>Wan 2.6 (econômico; a repetição pode ter emenda)</option></select></label>
       <p class="muted">🎬 = criar os 2 vídeos animados do visual (parado e golpe). Leva de 2 a 5 minutos; pode sair da tela que ele termina sozinho.</p></div>`;
@@ -9589,11 +9595,19 @@ Content-Type: application/json</pre>
         .catch(e => { const m = Cloud.message(e); toast(/srv_|column|schema cache/i.test(m) ? 'O botão ainda está sendo ativado no servidor.' : m); });
     },
     gmTab(el) { ui.gmTab = el.dataset.t; render(); },
+    gmVerVisual(el) {
+      const bid = el.dataset.id, n = Number(el.dataset.tier);
+      ui.gmPrevia = { ...(ui.gmPrevia || {}) }; if (ui.gmPrevia[bid] === n) delete ui.gmPrevia[bid]; else ui.gmPrevia[bid] = n;
+      ui.gmVer = bid; render(); window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
     gmVidGerar(el) {
       const bid = el.dataset.id, n = Number(el.dataset.tier) || 1, p = gmPerfis()[bid] || {}, url = (p.avatar_corpo || {})[n];
       if (!Cloud.enabled) return toast('Disponível com o app na nuvem.');
       if (!url) return toast('Crie antes o herói ilustrado desse visual.');
       if ((ui.gmGerando || {})[bid]) return;
+      const ja = gmVideo(bid, n).parado, chave = bid + ':' + n;
+      if (ja && !(ui.gmVidConf && ui.gmVidConf.k === chave && Date.now() - ui.gmVidConf.t < 8000)) { ui.gmVidConf = { k: chave, t: Date.now() }; return toast('Esse visual já tem vídeo. Toque de novo em até 8 segundos para gerar outro (~US$ 1).', 6000); }
+      ui.gmVidConf = null;
       ui.gmGerando = { ...(ui.gmGerando || {}), [bid]: true }; render();
       gmPalcoImagem(url, Lendas.VISUAIS[n - 1]).then(palco => Cloud.game.video({ acao: 'gerar', barber_id: bid, tier: n, palco, modelo: ui.gmModelo || 'kling' }))
         .then(r => { const pp = gmPerfis(); pp[bid] = { ...(pp[bid] || {}), ...(r || {}) }; toast('🎬 Animando o herói: leva de 2 a 5 minutos. Pode continuar usando o app.', 5000); })
