@@ -148,6 +148,48 @@
     } catch (e) { return null; }
   }
 
+  // Peças pintadas pela IA (folha 4x2): cabeça, tronco, braço, antebraço / coxa, canela, espada, capa.
+  // Cada mancha da folha vai para a célula onde está o seu centro; a peça é o recorte de tudo que caiu na célula.
+  const NOMES_PECAS = ['cabeca', 'tronco', 'braco', 'ante', 'coxa', 'canela', 'espada', 'capa'];
+  function recortaPecas(im) {
+    if (!im || !im.width) return null;
+    try {
+      const sw = 384, sh = Math.round(im.height * sw / im.width);
+      const c = document.createElement('canvas'); c.width = sw; c.height = sh; const x = c.getContext('2d'); x.drawImage(im, 0, 0, sw, sh);
+      const d = x.getImageData(0, 0, sw, sh).data, m = new Int32Array(sw * sh).fill(-1), cel = [];
+      for (let i = 0; i < 8; i++) cel.push({ x0: sw, y0: sh, x1: -1, y1: -1, n: 0 });
+      const pilha = [];
+      for (let p = 0; p < sw * sh; p++) {
+        if (m[p] !== -1 || d[p * 4 + 3] < 50) continue;
+        let n = 0, x0 = sw, y0 = sh, x1 = 0, y1 = 0; pilha.push(p); m[p] = 0;
+        while (pilha.length) {
+          const q = pilha.pop(), qy = (q / sw) | 0, qx = q - qy * sw; n++;
+          if (qx < x0) x0 = qx; if (qx > x1) x1 = qx; if (qy < y0) y0 = qy; if (qy > y1) y1 = qy;
+          for (const v of [q - 1, q + 1, q - sw, q + sw]) if (v >= 0 && v < m.length && m[v] === -1 && d[v * 4 + 3] >= 50 && Math.abs((v % sw) - qx) <= 1) { m[v] = 0; pilha.push(v); }
+        }
+        if (n < sw * sh * 0.0006) continue; // poeira/brilhos soltos
+        const cxm = (x0 + x1) / 2, cym = (y0 + y1) / 2, col = Math.min(3, Math.floor(cxm / (sw / 4))), lin = cym < sh / 2 ? 0 : 1, k = lin * 4 + col, e = cel[k];
+        e.x0 = Math.min(e.x0, x0); e.y0 = Math.min(e.y0, y0); e.x1 = Math.max(e.x1, x1); e.y1 = Math.max(e.y1, y1); e.n += n;
+      }
+      if (cel.some(e => e.x1 < 0)) return null;
+      const f = im.width / sw, P = {};
+      cel.forEach((e, i) => {
+        const w = (e.x1 - e.x0 + 1) * f, h = (e.y1 - e.y0 + 1) * f, esc = Math.min(1, 360 / Math.max(w, h));
+        const o = document.createElement('canvas'); o.width = Math.max(2, Math.round(w * esc)); o.height = Math.max(2, Math.round(h * esc));
+        o.getContext('2d').drawImage(im, e.x0 * f, e.y0 * f, w, h, 0, 0, o.width, o.height);
+        P[NOMES_PECAS[i]] = { c: o, w: o.width, h: o.height };
+      });
+      // membros na vertical; a espada na horizontal (se vier ao contrário, gira)
+      for (const k of ['braco', 'ante', 'coxa', 'canela', 'tronco']) if (P[k].w > P[k].h * 1.3) return null;
+      if (P.espada.h > P.espada.w) P.espada = gira90(P.espada);
+      // versões escuras para o lado de trás do corpo
+      for (const k of ['braco', 'ante', 'coxa', 'canela']) P[k + 'T'] = escurece(P[k], 0.5);
+      return P;
+    } catch (e) { return null; }
+  }
+  function gira90(p) { const o = document.createElement('canvas'); o.width = p.h; o.height = p.w; const x = o.getContext('2d'); x.translate(p.h, 0); x.rotate(Math.PI / 2); x.drawImage(p.c, 0, 0); return { c: o, w: o.width, h: o.height }; }
+  function escurece(p, f) { const o = document.createElement('canvas'); o.width = p.w; o.height = p.h; const x = o.getContext('2d'); x.drawImage(p.c, 0, 0); x.globalCompositeOperation = 'source-atop'; x.fillStyle = `rgba(4,5,8,${f})`; x.fillRect(0, 0, p.w, p.h); return { c: o, w: p.w, h: p.h }; }
+
   function criar(op) {
     const vis = op.visual || { cor: '#4aa3ff', brilho: '#9fd4ff' }, eq = op.eq || {};
     const capaCor = (eq.capa && eq.capa.id !== 'c0' && eq.capa.cor) || vis.cor;
@@ -218,6 +260,27 @@
 
     // ---------- desenho ----------
     let FANT = null; // cor única (rastro da investida) ou null
+    let pecas = null; // peças pintadas pela IA (quando houver)
+    // Peça pintada presa a um osso: o topo da imagem no início do osso, a base no fim (com uma sobra para encaixar).
+    function pecaOsso(cx, p, a, b, sobra, larg) {
+      const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, h = l * (1 + sobra * 2), w = Math.min(p.w * h / p.h, (larg || 99));
+      cx.save(); cx.translate(a[0], a[1]); cx.rotate(Math.atan2(dy, dx) - Math.PI / 2); cx.drawImage(p.c, -w / 2, -l * sobra, w, h); cx.restore();
+    }
+    function desenhaPintado(cx) {
+      const P = pecas;
+      pecaOsso(cx, P.bracoT, J.oT, J.cT, 0.22, 13); pecaOsso(cx, P.anteT, J.cT, J.mT, 0.16, 11);
+      pecaOsso(cx, P.coxaT, J.Q, J.jT, 0.2, 15); pecaOsso(cx, P.canelaT, J.jT, J.tT, 0.14, 19);
+      // tronco: da cintura até o pescoço
+      { const topo = J.pesc, h = Math.hypot(topo[0] - J.Q[0], topo[1] - J.Q[1]) * 1.18, w = P.tronco.w * h / P.tronco.h;
+        cx.save(); cx.translate(J.Q[0], J.Q[1]); cx.rotate(J.tr); cx.drawImage(P.tronco.c, -w * 0.5, -h * 0.94, w, h); cx.restore(); }
+      pecaOsso(cx, P.coxa, J.Q, J.jF, 0.2, 15); pecaOsso(cx, P.canela, J.jF, J.tF, 0.14, 19);
+      // cabeça de perfil
+      { const h = L.cab * 1.15, w = P.cabeca.w * h / P.cabeca.h; cx.save(); cx.translate(J.pesc[0], J.pesc[1]); cx.rotate(J.cab); cx.drawImage(P.cabeca.c, -w * 0.45, -h * 0.92, w, h); cx.restore(); }
+      // braço da frente e espada
+      pecaOsso(cx, P.braco, J.oF, J.cF, 0.25, 14);
+      { const a = J.aEsp, comp = LAMINA + 16, h = P.espada.h * comp / P.espada.w; cx.save(); cx.translate(J.mF[0], J.mF[1]); cx.rotate(Math.atan2(Math.cos(a), Math.sin(a))); cx.shadowColor = vis.cor; cx.shadowBlur = 10; cx.drawImage(P.espada.c, -comp * 0.16, -h / 2, comp, h); cx.restore(); }
+      pecaOsso(cx, P.ante, J.cF, J.mF, 0.16, 11);
+    }
     const hex = c => { const m = /^#?([0-9a-f]{6})/i.exec(c || ''); if (!m) return [128, 128, 128]; const n = parseInt(m[1], 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
     const tom = (c, f) => { const [r, g, b] = hex(c), m = v => Math.round(f >= 0 ? v + (255 - v) * f : v * (1 + f)); return `rgb(${m(r)},${m(g)},${m(b)})`; };
     const PLACA_C = tom(placa, 0.45), PLACA_E = tom(placa, -0.55);
@@ -234,6 +297,8 @@
       cx.save(); cx.globalAlpha = o.alpha == null ? 1 : o.alpha;
       if (!FANT) desenhaCapa(cx);
       cx.translate(o.x, o.y - TR.pv); cx.rotate(TR.rot); cx.translate(0, TR.pv); cx.scale(TR.d * o.s, o.s);
+      if (!pecas && op.pecas && !op._pecasFalhou) { pecas = recortaPecas(op.pecas); if (!pecas) op._pecasFalhou = true; }
+      if (pecas && !FANT) { desenhaPintado(cx); cx.restore(); registraLamina(o.dt || 0, o.atacando); FANT = null; return; }
       // braço de trás
       membroS(cx, J.oT, J.cT, 7, 6, SOMBRA, false); membroS(cx, J.cT, J.mT, 6, 5.4, SOMBRA, false); bracelete(cx, J.cT, J.mT, true); bola(cx, J.mT, 3.4, '#050507');
       // perna de trás e saiote de trás

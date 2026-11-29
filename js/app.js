@@ -7946,6 +7946,15 @@ Content-Type: application/json</pre>
     if (v.perfil || ui.gmPerfilPed[k]) return; ui.gmPerfilPed[k] = 1;
     Cloud.game.video({ acao: 'perfil', barber_id: bid, tier: co.n }).then(r => { if (r && r.avatar_video) { const q = gmPerfis(); q[bid] = { ...(q[bid] || {}), ...r }; } }).catch(() => {});
   }
+  // Teste das peças pintadas (animação por recorte): por enquanto só no herói do dono.
+  function gmPecasAuto(bid, nivel) {
+    if (!Cloud.enabled || bid !== GM_DONO || !Cloud.game || !Cloud.game.video) return;
+    const p = gmPerfis()[bid] || {}, co = gmCorpo(bid, nivel); if (!p.avatar_ok || !co.n) return;
+    const v = gmVideo(bid, co.n), k = bid + ':' + co.n; ui.gmPecasPed = ui.gmPecasPed || {};
+    if (v.pecas || ui.gmPecasPed[k]) return; ui.gmPecasPed[k] = 1;
+    toast('🎨 Pintando as peças do seu herói para a luta (até 2 minutos). Pode continuar usando o app.', 6000);
+    Cloud.game.video({ acao: 'pecas', barber_id: bid, tier: co.n }).then(r => { if (r && r.avatar_video) { const q = gmPerfis(); q[bid] = { ...(q[bid] || {}), ...r }; toast('🎨 Peças do herói prontas! Jogue uma fase para ver.', 5000); } }).catch(e => toast('Não consegui pintar as peças: ' + (e && e.message || e), 6000));
+  }
   function pageGame(user) {
     if (!LG()) return '<section class="section card"><p class="muted">Carregando o jogo…</p></section>';
     gmCarregar();
@@ -7954,7 +7963,7 @@ Content-Type: application/json</pre>
     const tab = ui.gmTab || 'mapa';
     const equipe = state.barbers.filter(x => x.active !== false && !isRecep(x.id));
     if (!b) return `<section class="section card lg-hub"><h2 class="section-title">Lendas da Navalha</h2><p class="muted">Cadastre os profissionais para eles ganharem um herói.</p></section>`;
-    gmPerfilAuto(bid, gmCarteira(bid).nivel); if (me && me !== bid) gmPerfilAuto(me, gmCarteira(me).nivel);
+    gmPerfilAuto(bid, gmCarteira(bid).nivel); if (me && me !== bid) gmPerfilAuto(me, gmCarteira(me).nivel); gmPecasAuto(me, gmCarteira(me || bid).nivel);
     const c = gmCarteira(bid), d = gmDados(bid), at = LG().atributos(c.nivel, d), pxp = Math.round((c.xp - c.xpIni) / Math.max(1, c.xpProx - c.xpIni) * 100);
     const sel = isGestor(user) ? `<label class="lg-sel">Herói <select data-change="gmVer">${gmEu(user) === GM_DONO ? `<option value="${GM_DONO}" ${bid === GM_DONO ? 'selected' : ''}>⭐ Meu herói (dono)</option>` : ''}${equipe.map(x => `<option value="${esc(x.id)}" ${x.id === bid ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : '';
     const tabs = [['mapa', 'Mapa'], ['heroi', 'Herói'], ['loja', 'Loja'], ['ranking', 'Ranking'], ...(isGestor(user) ? [['avatares', 'Avatares']] : [])];
@@ -8048,7 +8057,7 @@ Content-Type: application/json</pre>
     // Subiu de nível desde a última vez que jogou: mostra a tela de nível no fim da fase.
     const visto = Number(d.nivelVisto) || 0, subiu = visto && c.nivel > visto ? (() => { const a = LG().atributos(visto, d), b = LG().atributos(c.nivel, d), h = LG().HABILIDADES.find(x => x.nivel > visto && x.nivel <= c.nivel);
       return { de: visto, para: c.nivel, antes: { atq: a.atq, vida: a.vida, crit: a.crit }, depois: { atq: b.atq, vida: b.vida, crit: b.crit }, habilidade: h ? h.nome : '' }; })() : null;
-    LG().abrirFase({ fase: f, mundoI: w.i, tons: w.tons, nivel: c.nivel, atributos: LG().atributos(c.nivel, d), avatar: gmAvatar(bid), corpo: co.url, perfil: co.n ? (gmVideo(bid, co.n).perfil || '') : '', visual: co.n ? LG().VISUAIS[co.n - 1] : co.v, anim: sp, subiu,
+    LG().abrirFase({ fase: f, mundoI: w.i, tons: w.tons, nivel: c.nivel, atributos: LG().atributos(c.nivel, d), avatar: gmAvatar(bid), corpo: co.url, perfil: co.n ? (gmVideo(bid, co.n).perfil || '') : '', pecas: co.n ? (gmVideo(bid, co.n).pecas || '') : '', visual: co.n ? LG().VISUAIS[co.n - 1] : co.v, anim: sp, subiu,
       titulo: f === LG().FASES ? `Chefão · ${w.nome}` : `Fase ${w.i + 1}-${f} · ${w.nome}`,
       aoTerminar: r => {
         const dd = JSON.parse(JSON.stringify(gmDados(bid))); if (!r.venceu) { if (!dd.nivelVisto) { dd.nivelVisto = c.nivel; gmSalvar(bid, dd); } return null; }
