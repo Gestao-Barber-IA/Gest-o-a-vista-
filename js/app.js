@@ -7938,6 +7938,14 @@ Content-Type: application/json</pre>
   const gmEu = user => (user && user.barberId && barberById(user.barberId)) ? user.barberId : (isGestor(user) ? GM_DONO : null);
   const gmAlvo = user => (ui.gmVer && (isGestor(user) || ui.gmVer === gmEu(user)) ? ui.gmVer : gmEu(user)) || null;
   const gmN = v => Math.round(v).toLocaleString('pt-BR');
+  // Rosto de perfil para a luta (o corpo do herói fica de lado): pede à IA uma vez por visual, em segundo plano.
+  function gmPerfilAuto(bid, nivel) {
+    if (!Cloud.enabled || !bid || !Cloud.game || !Cloud.game.video) return;
+    const p = gmPerfis()[bid] || {}, co = gmCorpo(bid, nivel); if (!p.avatar_ok || !co.n) return;
+    const v = gmVideo(bid, co.n), k = bid + ':' + co.n; ui.gmPerfilPed = ui.gmPerfilPed || {};
+    if (v.perfil || ui.gmPerfilPed[k]) return; ui.gmPerfilPed[k] = 1;
+    Cloud.game.video({ acao: 'perfil', barber_id: bid, tier: co.n }).then(r => { if (r && r.avatar_video) { const q = gmPerfis(); q[bid] = { ...(q[bid] || {}), ...r }; } }).catch(() => {});
+  }
   function pageGame(user) {
     if (!LG()) return '<section class="section card"><p class="muted">Carregando o jogo…</p></section>';
     gmCarregar();
@@ -7946,6 +7954,7 @@ Content-Type: application/json</pre>
     const tab = ui.gmTab || 'mapa';
     const equipe = state.barbers.filter(x => x.active !== false && !isRecep(x.id));
     if (!b) return `<section class="section card lg-hub"><h2 class="section-title">Lendas da Navalha</h2><p class="muted">Cadastre os profissionais para eles ganharem um herói.</p></section>`;
+    gmPerfilAuto(bid, gmCarteira(bid).nivel); if (me && me !== bid) gmPerfilAuto(me, gmCarteira(me).nivel);
     const c = gmCarteira(bid), d = gmDados(bid), at = LG().atributos(c.nivel, d), pxp = Math.round((c.xp - c.xpIni) / Math.max(1, c.xpProx - c.xpIni) * 100);
     const sel = isGestor(user) ? `<label class="lg-sel">Herói <select data-change="gmVer">${gmEu(user) === GM_DONO ? `<option value="${GM_DONO}" ${bid === GM_DONO ? 'selected' : ''}>⭐ Meu herói (dono)</option>` : ''}${equipe.map(x => `<option value="${esc(x.id)}" ${x.id === bid ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : '';
     const tabs = [['mapa', 'Mapa'], ['heroi', 'Herói'], ['loja', 'Loja'], ['ranking', 'Ranking'], ...(isGestor(user) ? [['avatares', 'Avatares']] : [])];
@@ -8039,7 +8048,7 @@ Content-Type: application/json</pre>
     // Subiu de nível desde a última vez que jogou: mostra a tela de nível no fim da fase.
     const visto = Number(d.nivelVisto) || 0, subiu = visto && c.nivel > visto ? (() => { const a = LG().atributos(visto, d), b = LG().atributos(c.nivel, d), h = LG().HABILIDADES.find(x => x.nivel > visto && x.nivel <= c.nivel);
       return { de: visto, para: c.nivel, antes: { atq: a.atq, vida: a.vida, crit: a.crit }, depois: { atq: b.atq, vida: b.vida, crit: b.crit }, habilidade: h ? h.nome : '' }; })() : null;
-    LG().abrirFase({ fase: f, mundoI: w.i, tons: w.tons, nivel: c.nivel, atributos: LG().atributos(c.nivel, d), avatar: gmAvatar(bid), corpo: co.url, visual: co.n ? LG().VISUAIS[co.n - 1] : co.v, anim: sp, subiu,
+    LG().abrirFase({ fase: f, mundoI: w.i, tons: w.tons, nivel: c.nivel, atributos: LG().atributos(c.nivel, d), avatar: gmAvatar(bid), corpo: co.url, perfil: co.n ? (gmVideo(bid, co.n).perfil || '') : '', visual: co.n ? LG().VISUAIS[co.n - 1] : co.v, anim: sp, subiu,
       titulo: f === LG().FASES ? `Chefão · ${w.nome}` : `Fase ${w.i + 1}-${f} · ${w.nome}`,
       aoTerminar: r => {
         const dd = JSON.parse(JSON.stringify(gmDados(bid))); if (!r.venceu) { if (!dd.nivelVisto) { dd.nivelVisto = c.nivel; gmSalvar(bid, dd); } return null; }

@@ -3,6 +3,7 @@
 // Quem chama (com login no app): o gestor (qualquer profissional) ou o próprio profissional (só o dele, uma vez por visual),
 // sempre com a autorização do profissional (game_perfis.avatar_ok) e com o herói ilustrado daquele visual já criado.
 // Ações: { acao: "gerar", barber_id, tier, palco (imagem JPEG do palco em data URL, montada no app), modelo? }
+//        { acao: "perfil", barber_id, tier, refazer? } → rosto de perfil (cabeça virada para a direita) para a luta.
 //        { acao: "status", barber_id, tier } → confere a fila do fal; quando pronto, guarda o vídeo no armazenamento.
 // Segredo (Supabase → Edge Functions → Secrets): FAL_KEY. Opcional: GAME_VIDEO_MODEL.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
@@ -118,6 +119,27 @@ Deno.serve(async (req) => {
       const up = await db.storage.from("game").upload(path, Uint8Array.from(atob(aj.data[0].b64_json), (c) => c.charCodeAt(0)), { contentType: "image/webp", upsert: false });
       if (up.error) return json({ erro: "Não consegui guardar a pose: " + up.error.message }, 500);
       v.lado = base + path; delete v.luta; delete v.luta_jobs; delete v.sprites;
+      return json(await salvar());
+    }
+    // Rosto de perfil (virado para a direita) para o herói com esqueleto da luta: só cabeça e pescoço, fundo transparente.
+    if (b.acao === "perfil") {
+      const ref = (gp.avatar_corpo || {})[T]; if (!ref) return json({ erro: "Crie antes o herói ilustrado desse visual." }, 400);
+      if (v.perfil && !(gestor && b.refazer)) return json({ ...gp, barber_id: bid, avatar_video: videos });
+      if (v.perfil_em && Date.now() - Date.parse(v.perfil_em) < 3 * 60000 && !v.perfil) return json({ erro: "O rosto de perfil já está sendo desenhado." }, 409);
+      const ok = Deno.env.get("OPENAI_API_KEY"); if (!ok) return json({ erro: "Falta a chave do serviço de imagens no servidor." }, 503);
+      v.perfil_em = new Date().toISOString(); await salvar();
+      const img = await (await fetch(ref)).blob();
+      const fd = new FormData();
+      fd.append("model", Deno.env.get("OPENAI_IMAGE_MODEL") || "gpt-image-1.5"); fd.append("image", new File([img], "heroi.webp", { type: img.type || "image/webp" }));
+      fd.append("prompt", "Draw ONLY the HEAD and a short piece of the NECK of EXACTLY the same character from the image, in a strict SIDE PROFILE view facing RIGHT (we see one eye, the nose and the chin pointing to the right edge). Keep the identical face, hairstyle, hair color, skin tone, beard, glasses and accessories if any, same anime art style and shading. No shoulders, no clothes, no collar, no cape, no weapon, no fire or effects. The head centered, filling most of the image. Isolated on a fully transparent background. No text, no logos, no watermark.");
+      fd.append("size", "1024x1024"); fd.append("quality", "medium"); fd.append("background", "transparent"); fd.append("output_format", "webp"); fd.append("output_compression", "85");
+      const ai = await fetch("https://api.openai.com/v1/images/edits", { method: "POST", headers: { Authorization: "Bearer " + ok }, body: fd });
+      const aj = await ai.json().catch(() => ({}));
+      if (!aj?.data?.[0]?.b64_json) { delete v.perfil_em; await salvar(); return json({ erro: "O serviço de imagens não gerou o rosto de perfil: " + (aj?.error?.message || `erro ${ai.status}`) }, 502); }
+      const path = nomeArq("perfil", "webp");
+      const up = await db.storage.from("game").upload(path, Uint8Array.from(atob(aj.data[0].b64_json), (c) => c.charCodeAt(0)), { contentType: "image/webp", upsert: false });
+      if (up.error) return json({ erro: "Não consegui guardar o rosto de perfil: " + up.error.message }, 500);
+      v.perfil = base + path; delete v.perfil_em;
       return json(await salvar());
     }
     // Luta, passo 2: dois vídeos em fundo verde (andar no lugar e golpe), começando e terminando na mesma imagem.

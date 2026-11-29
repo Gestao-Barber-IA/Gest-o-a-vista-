@@ -146,6 +146,7 @@
     const rigOp = { corpo: null, visual: vis, eq: o.atributos.eq }, rig = window.HeroiRig && o.rig !== false ? window.HeroiRig.criar(rigOp) : null;
     let dtq = 0;
     carrega(o.corpo).then(im => { sprite = im; rigOp.corpo = im; });
+    if (o.perfil) carrega(o.perfil).then(im => { if (im) rigOp.perfil = im; });
     for (const k of ['andar', 'golpe']) { const a = o.anim && o.anim[k]; if (a && a.url && a.n) carrega(a.url).then(im => { if (im) anim[k] = { im, n: a.n, fw: im.width / a.n, fh: im.height }; }); }
 
     // --- estado da luta ---
