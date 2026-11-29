@@ -156,37 +156,56 @@
     try {
       const sw = 384, sh = Math.round(im.height * sw / im.width);
       const c = document.createElement('canvas'); c.width = sw; c.height = sh; const x = c.getContext('2d'); x.drawImage(im, 0, 0, sw, sh);
-      const d = x.getImageData(0, 0, sw, sh).data, m = new Int32Array(sw * sh).fill(-1), cel = [];
-      for (let i = 0; i < 8; i++) cel.push({ x0: sw, y0: sh, x1: -1, y1: -1, n: 0 });
-      const pilha = [];
+      const d = x.getImageData(0, 0, sw, sh).data, m = new Uint8Array(sw * sh), lista = [], pilha = [];
+      // manchas conectadas (com tolerância de 2px), com medidas de cor
       for (let p = 0; p < sw * sh; p++) {
-        if (m[p] !== -1 || d[p * 4 + 3] < 50) continue;
-        let n = 0, x0 = sw, y0 = sh, x1 = 0, y1 = 0; pilha.push(p); m[p] = 0;
+        if (m[p] || d[p * 4 + 3] < 50) continue;
+        const e = { x0: sw, y0: sh, x1: 0, y1: 0, n: 0, pele: 0, peleX: 0, sx: 0, ouro: 0, quente: 0 }; pilha.push(p); m[p] = 1;
         while (pilha.length) {
-          const q = pilha.pop(), qy = (q / sw) | 0, qx = q - qy * sw; n++;
-          if (qx < x0) x0 = qx; if (qx > x1) x1 = qx; if (qy < y0) y0 = qy; if (qy > y1) y1 = qy;
-          for (const v of [q - 1, q + 1, q - sw, q + sw]) if (v >= 0 && v < m.length && m[v] === -1 && d[v * 4 + 3] >= 50 && Math.abs((v % sw) - qx) <= 1) { m[v] = 0; pilha.push(v); }
+          const q = pilha.pop(), qy = (q / sw) | 0, qx = q - qy * sw, k = q * 4, R = d[k], G = d[k + 1], B = d[k + 2]; e.n++; e.sx += qx;
+          if (qx < e.x0) e.x0 = qx; if (qx > e.x1) e.x1 = qx; if (qy < e.y0) e.y0 = qy; if (qy > e.y1) e.y1 = qy;
+          if (R > 90 && R > G && G > B && B / R > 0.3 && G / R > 0.5 && G / R < 0.85) { e.pele++; e.peleX += qx; }
+          if (R > 150 && G > 100 && B < 90 && G / R > 0.55) e.ouro++;
+          if (R > 150 && G < 0.55 * R && B < 80) e.quente++;
+          for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const nx = qx + dx, ny = qy + dy; if (nx < 0 || ny < 0 || nx >= sw || ny >= sh) continue; const v = ny * sw + nx; if (!m[v] && d[v * 4 + 3] >= 50) { m[v] = 1; pilha.push(v); } }
         }
-        if (n < sw * sh * 0.0006) continue; // poeira/brilhos soltos
-        const cxm = (x0 + x1) / 2, cym = (y0 + y1) / 2, col = Math.min(3, Math.floor(cxm / (sw / 4))), lin = cym < sh / 2 ? 0 : 1, k = lin * 4 + col, e = cel[k];
-        e.x0 = Math.min(e.x0, x0); e.y0 = Math.min(e.y0, y0); e.x1 = Math.max(e.x1, x1); e.y1 = Math.max(e.y1, y1); e.n += n;
+        if (e.n >= sw * sh * 0.002) { e.w = e.x1 - e.x0 + 1; e.h = e.y1 - e.y0 + 1; lista.push(e); }
       }
-      if (cel.some(e => e.x1 < 0)) return null;
-      const f = im.width / sw, P = {};
-      cel.forEach((e, i) => {
-        const w = (e.x1 - e.x0 + 1) * f, h = (e.y1 - e.y0 + 1) * f, esc = Math.min(1, 360 / Math.max(w, h));
+      if (lista.length < 7) return null;
+      const tira = e => { lista.splice(lista.indexOf(e), 1); return e; };
+      const maior = (f) => lista.reduce((a, e) => (!a || f(e) > f(a) ? e : a), null);
+      const E = {};
+      E.espada = tira(maior(e => e.w / e.h));
+      E.capa = tira(maior(e => e.quente / e.n));
+      E.cabeca = tira(maior(e => e.pele / e.n));
+      E.canela = tira(maior(e => e.h));
+      E.tronco = tira(maior(e => e.w * Math.min(e.w, e.h * 0.8)));
+      if (lista.length < 2) return null;
+      // braço (tem a ombreira dourada), antebraço (o menor) e coxa
+      const resto = lista.slice().sort((a, b) => a.h - b.h);
+      E.ante = resto[0]; const outros = resto.slice(1);
+      E.braco = outros.reduce((a, e) => (!a || e.ouro / e.n > a.ouro / a.n ? e : a), null);
+      E.coxa = outros.find(e => e !== E.braco) || null;
+      const f = im.width / sw, corta = (e, y0r = 0, y1r = 1) => {
+        const w = e.w * f, h = e.h * f * (y1r - y0r), esc = Math.min(1, 360 / Math.max(w, h));
         const o = document.createElement('canvas'); o.width = Math.max(2, Math.round(w * esc)); o.height = Math.max(2, Math.round(h * esc));
-        o.getContext('2d').drawImage(im, e.x0 * f, e.y0 * f, w, h, 0, 0, o.width, o.height);
-        P[NOMES_PECAS[i]] = { c: o, w: o.width, h: o.height };
-      });
-      // membros na vertical; a espada na horizontal (se vier ao contrário, gira)
-      for (const k of ['braco', 'ante', 'coxa', 'canela', 'tronco']) if (P[k].w > P[k].h * 1.3) return null;
+        o.getContext('2d').drawImage(im, e.x0 * f, (e.y0 + e.h * y0r) * f, w, h, 0, 0, o.width, o.height);
+        return { c: o, w: o.width, h: o.height };
+      };
+      const P = {};
+      for (const k of ['espada', 'capa', 'cabeca', 'canela', 'tronco']) P[k] = corta(E[k]);
+      // o rosto tem que olhar para a direita: se a pele estiver do lado esquerdo da cabeça, espelha
+      { const h = E.cabeca; if (h.pele && h.peleX / h.pele < h.sx / h.n) P.cabeca = espelha(P.cabeca); }
+      // braço inteiro (ombro até o punho): divide em braço e antebraço
+      if (E.braco.h > E.ante.h * 1.5) { P.braco = corta(E.braco, 0, 0.52); P.ante = corta(E.braco, 0.46, 1); }
+      else { P.braco = corta(E.braco); P.ante = corta(E.ante); }
+      P.coxa = E.coxa ? corta(E.coxa) : P.canela;
       if (P.espada.h > P.espada.w) P.espada = gira90(P.espada);
-      // versões escuras para o lado de trás do corpo
       for (const k of ['braco', 'ante', 'coxa', 'canela']) P[k + 'T'] = escurece(P[k], 0.5);
       return P;
     } catch (e) { return null; }
   }
+  function espelha(p) { const o = document.createElement('canvas'); o.width = p.w; o.height = p.h; const x = o.getContext('2d'); x.translate(p.w, 0); x.scale(-1, 1); x.drawImage(p.c, 0, 0); return { c: o, w: p.w, h: p.h }; }
   function gira90(p) { const o = document.createElement('canvas'); o.width = p.h; o.height = p.w; const x = o.getContext('2d'); x.translate(p.h, 0); x.rotate(Math.PI / 2); x.drawImage(p.c, 0, 0); return { c: o, w: o.width, h: o.height }; }
   function escurece(p, f) { const o = document.createElement('canvas'); o.width = p.w; o.height = p.h; const x = o.getContext('2d'); x.drawImage(p.c, 0, 0); x.globalCompositeOperation = 'source-atop'; x.fillStyle = `rgba(4,5,8,${f})`; x.fillRect(0, 0, p.w, p.h); return { c: o, w: p.w, h: p.h }; }
 
