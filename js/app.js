@@ -7843,13 +7843,74 @@ Content-Type: application/json</pre>
       im.onerror = () => falha(new Error('Não consegui abrir a imagem do herói.')); im.src = url + (url.includes('?') ? '&' : '?') + 'cors=1';
     });
   }
+  // ---- Animação de luta (folhas de quadros) ----
+  // 1) pose de lado (IA de imagem) → 2) palco verde → 2 vídeos (andar no lugar e golpe) → 3) o app recorta os quadros,
+  // tira o fundo verde e manda as folhas prontas. Quem estiver com o app aberto faz o passo 3 sozinho.
+  function gmVerde(url) {
+    return new Promise((ok, falha) => {
+      const im = new Image(); im.crossOrigin = 'anonymous';
+      im.onload = () => { const W = 768, H = 1024, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d'); x.fillStyle = '#00ff00'; x.fillRect(0, 0, W, H);
+        const h = H * 0.84, w = im.width * h / im.height; x.drawImage(im, (W - w) / 2, H * 0.94 - h, w, h); try { ok(cv.toDataURL('image/jpeg', 0.92)); } catch (e) { falha(e); } };
+      im.onerror = () => falha(new Error('Não consegui abrir a pose de luta.')); im.src = url + (url.includes('?') ? '&' : '?') + 'cors=1';
+    });
+  }
+  // Quadros de um vídeo com o fundo verde removido; devolve a folha (quadros lado a lado, mesma moldura).
+  async function gmFolha(url, n, alturaQ) {
+    const v = document.createElement('video'); v.crossOrigin = 'anonymous'; v.muted = true; v.playsInline = true; v.preload = 'auto';
+    // O vídeo precisa estar na página (invisível) para o navegador desenhar cada quadro buscado.
+    v.style.cssText = 'position:fixed;left:0;top:0;width:4px;height:4px;opacity:0;pointer-events:none;z-index:-1'; document.body.appendChild(v); v.src = url;
+    setTimeout(() => v.remove(), 120000);
+    await new Promise((ok, falha) => { v.onloadeddata = ok; v.onerror = () => { v.remove(); falha(new Error('Não consegui abrir o vídeo de luta.')); }; setTimeout(() => { v.remove(); falha(new Error('O vídeo de luta demorou para abrir.')); }, 30000); });
+    const esc = Math.min(1, 480 / v.videoHeight), cw = Math.round(v.videoWidth * esc), ch = Math.round(v.videoHeight * esc);
+    const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch; const x = cv.getContext('2d', { willReadFrequently: true });
+    const quadros = []; let x0 = cw, y0 = ch, x1 = 0, y1 = 0;
+    const busca = t => new Promise(ok => { const f = () => { v.removeEventListener('seeked', f); requestAnimationFrame(() => requestAnimationFrame(ok)); }; v.addEventListener('seeked', f); v.currentTime = t; setTimeout(ok, 2000); });
+    let dur = v.duration; if (!isFinite(dur) || !dur) { await busca(1e6); dur = v.currentTime || 5; }
+    const fimT = Math.max(0.1, dur - 0.08);
+    for (let i = 0; i < n; i++) {
+      await busca(fimT * i / n);
+      x.drawImage(v, 0, 0, cw, ch); const img = x.getImageData(0, 0, cw, ch), d = img.data;
+      for (let k = 0; k < d.length; k += 4) {
+        const r = d[k], g = d[k + 1], b = d[k + 2], m = Math.max(r, b), gs = g - m;
+        if (gs > 58 && g > 90) d[k + 3] = 0;
+        else if (gs > 16) { d[k + 3] = Math.round(255 * Math.max(0, 1 - (gs - 16) / 42)); d[k + 1] = m + Math.round((g - m) * 0.15); }
+        else if (g > m) d[k + 1] = m + Math.round((g - m) * 0.5);
+        if (d[k + 3] > 60) { const p = k / 4, px = p % cw, py = (p / cw) | 0; if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py; }
+      }
+      quadros.push(img);
+    }
+    v.remove();
+    if (x1 <= x0 || y1 <= y0) throw new Error('Não encontrei o herói no vídeo de luta.');
+    const pad = 6; x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(cw - 1, x1 + pad); y1 = Math.min(ch - 1, y1 + pad);
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1, fh = alturaQ, fw = Math.round(bw * fh / bh);
+    const folha = document.createElement('canvas'); folha.width = fw * n; folha.height = fh; const fx = folha.getContext('2d');
+    const tmp = document.createElement('canvas'); tmp.width = cw; tmp.height = ch; const tx = tmp.getContext('2d');
+    quadros.forEach((img, i) => { tx.clearRect(0, 0, cw, ch); tx.putImageData(img, 0, 0); fx.drawImage(tmp, x0, y0, bw, bh, i * fw, 0, fw, fh); });
+    let dados = folha.toDataURL('image/webp', 0.86); if (!/^data:image\/webp/.test(dados)) dados = folha.toDataURL('image/png');
+    return { imagem: dados, n };
+  }
+  async function gmFazerFolhas(bid, n) {
+    const k = bid + ':' + n; ui.gmFolhaFazendo = ui.gmFolhaFazendo || {}; if (ui.gmFolhaFazendo[k]) return; ui.gmFolhaFazendo[k] = true;
+    try {
+      const v = gmVideo(bid, n); if (!v.luta || !v.luta.andar || !v.luta.golpe || v.sprites) return;
+      const andar = await gmFolha(v.luta.andar, 24, 300), golpe = await gmFolha(v.luta.golpe, 16, 300);
+      const r = await Cloud.game.video({ acao: 'sprites', barber_id: bid, tier: n, folhas: { andar, golpe } });
+      const p = gmPerfis(); p[bid] = { ...(p[bid] || {}), ...(r || {}) }; toast('⚔️ Animação de luta pronta! O herói já anda e golpeia nas fases.', 6000); render();
+    } catch (e) { toast('Animação de luta: ' + (e.message || e), 7000, 'alert'); }
+    finally { delete ui.gmFolhaFazendo[k]; }
+  }
+  function gmFolhasPendentes() {
+    if (!Cloud.enabled) return;
+    for (const [bid, p] of Object.entries(gmPerfis())) for (const [n, v] of Object.entries(p.avatar_video || {})) if (v && v.luta && v.luta.andar && v.luta.golpe && !v.sprites) gmFazerFolhas(bid, Number(n));
+  }
   function gmVidAcompanhar() {
     if (ui.gmVidTimer || !Cloud.enabled) return;
-    const pend = Object.entries(gmPerfis()).flatMap(([bid, p]) => Object.entries(p.avatar_video || {}).filter(([, v]) => v && v.gerando).map(([n]) => [bid, Number(n)]));
+    gmFolhasPendentes();
+    const pend = Object.entries(gmPerfis()).flatMap(([bid, p]) => Object.entries(p.avatar_video || {}).filter(([, v]) => v && (v.gerando || v.luta_gerando)).map(([n]) => [bid, Number(n)]));
     if (!pend.length) return;
     ui.gmVidTimer = setTimeout(async () => {
       ui.gmVidTimer = null;
-      for (const [bid, n] of pend) { try { const r = await Cloud.game.video({ acao: 'status', barber_id: bid, tier: n }); const p = gmPerfis(); p[bid] = { ...(p[bid] || {}), ...(r || {}) }; const v = gmVideo(bid, n); if (v.parado && v.golpe) toast('🎬 Vídeo do herói pronto!'); else if (!v.gerando) toast('O vídeo não foi gerado: ' + Object.values(v.jobs || {}).map(j => j && j.erro).filter(Boolean)[0], 7000, 'alert'); } catch (e) { /* tenta de novo */ } }
+      for (const [bid, n] of pend) { try { const r = await Cloud.game.video({ acao: 'status', barber_id: bid, tier: n }); const p = gmPerfis(); p[bid] = { ...(p[bid] || {}), ...(r || {}) }; const v = gmVideo(bid, n); if (v.luta && v.luta.andar && v.luta.golpe && !v.sprites) gmFazerFolhas(bid, n); else if (v.luta_jobs && !v.luta_gerando && !(v.luta && v.luta.andar && v.luta.golpe)) toast('A animação de luta não foi gerada: ' + Object.values(v.luta_jobs || {}).map(j => j && j.erro).filter(Boolean)[0], 7000, 'alert'); if (v.jobs && !v.gerando && !(v.parado && v.golpe) && Object.values(v.jobs).some(j => j && j.erro)) toast('O vídeo não foi gerado: ' + Object.values(v.jobs || {}).map(j => j && j.erro).filter(Boolean)[0], 7000, 'alert'); else if (v.parado && v.golpe && v.gerando === false && !v.avisado) { v.avisado = true; toast('🎬 Vídeo do herói pronto!'); } } catch (e) { /* tenta de novo */ } }
       if ((location.hash || '').includes('game')) render();
     }, 20000);
   }
@@ -7962,9 +8023,10 @@ Content-Type: application/json</pre>
         <div class="lg-tiers">${LG().VISUAIS.map(v => cs[v.n]
           ? `<span class="lg-tier-w"><button type="button" class="lg-tier ${(ui.gmPrevia || {})[b.id] === v.n ? 'lg-tier-on' : ''}" style="--c:${v.cor}" data-action="gmVerVisual" data-id="${esc(b.id)}" data-tier="${v.n}" title="Ver no palco: ${esc(v.nome)}"><span class="lg-crop" style="background-image:url('${esc(cs[v.n])}')"></span><small>${v.n}</small></button><button type="button" class="lg-refaz" data-action="gmAvGerar" data-id="${esc(b.id)}" data-tier="${v.n}" ${ok ? '' : 'disabled'} title="Gerar de novo: ${esc(v.nome)} (~US$ 0,05)">↻</button></span>`
           : `<button type="button" class="lg-tier" style="--c:${v.cor}" data-action="gmAvGerar" data-id="${esc(b.id)}" data-tier="${v.n}" ${ok ? '' : 'disabled'} title="Gerar: ${esc(v.nome)}"><b>+</b><small>${v.n}</small></button>`).join('')}</div>
-        <div class="lg-tiers">${LG().VISUAIS.filter(v => cs[v.n]).map(v => { const vd = (p.avatar_video || {})[v.n] || {}; return `<button type="button" class="lg-tier lg-tier-vid" style="--c:${v.cor}" data-action="gmVidGerar" data-id="${esc(b.id)}" data-tier="${v.n}" ${p.avatar_ok && !vd.gerando && !(ui.gmGerando || {})[b.id] ? '' : 'disabled'} title="${vd.parado ? 'Vídeo pronto (gerar de novo)' : vd.gerando ? 'Gerando o vídeo…' : 'Gerar o vídeo animado'}: ${esc(v.nome)}"><b>${vd.gerando ? '⏳' : vd.parado ? '✅' : '🎬'}</b><small>${v.n}</small></button>`; }).join('')}</div></div>`; }).join('')}
+        <div class="lg-tiers">${LG().VISUAIS.filter(v => cs[v.n]).map(v => { const vd = (p.avatar_video || {})[v.n] || {}; return `<button type="button" class="lg-tier lg-tier-vid" style="--c:${v.cor}" data-action="gmVidGerar" data-id="${esc(b.id)}" data-tier="${v.n}" ${p.avatar_ok && !vd.gerando && !(ui.gmGerando || {})[b.id] ? '' : 'disabled'} title="${vd.parado ? 'Vídeo pronto (gerar de novo)' : vd.gerando ? 'Gerando o vídeo…' : 'Gerar o vídeo animado'}: ${esc(v.nome)}"><b>${vd.gerando ? '⏳' : vd.parado ? '✅' : '🎬'}</b><small>${v.n}</small></button>`; }).join('')}</div>
+        <div class="lg-tiers">${LG().VISUAIS.filter(v => cs[v.n]).map(v => { const vd = (p.avatar_video || {})[v.n] || {}, fz = vd.luta && vd.luta.andar && vd.luta.golpe && !vd.sprites; return `<button type="button" class="lg-tier lg-tier-vid" style="--c:${v.cor}" data-action="gmLutaGerar" data-id="${esc(b.id)}" data-tier="${v.n}" ${p.avatar_ok && !vd.luta_gerando && !fz && !(ui.gmGerando || {})[b.id] ? '' : 'disabled'} title="Animação de luta (andar e golpe nas fases): ${esc(v.nome)}${vd.sprites ? ' · pronta' : vd.luta_gerando ? ' · criando…' : fz ? ' · montando os quadros…' : ''}"><b>${vd.luta_gerando || fz ? '⏳' : vd.sprites ? '🗡️' : '⚔️'}</b><small>${v.n}</small></button>`; }).join('')}</div></div>`; }).join('')}
       <label class="field lg-modelo"><span>Modelo do vídeo</span><select data-change="gmModelo"><option value="kling" ${(ui.gmModelo || 'kling') === 'kling' ? 'selected' : ''}>Kling O3 (repetição contínua, sem emenda; recomendado)</option><option value="wan" ${ui.gmModelo === 'wan' ? 'selected' : ''}>Wan 2.6 (econômico; a repetição pode ter emenda)</option></select></label>
-      <p class="muted">🎬 = criar os 2 vídeos animados do visual (parado e golpe). Leva de 2 a 5 minutos; pode sair da tela que ele termina sozinho.</p></div>`;
+      <p class="muted">🎬 = vídeos do palco (parado e golpe), ~US$ 1 · ⚔️ = animação de luta (o herói anda e golpeia de verdade nas fases), ~US$ 1. Cada um leva alguns minutos; pode sair da tela que termina sozinho (🗡️ = luta pronta).</p></div>`;
   }
   function gmJogarFase(user, m, f) {
     const bid = gmEu(user); if (!bid) return;
@@ -7973,11 +8035,15 @@ Content-Type: application/json</pre>
     if (c.energia <= 0) return toast('Sem energia hoje. Cada 3 clientes atendidos dão +1 ⚡.', 4000);
     const hoje = todayIso(); d.energia = { dia: hoje, n: (d.energia && d.energia.dia === hoje ? Number(d.energia.n) || 0 : 0) + 1 };
     gmSalvar(bid, d);
-    const co = gmCorpo(bid, c.nivel);
-    LG().abrirFase({ fase: f, mundoI: w.i, tons: w.tons, nivel: c.nivel, atributos: LG().atributos(c.nivel, d), avatar: gmAvatar(bid), corpo: co.url, visual: co.n ? LG().VISUAIS[co.n - 1] : co.v,
+    const co = gmCorpo(bid, c.nivel), sp = co.n ? (gmVideo(bid, co.n).sprites || null) : null;
+    // Subiu de nível desde a última vez que jogou: mostra a tela de nível no fim da fase.
+    const visto = Number(d.nivelVisto) || 0, subiu = visto && c.nivel > visto ? (() => { const a = LG().atributos(visto, d), b = LG().atributos(c.nivel, d), h = LG().HABILIDADES.find(x => x.nivel > visto && x.nivel <= c.nivel);
+      return { de: visto, para: c.nivel, antes: { atq: a.atq, vida: a.vida, crit: a.crit }, depois: { atq: b.atq, vida: b.vida, crit: b.crit }, habilidade: h ? h.nome : '' }; })() : null;
+    LG().abrirFase({ fase: f, mundoI: w.i, tons: w.tons, nivel: c.nivel, atributos: LG().atributos(c.nivel, d), avatar: gmAvatar(bid), corpo: co.url, visual: co.n ? LG().VISUAIS[co.n - 1] : co.v, anim: sp, subiu,
       titulo: f === LG().FASES ? `Chefão · ${w.nome}` : `Fase ${w.i + 1}-${f} · ${w.nome}`,
       aoTerminar: r => {
-        const dd = JSON.parse(JSON.stringify(gmDados(bid))); if (!r.venceu) return null;
+        const dd = JSON.parse(JSON.stringify(gmDados(bid))); if (!r.venceu) { if (!dd.nivelVisto) { dd.nivelVisto = c.nivel; gmSalvar(bid, dd); } return null; }
+        dd.nivelVisto = c.nivel;
         const rc = LG().recompensa(dd, m, f, r.estrelas);
         dd.fases = dd.fases || {}; dd.fases[m] = dd.fases[m] || {}; const antes = Number(dd.fases[m][f]) || 0; dd.fases[m][f] = Math.max(antes, r.estrelas);
         dd.ganhos = dd.ganhos || {}; dd.ganhos.g = (Number(dd.ganhos.g) || 0) + rc.g; dd.ganhos.xp = (Number(dd.ganhos.xp) || 0) + rc.xp;
@@ -9612,6 +9678,22 @@ Content-Type: application/json</pre>
       gmPalcoImagem(url, Lendas.VISUAIS[n - 1]).then(palco => Cloud.game.video({ acao: 'gerar', barber_id: bid, tier: n, palco, modelo: ui.gmModelo || 'kling' }))
         .then(r => { const pp = gmPerfis(); pp[bid] = { ...(pp[bid] || {}), ...(r || {}) }; toast('🎬 Animando o herói: leva de 2 a 5 minutos. Pode continuar usando o app.', 5000); })
         .catch(e => toast(Cloud.message ? Cloud.message(e) : String(e.message || e), 7000, 'alert')).finally(() => { delete ui.gmGerando[bid]; render(); });
+    },
+    async gmLutaGerar(el) {
+      const bid = el.dataset.id, n = Number(el.dataset.tier) || 1;
+      if (!Cloud.enabled) return toast('Disponível com o app na nuvem.');
+      if ((ui.gmGerando || {})[bid]) return;
+      const v0 = gmVideo(bid, n), chave = 'l' + bid + ':' + n;
+      if (v0.sprites && !(ui.gmVidConf && ui.gmVidConf.k === chave && Date.now() - ui.gmVidConf.t < 8000)) { ui.gmVidConf = { k: chave, t: Date.now() }; return toast('Esse visual já tem animação de luta. Toque de novo em até 8 segundos para refazer (~US$ 1).', 6000); }
+      ui.gmVidConf = null; ui.gmGerando = { ...(ui.gmGerando || {}), [bid]: true }; render();
+      try {
+        let v = gmVideo(bid, n);
+        if (!v.lado || v0.sprites) { toast('⚔️ Desenhando o herói de lado para a luta (até 1 minuto)…', 6000); const r = await Cloud.game.video({ acao: 'pose_lado', barber_id: bid, tier: n }); const p = gmPerfis(); p[bid] = { ...(p[bid] || {}), ...(r || {}) }; v = gmVideo(bid, n); }
+        const imagem = await gmVerde(v.lado);
+        const r2 = await Cloud.game.video({ acao: 'luta', barber_id: bid, tier: n, imagem }); const p = gmPerfis(); p[bid] = { ...(p[bid] || {}), ...(r2 || {}) };
+        toast('⚔️ Criando os movimentos de luta: leva de 3 a 6 minutos. Pode continuar usando o app.', 6000);
+      } catch (e) { toast(Cloud.message ? Cloud.message(e) : String(e.message || e), 7000, 'alert'); }
+      finally { delete ui.gmGerando[bid]; render(); }
     },
     gmGolpeVideo(el) {
       const g = el.parentElement.querySelector('.lg-video-golpe'); if (!g || !g.hidden) return;

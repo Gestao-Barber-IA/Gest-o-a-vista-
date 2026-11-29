@@ -50,10 +50,13 @@ Deno.serve(async (req) => {
     const videos = { ...(gp.avatar_video || {}) }, v = { ...(videos[T] || {}) };
     const salvar = async () => { videos[T] = v; const { data: row, error } = await db.from("game_perfis").update({ avatar_video: videos }).eq("company_id", cid).eq("barber_id", bid).select().single(); if (error) throw error; return row; };
 
-    if (b.acao === "status") {
-      const jobs = v.jobs || {}; let mudou = false;
-      for (const k of ["parado", "golpe"]) {
-        const j = jobs[k]; if (!j || v[k] || j.erro) continue;
+    const base = Deno.env.get("SUPABASE_URL") + "/storage/v1/object/public/game/";
+    const nomeArq = (k: string, ext: string) => `${cid}/${bid.replace(/[^a-zA-Z0-9_-]/g, "")}-t${tier}-${k}-${Date.now()}.${ext}`;
+    // Confere os pedidos na fila do fal; quando prontos, guarda os vídeos no armazenamento.
+    async function confere(jobs: any, destino: any, chaves: string[]) {
+      let mudou = false;
+      for (const k of chaves) {
+        const j = jobs && jobs[k]; if (!j || destino[k] || j.erro) continue;
         const st = await fetch(j.status_url, { headers: { Authorization: "Key " + key } }).then((r) => r.json()).catch(() => null);
         if (!st) continue;
         if (st.status === "COMPLETED") {
@@ -61,15 +64,83 @@ Deno.serve(async (req) => {
           const url = res?.video?.url || res?.videos?.[0]?.url;
           if (!url) { j.erro = res?.detail ? JSON.stringify(res.detail).slice(0, 200) : "o serviço não devolveu o vídeo"; mudou = true; continue; }
           const vid = await fetch(url).then((r) => r.arrayBuffer());
-          const path = `${cid}/${bid.replace(/[^a-zA-Z0-9_-]/g, "")}-t${tier}-${k}-${Date.now()}.mp4`;
+          const path = nomeArq(k, "mp4");
           const up = await db.storage.from("game").upload(path, new Uint8Array(vid), { contentType: "video/mp4", upsert: false });
           if (up.error) { j.erro = "não consegui guardar o vídeo: " + up.error.message; mudou = true; continue; }
-          v[k] = `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/game/${path}`; mudou = true;
+          destino[k] = base + path; mudou = true;
         } else if (st.status === "FAILED" || st.error) { j.erro = String(st.error || "falhou").slice(0, 200); mudou = true; }
       }
+      return mudou;
+    }
+    const pede = async (corpo: Record<string, unknown>) => {
+      const envia = () => fetch("https://queue.fal.run/" + MODELOS.kling.id, { method: "POST", headers: { Authorization: "Key " + key, "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+      let r = await envia(); let j = await r.json().catch(() => ({}));
+      if (r.status === 422) { corpo.duration = 5; if (/negative_prompt/.test(JSON.stringify(j))) delete corpo.negative_prompt; r = await envia(); j = await r.json().catch(() => ({})); }
+      if (!r.ok || !j.status_url) throw new Error("O serviço de vídeo recusou o pedido: " + (j?.detail ? JSON.stringify(j.detail).slice(0, 300) : `erro ${r.status}`));
+      return { status_url: j.status_url, response_url: j.response_url, request_id: j.request_id };
+    };
+    const guardaImagem = async (dataUrl: string, k: string) => {
+      const m = String(dataUrl || "").match(/^data:image\/(jpeg|png|webp);base64,(.+)$/);
+      if (!m || m[2].length > 30_000_000) throw new Error("Imagem inválida.");
+      const path = nomeArq(k, m[1] === "jpeg" ? "jpg" : m[1]);
+      const up = await db.storage.from("game").upload(path, Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0)), { contentType: "image/" + m[1], upsert: false });
+      if (up.error) throw new Error("Não consegui guardar a imagem: " + up.error.message);
+      return base + path;
+    };
+
+    if (b.acao === "status") {
+      let mudou = await confere(v.jobs, v, ["parado", "golpe"]);
       if (v.parado && v.golpe) v.gerando = false;
-      if (Object.values(jobs).some((j: any) => j && j.erro) && !(v.parado && v.golpe)) v.gerando = false;
+      if (Object.values(v.jobs || {}).some((j: any) => j && j.erro) && !(v.parado && v.golpe)) v.gerando = false;
+      if (v.luta_jobs) {
+        v.luta = v.luta || {};
+        if (await confere(v.luta_jobs, v.luta, ["andar", "golpe"])) mudou = true;
+        if (v.luta.andar && v.luta.golpe) v.luta_gerando = false;
+        if (Object.values(v.luta_jobs).some((j: any) => j && j.erro) && !(v.luta.andar && v.luta.golpe)) v.luta_gerando = false;
+      }
       return json(mudou ? await salvar() : { ...gp, barber_id: bid, avatar_video: videos });
+    }
+
+    // Luta, passo 1: o herói de lado (perfil, virado para a direita), desenhado pela IA de imagem a partir do herói do visual.
+    if (b.acao === "pose_lado") {
+      const ref = (gp.avatar_corpo || {})[T]; if (!ref) return json({ erro: "Crie antes o herói ilustrado desse visual." }, 400);
+      if (!gestor && v.lado) return json({ erro: "A pose de luta já foi criada." }, 400);
+      const ok = Deno.env.get("OPENAI_API_KEY"); if (!ok) return json({ erro: "Falta a chave do serviço de imagens no servidor." }, 503);
+      const img = await (await fetch(ref)).blob();
+      const fd = new FormData();
+      fd.append("model", Deno.env.get("OPENAI_IMAGE_MODEL") || "gpt-image-1.5"); fd.append("image", new File([img], "heroi.webp", { type: img.type || "image/webp" }));
+      fd.append("prompt", "Redraw EXACTLY the same character from the image: identical face, hair, skin tone, beard, outfit, colors, golden details, crown emblem, cape and giant glowing razor blade, same anime art style and shading. Change ONLY the pose and view: SIDE VIEW (profile) facing RIGHT, standing in a ready combat stance, knees slightly bent, holding the giant razor blade forward and low in the right hand, cape behind him. Full body from head to boots with margin. Isolated on a fully transparent background, no scenery, no floor, no shadow. No text, no logos, no watermark.");
+      fd.append("size", "1024x1536"); fd.append("quality", "medium"); fd.append("background", "transparent"); fd.append("output_format", "webp"); fd.append("output_compression", "85");
+      const ai = await fetch("https://api.openai.com/v1/images/edits", { method: "POST", headers: { Authorization: "Bearer " + ok }, body: fd });
+      const aj = await ai.json().catch(() => ({}));
+      if (!aj?.data?.[0]?.b64_json) return json({ erro: "O serviço de imagens não gerou a pose: " + (aj?.error?.message || `erro ${ai.status}`) }, 502);
+      const path = nomeArq("lado", "webp");
+      const up = await db.storage.from("game").upload(path, Uint8Array.from(atob(aj.data[0].b64_json), (c) => c.charCodeAt(0)), { contentType: "image/webp", upsert: false });
+      if (up.error) return json({ erro: "Não consegui guardar a pose: " + up.error.message }, 500);
+      v.lado = base + path; delete v.luta; delete v.luta_jobs; delete v.sprites;
+      return json(await salvar());
+    }
+    // Luta, passo 2: dois vídeos em fundo verde (andar no lugar e golpe), começando e terminando na mesma imagem.
+    if (b.acao === "luta") {
+      if (!v.lado) return json({ erro: "Crie antes a pose de luta." }, 400);
+      if (v.luta_gerando && v.luta_em && Date.now() - Date.parse(v.luta_em) < 20 * 60000) return json({ erro: "A animação de luta já está sendo criada." }, 409);
+      if (!gestor && v.sprites) return json({ erro: "Esse visual já tem animação de luta." }, 400);
+      const verde = await guardaImagem(b.imagem, "verde");
+      const FUNDO = " The background must stay plain solid pure green (chroma key green, #00FF00) the whole time, with no scenery, no floor and no effects drawn on the background. Static camera, the full body always in frame, no zoom, no cuts. Keep the character's face, outfit, colors, cape and weapon exactly the same.";
+      const lj: Record<string, unknown> = {};
+      lj.andar = await pede({ prompt: "Side view facing right: the character walks in place like on a treadmill with a natural, smooth looping walk cycle, arms and legs swinging, cape flowing, holding the razor blade. He stays in the same spot (no forward travel) and ends in exactly the same pose as the first frame." + FUNDO, image_url: verde, end_image_url: verde, duration: "5", negative_prompt: NEG });
+      lj.golpe = await pede({ prompt: "Side view facing right: the character performs one fast and powerful sword slash with the giant razor blade (wind-up, big swing forward, follow-through) and returns to the starting combat stance, staying in place." + FUNDO, image_url: verde, end_image_url: verde, duration: "5", negative_prompt: NEG });
+      Object.assign(v, { verde, luta_jobs: lj, luta: {}, luta_gerando: true, luta_em: new Date().toISOString() }); delete v.sprites;
+      return json(await salvar());
+    }
+    // Luta, passo 3: o app recorta os quadros dos vídeos e manda as folhas de animação prontas.
+    if (b.acao === "sprites") {
+      if (!v.luta || !v.luta.andar || !v.luta.golpe) return json({ erro: "Os vídeos de luta ainda não ficaram prontos." }, 400);
+      if (v.sprites && !gestor) return json({ ...gp, barber_id: bid, avatar_video: videos });
+      const sp: Record<string, unknown> = {};
+      for (const k of ["andar", "golpe"]) { const f = b.folhas && b.folhas[k]; if (!f || !f.imagem || !(Number(f.n) > 0)) return json({ erro: "Folha de animação incompleta." }, 400); sp[k] = { url: await guardaImagem(f.imagem, "folha-" + k), n: Math.min(64, Number(f.n)) }; }
+      v.sprites = sp;
+      return json(await salvar());
     }
 
     // gerar
