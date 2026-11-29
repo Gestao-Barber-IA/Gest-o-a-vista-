@@ -142,7 +142,10 @@
     const vis = o.visual || VISUAIS[0];
     const carrega = url => new Promise(ok => { if (!url) return ok(null); const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => ok(im); im.onerror = () => ok(null); im.src = url; });
     let sprite = null; const anim = {};
-    carrega(o.corpo).then(im => { sprite = im; });
+    // Herói com esqueleto (peças vetoriais + cabeça do avatar). Sem o módulo, volta às folhas/ilustração.
+    const rigOp = { corpo: null, visual: vis, eq: o.atributos.eq }, rig = window.HeroiRig && o.rig !== false ? window.HeroiRig.criar(rigOp) : null;
+    let dtq = 0;
+    carrega(o.corpo).then(im => { sprite = im; rigOp.corpo = im; });
     for (const k of ['andar', 'golpe']) { const a = o.anim && o.anim[k]; if (a && a.url && a.n) carrega(a.url).then(im => { if (im) anim[k] = { im, n: a.n, fw: im.width / a.n, fh: im.height }; }); }
 
     // --- estado da luta ---
@@ -171,6 +174,7 @@
         inimigos.push(novo(t, 460 + (COMP - 650) * (i / n) + Math.random() * 110));
       }
     }
+    if (window.__lgTeste) window.__lg = { heroi, inimigos }; // só nos testes automáticos
     let tempo = TEMPO, fim = null, pausa = false, cam = 0, hits = 0, hitsAte = 0, ultimo = performance.now(), raf = 0;
     let congela = 0, tremor = 0, vinheta = 0, clarao = 0, mortos = 0, coletadas = 0, melhorCombo = 0;
     const tecla = {};
@@ -239,7 +243,7 @@
     }
     function atacar() {
       if (heroi.atq > heroi.atqDur * 0.45) return;
-      heroi.combo = heroi.comboAte > 0 ? (heroi.combo + 1) % 3 : 0; heroi.comboAte = anim.golpe ? 0.8 : 0.65; heroi.atqDur = anim.golpe ? (heroi.combo === 2 ? 0.5 : 0.42) : (heroi.combo === 2 ? 0.38 : 0.28); heroi.atq = heroi.atqDur;
+      heroi.combo = heroi.comboAte > 0 ? (heroi.combo + 1) % 3 : 0; heroi.comboAte = rig || anim.golpe ? 0.8 : 0.65; heroi.atqDur = rig ? (heroi.combo === 2 ? 0.5 : 0.36) : anim.golpe ? (heroi.combo === 2 ? 0.5 : 0.42) : (heroi.combo === 2 ? 0.38 : 0.28); heroi.atq = heroi.atqDur;
       const alc = (eq.arma.forma === 'foice' ? 118 : eq.arma.forma === 'maquina' ? 104 : 92) + (heroi.combo === 2 ? 24 : 0), mult = heroi.combo === 2 ? 1.7 : 1;
       heroi.x += heroi.dir * (heroi.combo === 2 ? 26 : 12);
       cortes.push({ x: heroi.x + heroi.dir * 30, y: heroi.y - HH * 0.5, dir: heroi.dir, R: alc, t: 0, dur: heroi.combo === 2 ? 0.3 : 0.2, grande: heroi.combo === 2, virado: heroi.combo === 1 });
@@ -394,6 +398,17 @@
       const rot = heroi.gira > 0 ? d * (1 - heroi.gira / 0.45) * Math.PI * 2 : (heroi.noChao ? 0 : d * Math.max(-0.12, Math.min(0.12, heroi.vy / 2500)));
       const alpha = pisca ? 0.45 : 1;
       // quadro do vídeo (andar/golpe) ou herói ilustrado ou silhueta
+      if (rig) {
+        const est = { mov: !!(tecla.dir || tecla.esq) && heroi.atq <= 0, noChao: heroi.noChao, vy: heroi.vy, atq: heroi.atq > 0 ? 1 - heroi.atq / heroi.atqDur : -1, combo: heroi.combo,
+          dash: heroi.dash > 0, giro: heroi.giro > 0 ? 1 - heroi.giro / 0.5 : -1, ferido: heroi.inv > 0.42 && heroi.dash <= 0, vitoria: !!(fim && fim.venceu) };
+        rig.atualiza(dtq, est);
+        const sr = s * 1.18; // herói um pouco maior, como na referência
+        for (const r of heroi.rastro) rig.desenha(cx, { x: X(r.x), y: Y(r.y), s: sr, d: r.dir, rot: 0, dt: 0, fantasma: vis.cor, alpha: r.t * 1.6 * 0.45 });
+        rig.desenha(cx, { x, y, s: sr, d, rot, dt: dtq, alpha, atacando: heroi.atq > 0 || heroi.giro > 0 });
+        rig.desenhaRastro(cx);
+        if (Math.random() < 0.3) parts.push({ x: heroi.x + rnd(-24, 24), y: heroi.y - rnd(10, 100), vx: 0, vy: -50, v: 0.45, c: vis.brilho, r: 1.5 });
+        return;
+      }
       let fr = null;
       if (heroi.atq > 0 && anim.golpe) fr = quadroAnim('golpe', 1 - heroi.atq / heroi.atqDur);
       else if (anim.andar) fr = quadroAnim('andar', heroi.anda ? ((heroi.anda / 24) % 1) : heroi.noChao ? 0 : 0.3);
@@ -529,7 +544,8 @@
     }
     function laco(t) {
       const dt = Math.min(0.05, (t - ultimo) / 1000); ultimo = t;
-      if (!pausa) { if (congela > 0) congela -= dt; else passo(dt); }
+      dtq = 0; if (!pausa) { if (congela > 0) congela -= dt; else { passo(dt); dtq = dt; } }
+      if (fim && fim.venceu && !pausa) dtq = dt;
       quadro();
       raf = requestAnimationFrame(laco);
     }
