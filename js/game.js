@@ -121,6 +121,14 @@
       </div>
       <div class="lg-msg" hidden></div>`;
     document.body.appendChild(raiz); document.body.classList.add('lg-aberto');
+    // Sem zoom durante a fase (no iPhone, dois toques rápidos no mesmo botão ampliam a página).
+    const vp = document.querySelector('meta[name="viewport"]'), vpAntes = vp ? vp.getAttribute('content') : null;
+    if (vp) vp.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
+    const semZoom = e => { if (e.touches && e.touches.length > 1) e.preventDefault(); };
+    const semGesto = e => e.preventDefault();
+    let ultToque = 0; const semDuplo = e => { const t = Date.now(); if (t - ultToque < 400) e.preventDefault(); ultToque = t; };
+    raiz.addEventListener('touchstart', semZoom, { passive: false }); raiz.addEventListener('touchend', semDuplo, { passive: false });
+    document.addEventListener('gesturestart', semGesto, { passive: false }); raiz.addEventListener('dblclick', semGesto);
     try { if (raiz.requestFullscreen) raiz.requestFullscreen().then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {}); } catch (e) { /* sem tela cheia */ }
     const cv = raiz.querySelector('canvas'), cx = cv.getContext('2d');
     let W = 0, H = 0, ESC = 1;
@@ -275,8 +283,9 @@
       const x = X(heroi.x), y = Y(heroi.y), s = ESC, d = heroi.dir, t = performance.now() / 1000, pisca = heroi.inv > 0 && Math.floor(heroi.inv * 20) % 2;
       const h = 150 * s, w = h * sprite.width / sprite.height, resp = 1 + Math.sin(t * 2.4) * 0.012, passo = heroi.anda ? Math.abs(Math.sin(heroi.anda)) * 5 * s : 0;
       // aura e sombra
-      const g = cx.createRadialGradient(x, y - h * 0.5, 4, x, y - h * 0.5, h * 0.62); g.addColorStop(0, vis.cor + '66'); g.addColorStop(1, vis.cor + '00');
-      cx.fillStyle = g; cx.beginPath(); cx.ellipse(x, y - h * 0.5, h * 0.45, h * 0.62, 0, 0, 7); cx.fill();
+      // brilho suave atrás do herói (só um halo, sem "bola" de cor)
+      const g = cx.createRadialGradient(x, y - h * 0.5, 0, x, y - h * 0.5, h * 0.42); g.addColorStop(0, vis.cor + '38'); g.addColorStop(0.6, vis.cor + '14'); g.addColorStop(1, vis.cor + '00');
+      cx.fillStyle = g; cx.beginPath(); cx.arc(x, y - h * 0.5, h * 0.42, 0, 7); cx.fill();
       cx.fillStyle = 'rgba(0,0,0,.45)'; cx.beginPath(); cx.ellipse(x, y + 2 * s, w * 0.32, 7 * s, 0, 0, 7); cx.fill();
       const ataque = heroi.atq > 0 ? 1 - heroi.atq / 0.28 : 0, avanco = Math.sin(ataque * Math.PI) * 18 * s, giro = heroi.giro > 0 ? heroi.giro * 25 : 0;
       cx.save(); if (pisca) cx.globalAlpha = 0.45;
@@ -393,6 +402,7 @@
       cancelAnimationFrame(raf); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('resize', tamanho);
       try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) { /* ok */ }
       raiz.remove(); document.body.classList.remove('lg-aberto'); aberto = null;
+      document.removeEventListener('gesturestart', semGesto); if (vp && vpAntes) vp.setAttribute('content', vpAntes);
       if (!silencio && o.aoFechar) o.aoFechar();
     }
     aberto = { fechar };
