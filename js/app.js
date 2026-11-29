@@ -7792,13 +7792,24 @@ Content-Type: application/json</pre>
     Cloud.game.list().then(l => { const p = {}; for (const r of l || []) p[r.barber_id] = r; ui.game = { ...ui.game, perfis: p, carregando: false }; render(); })
       .catch(e => { ui.game = { perfis: {}, carregando: false, erro: Cloud.message(e) }; render(); });
   }
+  // Herói do dono (gestor sem cadastro de profissional): joga com a foto dele, fica fora do ranking e dos relatórios.
+  const GM_DONO = 'dono';
+  const gmB = bid => bid === GM_DONO ? (() => { const p = gmPerfis()[GM_DONO] || {}, u = currentUser(); return { id: GM_DONO, name: p.nome || (u && u.name) || 'Dono', photo: p.foto_url || '' }; })() : barberById(bid);
+  const gmEquipe = () => state.barbers.filter(x => x.active !== false && !isRecep(x.id));
   function gmCarteira(bid) {
+    if (bid === GM_DONO) {
+      // Números do dono = média da equipe (para o herói evoluir no mesmo ritmo); energia cheia para testar.
+      const eq = gmEquipe(), hoje = todayIso(), n = Math.max(1, eq.length);
+      const media = (a, b2) => { const t = { fat: 0, cli: 0, serv: 0, prod: 0 }; for (const x of eq) { const s = window.GB.aggregate(state, x.id, { type: 'custom', start: a, end: b2 }); for (const k in t) t[k] += Number(s[k]) || 0; } for (const k in t) t[k] /= n; return t; };
+      const c = LG().carteira({ hoje, dados: gmDados(bid), cliHoje: 30, somaMes: m => { const r = monthRange(m); return media(r.start, r.end < hoje ? r.end : hoje); }, metaFat: () => Number((state.goals && state.goals.team && state.goals.team.fat) || 0) });
+      return c;
+    }
     const hoje = todayIso(), ag = (a, b) => window.GB.aggregate(state, bid, { type: 'custom', start: a, end: b });
     return LG().carteira({ hoje, dados: gmDados(bid), cliHoje: ag(hoje, hoje).cli || 0,
       somaMes: m => { const r = monthRange(m); return ag(r.start, r.end < hoje ? r.end : hoje); },
       metaFat: () => window.GB.goalFor(state, bid, 'fat') });
   }
-  const gmAvatar = bid => { const p = gmPerfis()[bid], b = barberById(bid) || {}; return (p && p.avatar_url) || b.photo || ''; };
+  const gmAvatar = bid => { const p = gmPerfis()[bid], b = gmB(bid) || {}; return (p && p.avatar_url) || b.photo || ''; };
   // Herói de corpo inteiro: o visual da faixa de nível (ou o mais alto já criado abaixo dela).
   function gmCorpo(bid, nivel) {
     const p = gmPerfis()[bid] || {}, cs = p.avatar_corpo || {}, v = LG().visualDe(nivel);
@@ -7807,7 +7818,7 @@ Content-Type: application/json</pre>
   }
   // Rosto pequeno (ranking, medalhão): recorte do herói de corpo inteiro; sem ele, o avatar antigo ou a foto.
   function gmMini(bid, cls = 'lg-mini') {
-    const b = barberById(bid) || { name: '?' }, c = gmCorpo(bid, gmCarteira(bid).nivel);
+    const b = gmB(bid) || { name: '?' }, c = gmCorpo(bid, gmCarteira(bid).nivel);
     if (c.url) return `<span class="${cls} lg-crop" style="background-image:url('${esc(c.url)}')"></span>`;
     return `<span class="${cls}">${gmAvatar(bid) ? `<img src="${esc(gmAvatar(bid))}" alt="">` : esc((b.name || '?')[0])}</span>`;
   }
@@ -7839,7 +7850,7 @@ Content-Type: application/json</pre>
     }, 20000);
   }
   function gmPalco(bid, c, meu) {
-    const co = gmCorpo(bid, c.nivel), v = co.v, b = barberById(bid), p = gmPerfis()[bid] || {};
+    const co = gmCorpo(bid, c.nivel), v = co.v, b = gmB(bid), p = gmPerfis()[bid] || {};
     const falta = !co.atual, gerando = (ui.gmGerando || {})[bid], vid = co.url ? gmVideo(bid, co.n) : {}; gmVidAcompanhar();
     const pode = meu && Cloud.enabled && p.avatar_ok && b && b.photo;
     const parts = Array.from({ length: 14 }, (_, i) => `<i style="left:${(i * 37) % 100}%;animation-delay:${(i * 0.43) % 4}s;animation-duration:${3 + (i % 4)}s"></i>`).join('');
@@ -7849,7 +7860,7 @@ Content-Type: application/json</pre>
         : co.url ? `<img class="lg-corpo" src="${esc(co.url)}" alt="Herói de ${esc(b.name)}" data-action="gmGolpe">` : `<div class="lg-sem">${b && b.photo ? `<img src="${esc(b.photo)}" alt="">` : ''}<span>Herói ainda sem ilustração</span></div>`}
       <span class="lg-vis">${esc(v.nome)}${vid.parado ? ' · toque no herói' : ''}</span>
       ${!falta && co.url && !vid.parado ? (vid.gerando ? '<span class="lg-novo lg-novo-off">🎬 Animando o herói… (2 a 5 minutos)</span>' : pode ? `<button type="button" class="lg-novo" data-action="gmVidGerar" data-id="${esc(bid)}" data-tier="${co.n}">🎬 Animar meu herói (vídeo)</button>` : '') : ''}
-      ${falta ? (gerando ? '<span class="lg-novo">Criando o seu herói… (até 1 minuto)</span>' : pode ? `<button type="button" class="lg-novo" data-action="gmAvGerar" data-id="${esc(bid)}" data-tier="${v.n}">✨ ${co.url ? 'Novo visual desbloqueado: ' + esc(v.nome) + '! Criar agora' : 'Criar o meu herói'}</button>` : meu && !p.avatar_ok ? '<span class="lg-novo lg-novo-off">Peça ao gestor para autorizar a sua ilustração</span>' : '') : ''}
+      ${falta ? (gerando ? '<span class="lg-novo">Criando o seu herói… (até 1 minuto)</span>' : pode ? `<button type="button" class="lg-novo" data-action="gmAvGerar" data-id="${esc(bid)}" data-tier="${v.n}">✨ ${co.url ? 'Novo visual desbloqueado: ' + esc(v.nome) + '! Criar agora' : 'Criar o meu herói'}</button>` : bid === GM_DONO && !(b && b.photo) ? '<button type="button" class="lg-novo" data-action="gmTab" data-t="avatares">📷 Envie a sua foto (aba Avatares) para criar o seu herói</button>' : meu && !p.avatar_ok ? '<span class="lg-novo lg-novo-off">Peça ao gestor para autorizar a sua ilustração</span>' : '') : ''}
     </div>`;
   }
   function gmSalvar(bid, dados, msg) {
@@ -7859,19 +7870,19 @@ Content-Type: application/json</pre>
     return Cloud.game.save({ barber_id: bid, dados }).then(r => { if (r) p[bid] = { ...p[bid], ...r }; if (msg) toast(msg); })
       .catch(e => { toast('Não salvei o jogo: ' + Cloud.message(e), 5000, 'alert'); gmCarregar(true); });
   }
-  const gmEu = user => (user && user.barberId && barberById(user.barberId)) ? user.barberId : null;
-  const gmAlvo = user => (ui.gmVer && (isGestor(user) || ui.gmVer === gmEu(user)) ? ui.gmVer : gmEu(user)) || (isGestor(user) ? (state.barbers.find(b => b.active !== false && !isRecep(b.id)) || {}).id : null);
+  const gmEu = user => (user && user.barberId && barberById(user.barberId)) ? user.barberId : (isGestor(user) ? GM_DONO : null);
+  const gmAlvo = user => (ui.gmVer && (isGestor(user) || ui.gmVer === gmEu(user)) ? ui.gmVer : gmEu(user)) || null;
   const gmN = v => Math.round(v).toLocaleString('pt-BR');
   function pageGame(user) {
     if (!LG()) return '<section class="section card"><p class="muted">Carregando o jogo…</p></section>';
     gmCarregar();
     if (Cloud.enabled && (!ui.game || ui.game.carregando)) return '<section class="section card lg-hub"><p class="muted">Abrindo o portal…</p></section>';
-    const bid = gmAlvo(user), me = gmEu(user), meu = bid && bid === me, b = barberById(bid);
+    const bid = gmAlvo(user), me = gmEu(user), meu = bid && bid === me, b = gmB(bid);
     const tab = ui.gmTab || 'mapa';
     const equipe = state.barbers.filter(x => x.active !== false && !isRecep(x.id));
     if (!b) return `<section class="section card lg-hub"><h2 class="section-title">Lendas da Navalha</h2><p class="muted">Cadastre os profissionais para eles ganharem um herói.</p></section>`;
     const c = gmCarteira(bid), d = gmDados(bid), at = LG().atributos(c.nivel, d), pxp = Math.round((c.xp - c.xpIni) / Math.max(1, c.xpProx - c.xpIni) * 100);
-    const sel = isGestor(user) ? `<label class="lg-sel">Herói <select data-change="gmVer">${equipe.map(x => `<option value="${esc(x.id)}" ${x.id === bid ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : '';
+    const sel = isGestor(user) ? `<label class="lg-sel">Herói <select data-change="gmVer">${gmEu(user) === GM_DONO ? `<option value="${GM_DONO}" ${bid === GM_DONO ? 'selected' : ''}>⭐ Meu herói (dono)</option>` : ''}${equipe.map(x => `<option value="${esc(x.id)}" ${x.id === bid ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : '';
     const tabs = [['mapa', 'Mapa'], ['heroi', 'Herói'], ['loja', 'Loja'], ['ranking', 'Ranking'], ...(isGestor(user) ? [['avatares', 'Avatares']] : [])];
     return `<section class="lg-hub">
       <div class="lg-top">
@@ -7940,9 +7951,9 @@ Content-Type: application/json</pre>
   }
   function gmAvatares(equipe) {
     return `<div class="lg-avs"><p class="muted">O herói ilustrado (corpo inteiro, estilo anime, com o uniforme da casa) é criado por IA a partir da foto do cadastro. São 3 visuais, que mudam com o nível: ${LG().VISUAIS.map(v => `<b style="color:${v.cor}">${esc(v.nome)}</b> (nível ${v.de}+)`).join(', ')}. Antes de gerar, confirme que o profissional autorizou usar a foto (LGPD). Quando ele sobe de faixa, ele mesmo pode criar o novo visual. Cada imagem custa cerca de US$ 0,05.</p>
-      ${equipe.map(b => { const p = gmPerfis()[b.id] || {}, cs = p.avatar_corpo || {}, nv = gmCarteira(b.id).nivel, g = (ui.gmGerando || {})[b.id], ok = p.avatar_ok && b.photo && !g && !(ui.gmSalvando || {})[b.id];
+      ${(gmEu(currentUser()) === GM_DONO ? [gmB(GM_DONO), ...equipe] : equipe).map(b => { const p = gmPerfis()[b.id] || {}, cs = p.avatar_corpo || {}, nv = gmCarteira(b.id).nivel, g = (ui.gmGerando || {})[b.id], ok = p.avatar_ok && b.photo && !g && !(ui.gmSalvando || {})[b.id];
         return `<div class="lg-avrow"><span class="lg-mini">${b.photo ? `<img src="${esc(b.photo)}" alt="">` : esc(b.name[0])}</span>
-        <span class="lg-rn">${esc(b.name)}<small>nível ${nv} · ${esc(LG().visualDe(nv).nome)}${!b.photo ? ' · sem foto no cadastro' : ''}${g ? ' · gerando…' : ''}</small></span>
+        <span class="lg-rn">${esc(b.name)}${b.id === GM_DONO ? ' <em class="chip">você</em>' : ''}<small>${b.id === GM_DONO ? `<label class="lg-foto">📷 ${b.photo ? 'Trocar sua foto' : 'Enviar sua foto'}<input type="file" accept="image/*" hidden data-change="gmDonoFoto"></label> · ` : ''}nível ${nv} · ${esc(LG().visualDe(nv).nome)}${!b.photo ? ' · sem foto no cadastro' : ''}${g ? ' · gerando…' : ''}</small></span>
         <label class="check"><input type="checkbox" data-change="gmAvOk" data-id="${esc(b.id)}" ${p.avatar_ok ? 'checked' : ''}><span>Autorizou</span></label>
         <div class="lg-tiers">${LG().VISUAIS.map(v => `<button type="button" class="lg-tier" style="--c:${v.cor}" data-action="gmAvGerar" data-id="${esc(b.id)}" data-tier="${v.n}" ${ok ? '' : 'disabled'} title="${cs[v.n] ? 'Gerar de novo: ' : 'Gerar: '}${esc(v.nome)}">${cs[v.n] ? `<span class="lg-crop" style="background-image:url('${esc(cs[v.n])}')"></span>` : '<b>+</b>'}<small>${v.n}</small></button>`).join('')}</div>
         <div class="lg-tiers">${LG().VISUAIS.filter(v => cs[v.n]).map(v => { const vd = (p.avatar_video || {})[v.n] || {}; return `<button type="button" class="lg-tier lg-tier-vid" style="--c:${v.cor}" data-action="gmVidGerar" data-id="${esc(b.id)}" data-tier="${v.n}" ${p.avatar_ok && !vd.gerando && !(ui.gmGerando || {})[b.id] ? '' : 'disabled'} title="${vd.parado ? 'Vídeo pronto (gerar de novo)' : vd.gerando ? 'Gerando o vídeo…' : 'Gerar o vídeo animado'}: ${esc(v.nome)}"><b>${vd.gerando ? '⏳' : vd.parado ? '✅' : '🎬'}</b><small>${v.n}</small></button>`; }).join('')}</div></div>`; }).join('')}
@@ -11027,6 +11038,16 @@ Content-Type: application/json</pre>
     barberRole(el) { const b = barberById(el.dataset.id); if (!b) return; b.role = el.value.trim().slice(0, 60) || B().role; save(); toast('Função salva.'); },
     gmVer(el) { ui.gmVer = el.value; render(); },
     gmModelo(el) { ui.gmModelo = el.value; },
+    async gmDonoFoto(el) {
+      const f = el.files && el.files[0]; if (!f) return;
+      try {
+        const p = gmPerfis(), atual = p[GM_DONO] || {}, url = await storeImage(await readImage(f, 900), 'foto', atual.foto_url || null), u = currentUser();
+        p[GM_DONO] = { ...atual, barber_id: GM_DONO, foto_url: url, nome: atual.nome || (u && u.name) || 'Dono', avatar_ok: true };
+        if (!Cloud.enabled) { save(); render(); return toast('Foto salva.'); }
+        const r = await Cloud.game.save({ barber_id: GM_DONO, foto_url: url, nome: p[GM_DONO].nome, avatar_ok: true });
+        if (r) p[GM_DONO] = { ...p[GM_DONO], ...r }; toast('Foto salva. Agora toque no visual 1 para criar o seu herói.', 5000); render();
+      } catch (e) { toast(Cloud.message ? Cloud.message(e) : String(e.message || e), 6000, 'alert'); }
+    },
     gmMundo(el) { ui.gmMundo = el.value; render(); },
     gmAvOk(el) {
       const bid = el.dataset.id, ok = !!el.checked, p = gmPerfis(); p[bid] = { ...(p[bid] || { barber_id: bid, dados: {} }), avatar_ok: ok };

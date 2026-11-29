@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-11-29-heroi-dono', date: '2026-11-29', title: 'Lendas da Navalha: herói do dono', items: [
+    ['novo', 'O gestor também tem o próprio herói (Game › Avatares › Enviar sua foto): cria a ilustração e o vídeo, compra itens e joga as fases para testar. Ele evolui com a média da equipe e não entra no ranking.'],
+  ] },
   { id: '2026-11-29-heroi-video', date: '2026-11-29', title: 'Lendas da Navalha: herói em vídeo', items: [
     ['novo', 'O herói pode ganhar vídeos animados de verdade (IA de vídeo): parado, ele respira com a capa e o cabelo ao vento; ao tocar, dá o golpe e comemora. Em Game › Avatares (botão 🎬) ou pelo próprio profissional no palco dele.'],
   ] },

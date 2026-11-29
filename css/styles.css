@@ -3537,3 +3537,5 @@ body.lg-aberto { overflow: hidden; }
 .lg-tier-vid b { font-size: 18px; }
 .lg-modelo { margin-top: 12px; max-width: 420px; }
 .lg-modelo select { background: #16171a; color: #efe7d6; border: 1px solid #4a3d25; border-radius: 10px; padding: 8px 10px; }
+.lg-foto { color: #f2c35d; cursor: pointer; font-weight: 700; text-decoration: underline; }
+.lg-rn .chip { font-style: normal; font-size: 11px; padding: 1px 8px; margin-left: 4px; }

@@ -42,6 +42,7 @@ Deno.serve(async (req) => {
     const bid = String(b.barber_id || "").slice(0, 60), cid = prof.company_id, tier = Math.max(1, Math.min(3, Number(b.tier) || 1)), T = String(tier);
     const gestor = prof.role === "gestor";
     if (!gestor && prof.barber_id !== bid) return json({ erro: "Você só pode animar o seu próprio herói." }, 403);
+    if (bid === "dono" && !gestor) return json({ erro: "Só o gestor tem o herói do dono." }, 403);
     const { data: gp } = await db.from("game_perfis").select("avatar_ok, avatar_corpo, avatar_video").eq("company_id", cid).eq("barber_id", bid).maybeSingle();
     if (!gp?.avatar_ok) return json({ erro: gestor ? "Marque antes que o profissional autorizou usar a foto." : "Peça para o gestor marcar a sua autorização." }, 400);
     const key = Deno.env.get("FAL_KEY");
