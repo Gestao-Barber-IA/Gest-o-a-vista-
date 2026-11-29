@@ -31,3 +31,4 @@ begin
 end $$;
 drop trigger if exists game_trava_avatar on public.game_perfis;
 create trigger game_trava_avatar before insert or update on public.game_perfis for each row execute function public.game_trava_avatar();
+grant all on public.game_perfis to service_role;
