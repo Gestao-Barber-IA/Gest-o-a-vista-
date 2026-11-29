@@ -128,6 +128,26 @@
     } catch (e) { return null; }
   }
 
+  // Rosto de perfil (desenhado pela IA, virado para a direita, fundo transparente): recorta pelo contorno.
+  function recortaPerfil(im) {
+    if (!im || !im.width) return null;
+    try {
+      const sw = 256, sh = Math.round(im.height * sw / im.width);
+      const c = document.createElement('canvas'); c.width = sw; c.height = sh; const x = c.getContext('2d'); x.drawImage(im, 0, 0, sw, sh);
+      const d = x.getImageData(0, 0, sw, sh).data; let x0 = sw, x1 = 0, y0 = sh, y1 = 0;
+      for (let y = 0; y < sh; y++) for (let i = 0; i < sw; i++) if (d[(y * sw + i) * 4 + 3] > 100) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (x1 - x0 < 20 || y1 - y0 < 20) return null;
+      const f = im.width / sw, w = x1 - x0 + 1, h = y1 - y0 + 1;
+      const out = document.createElement('canvas'); out.width = 200; out.height = Math.round(200 * h / w); const o = out.getContext('2d');
+      o.drawImage(im, x0 * f, y0 * f, w * f, h * f, 0, 0, out.width, out.height);
+      o.globalCompositeOperation = 'destination-out'; const g = o.createLinearGradient(0, out.height * 0.86, 0, out.height); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,1)'); o.fillStyle = g; o.fillRect(0, 0, out.width, out.height);
+      // cor da pele: média dos tons de pele da metade de baixo
+      let r = 0, gg = 0, b = 0, n = 0;
+      for (let y = Math.round(y0 + h * 0.5); y <= y1; y++) for (let i = x0; i <= x1; i++) { const k = (y * sw + i) * 4; const R = d[k], G = d[k + 1], B = d[k + 2]; if (d[k + 3] > 200 && R > 60 && R > G && G > B && B / R > 0.28) { r += R; gg += G; b += B; n++; } }
+      return { c: out, ar: out.height / out.width, perfil: true, pele: n ? `rgb(${Math.round(r / n * 0.85)},${Math.round(gg / n * 0.8)},${Math.round(b / n * 0.8)})` : null };
+    } catch (e) { return null; }
+  }
+
   function criar(op) {
     const vis = op.visual || { cor: '#4aa3ff', brilho: '#9fd4ff' }, eq = op.eq || {};
     const capaCor = (eq.capa && eq.capa.id !== 'c0' && eq.capa.cor) || vis.cor;
@@ -350,10 +370,13 @@
 
     function desenhaCabeca(cx, J) {
       cx.save(); cx.translate(J.pesc[0], J.pesc[1]); cx.rotate(J.cab);
+      if (op.perfil && !(cabeca && cabeca.perfil) && !op._perfilFalhou) { const p = recortaPerfil(op.perfil); if (p) cabeca = p; else op._perfilFalhou = true; }
       if (!cabeca && op.corpo) cabeca = recortaCabeca(op.corpo) || false;
       if (cabeca && !FANT) {
-        const h = L.cab, w = h / cabeca.ar;
-        cx.shadowColor = 'rgba(0,0,0,.85)'; cx.shadowBlur = 4; cx.drawImage(cabeca.c, -w / 2 + 1, -h * 0.9, w, h); cx.shadowBlur = 0;
+        cx.shadowColor = 'rgba(0,0,0,.85)'; cx.shadowBlur = 4;
+        if (cabeca.perfil) { const h = L.cab * 1.12, w = h / cabeca.ar; cx.drawImage(cabeca.c, -w * 0.42, -h * 0.94, w, h); }
+        else { const h = L.cab, w = h / cabeca.ar; cx.drawImage(cabeca.c, -w / 2 + 1, -h * 0.9, w, h); }
+        cx.shadowBlur = 0;
         // luz da cor do nível na borda de trás da cabeça
         cx.save(); cx.globalCompositeOperation = 'source-atop'; cx.restore();
       } else {
@@ -450,5 +473,5 @@
     return { atualiza, desenha, desenhaRastro, pronto: () => !!op.corpo };
   }
 
-  window.HeroiRig = { criar, GOLPES, recortaCabeca };
+  window.HeroiRig = { criar, GOLPES, recortaCabeca, recortaPerfil };
 })();
