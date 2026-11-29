@@ -4,6 +4,7 @@
 // sempre com a autorização do profissional (game_perfis.avatar_ok) e com o herói ilustrado daquele visual já criado.
 // Ações: { acao: "gerar", barber_id, tier, palco (imagem JPEG do palco em data URL, montada no app), modelo? }
 //        { acao: "perfil", barber_id, tier, refazer? } → rosto de perfil (cabeça virada para a direita) para a luta.
+//        { acao: "pecas", barber_id, tier, refazer? } → folha com 8 peças pintadas do herói para a animação por recorte.
 //        { acao: "status", barber_id, tier } → confere a fila do fal; quando pronto, guarda o vídeo no armazenamento.
 // Segredo (Supabase → Edge Functions → Secrets): FAL_KEY. Opcional: GAME_VIDEO_MODEL.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
@@ -140,6 +141,28 @@ Deno.serve(async (req) => {
       const up = await db.storage.from("game").upload(path, Uint8Array.from(atob(aj.data[0].b64_json), (c) => c.charCodeAt(0)), { contentType: "image/webp", upsert: false });
       if (up.error) return json({ erro: "Não consegui guardar o rosto de perfil: " + up.error.message }, 500);
       v.perfil = base + path; delete v.perfil_em;
+      return json(await salvar());
+    }
+    // Peças pintadas (animação por recorte): a IA pinta o herói em 8 peças separadas, de lado, numa folha 4x2.
+    // Ordem: cabeça, tronco, braço, antebraço / coxa, canela com bota, espada, capa. O app recorta pela grade.
+    if (b.acao === "pecas") {
+      const ref = (gp.avatar_corpo || {})[T]; if (!ref) return json({ erro: "Crie antes o herói ilustrado desse visual." }, 400);
+      if (v.pecas && !(gestor && b.refazer)) return json({ ...gp, barber_id: bid, avatar_video: videos });
+      if (v.pecas_em && Date.now() - Date.parse(v.pecas_em) < 4 * 60000 && !b.refazer) return json({ erro: "As peças já estão sendo pintadas." }, 409);
+      const ok = Deno.env.get("OPENAI_API_KEY"); if (!ok) return json({ erro: "Falta a chave do serviço de imagens no servidor." }, 503);
+      v.pecas_em = new Date().toISOString(); await salvar();
+      const img = await (await fetch(ref)).blob();
+      const fd = new FormData();
+      fd.append("model", Deno.env.get("OPENAI_IMAGE_MODEL") || "gpt-image-1.5"); fd.append("image", new File([img], "heroi.webp", { type: img.type || "image/webp" }));
+      fd.append("prompt", "Create a 2D cutout-animation PARTS SHEET of EXACTLY the same character from the image: same face, hair, skin tone, beard, glasses, outfit, armor, colors, golden details and the same painterly anime illustration quality, lighting and shading. Every part is drawn in SIDE VIEW facing RIGHT, completely separated from the others by wide empty transparent gaps (no part touches another part), arranged in a grid of 2 rows x 4 columns, each part centered in its own cell. TOP ROW, left to right: 1) the HEAD in side profile facing right, with a short neck; 2) the TORSO only (chest, jacket, belt and waist; no head, no arms, no legs, no cape), upright, side view facing right; 3) the UPPER ARM only, vertical, shoulder with its shoulder armor at the top, elbow at the bottom; 4) the FOREARM with the gloved closed fist, vertical, elbow at the top, fist at the bottom. BOTTOM ROW, left to right: 5) the THIGH only, vertical, hip at the top, knee at the bottom; 6) the LOWER LEG with the boot, vertical, knee at the top, boot at the bottom with the toe pointing right; 7) the SWORD alone, horizontal, handle on the left, blade tip pointing right; 8) the CAPE alone, hanging vertically. Fully transparent background, no labels, no numbers, no text, no frames, no shadows, no effects.");
+      fd.append("size", "1536x1024"); fd.append("quality", Deno.env.get("GAME_PECAS_QUALITY") || "medium"); fd.append("background", "transparent"); fd.append("output_format", "webp"); fd.append("output_compression", "90");
+      const ai = await fetch("https://api.openai.com/v1/images/edits", { method: "POST", headers: { Authorization: "Bearer " + ok }, body: fd });
+      const aj = await ai.json().catch(() => ({}));
+      if (!aj?.data?.[0]?.b64_json) { delete v.pecas_em; await salvar(); return json({ erro: "O serviço de imagens não pintou as peças: " + (aj?.error?.message || `erro ${ai.status}`) }, 502); }
+      const path = nomeArq("pecas", "webp");
+      const up = await db.storage.from("game").upload(path, Uint8Array.from(atob(aj.data[0].b64_json), (c) => c.charCodeAt(0)), { contentType: "image/webp", upsert: false });
+      if (up.error) return json({ erro: "Não consegui guardar as peças: " + up.error.message }, 500);
+      v.pecas = base + path; delete v.pecas_em;
       return json(await salvar());
     }
     // Luta, passo 2: dois vídeos em fundo verde (andar no lugar e golpe), começando e terminando na mesma imagem.
