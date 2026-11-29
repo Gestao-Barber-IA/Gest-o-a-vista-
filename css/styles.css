@@ -3539,3 +3539,7 @@ body.lg-aberto { overflow: hidden; }
 .lg-modelo select { background: #16171a; color: #efe7d6; border: 1px solid #4a3d25; border-radius: 10px; padding: 8px 10px; }
 .lg-foto { color: #f2c35d; cursor: pointer; font-weight: 700; text-decoration: underline; }
 .lg-rn .chip { font-style: normal; font-size: 11px; padding: 1px 8px; margin-left: 4px; }
+.lg-tier-w { position: relative; display: inline-flex; }
+.lg-tier-on { box-shadow: 0 0 0 3px #fff, 0 0 14px var(--c); }
+.lg-refaz { position: absolute; top: -8px; right: -8px; width: 24px; height: 24px; border-radius: 50%; border: 1px solid #4a3d25; background: #1a1b1f; color: #f2c35d; font-size: 13px; line-height: 1; padding: 0; cursor: pointer; }
+.lg-refaz:disabled { opacity: .4; }
