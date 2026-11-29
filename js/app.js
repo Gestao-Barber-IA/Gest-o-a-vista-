@@ -7889,7 +7889,7 @@ Content-Type: application/json</pre>
       ${equipe.map(b => { const p = gmPerfis()[b.id] || {}; return `<div class="lg-avrow"><span class="lg-mini">${b.photo ? `<img src="${esc(b.photo)}" alt="">` : esc(b.name[0])}</span><span class="lg-mini lg-mini-av">${p.avatar_url ? `<img src="${esc(p.avatar_url)}" alt="">` : '—'}</span>
         <span class="lg-rn">${esc(b.name)}<small>${p.avatar_url ? 'Avatar pronto' : !b.photo ? 'Sem foto no cadastro' : 'Sem avatar'}</small></span>
         <label class="check"><input type="checkbox" data-change="gmAvOk" data-id="${esc(b.id)}" ${p.avatar_ok ? 'checked' : ''}><span>Autorizou</span></label>
-        <button class="btn btn-sm" type="button" data-action="gmAvGerar" data-id="${esc(b.id)}" ${p.avatar_ok && b.photo && !(ui.gmGerando || {})[b.id] ? '' : 'disabled'}>${(ui.gmGerando || {})[b.id] ? 'Gerando…' : p.avatar_url ? 'Gerar de novo' : 'Gerar avatar'}</button></div>`; }).join('')}</div>`;
+        <button class="btn btn-sm" type="button" data-action="gmAvGerar" data-id="${esc(b.id)}" ${p.avatar_ok && b.photo && !(ui.gmGerando || {})[b.id] && !(ui.gmSalvando || {})[b.id] ? '' : 'disabled'}>${(ui.gmGerando || {})[b.id] ? 'Gerando…' : p.avatar_url ? 'Gerar de novo' : 'Gerar avatar'}</button></div>`; }).join('')}</div>`;
   }
   function gmJogarFase(user, m, f) {
     const bid = gmEu(user); if (!bid) return;
@@ -10953,7 +10953,8 @@ Content-Type: application/json</pre>
     gmAvOk(el) {
       const bid = el.dataset.id, ok = !!el.checked, p = gmPerfis(); p[bid] = { ...(p[bid] || { barber_id: bid, dados: {} }), avatar_ok: ok };
       if (!Cloud.enabled) { save(); render(); return; }
-      Cloud.game.save({ barber_id: bid, avatar_ok: ok }).then(r => { if (r) p[bid] = { ...p[bid], ...r }; render(); }).catch(e => { toast(Cloud.message(e), 5000, 'alert'); gmCarregar(true); });
+      ui.gmSalvando = { ...(ui.gmSalvando || {}), [bid]: true }; render();
+      Cloud.game.save({ barber_id: bid, avatar_ok: ok }).then(r => { if (r) p[bid] = { ...p[bid], ...r }; }).catch(e => { toast(Cloud.message(e), 5000, 'alert'); gmCarregar(true); }).finally(() => { delete ui.gmSalvando[bid]; render(); });
     },
     selfField(el) {
       if (!isGestor(currentUser())) return;
