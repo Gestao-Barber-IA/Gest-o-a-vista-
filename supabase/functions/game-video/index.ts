@@ -14,15 +14,17 @@ const cors = {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-export const MODELOS: Record<string, string> = {
-  kling: "fal-ai/kling-video/v3/standard/image-to-video",
-  wan: "wan/v2.6/image-to-video",
+// "fim": o modelo aceita um quadro final; usamos o próprio palco como fim, então o vídeo volta exatamente à imagem
+// inicial (repetição contínua, sem emenda) e o golpe termina na pose de parado (volta sem salto).
+export const MODELOS: Record<string, { id: string; fim: string | null }> = {
+  kling: { id: "fal-ai/kling-video/o3/standard/image-to-video", fim: "end_image_url" },
+  wan: { id: "wan/v2.6/image-to-video", fim: null },
 };
 const COR: Record<number, string> = { 1: "blue magical energy and sparkles", 2: "violet lightning and electric sparks", 3: "golden and orange fire and flying embers" };
 const MANTER = " Keep the character's face, hairstyle, outfit, colors, cape and weapon exactly the same as in the image. Static camera, the full body always in frame, no zoom, no cuts, no text.";
 const PROMPTS = (t: number) => ({
-  parado: `The anime hero stands on the sky stage, breathing calmly, his cape and hair flowing in the wind, the giant razor blade glowing with ${COR[t]}, a slight weight shift and a small confident smile, light rays and clouds drifting slowly. Gentle motion that ends in the same pose it starts, for a seamless loop.` + MANTER,
-  golpe: `The anime hero raises the giant razor blade and performs a powerful slash to the right, leaving a bright arc of ${COR[t]}, then turns to the viewer and raises the blade high in a triumphant victory pose with a big smile, cape billowing.` + MANTER,
+  parado: `The anime hero stands on the sky stage, breathing calmly, his cape and hair flowing in the wind, the giant razor blade glowing with ${COR[t]}, a slight weight shift and a small confident smile, light rays and clouds drifting slowly. Gentle, continuous motion; at the end he is back in exactly the same pose, position and framing as the first frame, for a perfectly seamless loop.` + MANTER,
+  golpe: `The anime hero raises the giant razor blade and performs a powerful slash to the right, leaving a bright arc of ${COR[t]}, then raises the blade high in a quick triumphant victory pose with a big smile, and finally settles back into exactly the same standing pose and framing as the first frame.` + MANTER,
 });
 const NEG = "blur, distortion, deformed face, extra limbs, extra fingers, morphing, text, watermark, camera movement, zoom";
 
@@ -83,9 +85,13 @@ Deno.serve(async (req) => {
     const nomeModelo = MODELOS[b.modelo] ? b.modelo : (Deno.env.get("GAME_VIDEO_MODEL") || "kling");
     const modelo = MODELOS[nomeModelo] || MODELOS.kling, pr = PROMPTS(tier), jobs: Record<string, unknown> = {};
     for (const k of ["parado", "golpe"] as const) {
-      const r = await fetch("https://queue.fal.run/" + modelo, { method: "POST", headers: { Authorization: "Key " + key, "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: pr[k], image_url: palco, duration: "5", negative_prompt: NEG }) });
-      const j = await r.json().catch(() => ({}));
+      const corpo: Record<string, unknown> = { prompt: pr[k], image_url: palco, duration: "5", negative_prompt: NEG };
+      if (modelo.fim) corpo[modelo.fim] = palco;
+      const envia = () => fetch("https://queue.fal.run/" + modelo.id, { method: "POST", headers: { Authorization: "Key " + key, "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+      let r = await envia(); let j = await r.json().catch(() => ({}));
+      // Alguns modelos querem a duração como número e não aceitam negative_prompt: ajusta e tenta de novo.
+      if (r.status === 422) { corpo.duration = 5; if (/negative_prompt/.test(JSON.stringify(j))) delete corpo.negative_prompt; r = await envia(); j = await r.json().catch(() => ({})); }
+      if (r.status === 422 && /duration/.test(JSON.stringify(j))) { corpo.duration = "5"; r = await envia(); j = await r.json().catch(() => ({})); }
       if (!r.ok || !j.status_url) return json({ erro: "O serviço de vídeo recusou o pedido: " + (j?.detail ? JSON.stringify(j.detail).slice(0, 300) : `erro ${r.status}`) }, 502);
       jobs[k] = { status_url: j.status_url, response_url: j.response_url, request_id: j.request_id };
     }
