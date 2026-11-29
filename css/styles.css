@@ -3638,3 +3638,4 @@ body.lg-aberto { overflow: hidden; }
   .lg-lb-menu { grid-template-columns: repeat(3, 1fr); }
   .lg-lb-menu button { font-size: 10px; letter-spacing: 0; }
 }
+@media (max-width: 600px) { .lg-lb-vis { top: auto; bottom: 14px; left: 10px; transform: none; font-size: 10px; } }

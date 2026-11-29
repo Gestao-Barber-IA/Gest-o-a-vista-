@@ -199,7 +199,8 @@
       // braço inteiro (ombro até o punho): divide em braço e antebraço
       if (E.braco.h > E.ante.h * 1.5) { P.braco = corta(E.braco, 0, 0.52); P.ante = corta(E.braco, 0.46, 1); }
       else { P.braco = corta(E.braco); P.ante = corta(E.ante); }
-      P.coxa = E.coxa ? corta(E.coxa) : P.canela;
+      // se a coxa veio pintada como a perna inteira (até o pé), usa só a parte de cima
+      P.coxa = E.coxa ? (E.coxa.h > E.canela.h * 0.85 ? corta(E.coxa, 0, 0.55) : corta(E.coxa)) : P.canela;
       if (P.espada.h > P.espada.w) P.espada = gira90(P.espada);
       for (const k of ['braco', 'ante', 'coxa', 'canela']) P[k + 'T'] = escurece(P[k], 0.5);
       return P;
