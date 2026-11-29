@@ -7967,19 +7967,63 @@ Content-Type: application/json</pre>
     const c = gmCarteira(bid), d = gmDados(bid), at = LG().atributos(c.nivel, d), pxp = Math.round((c.xp - c.xpIni) / Math.max(1, c.xpProx - c.xpIni) * 100);
     const sel = isGestor(user) ? `<label class="lg-sel">Herói <select data-change="gmVer">${gmEu(user) === GM_DONO ? `<option value="${GM_DONO}" ${bid === GM_DONO ? 'selected' : ''}>⭐ Meu herói (dono)</option>` : ''}${equipe.map(x => `<option value="${esc(x.id)}" ${x.id === bid ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : '';
     const tabs = [['mapa', 'Mapa'], ['heroi', 'Herói'], ['loja', 'Loja'], ['ranking', 'Ranking'], ...(isGestor(user) ? [['avatares', 'Avatares']] : [])];
+    const co = gmCorpo(bid, c.nivel), vis = co.v, faltaVisual = !co.atual;
+    setTimeout(gmMontarLobby, 0);
+    const menu = [['loja', '🛒', 'Loja'], ['heroi', '⚔️', 'Equipamentos'], ['masmorra', '🗝️', 'Masmorra'], ['duelo', '🤺', 'Duelo'], ['ranking', '🏆', 'Ranking'], ...(isGestor(user) ? [['avatares', '🎨', 'Avatares']] : [])];
     return `<section class="lg-hub">
-      <div class="lg-top">
-        <div class="lg-retrato">${gmMini(bid, 'lg-ret-in')}<span class="lg-nvl">${c.nivel}</span></div>
-        <div class="lg-info"><h2>${esc(b.name)}</h2><p class="lg-titulo">${esc(gmTitulo(c.nivel))} · Poder ${gmN(LG().poder(c.nivel, d))}</p>
-          <div class="lg-xpbar" title="XP"><i style="width:${pxp}%"></i><span>XP ${gmN(c.xp)} / ${gmN(c.xpProx)}</span></div>
-          <div class="lg-moedas"><span title="Moedas: R$ 10 faturados = 1 moeda, produto vendido = 5">🪙 ${gmN(c.moedas)}</span><span title="Gemas: meta do mês batida = 50, estrelas e baús das fases">💎 ${gmN(c.gemas)}</span><span title="Energia de hoje: 3 + 1 a cada 3 clientes atendidos (máx. 10)">⚡ ${c.energia}/${c.energiaMax}</span></div></div>
-        ${sel}
+      ${isGestor(user) ? `<div class="lg-equipe">${gmEu(user) === GM_DONO ? `<button type="button" class="${bid === GM_DONO ? 'on' : ''}" data-action="gmVerB" data-id="${GM_DONO}" title="Meu herói (dono)">${gmMini(GM_DONO, 'lg-eq-mini')}<span>Eu</span></button>` : ''}${equipe.map(x => `<button type="button" class="${x.id === bid ? 'on' : ''}" data-action="gmVerB" data-id="${esc(x.id)}" title="${esc(x.name)}">${gmMini(x.id, 'lg-eq-mini')}<span>${esc((x.name || '').split(' ')[0])}</span></button>`).join('')}</div>` : ''}
+      <div class="lg-lobby" style="--c:${vis.cor};--b:${vis.brilho}" data-bid="${esc(bid)}" data-chave="${esc(bid + '|' + co.n + '|' + c.nivel + '|' + JSON.stringify((d.equip || {})) + '|' + (co.n ? (gmVideo(bid, co.n).pecas || gmVideo(bid, co.n).perfil || '') : ''))}">
+        <canvas class="lg-lobby-cv" aria-label="Herói de ${esc(b.name)} no pedestal. Toque para golpear."></canvas>
+        <div class="lg-lb-top">
+          <div class="lg-lb-eu"><div class="lg-retrato">${gmMini(bid, 'lg-ret-in')}<span class="lg-nvl">${c.nivel}</span></div>
+            <div><b>${esc(b.name)}</b><small>${esc(gmTitulo(c.nivel))} · Poder ${gmN(LG().poder(c.nivel, d))}</small><div class="lg-xpbar" title="XP"><i style="width:${pxp}%"></i><span>${pxp}%</span></div></div></div>
+          <div class="lg-lb-moedas"><span title="Moedas: R$ 10 faturados = 1 moeda, produto vendido = 5">🪙 ${gmN(c.moedas)}</span><span title="Gemas: meta do mês batida = 50, estrelas, baús e dificuldades">💎 ${gmN(c.gemas)}</span><span title="Energia de hoje: 3 + 1 a cada 3 clientes atendidos (máx. 10)">⚡ ${c.energia}/${c.energiaMax || 10}</span></div>
+        </div>
+        <div class="lg-lb-lado">
+          <button type="button" data-action="gmTab" data-t="heroi" title="Equipamentos">🛡️</button>
+          <button type="button" data-action="gmTab" data-t="heroi" data-s="hab" title="Habilidades">✨</button>
+          <button type="button" data-action="gmTab" data-t="ranking" title="Ranking">🏆</button>
+        </div>
+        <span class="lg-lb-vis">${esc(vis.nome)} · toque no herói</span>
+        <button type="button" class="lg-lb-campanha" data-action="gmTab" data-t="mapa">CAMPANHA</button>
       </div>
-      ${gmPalco(bid, c, meu)}
-      <nav class="lg-tabs">${tabs.map(([k, t]) => `<button type="button" class="${k === tab ? 'on' : ''}" data-action="gmTab" data-t="${k}">${t}</button>`).join('')}</nav>
-      ${tab === 'mapa' ? gmMapa(bid, c, d, meu) : tab === 'heroi' ? gmHeroi(bid, c, d, at, meu) : tab === 'loja' ? gmLoja(bid, c, d, meu) : tab === 'ranking' ? gmRanking(equipe) : gmAvatares(equipe)}
+      ${faltaVisual || !co.url ? gmPalco(bid, c, meu) : ''}
+      <nav class="lg-lb-menu">${menu.map(([k, ic, t]) => `<button type="button" class="${k === tab ? 'on' : ''}" data-action="gmTab" data-t="${k}"><i>${ic}</i><span>${t}</span></button>`).join('')}</nav>
+      ${tab === 'mapa' ? gmMapa(bid, c, d, meu) : tab === 'heroi' ? gmHeroi(bid, c, d, at, meu) : tab === 'loja' ? gmLoja(bid, c, d, meu) : tab === 'ranking' ? gmRanking(equipe) : tab === 'masmorra' || tab === 'duelo' ? gmEmBreve(tab) : gmAvatares(equipe)}
+      ${ui.gmFase ? gmJanelaFase(bid, c, d, meu) : ''}
       <p class="lg-regras">Como ganhar: 🪙 <b>moedas</b> = R$ 10 faturados (produto vendido +5) · 💎 <b>gemas</b> = meta do mês batida (+50) e estrelas/baús das fases · <b>XP</b> = 10 por cliente atendido + 3 por serviço · ⚡ <b>energia</b> = 3 por dia + 1 a cada 3 clientes do dia. O chefão de cada mês só abre com a meta do mês batida.</p>
     </section>`;
+  }
+  // Lobby: o herói animado no pedestal dentro da barbearia (desenhado pelo jogo). Remonta só quando algo do herói muda.
+  function gmMontarLobby() {
+    const el = document.querySelector('.lg-lobby'), cv = el && el.querySelector('canvas'); if (!cv || !LG() || !LG().lobby) return;
+    const ant = ui.gmLobby;
+    if (ant && ant.cv === cv) return;
+    if (ant && ant.parar) ant.parar();
+    const bid = el.dataset.bid, c = gmCarteira(bid), d = gmDados(bid), co = gmCorpo(bid, c.nivel), v = co.n ? gmVideo(bid, co.n) : {};
+    const h = LG().lobby(cv, { visual: co.v, nivel: c.nivel, dados: d, corpo: co.url, perfil: v.perfil || '', pecas: v.pecas || '', logo: state.company && state.company.logo, nomeCasa: state.company && state.company.name });
+    ui.gmLobby = { cv, parar: h.parar };
+  }
+  function gmEmBreve(t) {
+    return `<div class="lg-embreve"><b>${t === 'masmorra' ? '🗝️ Masmorra da semana' : '🤺 Duelo entre barbeiros'}</b><p>${t === 'masmorra' ? 'Um desafio especial que abre quando a equipe bate a meta da semana.' : 'Lute contra o herói de um colega (com os atributos reais dele) e ganhe troféus.'}</p><span class="chip">Em breve</span></div>`;
+  }
+  // Janela da fase: dificuldades, objetivos das estrelas, prêmio e o botão JOGAR.
+  function gmJanelaFase(bid, c, d, meu) {
+    const { m, f } = ui.gmFase, ws = LG().mundos(todayIso()), w = ws.find(x => x.ym === m); if (!w) return '';
+    const D = LG().DIFICULDADES, k = Math.min(D.length - 1, Math.max(0, Number(ui.gmFase.dif) || 0)), chefe = f === LG().FASES;
+    const est = Number(((d.fases || {})[m] || {})[f]) || 0, feito = LG().difFeita(d, m, f);
+    const rc = k ? LG().recompensaDif(d, m, f, k) : (() => { const r = LG().recompensa(d, m, f, 3); return { g: r.g, xp: r.xp }; })();
+    const ICONES = ['💀', '😈', '🔥', '👹', '☠️'];
+    return `<div class="lg-modal" role="dialog" aria-modal="true" aria-label="Fase ${w.i + 1}-${f}"><div class="lg-modal-scrim" data-action="gmFaseFechar"></div>
+      <div class="lg-modal-box"><header><h3>${esc(D[k].nome.toUpperCase())} ${chefe ? '· CHEFÃO' : `${w.i + 1}-${f}`}</h3><button type="button" data-action="gmFaseFechar" aria-label="Fechar">✕</button></header>
+        <div class="lg-modal-corpo">
+          <div class="lg-difs">${D.map((x, i) => { const lv = LG().difLivre(d, m, f, i); return `<button type="button" class="lg-dif ${i === k ? 'on' : ''} ${lv.ok ? '' : 'lg-trancado'} ${feito >= i ? 'lg-feito' : ''}" style="--dc:${x.cor}" data-action="gmFaseDif" data-k="${i}" ${lv.ok ? '' : 'disabled'} title="${esc(lv.ok ? x.nome : lv.por)}"><i>${lv.ok ? ICONES[i] : '🔒'}</i><span>${esc(x.nome)}</span>${lv.ok ? '' : `<small>${esc(lv.por)}</small>`}</button>`; }).join('')}</div>
+          <div class="lg-fase-info">
+            ${k === 0 ? `<ul class="lg-objs">${[['Complete a fase', 1], ['Sobrem mais de 30 s', 2], ['Sobrem mais de 60 s', 3]].map(([t, n]) => `<li class="${est >= n ? 'on' : ''}"><span>${'★'.repeat(n)}</span>${t}</li>`).join('')}</ul>` : `<p class="lg-dif-txt">Monstros ${Math.round(D[k].forca * 100)}% mais fortes. Vença para liberar o próximo nível.</p>`}
+            <div class="lg-premio"><b>Prêmio</b>${rc.g || rc.xp ? `<span>💎 +${rc.g}</span><span>✨ XP +${rc.xp}</span>` : '<span class="muted">Já conquistado</span>'}</div>
+            ${meu ? `<button type="button" class="lg-jogar" data-action="gmJogarDif" ${c.energia > 0 ? '' : 'disabled'}>JOGAR <small>⚡ x1</small></button>${c.energia > 0 ? '' : '<p class="lg-dica">Sem energia hoje: cada 3 clientes atendidos dão +1 ⚡.</p>'}` : '<p class="lg-dica">Só o próprio profissional joga as fases do herói dele.</p>'}
+          </div>
+        </div></div></div>`;
   }
   const gmTitulo = n => n >= 10 ? 'Lenda da Navalha' : n >= 8 ? 'Mestre do Degradê' : n >= 6 ? 'Cavaleiro da Tesoura' : n >= 4 ? 'Guerreiro do Pente' : n >= 2 ? 'Aprendiz da Navalha' : 'Recruta';
   function gmFaseLivre(d, c, w, f) {
@@ -8010,9 +8054,13 @@ Content-Type: application/json</pre>
     const inv = it => LG().possui(d, it.id);
     return `<div class="lg-heroi-tab">
       <div class="lg-atrib"><span>⚔ Ataque <b>${at.atq}</b></span><span>❤ Vida <b>${at.vida}</b></span><span>✦ Crítico <b>${at.crit}%</b></span><span>» Velocidade <b>+${at.vel}%</b></span></div>
-      ${tipos.map(([t, nome]) => `<h3 class="lg-h3">${nome}</h3><div class="lg-itens">${LG().ITENS.filter(it => it.tipo === t && inv(it)).map(it => gmItem(it, at.eq[t].id === it.id ? '<span class="chip chip-ok">Equipado</span>' : meu ? `<button class="btn btn-sm" type="button" data-action="gmEquipar" data-id="${it.id}">Equipar</button>` : '')).join('')}</div>`).join('')}
+      ${tipos.map(([t, nome]) => `<h3 class="lg-h3">${nome}</h3><div class="lg-itens">${LG().ITENS.filter(it => it.tipo === t && inv(it)).map(it => gmItem(it, gmNivelBtn(it, d, c, meu) + (at.eq[t].id === it.id ? '<span class="chip chip-ok">Equipado</span>' : meu ? `<button class="btn btn-sm" type="button" data-action="gmEquipar" data-id="${it.id}">Equipar</button>` : ''))).join('')}</div>`).join('')}
       <h3 class="lg-h3">Habilidades</h3><div class="lg-itens">${LG().HABILIDADES.map(h => `<div class="lg-item ${c.nivel >= h.nivel ? '' : 'lg-off'}"><b>${esc(h.nome)}</b><small>${esc(h.desc)}</small><span class="chip ${c.nivel >= h.nivel ? 'chip-ok' : ''}">${c.nivel >= h.nivel ? 'Liberada' : '🔒 Nível ' + h.nivel}</span></div>`).join('')}</div>
     </div>`;
+  }
+  function gmNivelBtn(it, d, c, meu) {
+    const nv = LG().nivelItem(d, it.id), max = nv >= LG().NIVEL_MAX_ITEM, custo = LG().custoMelhoria(it, nv);
+    return `<span class="lg-lv">Lv.${nv}</span>` + (max ? '<span class="chip">Máx.</span>' : meu ? `<button class="btn btn-sm ${c.moedas >= custo ? 'btn-primary' : ''}" type="button" data-action="gmMelhorar" data-id="${it.id}" ${c.moedas >= custo ? '' : 'disabled'} title="Melhorar para Lv.${nv + 1}">⬆ 🪙 ${gmN(custo)}</button>` : '');
   }
   function gmItem(it, acao) {
     const b = Object.entries(it.bonus || {}).filter(([, v]) => v).map(([k, v]) => ({ atq: '⚔ +' + v, vida: '❤ +' + v, crit: '✦ +' + v + '%', vel: '» +' + v + '%' })[k]).join(' · ');
@@ -8046,10 +8094,11 @@ Content-Type: application/json</pre>
       <label class="field lg-modelo"><span>Modelo do vídeo</span><select data-change="gmModelo"><option value="kling" ${(ui.gmModelo || 'kling') === 'kling' ? 'selected' : ''}>Kling O3 (repetição contínua, sem emenda; recomendado)</option><option value="wan" ${ui.gmModelo === 'wan' ? 'selected' : ''}>Wan 2.6 (econômico; a repetição pode ter emenda)</option></select></label>
       <p class="muted">🎬 = vídeos do palco (parado e golpe), ~US$ 1 · ⚔️ = animação de luta (o herói anda e golpeia de verdade nas fases), ~US$ 1. Cada um leva alguns minutos; pode sair da tela que termina sozinho (🗡️ = luta pronta).</p></div>`;
   }
-  function gmJogarFase(user, m, f) {
+  function gmJogarFase(user, m, f, dif = 0) {
     const bid = gmEu(user); if (!bid) return;
     const c = gmCarteira(bid), d = JSON.parse(JSON.stringify(gmDados(bid))), ws = LG().mundos(todayIso()), w = ws.find(x => x.ym === m);
-    if (!w || !gmFaseLivre(d, c, w, f).ok) return;
+    if (!w || !gmFaseLivre(d, c, w, f).ok || !LG().difLivre(d, m, f, dif).ok) return;
+    ui.gmFase = null;
     if (c.energia <= 0) return toast('Sem energia hoje. Cada 3 clientes atendidos dão +1 ⚡.', 4000);
     const hoje = todayIso(); d.energia = { dia: hoje, n: (d.energia && d.energia.dia === hoje ? Number(d.energia.n) || 0 : 0) + 1 };
     gmSalvar(bid, d);
@@ -8057,11 +8106,16 @@ Content-Type: application/json</pre>
     // Subiu de nível desde a última vez que jogou: mostra a tela de nível no fim da fase.
     const visto = Number(d.nivelVisto) || 0, subiu = visto && c.nivel > visto ? (() => { const a = LG().atributos(visto, d), b = LG().atributos(c.nivel, d), h = LG().HABILIDADES.find(x => x.nivel > visto && x.nivel <= c.nivel);
       return { de: visto, para: c.nivel, antes: { atq: a.atq, vida: a.vida, crit: a.crit }, depois: { atq: b.atq, vida: b.vida, crit: b.crit }, habilidade: h ? h.nome : '' }; })() : null;
-    LG().abrirFase({ fase: f, mundoI: w.i, tons: w.tons, nivel: c.nivel, atributos: LG().atributos(c.nivel, d), avatar: gmAvatar(bid), corpo: co.url, perfil: co.n ? (gmVideo(bid, co.n).perfil || '') : '', pecas: co.n ? (gmVideo(bid, co.n).pecas || '') : '', visual: co.n ? LG().VISUAIS[co.n - 1] : co.v, anim: sp, subiu,
-      titulo: f === LG().FASES ? `Chefão · ${w.nome}` : `Fase ${w.i + 1}-${f} · ${w.nome}`,
+    LG().abrirFase({ dificuldade: dif, fase: f, mundoI: w.i, tons: w.tons, nivel: c.nivel, atributos: LG().atributos(c.nivel, d), avatar: gmAvatar(bid), corpo: co.url, perfil: co.n ? (gmVideo(bid, co.n).perfil || '') : '', pecas: co.n ? (gmVideo(bid, co.n).pecas || '') : '', visual: co.n ? LG().VISUAIS[co.n - 1] : co.v, anim: sp, subiu,
+      titulo: (dif ? LG().DIFICULDADES[dif].nome + ' · ' : '') + (f === LG().FASES ? `Chefão · ${w.nome}` : `Fase ${w.i + 1}-${f} · ${w.nome}`),
       aoTerminar: r => {
         const dd = JSON.parse(JSON.stringify(gmDados(bid))); if (!r.venceu) { if (!dd.nivelVisto) { dd.nivelVisto = c.nivel; gmSalvar(bid, dd); } return null; }
         dd.nivelVisto = c.nivel;
+        if (dif) { // dificuldade acima da Normal: prêmio só na primeira vitória
+          const rd = LG().recompensaDif(dd, m, f, dif); dd.dif = dd.dif || {}; dd.dif[m] = dd.dif[m] || {}; dd.dif[m][f] = Math.max(LG().difFeita(dd, m, f), dif);
+          dd.ganhos = dd.ganhos || {}; dd.ganhos.g = (Number(dd.ganhos.g) || 0) + rd.g; dd.ganhos.xp = (Number(dd.ganhos.xp) || 0) + rd.xp;
+          gmSalvar(bid, dd); return { g: rd.g, xp: rd.xp, bau: 0, recorde: rd.g > 0 };
+        }
         const rc = LG().recompensa(dd, m, f, r.estrelas);
         dd.fases = dd.fases || {}; dd.fases[m] = dd.fases[m] || {}; const antes = Number(dd.fases[m][f]) || 0; dd.fases[m][f] = Math.max(antes, r.estrelas);
         dd.ganhos = dd.ganhos || {}; dd.ganhos.g = (Number(dd.ganhos.g) || 0) + rc.g; dd.ganhos.xp = (Number(dd.ganhos.xp) || 0) + rc.xp;
@@ -9721,7 +9775,19 @@ Content-Type: application/json</pre>
     },
     gmGolpe(el) { el.classList.remove('lg-golpe'); void el.offsetWidth; el.classList.add('lg-golpe'); const pa = el.closest('.lg-palco'); if (pa) { pa.classList.remove('lg-flash'); void pa.offsetWidth; pa.classList.add('lg-flash'); } },
     gmLojaTab(el) { ui.gmLoja = el.dataset.t; render(); },
-    gmJogar(el) { gmJogarFase(currentUser(), el.dataset.m, Number(el.dataset.f)); },
+    gmJogar(el) { ui.gmFase = { m: el.dataset.m, f: Number(el.dataset.f), dif: 0 }; render(); },
+    gmFaseDif(el) { if (ui.gmFase) { ui.gmFase.dif = Number(el.dataset.k) || 0; render(); } },
+    gmFaseFechar() { ui.gmFase = null; render(); },
+    gmJogarDif() { const g = ui.gmFase; if (g) gmJogarFase(currentUser(), g.m, g.f, g.dif || 0); },
+    gmVerB(el) { ui.gmVer = el.dataset.id; ui.gmFase = null; render(); },
+    gmMelhorar(el) {
+      const u = currentUser(), bid = gmEu(u), it = Lendas.item(el.dataset.id); if (!bid || !it) return;
+      const c = gmCarteira(bid), d = JSON.parse(JSON.stringify(gmDados(bid))), nv = Lendas.nivelItem(d, it.id);
+      if (!Lendas.possui(d, it.id)) return; if (nv >= Lendas.NIVEL_MAX_ITEM) return toast('Nível máximo.');
+      const custo = Lendas.custoMelhoria(it, nv); if (c.moedas < custo) return toast('Moedas insuficientes.');
+      d.gasto = d.gasto || {}; d.gasto.m = (Number(d.gasto.m) || 0) + custo; d.niveis = { ...(d.niveis || {}), [it.id]: nv + 1 };
+      gmSalvar(bid, d, `${it.nome} agora é Lv.${nv + 1}!`);
+    },
     gmComprar(el) {
       const u = currentUser(), bid = gmEu(u), it = Lendas.item(el.dataset.id); if (!bid || !it || !it.preco) return;
       const c = gmCarteira(bid), d = JSON.parse(JSON.stringify(gmDados(bid)));
