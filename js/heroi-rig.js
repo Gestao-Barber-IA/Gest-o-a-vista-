@@ -195,20 +195,24 @@
       const P = {};
       for (const k of ['espada', 'capa', 'cabeca', 'canela', 'tronco']) P[k] = corta(E[k]);
       // o rosto tem que olhar para a direita: se a pele estiver do lado esquerdo da cabeça, espelha
-      { const h = E.cabeca; if (h.pele && h.peleX / h.pele < h.sx / h.n) P.cabeca = espelha(P.cabeca); }
+      const rostoEsq = (() => { const h = E.cabeca; return !!(h.pele && h.peleX / h.pele < h.sx / h.n); })();
+      if (rostoEsq) P.cabeca = espelha(P.cabeca);
       // pernas: o bico do pé tem que apontar para a frente (direita); se o peso do pé estiver à esquerda, espelha
       const peEsq = e => { // compara o pé (linhas de baixo) com o cano (meio da peça): o bico é o lado que passa mais do cano
         const faixa = (y0, y1) => { let a = 1e9, b = -1, sx = 0, n = 0; for (let y = Math.round(y0); y <= Math.round(y1); y++) for (let i = e.x0; i <= e.x1; i++) if (d[(y * sw + i) * 4 + 3] > 120) { if (i < a) a = i; if (i > b) b = i; sx += i; n++; } return { a, b, c: n ? sx / n : 0, n }; };
         const cano = faixa(e.y0 + e.h * 0.45, e.y0 + e.h * 0.6), pe = faixa(e.y1 - e.h * 0.08, e.y1);
         if (!cano.n || !pe.n) return false; return (cano.c - pe.a) > (pe.b - cano.c);
       };
-      if (peEsq(E.canela)) P.canela = espelha(P.canela);
+      const botaEsq = peEsq(E.canela); if (botaEsq) P.canela = espelha(P.canela);
       // braço inteiro (ombro até o punho): divide em braço e antebraço
       if (E.braco.h > E.ante.h * 1.5) { P.braco = corta(E.braco, 0, 0.52); P.ante = corta(E.braco, 0.46, 1); }
       else { P.braco = corta(E.braco); P.ante = corta(E.ante); }
       // se a coxa veio pintada como a perna inteira (até o pé), usa só a parte de cima
       P.coxa = E.coxa ? (E.coxa.h > E.canela.h * 0.85 ? corta(E.coxa, 0, 0.55) : corta(E.coxa)) : P.canela;
       if (E.coxa && E.coxa.h > E.canela.h * 0.85 && peEsq(E.coxa)) P.coxa = espelha(P.coxa);
+      // a IA costuma pintar a folha inteira para o mesmo lado: se o rosto e a bota olham para a esquerda,
+      // o tronco e os braços também estão virados e são espelhados junto
+      if (rostoEsq && botaEsq) for (const k of ['tronco', 'braco', 'ante']) P[k] = espelha(P[k]);
       if (P.espada.h > P.espada.w) P.espada = gira90(P.espada);
       for (const k of ['braco', 'ante', 'coxa', 'canela']) P[k + 'T'] = escurece(P[k], 0.5);
       return P;
