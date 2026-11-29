@@ -104,6 +104,8 @@
       const out = document.createElement('canvas'); out.width = 160; out.height = Math.round(160 * alto / lado); const o = out.getContext('2d');
       if (melhor) { o.beginPath(); o.ellipse(out.width / 2, out.height * 0.5, out.width * 0.37, out.height * 0.52, 0, 0, 7); o.clip(); } // tira chamas/armas em volta
       o.drawImage(im, (meio - lado / 2) * f, y0 * f, lado * f, alto * f, 0, 0, out.width, out.height);
+      // apaga restos de chama/brilho do avatar (amarelo-laranja muito saturado)
+      try { const id = o.getImageData(0, 0, out.width, out.height), q = id.data; const W2 = out.width, H2 = out.height; for (let k = 0; k < q.length; k += 4) { const px = (k / 4) % W2, py = (k / 4 / W2) | 0, dx = (px - W2 / 2) / (W2 * 0.37), dy = (py - H2 * 0.5) / (H2 * 0.52); if (dx * dx + dy * dy < 0.62) continue; const r = q[k], g = q[k + 1], b = q[k + 2]; if (r > 190 && g > 110 && b < 95 && r - b > 120) q[k + 3] = 0; } o.putImageData(id, 0, 0); } catch (e) { /* sem acesso aos pixels */ }
       o.globalCompositeOperation = 'destination-out'; const g = o.createLinearGradient(0, out.height * 0.8, 0, out.height); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,1)'); o.fillStyle = g; o.fillRect(0, 0, out.width, out.height);
       let corPele = null;
       if (melhor) { let r = 0, g2 = 0, b2 = 0, n = 0; for (let y = melhor.y0; y <= melhor.y1; y++) for (let i = melhor.x0; i <= melhor.x1; i++) if (m[y * sw + i] === 2) { const k = (y * sw + i) * 4; r += d[k]; g2 += d[k + 1]; b2 += d[k + 2]; n++; } if (n) corPele = `rgb(${Math.round(r / n * 0.85)},${Math.round(g2 / n * 0.8)},${Math.round(b2 / n * 0.8)})`; }
