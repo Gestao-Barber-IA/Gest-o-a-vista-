@@ -43,3 +43,17 @@ begin
   new.atualizado := now();
   return new;
 end $$;
+-- Vídeos do herói (fal.ai): { "1": { "parado": url, "golpe": url, "palco": url, "jobs": {...}, "modelo": "..." } } por faixa.
+alter table public.game_perfis add column if not exists avatar_video jsonb not null default '{}'::jsonb;
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('game', 'game', true, 52428800, array['video/mp4', 'video/webm', 'image/jpeg', 'image/webp', 'image/png'])
+on conflict (id) do update set public = true, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+create or replace function public.game_trava_avatar() returns trigger language plpgsql as $$
+begin
+  if not public.is_gestor() and coalesce(auth.role(), '') = 'authenticated' then
+    if tg_op = 'INSERT' then new.avatar_url := null; new.avatar_ok := false; new.avatar_em := null; new.avatar_corpo := '{}'::jsonb; new.avatar_video := '{}'::jsonb;
+    else new.avatar_url := old.avatar_url; new.avatar_ok := old.avatar_ok; new.avatar_em := old.avatar_em; new.avatar_corpo := old.avatar_corpo; new.avatar_video := old.avatar_video; end if;
+  end if;
+  new.atualizado := now();
+  return new;
+end $$;
