@@ -273,12 +273,12 @@
       const vivos = inimigos.filter(x => !x.morto).length;
       if (e.t === 'chefe' || !vivos || (heroi.combo === 4 && heroi.atq > 0) || heroi.aereo > 0) { lento = Math.max(lento, e.t === 'chefe' || !vivos ? 0.9 : 0.32); soco = Math.max(soco, 0.08); }
     }
-    // Combo de 5 golpes: diagonal, subindo, corte duplo (acerta 2x), estocada (alcance longo) e golpe pesado saltando.
+    // Combo de 5 golpes: diagonal (ou revés), subindo (ou rasteira), giro de 360° (acerta em volta, 2x), estocada e golpe final saltando.
     // No ar: mortal girando com a espada (acerta em volta, 2x). Durante a investida: estocada em disparada.
     const GOLPE = [
       { dur: 0.36, alc: 0, mult: 1, avanco: 12, corte: { dur: 0.2 } },
       { dur: 0.36, alc: 0, mult: 1.1, avanco: 10, corte: { dur: 0.2, virado: true } },
-      { dur: 0.46, alc: 6, mult: 0.8, avanco: 14, corte: { dur: 0.18 }, segundo: 0.22 },
+      { dur: 0.5, alc: 12, mult: 0.85, avanco: 10, corte: { dur: 0.36, circulo: true, segue: true }, segundo: 0.25, roda: true },
       { dur: 0.42, alc: 46, mult: 1.35, avanco: 30, corte: { dur: 0.22, estocada: true } },
       { dur: 0.56, alc: 26, mult: 2.1, avanco: 30, corte: { dur: 0.32, grande: true }, pesado: true },
     ];
@@ -316,8 +316,8 @@
       const alc = base + G.alc;
       heroi.x += heroi.dir * G.avanco;
       cortes.push(Object.assign({ x: heroi.x + heroi.dir * 30, y: heroi.y - HH * 0.5, dir: heroi.dir, R: alc, t: 0 }, G.corte));
-      acerta(alc, G.mult, !!G.pesado);
-      if (G.segundo) heroi.agenda.push({ t: G.segundo, f: () => { cortes.push({ x: heroi.x + heroi.dir * 30, y: heroi.y - HH * 0.5, dir: heroi.dir, R: alc, t: 0, dur: 0.18, virado: true }); acerta(alc, G.mult, false); } });
+      acerta(alc, G.mult, !!G.pesado, !!G.roda);
+      if (G.segundo) heroi.agenda.push({ t: G.segundo, f: () => { if (!G.roda) cortes.push({ x: heroi.x + heroi.dir * 30, y: heroi.y - HH * 0.5, dir: heroi.dir, R: alc, t: 0, dur: 0.18, virado: true }); acerta(alc, G.mult, false, !!G.roda); } });
       if (G.pesado) soco = Math.max(soco, 0.06);
       if (eq.arma.forma === 'maquina') for (let i = 0; i < 5; i++) parts.push({ x: heroi.x + heroi.dir * 60, y: heroi.y - 55, vx: heroi.dir * 220 + rnd(-60, 60), vy: rnd(-120, 120), v: 0.25, c: '#7fd3ff', r: 2 });
     }
