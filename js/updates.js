@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-11-29-heroi-corpo', date: '2026-11-29', title: 'Lendas da Navalha: herói de corpo inteiro e animado', items: [
+    ['novo', 'O herói agora é uma ilustração de corpo inteiro em estilo anime, com o uniforme da casa, animada no palco do jogo (respira, a capa balança, toque nele para golpear) e lutando nas fases.'],
+    ['novo', 'O visual muda com o nível: Guardião Azul (nível 1), Tempestade Violeta (nível 5) e Chama Dourada (nível 8). Ao subir de faixa, o próprio profissional cria o novo visual (com a autorização marcada pelo gestor).'],
+  ] },
   { id: '2026-11-29-game', date: '2026-11-29', title: 'Lendas da Navalha: o game da equipe', items: [
     ['novo', 'Nova aba Lendas da Navalha (menu GP · Gestão de pessoas): cada profissional tem um herói que evolui com o trabalho real. Faturamento vira moedas, meta batida vira gemas, atendimentos viram XP e os clientes do dia viram energia para jogar.'],
     ['novo', 'Loja de armas, armaduras e capas, habilidades liberadas pelo nível, mapa de fases por mês com baús e um chefão que só abre com a meta do mês batida, e ranking de poder da equipe.'],

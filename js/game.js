@@ -37,6 +37,13 @@
     { id: 'toalha', nome: 'Toalha Quente', nivel: 6, recarga: 15, desc: 'Recupera 35% da vida.' },
     { id: 'furia', nome: 'Fúria do Degradê', nivel: 8, recarga: 0, desc: 'Golpe devastador. Usa a barra de fúria cheia.' },
   ];
+  // Visual do herói pela faixa de nível (avatar ilustrado de corpo inteiro, um por faixa).
+  const VISUAIS = [
+    { n: 1, de: 1, nome: 'Guardião Azul', cor: '#4aa3ff', brilho: '#9fd4ff', ceu: ['#5aa7ff', '#bfe4ff', '#e9f6ff'] },
+    { n: 2, de: 5, nome: 'Tempestade Violeta', cor: '#b06bff', brilho: '#e0c4ff', ceu: ['#3a1d6e', '#7b4bd1', '#d6b8ff'] },
+    { n: 3, de: 8, nome: 'Chama Dourada', cor: '#ff8a1a', brilho: '#ffd36b', ceu: ['#7a1c10', '#e2581d', '#ffc35a'] },
+  ];
+  const visualDe = nivel => VISUAIS.filter(v => nivel >= v.de).pop();
   const RAR_COR = { comum: '#b9bec6', raro: '#4aa3ff', 'épico': '#b06bff', 'lendário': '#ffb020' };
   const item = id => ITENS.find(i => i.id === id);
 
@@ -99,7 +106,7 @@
     const raiz = document.createElement('div'); raiz.className = 'lg-tela'; raiz.innerHTML = `
       <canvas class="lg-cv"></canvas>
       <div class="lg-hud">
-        <div class="lg-heroi"><span class="lg-med">${o.avatar ? `<img src="${esc(o.avatar)}" alt="">` : '<b>?</b>'}</span><span class="lg-nv">${o.nivel}</span>
+        <div class="lg-heroi"><span class="lg-med ${o.corpo ? 'lg-crop' : ''}" ${o.corpo ? `style="background-image:url('${esc(o.corpo)}')"` : ''}>${o.corpo ? '' : o.avatar ? `<img src="${esc(o.avatar)}" alt="">` : '<b>?</b>'}</span><span class="lg-nv">${o.nivel}</span>
           <div class="lg-barras"><div class="lg-vida"><i></i><b>100%</b></div><div class="lg-furia"><i></i><b>0%</b></div></div></div>
         <div class="lg-prog"><i></i><span></span></div>
         <div class="lg-tempo">2:00</div>
@@ -120,6 +127,9 @@
     const tamanho = () => { const r = raiz.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1); W = r.width; H = r.height; cv.width = W * dpr; cv.height = H * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0); ESC = H / 420; };
     tamanho(); window.addEventListener('resize', tamanho);
 
+    // Herói ilustrado (corpo inteiro, fundo transparente): entra no lugar da silhueta.
+    let sprite = null; const vis = o.visual || VISUAIS[0];
+    if (o.corpo) { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { sprite = im; }; im.src = o.corpo; }
     // --- estado da luta ---
     const A = o.atributos, eq = A.eq, mundoI = o.mundoI || 0, fase = o.fase, chefao = fase === FASES;
     const dif = 1 + 0.12 * (fase - 1) + 0.35 * mundoI;
@@ -261,7 +271,23 @@
       // portal do fim
       if (!chefao) { const px = X(COMP + 40); const g = cx.createRadialGradient(px, Y(-70), 5, px, Y(-70), 80 * ESC); g.addColorStop(0, 'rgba(90,255,200,.55)'); g.addColorStop(1, 'rgba(90,255,200,0)'); cx.fillStyle = g; cx.beginPath(); cx.ellipse(px, Y(-70), 36 * ESC, 70 * ESC, 0, 0, 7); cx.fill(); }
     }
+    function desenhaSprite() {
+      const x = X(heroi.x), y = Y(heroi.y), s = ESC, d = heroi.dir, t = performance.now() / 1000, pisca = heroi.inv > 0 && Math.floor(heroi.inv * 20) % 2;
+      const h = 150 * s, w = h * sprite.width / sprite.height, resp = 1 + Math.sin(t * 2.4) * 0.012, passo = heroi.anda ? Math.abs(Math.sin(heroi.anda)) * 5 * s : 0;
+      // aura e sombra
+      const g = cx.createRadialGradient(x, y - h * 0.5, 4, x, y - h * 0.5, h * 0.62); g.addColorStop(0, vis.cor + '66'); g.addColorStop(1, vis.cor + '00');
+      cx.fillStyle = g; cx.beginPath(); cx.ellipse(x, y - h * 0.5, h * 0.45, h * 0.62, 0, 0, 7); cx.fill();
+      cx.fillStyle = 'rgba(0,0,0,.45)'; cx.beginPath(); cx.ellipse(x, y + 2 * s, w * 0.32, 7 * s, 0, 0, 7); cx.fill();
+      const ataque = heroi.atq > 0 ? 1 - heroi.atq / 0.28 : 0, avanco = Math.sin(ataque * Math.PI) * 18 * s, giro = heroi.giro > 0 ? heroi.giro * 25 : 0;
+      cx.save(); if (pisca) cx.globalAlpha = 0.45;
+      cx.translate(x + d * avanco, y - passo); cx.rotate(d * (Math.sin(ataque * Math.PI) * 0.12 + (heroi.noChao ? 0 : -0.08))); if (giro) cx.rotate(giro);
+      cx.scale(d * (heroi.giro > 0 ? Math.cos(heroi.giro * 30) : 1), resp); cx.drawImage(sprite, -w / 2, -h, w, h); cx.restore(); cx.globalAlpha = 1;
+      if (heroi.atq > 0.06) { cx.strokeStyle = heroi.combo === 2 ? vis.brilho : vis.cor; cx.lineWidth = 5 * s; cx.shadowColor = vis.cor; cx.shadowBlur = 18; cx.beginPath(); cx.arc(x + d * 26 * s, y - h * 0.5, 78 * s, d > 0 ? -1.2 : Math.PI - 1.0, d > 0 ? 1.0 : Math.PI + 1.2); cx.stroke(); cx.shadowBlur = 0; }
+      if (heroi.giro > 0) { cx.strokeStyle = vis.brilho; cx.lineWidth = 4 * s; cx.shadowColor = vis.cor; cx.shadowBlur = 20; cx.beginPath(); cx.arc(x, y - h * 0.45, 96 * s, 0, 7); cx.stroke(); cx.shadowBlur = 0; }
+      if (Math.random() < 0.35) parts.push({ x: heroi.x + (Math.random() - 0.5) * 50, y: heroi.y - Math.random() * 140, vx: 0, vy: -60, v: 0.5, c: vis.brilho, r: 1.6 });
+    }
     function desenhaHeroi() {
+      if (sprite) return desenhaSprite();
       const x = X(heroi.x), y = Y(heroi.y), s = ESC, d = heroi.dir, pisca = heroi.inv > 0 && Math.floor(heroi.inv * 20) % 2;
       if (pisca) cx.globalAlpha = 0.5;
       const passo = Math.sin(heroi.anda) * 10 * s;
@@ -374,5 +400,5 @@
   }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
 
-  window.Lendas = { JOGO_INICIO, ITENS, INICIAIS, HABILIDADES, RAR_COR, FASES, TEMPO, BAUS, item, meses, mundos, nivelDe, xpDoNivel, carteira, equipado, atributos, poder, possui, estrelasDe, recompensa, abrirFase };
+  window.Lendas = { VISUAIS, visualDe, JOGO_INICIO, ITENS, INICIAIS, HABILIDADES, RAR_COR, FASES, TEMPO, BAUS, item, meses, mundos, nivelDe, xpDoNivel, carteira, equipado, atributos, poder, possui, estrelasDe, recompensa, abrirFase };
 })();

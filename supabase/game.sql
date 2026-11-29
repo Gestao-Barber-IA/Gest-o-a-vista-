@@ -32,3 +32,14 @@ end $$;
 drop trigger if exists game_trava_avatar on public.game_perfis;
 create trigger game_trava_avatar before insert or update on public.game_perfis for each row execute function public.game_trava_avatar();
 grant all on public.game_perfis to service_role;
+-- Avatar de corpo inteiro (fundo transparente) por faixa de nível: { "1": url, "2": url, "3": url }.
+alter table public.game_perfis add column if not exists avatar_corpo jsonb not null default '{}'::jsonb;
+create or replace function public.game_trava_avatar() returns trigger language plpgsql as $$
+begin
+  if not public.is_gestor() and coalesce(auth.role(), '') = 'authenticated' then
+    if tg_op = 'INSERT' then new.avatar_url := null; new.avatar_ok := false; new.avatar_em := null; new.avatar_corpo := '{}'::jsonb;
+    else new.avatar_url := old.avatar_url; new.avatar_ok := old.avatar_ok; new.avatar_em := old.avatar_em; new.avatar_corpo := old.avatar_corpo; end if;
+  end if;
+  new.atualizado := now();
+  return new;
+end $$;

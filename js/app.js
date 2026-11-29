@@ -7799,6 +7799,30 @@ Content-Type: application/json</pre>
       metaFat: () => window.GB.goalFor(state, bid, 'fat') });
   }
   const gmAvatar = bid => { const p = gmPerfis()[bid], b = barberById(bid) || {}; return (p && p.avatar_url) || b.photo || ''; };
+  // Herói de corpo inteiro: o visual da faixa de nível (ou o mais alto já criado abaixo dela).
+  function gmCorpo(bid, nivel) {
+    const p = gmPerfis()[bid] || {}, cs = p.avatar_corpo || {}, v = LG().visualDe(nivel);
+    for (let n = v.n; n >= 1; n--) if (cs[n]) return { url: cs[n], n, atual: n === v.n, v };
+    return { url: '', n: 0, atual: false, v };
+  }
+  // Rosto pequeno (ranking, medalhão): recorte do herói de corpo inteiro; sem ele, o avatar antigo ou a foto.
+  function gmMini(bid, cls = 'lg-mini') {
+    const b = barberById(bid) || { name: '?' }, c = gmCorpo(bid, gmCarteira(bid).nivel);
+    if (c.url) return `<span class="${cls} lg-crop" style="background-image:url('${esc(c.url)}')"></span>`;
+    return `<span class="${cls}">${gmAvatar(bid) ? `<img src="${esc(gmAvatar(bid))}" alt="">` : esc((b.name || '?')[0])}</span>`;
+  }
+  function gmPalco(bid, c, meu) {
+    const co = gmCorpo(bid, c.nivel), v = co.v, b = barberById(bid), p = gmPerfis()[bid] || {};
+    const falta = !co.atual, gerando = (ui.gmGerando || {})[bid];
+    const pode = meu && Cloud.enabled && p.avatar_ok && b && b.photo;
+    const parts = Array.from({ length: 14 }, (_, i) => `<i style="left:${(i * 37) % 100}%;animation-delay:${(i * 0.43) % 4}s;animation-duration:${3 + (i % 4)}s"></i>`).join('');
+    return `<div class="lg-palco lg-v${v.n}" style="--c:${v.cor};--b:${v.brilho};--c0:${v.ceu[0]};--c1:${v.ceu[1]};--c2:${v.ceu[2]}">
+      <div class="lg-raios"></div><div class="lg-parts">${parts}</div><div class="lg-aura"></div><div class="lg-chao"></div>
+      ${co.url ? `<img class="lg-corpo" src="${esc(co.url)}" alt="Herói de ${esc(b.name)}" data-action="gmGolpe">` : `<div class="lg-sem">${b && b.photo ? `<img src="${esc(b.photo)}" alt="">` : ''}<span>Herói ainda sem ilustração</span></div>`}
+      <span class="lg-vis">${esc(v.nome)}</span>
+      ${falta ? (gerando ? '<span class="lg-novo">Criando o seu herói… (até 1 minuto)</span>' : pode ? `<button type="button" class="lg-novo" data-action="gmAvGerar" data-id="${esc(bid)}" data-tier="${v.n}">✨ ${co.url ? 'Novo visual desbloqueado: ' + esc(v.nome) + '! Criar agora' : 'Criar o meu herói'}</button>` : meu && !p.avatar_ok ? '<span class="lg-novo lg-novo-off">Peça ao gestor para autorizar a sua ilustração</span>' : '') : ''}
+    </div>`;
+  }
   function gmSalvar(bid, dados, msg) {
     const p = gmPerfis(); p[bid] = { ...(p[bid] || { barber_id: bid }), dados };
     if (!Cloud.enabled) { save(); if (msg) toast(msg); render(); return Promise.resolve(); }
@@ -7822,12 +7846,13 @@ Content-Type: application/json</pre>
     const tabs = [['mapa', 'Mapa'], ['heroi', 'Herói'], ['loja', 'Loja'], ['ranking', 'Ranking'], ...(isGestor(user) ? [['avatares', 'Avatares']] : [])];
     return `<section class="lg-hub">
       <div class="lg-top">
-        <div class="lg-retrato">${gmAvatar(bid) ? `<img src="${esc(gmAvatar(bid))}" alt="">` : `<b>${esc(b.name[0])}</b>`}<span class="lg-nvl">${c.nivel}</span></div>
+        <div class="lg-retrato">${gmMini(bid, 'lg-ret-in')}<span class="lg-nvl">${c.nivel}</span></div>
         <div class="lg-info"><h2>${esc(b.name)}</h2><p class="lg-titulo">${esc(gmTitulo(c.nivel))} · Poder ${gmN(LG().poder(c.nivel, d))}</p>
           <div class="lg-xpbar" title="XP"><i style="width:${pxp}%"></i><span>XP ${gmN(c.xp)} / ${gmN(c.xpProx)}</span></div>
           <div class="lg-moedas"><span title="Moedas: R$ 10 faturados = 1 moeda, produto vendido = 5">🪙 ${gmN(c.moedas)}</span><span title="Gemas: meta do mês batida = 50, estrelas e baús das fases">💎 ${gmN(c.gemas)}</span><span title="Energia de hoje: 3 + 1 a cada 3 clientes atendidos (máx. 10)">⚡ ${c.energia}/${c.energiaMax}</span></div></div>
         ${sel}
       </div>
+      ${gmPalco(bid, c, meu)}
       <nav class="lg-tabs">${tabs.map(([k, t]) => `<button type="button" class="${k === tab ? 'on' : ''}" data-action="gmTab" data-t="${k}">${t}</button>`).join('')}</nav>
       ${tab === 'mapa' ? gmMapa(bid, c, d, meu) : tab === 'heroi' ? gmHeroi(bid, c, d, at, meu) : tab === 'loja' ? gmLoja(bid, c, d, meu) : tab === 'ranking' ? gmRanking(equipe) : gmAvatares(equipe)}
       <p class="lg-regras">Como ganhar: 🪙 <b>moedas</b> = R$ 10 faturados (produto vendido +5) · 💎 <b>gemas</b> = meta do mês batida (+50) e estrelas/baús das fases · <b>XP</b> = 10 por cliente atendido + 3 por serviço · ⚡ <b>energia</b> = 3 por dia + 1 a cada 3 clientes do dia. O chefão de cada mês só abre com a meta do mês batida.</p>
@@ -7882,14 +7907,15 @@ Content-Type: application/json</pre>
   function gmRanking(equipe) {
     const rows = equipe.map(b => { const c = gmCarteira(b.id), d = gmDados(b.id); const est = Object.values(d.fases || {}).reduce((a, m) => a + Object.values(m).reduce((x, v) => x + (Number(v) || 0), 0), 0); return { b, c, poder: LG().poder(c.nivel, d), est }; })
       .sort((x, y) => y.poder - x.poder || y.c.xp - x.c.xp);
-    return `<div class="lg-rank">${rows.map((r, i) => `<div class="lg-rrow ${i < 3 ? 'lg-top' + (i + 1) : ''}"><b class="lg-pos">${i + 1}º</b><span class="lg-mini">${gmAvatar(r.b.id) ? `<img src="${esc(gmAvatar(r.b.id))}" alt="">` : esc(r.b.name[0])}</span><span class="lg-rn">${esc(r.b.name)}<small>${esc(gmTitulo(r.c.nivel))} · nível ${r.c.nivel}</small></span><span class="lg-rp">⚡ Poder <b>${gmN(r.poder)}</b><small>★ ${r.est}</small></span></div>`).join('')}</div>`;
+    return `<div class="lg-rank">${rows.map((r, i) => `<div class="lg-rrow ${i < 3 ? 'lg-top' + (i + 1) : ''}"><b class="lg-pos">${i + 1}º</b>${gmMini(r.b.id)}<span class="lg-rn">${esc(r.b.name)}<small>${esc(gmTitulo(r.c.nivel))} · nível ${r.c.nivel}</small></span><span class="lg-rp">⚡ Poder <b>${gmN(r.poder)}</b><small>★ ${r.est}</small></span></div>`).join('')}</div>`;
   }
   function gmAvatares(equipe) {
-    return `<div class="lg-avs"><p class="muted">O personagem ilustrado é criado por IA a partir da foto do cadastro. Antes de gerar, confirme que o profissional autorizou usar a foto dele para isso (LGPD). A foto vai para o serviço de imagens só para criar o desenho.</p>
-      ${equipe.map(b => { const p = gmPerfis()[b.id] || {}; return `<div class="lg-avrow"><span class="lg-mini">${b.photo ? `<img src="${esc(b.photo)}" alt="">` : esc(b.name[0])}</span><span class="lg-mini lg-mini-av">${p.avatar_url ? `<img src="${esc(p.avatar_url)}" alt="">` : '—'}</span>
-        <span class="lg-rn">${esc(b.name)}<small>${p.avatar_url ? 'Avatar pronto' : !b.photo ? 'Sem foto no cadastro' : 'Sem avatar'}</small></span>
+    return `<div class="lg-avs"><p class="muted">O herói ilustrado (corpo inteiro, estilo anime, com o uniforme da casa) é criado por IA a partir da foto do cadastro. São 3 visuais, que mudam com o nível: ${LG().VISUAIS.map(v => `<b style="color:${v.cor}">${esc(v.nome)}</b> (nível ${v.de}+)`).join(', ')}. Antes de gerar, confirme que o profissional autorizou usar a foto (LGPD). Quando ele sobe de faixa, ele mesmo pode criar o novo visual. Cada imagem custa cerca de US$ 0,05.</p>
+      ${equipe.map(b => { const p = gmPerfis()[b.id] || {}, cs = p.avatar_corpo || {}, nv = gmCarteira(b.id).nivel, g = (ui.gmGerando || {})[b.id], ok = p.avatar_ok && b.photo && !g && !(ui.gmSalvando || {})[b.id];
+        return `<div class="lg-avrow"><span class="lg-mini">${b.photo ? `<img src="${esc(b.photo)}" alt="">` : esc(b.name[0])}</span>
+        <span class="lg-rn">${esc(b.name)}<small>nível ${nv} · ${esc(LG().visualDe(nv).nome)}${!b.photo ? ' · sem foto no cadastro' : ''}${g ? ' · gerando…' : ''}</small></span>
         <label class="check"><input type="checkbox" data-change="gmAvOk" data-id="${esc(b.id)}" ${p.avatar_ok ? 'checked' : ''}><span>Autorizou</span></label>
-        <button class="btn btn-sm" type="button" data-action="gmAvGerar" data-id="${esc(b.id)}" ${p.avatar_ok && b.photo && !(ui.gmGerando || {})[b.id] && !(ui.gmSalvando || {})[b.id] ? '' : 'disabled'}>${(ui.gmGerando || {})[b.id] ? 'Gerando…' : p.avatar_url ? 'Gerar de novo' : 'Gerar avatar'}</button></div>`; }).join('')}</div>`;
+        <div class="lg-tiers">${LG().VISUAIS.map(v => `<button type="button" class="lg-tier" style="--c:${v.cor}" data-action="gmAvGerar" data-id="${esc(b.id)}" data-tier="${v.n}" ${ok ? '' : 'disabled'} title="${cs[v.n] ? 'Gerar de novo: ' : 'Gerar: '}${esc(v.nome)}">${cs[v.n] ? `<span class="lg-crop" style="background-image:url('${esc(cs[v.n])}')"></span>` : '<b>+</b>'}<small>${v.n}</small></button>`).join('')}</div></div>`; }).join('')}</div>`;
   }
   function gmJogarFase(user, m, f) {
     const bid = gmEu(user); if (!bid) return;
@@ -7898,7 +7924,8 @@ Content-Type: application/json</pre>
     if (c.energia <= 0) return toast('Sem energia hoje. Cada 3 clientes atendidos dão +1 ⚡.', 4000);
     const hoje = todayIso(); d.energia = { dia: hoje, n: (d.energia && d.energia.dia === hoje ? Number(d.energia.n) || 0 : 0) + 1 };
     gmSalvar(bid, d);
-    LG().abrirFase({ fase: f, mundoI: w.i, tons: w.tons, nivel: c.nivel, atributos: LG().atributos(c.nivel, d), avatar: gmAvatar(bid),
+    const co = gmCorpo(bid, c.nivel);
+    LG().abrirFase({ fase: f, mundoI: w.i, tons: w.tons, nivel: c.nivel, atributos: LG().atributos(c.nivel, d), avatar: gmAvatar(bid), corpo: co.url, visual: co.n ? LG().VISUAIS[co.n - 1] : co.v,
       titulo: f === LG().FASES ? `Chefão · ${w.nome}` : `Fase ${w.i + 1}-${f} · ${w.nome}`,
       aoTerminar: r => {
         const dd = JSON.parse(JSON.stringify(gmDados(bid))); if (!r.venceu) return null;
@@ -9519,6 +9546,7 @@ Content-Type: application/json</pre>
         .catch(e => { const m = Cloud.message(e); toast(/srv_|column|schema cache/i.test(m) ? 'O botão ainda está sendo ativado no servidor.' : m); });
     },
     gmTab(el) { ui.gmTab = el.dataset.t; render(); },
+    gmGolpe(el) { el.classList.remove('lg-golpe'); void el.offsetWidth; el.classList.add('lg-golpe'); const pa = el.closest('.lg-palco'); if (pa) { pa.classList.remove('lg-flash'); void pa.offsetWidth; pa.classList.add('lg-flash'); } },
     gmLojaTab(el) { ui.gmLoja = el.dataset.t; render(); },
     gmJogar(el) { gmJogarFase(currentUser(), el.dataset.m, Number(el.dataset.f)); },
     gmComprar(el) {
@@ -9532,9 +9560,10 @@ Content-Type: application/json</pre>
     },
     gmEquipar(el) { const u = currentUser(), bid = gmEu(u), it = Lendas.item(el.dataset.id); if (!bid || !it) return; const d = JSON.parse(JSON.stringify(gmDados(bid))); if (!Lendas.possui(d, it.id)) return; d.equip = { ...(d.equip || {}), [it.tipo]: it.id }; gmSalvar(bid, d, `${it.nome} equipado.`); },
     gmAvGerar(el) {
-      const bid = el.dataset.id; if (!Cloud.enabled) return toast('Disponível com o app na nuvem.');
+      const bid = el.dataset.id, tier = Number(el.dataset.tier) || 1; if (!Cloud.enabled) return toast('Disponível com o app na nuvem.');
+      if ((ui.gmGerando || {})[bid]) return;
       ui.gmGerando = { ...(ui.gmGerando || {}), [bid]: true }; render();
-      Cloud.game.avatar(bid).then(r => { const p = gmPerfis(); p[bid] = { ...(p[bid] || {}), ...(r || {}) }; toast('Avatar pronto!'); })
+      Cloud.game.avatar(bid, tier).then(r => { const p = gmPerfis(); p[bid] = { ...(p[bid] || {}), ...(r || {}) }; toast(`Herói pronto: ${Lendas.VISUAIS[tier - 1].nome}!`); })
         .catch(e => toast(Cloud.message(e), 6000, 'alert')).finally(() => { delete ui.gmGerando[bid]; render(); });
     },
     rsTeste() {

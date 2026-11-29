@@ -3491,3 +3491,41 @@ body.lg-aberto { overflow: hidden; }
 .lg-bts button { border: 0; border-radius: 10px; padding: 10px 20px; font: 800 15px Archivo, sans-serif; background: linear-gradient(180deg, #7bd84a, #2f7d16); color: #fff; cursor: pointer; }
 .lg-bts button.lg-sec { background: linear-gradient(180deg, #8a6a3a, #4b3518); }
 @media (max-height: 420px) { .lg-esq button { width: 60px; height: 60px; } .lg-dir .lg-hab { width: 44px; height: 44px; font-size: 16px; } .lg-atq { width: 76px; height: 76px; } .lg-dash, .lg-pulo { width: 48px; height: 48px; } .lg-med { width: 50px; height: 50px; } }
+
+/* herói de corpo inteiro animado (visual pela faixa de nível) */
+.lg-crop { background-repeat: no-repeat; background-size: 300% auto; background-position: 50% 4%; background-color: #1b1c20; }
+.lg-retrato .lg-ret-in { display: block; width: 100%; height: 100%; border-radius: 50%; overflow: hidden; background-color: #15161a; }
+.lg-retrato .lg-ret-in img { width: 100%; height: 100%; object-fit: cover; }
+.lg-retrato .lg-ret-in:not(.lg-crop) { display: grid; place-items: center; font: 800 34px Archivo, sans-serif; color: var(--lg-ouro); }
+.lg-med.lg-crop { background-size: 300% auto; background-position: 50% 4%; }
+.lg-palco { position: relative; height: clamp(300px, 62vw, 440px); margin: 16px 0 4px; border-radius: 16px; overflow: hidden; border: 1px solid rgba(255,255,255,.12);
+  background: linear-gradient(180deg, var(--c0) 0%, var(--c1) 55%, var(--c2) 100%); isolation: isolate; }
+.lg-raios { position: absolute; inset: -40% -20% 20%; background: repeating-conic-gradient(from 0deg at 50% 60%, rgba(255,255,255,.14) 0 6deg, rgba(255,255,255,0) 6deg 18deg); animation: lg-gira 40s linear infinite; mix-blend-mode: soft-light; }
+.lg-aura { position: absolute; left: 50%; bottom: 6%; width: 70%; height: 80%; transform: translateX(-50%); background: radial-gradient(closest-side, var(--c) 0%, transparent 70%); opacity: .55; filter: blur(8px); animation: lg-pulso 2.6s ease-in-out infinite; }
+.lg-chao { position: absolute; left: 50%; bottom: 5%; width: 46%; height: 18px; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(closest-side, rgba(0,0,0,.45), transparent); }
+.lg-corpo { position: absolute; left: 50%; bottom: 5.5%; height: 92%; transform: translateX(-50%); transform-origin: 50% 100%; cursor: pointer; filter: drop-shadow(0 0 14px var(--c)); animation: lg-resp 3.4s ease-in-out infinite; user-select: none; -webkit-user-drag: none; }
+.lg-corpo.lg-golpe { animation: lg-golpe .55s cubic-bezier(.3,1.6,.5,1), lg-resp 3.4s ease-in-out .55s infinite; }
+.lg-palco.lg-flash::after { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 60% 55%, var(--b), transparent 60%); animation: lg-flash .5s ease-out forwards; pointer-events: none; }
+.lg-parts { position: absolute; inset: 0; pointer-events: none; }
+.lg-parts i { position: absolute; bottom: -10px; width: 6px; height: 6px; border-radius: 50%; background: var(--b); box-shadow: 0 0 10px var(--c); opacity: 0; animation: lg-sobe 4s linear infinite; }
+.lg-v3 .lg-parts i { border-radius: 50% 50% 50% 0; background: #ffd36b; box-shadow: 0 0 12px #ff6a13; }
+.lg-v2 .lg-parts i { width: 3px; height: 12px; border-radius: 2px; }
+.lg-vis { position: absolute; left: 12px; top: 12px; background: rgba(0,0,0,.45); color: #fff; border: 1px solid var(--c); border-radius: 999px; padding: 4px 12px; font: 800 12px Archivo, sans-serif; letter-spacing: .3px; }
+.lg-novo { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); max-width: calc(100% - 24px); background: linear-gradient(180deg, #f2c35d, #b77d1c); color: #1b1305; border: 0; border-radius: 999px; padding: 10px 16px; font: 800 13px Archivo, sans-serif; box-shadow: 0 6px 20px rgba(0,0,0,.4); cursor: pointer; text-align: center; animation: lg-chama 1.6s ease-in-out infinite; }
+.lg-novo-off { background: rgba(0,0,0,.55); color: #fff; animation: none; cursor: default; }
+.lg-sem { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: 10px; color: #fff; font-weight: 700; text-shadow: 0 1px 3px #000; }
+.lg-sem img { width: 120px; height: 120px; border-radius: 50%; object-fit: cover; border: 3px solid var(--c); }
+.lg-tiers { display: flex; gap: 6px; }
+.lg-tier { position: relative; width: 46px; height: 46px; border-radius: 10px; border: 2px solid var(--c); background: #111; color: #fff; padding: 0; overflow: hidden; cursor: pointer; }
+.lg-tier span { position: absolute; inset: 0; background-size: 260% auto; background-position: 50% 4%; }
+.lg-tier b { font-size: 20px; }
+.lg-tier small { position: absolute; right: 2px; bottom: 0; font: 800 10px Archivo, sans-serif; color: #fff; text-shadow: 0 1px 2px #000; }
+.lg-tier:disabled { opacity: .4; cursor: not-allowed; }
+@keyframes lg-resp { 0%, 100% { transform: translateX(-50%) scale(1, 1) rotate(0deg); } 50% { transform: translateX(-50%) translateY(-3px) scale(1.012, 1.022) rotate(.5deg); } }
+@keyframes lg-golpe { 0% { transform: translateX(-50%) scale(1); } 35% { transform: translateX(-38%) translateY(-6px) scale(1.06) rotate(4deg); } 100% { transform: translateX(-50%) scale(1); } }
+@keyframes lg-pulso { 0%, 100% { opacity: .4; transform: translateX(-50%) scale(.95); } 50% { opacity: .7; transform: translateX(-50%) scale(1.05); } }
+@keyframes lg-gira { to { transform: rotate(360deg); } }
+@keyframes lg-sobe { 0% { transform: translateY(0) scale(.6); opacity: 0; } 15% { opacity: .9; } 100% { transform: translateY(-420px) translateX(20px) scale(1.1); opacity: 0; } }
+@keyframes lg-flash { from { opacity: .9; } to { opacity: 0; } }
+@keyframes lg-chama { 0%, 100% { box-shadow: 0 0 0 0 rgba(242,195,93,.6); } 50% { box-shadow: 0 0 0 8px rgba(242,195,93,0); } }
+@media (prefers-reduced-motion: reduce) { .lg-corpo, .lg-raios, .lg-aura, .lg-parts i, .lg-novo { animation: none !important; } }
