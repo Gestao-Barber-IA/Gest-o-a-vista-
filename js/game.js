@@ -155,7 +155,7 @@
     const chao = () => H - 104 * ESC;
     const HH = 112; // altura do herói (unidades do mundo)
     const heroi = { x: 120, y: 0, vy: 0, dir: 1, vida: A.vida, vidaMax: A.vida, furia: 0, atq: 0, atqDur: 0.3, combo: 0, comboAte: 0, dash: 0, dashRec: 0, inv: 0, noChao: true, pulos: 0, gira: 0, anda: 0, rec: [0, 0, 0, 0], giro: 0, rastro: [] };
-    const inimigos = [], tiros = [], flechas = [], parts = [], textos = [], cortes = [], manchas = [], essencias = [];
+    const inimigos = [], tiros = [], flechas = [], parts = [], textos = [], cortes = [], manchas = [], essencias = [], impactos = [];
     const TIPOS = {
       desgrenhado: { vida: 40, dano: 8, vel: 80, alc: 48, r: 26 },
       piolho: { vida: 18, dano: 5, vel: 165, alc: 30, r: 15 },
@@ -229,6 +229,9 @@
       e.vida -= d; e.hit = 0.16; e.x += empurra * (e.pesado ? 10 : 30); if (!e.voa && !e.pesado) e.vy = -120;
       textos.push({ x: e.x + rnd(-10, 10), y: e.y - e.r * 2 - 14, t: '-' + d, c: c ? '#ffd23f' : '#ff5a3c', v: 0.9, g: c, dano: true });
       tinta(e.x, e.y - e.r, c ? 14 : 8, c ? 420 : 300, ['#08080a', '#f4f4f4', '#9b0f14']);
+      const iy = e.voa ? e.y - 20 : e.y - e.r * (e.pesado ? 1.6 : 1.3);
+      impactos.push({ x: e.x - empurra * e.r * 0.3, y: iy, t: 0, forte: c || forte, rot: Math.random() * 3 });
+      for (let k = 0; k < (c || forte ? 12 : 7); k++) { const a = rnd(-1.2, 1.2) + (empurra > 0 ? 0 : Math.PI); parts.push({ x: e.x - empurra * e.r * 0.3, y: iy, vx: Math.cos(a) * rnd(380, 760), vy: Math.sin(a) * rnd(380, 760) - 120, v: rnd(0.12, 0.26), c: k % 3 ? '#fff6d0' : vis.brilho, r: 1.6, faisca: true }); }
       heroi.furia = Math.min(100, heroi.furia + 4); hits++; hitsAte = 1.8; melhorCombo = Math.max(melhorCombo, hits);
       impacto(c || forte);
       if (e.vida <= 0) morreu(e, empurra);
@@ -317,6 +320,7 @@
       for (const p of parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += (p.tinta ? 900 : 700) * dt; p.v -= dt; if (p.tinta && p.y > 0) { p.y = 0; p.vx *= 0.3; p.vy = 0; } }
       for (const t of textos) { t.y -= (t.dano ? 70 : 45) * dt; t.v -= dt; }
       for (const c of cortes) c.t += dt;
+      for (const m of impactos) m.t += dt; for (let i = impactos.length - 1; i >= 0; i--) if (impactos[i].t > 0.22) impactos.splice(i, 1);
       for (const m of manchas) m.v -= dt;
       for (const s of essencias) {
         s.t += dt;
@@ -449,7 +453,7 @@
     // meia-lua do golpe (com rastro de movimento)
     function desenhaCorte(c) {
       const p = c.t / c.dur, x = X(c.x), y = Y(c.y), R = c.R * ESC, a = Math.max(0, 1 - p);
-      cx.save(); cx.translate(x, y);
+      cx.save(); cx.translate(x, y); cx.globalCompositeOperation = 'lighter';
       if (c.circulo) { cx.rotate(p * Math.PI * 4); }
       else { cx.scale(c.dir, c.virado ? -1 : 1); }
       const ini = c.circulo ? 0 : -1.9 + p * 0.6, fimA = c.circulo ? Math.PI * 2 * Math.min(1, p * 1.6 + 0.3) : 1.3 + p * 0.5;
@@ -459,6 +463,7 @@
         cx.globalAlpha = alpha; cx.fillStyle = gr; cx.beginPath();
         cx.arc(0, 0, R, ini - off, fimA - off); cx.arc(R * 0.18, 0, R * 0.78, fimA - off, ini - off, true); cx.closePath(); cx.fill();
       }
+      cx.globalAlpha = a; cx.strokeStyle = '#ffffff'; cx.lineWidth = 2.2 * ESC; cx.beginPath(); cx.arc(0, 0, R * 0.99, ini + (fimA - ini) * 0.35, fimA); cx.stroke();
       cx.restore(); cx.globalAlpha = 1;
     }
     // --- inimigos ---
@@ -467,6 +472,10 @@
       let alpha = 1; if (e.morto) { alpha = Math.max(0, 1 - Math.max(0, e.voo.t - 0.7) / 0.6); if (alpha <= 0) return; }
       cx.save(); cx.globalAlpha = alpha;
       if (e.morto) { cx.translate(x, y - r); cx.rotate(e.voo.rot); cx.translate(-x, -(y - r)); }
+      if (window.MonstrosRig) {
+        const topo = window.MonstrosRig.desenha(cx, e, { x, y, s });
+        cx.restore(); if (!e.morto) barra(e, x, topo - 6 * s); return;
+      }
       cx.fillStyle = e.hit ? '#4a4f55' : '#050506'; cx.strokeStyle = cx.fillStyle;
       if (e.t === 'tesoura') {
         cx.translate(x, y - 20 * s); cx.rotate(Math.sin(e.fase * 8) * 0.5 + (bate ? d * 0.8 : 0));
@@ -522,7 +531,17 @@
       desenhaHeroi();
       for (const c of cortes) desenhaCorte(c);
       for (const t of tiros) { cx.save(); cx.translate(X(t.x), Y(t.y)); cx.rotate(performance.now() / 45); cx.fillStyle = '#e8eef5'; cx.shadowColor = vis.cor; cx.shadowBlur = 12; cx.beginPath(); cx.moveTo(-13 * ESC, 0); cx.quadraticCurveTo(0, -9 * ESC, 13 * ESC, 0); cx.lineTo(-13 * ESC, 3 * ESC); cx.fill(); cx.restore(); }
-      for (const p of parts) { cx.globalAlpha = Math.max(0, Math.min(1, p.v * 2)); cx.fillStyle = p.c; cx.beginPath(); if (p.tinta && p.y >= 0) cx.ellipse(X(p.x), Y(p.y), p.r * 1.8 * ESC, p.r * 0.5 * ESC, 0, 0, 7); else cx.arc(X(p.x), Y(p.y), p.r * ESC, 0, 7); cx.fill(); }
+      cx.save(); cx.globalCompositeOperation = 'lighter';
+      for (const m of impactos) {
+        const k = m.t / 0.22, R = (m.forte ? 62 : 40) * ESC * (0.35 + k * 0.9), a = 1 - k, ix = X(m.x), iy = Y(m.y);
+        cx.globalAlpha = a; cx.fillStyle = '#ffffff'; cx.beginPath();
+        for (let i = 0; i < 16; i++) { const an = m.rot + i * Math.PI / 8, rr = i % 2 ? R * 0.18 : R * (i % 4 ? 0.7 : 1); cx.lineTo(ix + Math.cos(an) * rr, iy + Math.sin(an) * rr); }
+        cx.closePath(); cx.fill();
+        if (m.forte) { cx.strokeStyle = vis.brilho; cx.lineWidth = 3 * ESC * a; cx.beginPath(); cx.arc(ix, iy, R * 1.3, 0, 7); cx.stroke(); }
+      }
+      for (const p of parts) if (p.faisca) { cx.globalAlpha = Math.max(0, Math.min(1, p.v * 6)); cx.strokeStyle = p.c; cx.lineWidth = 2 * ESC; cx.beginPath(); cx.moveTo(X(p.x), Y(p.y)); cx.lineTo(X(p.x - p.vx * 0.035), Y(p.y - p.vy * 0.035)); cx.stroke(); }
+      cx.restore(); cx.globalAlpha = 1;
+      for (const p of parts) { if (p.faisca) continue; cx.globalAlpha = Math.max(0, Math.min(1, p.v * 2)); cx.fillStyle = p.c; cx.beginPath(); if (p.tinta && p.y >= 0) cx.ellipse(X(p.x), Y(p.y), p.r * 1.8 * ESC, p.r * 0.5 * ESC, 0, 0, 7); else cx.arc(X(p.x), Y(p.y), p.r * ESC, 0, 7); cx.fill(); }
       cx.globalAlpha = 1;
       for (const s of essencias) desenhaEssencia(s);
       for (const t of textos) {

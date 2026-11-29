@@ -23,19 +23,22 @@
     [ // corte diagonal de cima para baixo
       { u: 0, p: P({ ...PERNA_BASE, bF: 2.6, aF: 0.5, esp: 0.5, tronco: -0.05, bT: 0.3, aT: 0.7 }) },
       { u: 0.2, e: suave, p: P({ ...PERNA_BASE, bF: 3.3, aF: 0.7, esp: 0.6, tronco: -0.16, bT: 0.6, aT: 0.8, cabeca: -0.12 }) },
-      { u: 0.45, e: rapido, p: P({ ...AVANCO, bF: 1.05, aF: 0.15, esp: 0.2, tronco: 0.38, bT: -0.9, aT: 0.4, cabeca: 0.12 }) },
-      { u: 1, e: suave, p: P({ ...AVANCO, bF: 0.8, aF: 0.4, esp: 0.45, tronco: 0.26, bT: -0.6, aT: 0.6 }) },
+      { u: 0.42, e: rapido, p: P({ ...AVANCO, bF: 1.05, aF: 0.15, esp: 0.2, tronco: 0.38, bT: -0.9, aT: 0.4, cabeca: 0.12, x: 7 }) },
+      { u: 0.58, e: suave, p: P({ ...AVANCO, bF: 0.75, aF: 0.1, esp: 0.05, tronco: 0.45, bT: -1.1, aT: 0.3, cabeca: 0.15, x: 8 }) },
+      { u: 1, e: suave, p: P({ ...AVANCO, bF: 0.8, aF: 0.4, esp: 0.45, tronco: 0.26, bT: -0.6, aT: 0.6, x: 4 }) },
     ],
     [ // corte de baixo para cima
       { u: 0, p: P({ pF: 0.8, jF: 1.2, pT: -0.4, jT: 0.9, bF: 0.9, aF: 0.3, esp: -0.4, tronco: 0.3 }) },
       { u: 0.15, e: suave, p: P({ pF: 0.85, jF: 1.3, pT: -0.45, jT: 1.0, bF: 0.55, aF: 0.4, esp: -0.6, tronco: 0.38, bT: -0.6, aT: 0.5 }) },
-      { u: 0.42, e: rapido, p: P({ pF: 0.35, jF: 0.15, pT: -0.35, jT: 0.2, bF: 3.0, aF: 0.2, esp: 0.4, tronco: -0.2, bT: -1.2, aT: 0.3, cabeca: -0.2, y: -4 }) },
+      { u: 0.4, e: rapido, p: P({ pF: 0.35, jF: 0.15, pT: -0.35, jT: 0.2, bF: 3.0, aF: 0.2, esp: 0.4, tronco: -0.2, bT: -1.2, aT: 0.3, cabeca: -0.2, y: -6, x: 4 }) },
+      { u: 0.56, e: suave, p: P({ pF: 0.3, jF: 0.1, pT: -0.3, jT: 0.2, bF: 3.3, aF: 0.25, esp: 0.5, tronco: -0.26, bT: -1.3, aT: 0.3, cabeca: -0.24, y: -5, x: 4 }) },
       { u: 1, e: suave, p: P({ pF: 0.4, jF: 0.3, pT: -0.35, jT: 0.3, bF: 2.7, aF: 0.4, esp: 0.35, tronco: -0.1, bT: -0.7, aT: 0.5 }) },
     ],
     [ // golpe pesado: salta e desce a lâmina
       { u: 0, p: P({ pF: 0.9, jF: 1.4, pT: -0.5, jT: 1.0, bF: -0.9, aF: 0.3, esp: -0.3, tronco: 0.3, bT: 0.4, aT: 0.6 }) },
       { u: 0.25, e: suave, p: P({ pF: 0.9, jF: 1.3, pT: 0.1, jT: 1.2, bF: 3.4, aF: 0.3, esp: 0.3, tronco: -0.3, bT: 3.0, aT: 0.3, cabeca: -0.2, y: -18 }) },
-      { u: 0.5, e: rapido, p: P({ pF: 1.1, jF: 1.5, pT: -0.9, jT: 0.4, bF: 1.4, aF: 0, esp: 0, tronco: 0.65, bT: 1.0, aT: 0.3, cabeca: 0.2 }) },
+      { u: 0.48, e: rapido, p: P({ pF: 1.1, jF: 1.5, pT: -0.9, jT: 0.4, bF: 1.4, aF: 0, esp: 0, tronco: 0.65, bT: 1.0, aT: 0.3, cabeca: 0.2, x: 10 }) },
+      { u: 0.62, e: suave, p: P({ pF: 1.15, jF: 1.6, pT: -0.95, jT: 0.35, bF: 1.0, aF: 0, esp: -0.1, tronco: 0.75, bT: 0.8, aT: 0.3, cabeca: 0.25, x: 11, y: 2 }) },
       { u: 1, e: suave, p: P({ pF: 1.05, jF: 1.45, pT: -0.85, jT: 0.4, bF: 1.25, aF: 0.15, esp: 0.15, tronco: 0.55, bT: 0.7, aT: 0.5 }) },
     ],
   ];
@@ -53,7 +56,7 @@
   const FERIDO = P({ tronco: -0.4, cabeca: -0.3, bF: 1.8, aF: 0.8, esp: 0.3, bT: 2.2, aT: 0.6, pF: 0.6, jF: 0.9, pT: -0.1, jT: 0.4 });
   const VITORIA = P({ bF: 3.1, aF: 0.15, esp: 0.05, bT: 0.2, aT: 0.6, tronco: -0.05, cabeca: -0.15, pF: 0.25, jF: 0.1, pT: -0.25, jT: 0.1 });
   const GIRO = P({ bF: 1.57, aF: 0, esp: 0, bT: -1.57, aT: 0, tronco: 0.1, pF: 0.4, jF: 0.5, pT: -0.4, jT: 0.4 });
-  const parado = t => P({ tronco: 0.08 + Math.sin(t * 2.2) * 0.025, bT: -0.1 + Math.sin(t * 2.2 + 1) * 0.04, esp: 0.9 + Math.sin(t * 2.2) * 0.05, bF: 0.35 + Math.sin(t * 2.2 + 0.5) * 0.03, cabeca: -0.04 + Math.sin(t * 1.1) * 0.03 });
+  const parado = t => P({ x: Math.sin(t * 1.1) * 1.2, pF: 0.3 + Math.sin(t * 1.1) * 0.04, pT: -0.25 + Math.sin(t * 1.1) * 0.04, tronco: 0.08 + Math.sin(t * 2.2) * 0.025, bT: -0.1 + Math.sin(t * 2.2 + 1) * 0.04, esp: 0.9 + Math.sin(t * 2.2) * 0.05, bF: 0.35 + Math.sin(t * 2.2 + 0.5) * 0.03, cabeca: -0.04 + Math.sin(t * 1.1) * 0.03 });
   const corrida = f => P({
     tronco: 0.26, cabeca: -0.12, y: -3 * Math.abs(Math.sin(f)),
     pF: 0.8 * Math.sin(f), jF: 0.15 + 1.35 * Math.max(0, Math.cos(f)),
@@ -99,10 +102,12 @@
       }
       const f = im.width / sw;
       const out = document.createElement('canvas'); out.width = 160; out.height = Math.round(160 * alto / lado); const o = out.getContext('2d');
-      if (melhor) { o.beginPath(); o.ellipse(out.width / 2, out.height * 0.47, out.width * 0.4, out.height * 0.52, 0, 0, 7); o.clip(); } // tira chamas/armas em volta
+      if (melhor) { o.beginPath(); o.ellipse(out.width / 2, out.height * 0.5, out.width * 0.37, out.height * 0.52, 0, 0, 7); o.clip(); } // tira chamas/armas em volta
       o.drawImage(im, (meio - lado / 2) * f, y0 * f, lado * f, alto * f, 0, 0, out.width, out.height);
       o.globalCompositeOperation = 'destination-out'; const g = o.createLinearGradient(0, out.height * 0.8, 0, out.height); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,1)'); o.fillStyle = g; o.fillRect(0, 0, out.width, out.height);
-      return { c: out, ar: out.height / out.width };
+      let corPele = null;
+      if (melhor) { let r = 0, g2 = 0, b2 = 0, n = 0; for (let y = melhor.y0; y <= melhor.y1; y++) for (let i = melhor.x0; i <= melhor.x1; i++) if (m[y * sw + i] === 2) { const k = (y * sw + i) * 4; r += d[k]; g2 += d[k + 1]; b2 += d[k + 2]; n++; } if (n) corPele = `rgb(${Math.round(r / n * 0.85)},${Math.round(g2 / n * 0.8)},${Math.round(b2 / n * 0.8)})`; }
+      return { c: out, ar: out.height / out.width, pele: corPele };
     } catch (e) { return null; }
   }
 
@@ -164,7 +169,7 @@
       for (let i = 1; i < N; i++) {
         const p = capa[i], vx = (p.x - p.px) * 0.96, vy = (p.y - p.py) * 0.96;
         p.px = p.x; p.py = p.y;
-        p.x += vx + (-TR.d * 260 * TR.s + vento * (i / N)) * dt * dt; p.y += vy + g * dt * dt;
+        p.x += vx + (-TR.d * 260 * TR.s + vento * (i / N) * (1 + Math.sin(t * 4 - i * 0.8))) * dt * dt; p.y += Math.sin(t * 5 - i * 0.9) * 40 * TR.s * (i / N) * dt * dt; p.y += vy + g * dt * dt;
       }
       capa[0].x = anc[0]; capa[0].y = anc[1]; capa[0].px = anc[0]; capa[0].py = anc[1];
       for (let it = 0; it < 4; it++) for (let i = 1; i < N; i++) {
@@ -173,42 +178,48 @@
       }
     }
 
+    // ---------- desenho ----------
+    let FANT = null; // cor única (rastro da investida) ou null
+    const hex = c => { const m = /^#?([0-9a-f]{6})/i.exec(c || ''); if (!m) return [128, 128, 128]; const n = parseInt(m[1], 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+    const tom = (c, f) => { const [r, g, b] = hex(c), m = v => Math.round(f >= 0 ? v + (255 - v) * f : v * (1 + f)); return `rgb(${m(r)},${m(g)},${m(b)})`; };
+    const PLACA_C = tom(placa, 0.45), PLACA_E = tom(placa, -0.55);
+
     function desenha(cx, o) {
-      // o: { x, y (pés, pixels), s (escala), d (direção), rot, dt, fantasma (cor), alpha }
+      // o: { x, y (pés, pixels), s (escala), d (direção), rot, dt, fantasma (cor), alpha, atacando }
       const p = Object.assign({}, pose);
       if (amassa) { p.jF += 0.7 * amassa; p.jT += 0.6 * amassa; p.pF += 0.3 * amassa; p.tronco += 0.2 * amassa; }
       J = esqueleto(p);
       const giroEsc = giroU >= 0 ? Math.cos(giroU * Math.PI * 4) : 1;
       TR = { x: o.x, y: o.y, s: o.s, d: o.d * (Math.abs(giroEsc) < 0.15 ? 0.15 * Math.sign(giroEsc || 1) : giroEsc), rot: o.rot || 0, pv: 56 * o.s };
-      const fant = o.fantasma;
-      if (!fant) atualizaCapa(o.dt || 0);
+      FANT = o.fantasma || null;
+      if (!FANT) atualizaCapa(o.dt || 0);
       cx.save(); cx.globalAlpha = o.alpha == null ? 1 : o.alpha;
-      if (!fant) desenhaCapa(cx);
+      if (!FANT) desenhaCapa(cx);
       cx.translate(o.x, o.y - TR.pv); cx.rotate(TR.rot); cx.translate(0, TR.pv); cx.scale(TR.d * o.s, o.s);
-      const cor = c => fant || c;
-      const contorno = !fant;
       // braço de trás
-      membro(cx, J.oT, J.cT, 7, 6, cor(SOMBRA)); membro(cx, J.cT, J.mT, 6, 5, cor(SOMBRA)); bola(cx, J.mT, 3.4, cor('#050507'));
-      // perna de trás
-      perna(cx, J.Q, J.jT, J.tT, J.aCanT, true, cor, false);
-      // tronco
-      tronco(cx, J, cor, contorno);
-      // perna da frente
-      perna(cx, J.Q, J.jF, J.tF, J.aCanF, false, cor, contorno);
-      // pescoço e cabeça
-      membro(cx, J.ombro, J.pesc, 6, 6, cor('#1a1410'));
-      desenhaCabeca(cx, J, fant);
+      membroS(cx, J.oT, J.cT, 7, 6, SOMBRA, false); membroS(cx, J.cT, J.mT, 6, 5.4, SOMBRA, false); bracelete(cx, J.cT, J.mT, true); bola(cx, J.mT, 3.4, '#050507');
+      // perna de trás e saiote de trás
+      perna(cx, J.Q, J.jT, J.tT, J.aCanT, true);
+      saiote(cx, J, pose.pT, true);
+      // tronco, gola de trás, pescoço e cabeça
+      tronco(cx, J);
+      golaTras(cx, J);
+      membroS(cx, J.ombro, J.pesc, 6.2, 6, cabeca && cabeca.pele ? cabeca.pele : '#6b4a3a', false);
+      desenhaCabeca(cx, J);
+      golaFrente(cx, J);
+      // perna da frente e saiote
+      perna(cx, J.Q, J.jF, J.tF, J.aCanF, false);
+      saiote(cx, J, pose.pF, false);
       // braço da frente com a espada
-      membro(cx, J.oF, J.cF, 8, 7, cor(TERNO)); if (contorno) aro(cx, () => membroPath(cx, J.oF, J.cF, 8, 7));
-      cx.save(); cx.translate(J.oF[0], J.oF[1]); cx.rotate(-(J.tr + pose.bF) * 0.35); cx.fillStyle = cor(placa); cx.beginPath(); cx.ellipse(0.5, 1, 7.2, 5.6, 0, 0, 7); cx.fill(); if (!fant) { cx.strokeStyle = OURO; cx.lineWidth = 1.3; cx.stroke(); } cx.restore();
-      membro(cx, J.cF, J.mF, 7, 6, cor(TERNO));
-      // bracelete (armadura) no antebraço
-      const meio = [J.cF[0] + (J.mF[0] - J.cF[0]) * 0.55, J.cF[1] + (J.mF[1] - J.cF[1]) * 0.55];
-      membro(cx, meio, J.mF, 7.4, 6.6, cor(placa)); if (!fant) { cx.strokeStyle = OURO; cx.lineWidth = 1; membroPath(cx, meio, J.mF, 7.4, 6.6); cx.stroke(); }
-      espada(cx, J.mF, J.aEsp, fant);
-      bola(cx, J.mF, 3.8, cor('#0a0a0d'));
+      membroS(cx, J.oF, J.cF, 8, 7, TERNO, true);
+      ombreira(cx, J.oF, J.tr + pose.bF);
+      membroS(cx, J.cF, J.mF, 7, 6, TERNO, true);
+      bracelete(cx, J.cF, J.mF, false);
+      espada(cx, J.mF, J.aEsp);
+      bola(cx, J.mF, 3.9, '#0a0a0d');
       cx.restore();
-      if (!fant) registraLamina(o.dt || 0, o.atacando);
+      if (!FANT) registraLamina(o.dt || 0, o.atacando);
+      FANT = null;
     }
 
     function membroPath(cx, a, b, w1, w2) {
@@ -216,83 +227,154 @@
       cx.beginPath(); cx.moveTo(a[0] + nx * w1 / 2, a[1] + ny * w1 / 2); cx.lineTo(b[0] + nx * w2 / 2, b[1] + ny * w2 / 2);
       cx.arc(b[0], b[1], w2 / 2, an, an + Math.PI, true); cx.lineTo(a[0] - nx * w1 / 2, a[1] - ny * w1 / 2); cx.arc(a[0], a[1], w1 / 2, an + Math.PI, an, true); cx.closePath();
     }
-    function membro(cx, a, b, w1, w2, c) { cx.fillStyle = c; membroPath(cx, a, b, w1, w2); cx.fill(); }
-    function bola(cx, p, r, c) { cx.fillStyle = c; cx.beginPath(); cx.arc(p[0], p[1], r, 0, 7); cx.fill(); }
-    function aro(cx, caminho) { cx.save(); cx.globalAlpha *= 0.55; cx.strokeStyle = vis.cor; cx.lineWidth = 1; caminho(); cx.stroke(); cx.restore(); }
-
-    function perna(cx, Q, J1, T, aCan, tras, cor, contorno) {
-      const base = cor(tras ? SOMBRA : TERNO);
-      membro(cx, Q, J1, tras ? 10 : 11, 8.5, base);
-      membro(cx, J1, T, 8.5, 7, base);
-      if (contorno) aro(cx, () => { membroPath(cx, Q, J1, 11, 8.5); cx.moveTo(0, 0); membroPath(cx, J1, T, 8.5, 7); });
-      // bota: metade de baixo da canela + pé
-      const b0 = [J1[0] + (T[0] - J1[0]) * 0.42, J1[1] + (T[1] - J1[1]) * 0.42];
-      membro(cx, b0, T, 9, 8, cor(tras ? '#050506' : BOTA));
-      if (!tras && contorno) { cx.strokeStyle = OURO; cx.lineWidth = 1.4; const n = [-(T[1] - J1[1]), T[0] - J1[0]], l = Math.hypot(n[0], n[1]) || 1; cx.beginPath(); cx.moveTo(b0[0] + n[0] / l * 4.6, b0[1] + n[1] / l * 4.6); cx.lineTo(b0[0] - n[0] / l * 4.6, b0[1] - n[1] / l * 4.6); cx.stroke(); }
-      cx.save(); cx.translate(T[0], T[1]); cx.rotate(-aCan * 0.5); cx.fillStyle = cor(tras ? '#050506' : BOTA);
-      cx.beginPath(); cx.moveTo(-4.5, -2); cx.lineTo(4, -3.5); cx.quadraticCurveTo(12, -1.5, 12, 3.5); cx.lineTo(-5, 3.5); cx.closePath(); cx.fill();
-      if (!tras && contorno) { cx.fillStyle = OURO; cx.fillRect(-5, 2.3, 17, 1.2); }
-      cx.restore();
-      // joelheira
-      if (!tras) { cx.fillStyle = cor(placa); cx.beginPath(); cx.ellipse(J1[0] + 1.5, J1[1], 4.6, 5.4, 0, 0, 7); cx.fill(); if (contorno) { cx.strokeStyle = OURO; cx.lineWidth = 1; cx.stroke(); } }
+    // membro com volume: degradê de luz no sentido da largura e filete de luz na borda de cima
+    function membroS(cx, a, b, w1, w2, base, luz) {
+      membroPath(cx, a, b, w1, w2);
+      if (FANT) { cx.fillStyle = FANT; cx.fill(); return; }
+      const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1; let nx = -dy / l, ny = dx / l; if (ny > 0) { nx = -nx; ny = -ny; }
+      const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, w = Math.max(w1, w2) / 2;
+      const g = cx.createLinearGradient(mx + nx * w, my + ny * w, mx - nx * w, my - ny * w);
+      g.addColorStop(0, tom(base, 0.32)); g.addColorStop(0.4, base); g.addColorStop(1, tom(base, -0.6));
+      cx.fillStyle = g; cx.fill();
+      if (luz) { cx.save(); cx.globalAlpha *= 0.55; cx.strokeStyle = vis.brilho; cx.lineWidth = 0.9; cx.beginPath(); cx.moveTo(a[0] + nx * w1 / 2, a[1] + ny * w1 / 2); cx.lineTo(b[0] + nx * w2 / 2, b[1] + ny * w2 / 2); cx.stroke(); cx.restore(); }
     }
+    function bola(cx, p, r, c) { cx.fillStyle = FANT || c; cx.beginPath(); cx.arc(p[0], p[1], r, 0, 7); cx.fill(); }
+    function metal(cx, y0, y1) { if (FANT) return FANT; const g = cx.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, PLACA_C); g.addColorStop(0.45, placa); g.addColorStop(1, PLACA_E); return g; }
+    function friso(cx, w) { if (FANT) return; cx.strokeStyle = OURO; cx.lineWidth = w || 1; cx.stroke(); }
+    // gira o contexto para o eixo de um osso (x ao longo do osso)
+    function noOsso(cx, a, b) { cx.translate(a[0], a[1]); cx.rotate(Math.atan2(b[1] - a[1], b[0] - a[0])); return Math.hypot(b[0] - a[0], b[1] - a[1]); }
 
-    function tronco(cx, J, cor, contorno) {
-      cx.save(); cx.translate(J.Q[0], J.Q[1]); cx.rotate(J.tr);
-      const forma = () => { cx.beginPath(); cx.moveTo(-7.5, 3); cx.lineTo(7.5, 3); cx.quadraticCurveTo(11, -12, 10.5, -22); cx.quadraticCurveTo(10, -31, 4, -33); cx.lineTo(-7, -33); cx.quadraticCurveTo(-11, -31, -10.5, -22); cx.quadraticCurveTo(-10, -10, -7.5, 3); cx.closePath(); };
-      cx.fillStyle = cor(TERNO); forma(); cx.fill();
-      if (contorno) {
-        aro(cx, forma);
-        // placa do peito (armadura)
-        cx.fillStyle = placa; cx.beginPath(); cx.moveTo(1, -30); cx.quadraticCurveTo(11, -27, 10, -17); cx.quadraticCurveTo(8, -11, 2, -10); cx.closePath(); cx.fill();
-        cx.strokeStyle = OURO; cx.lineWidth = 1.2; cx.stroke();
-        // gravata dourada e friso da frente
-        cx.fillStyle = OURO; cx.beginPath(); cx.moveTo(5.5, -31); cx.lineTo(8.5, -31); cx.lineTo(8, -20); cx.lineTo(6.6, -17.5); cx.lineTo(5.2, -20); cx.closePath(); cx.fill();
-        cx.strokeStyle = OURO; cx.lineWidth = 1; cx.beginPath(); cx.moveTo(9.5, -16); cx.quadraticCurveTo(8.6, -6, 7.2, 2); cx.stroke();
-        // gola alta
-        cx.fillStyle = '#0d0e12'; cx.beginPath(); cx.moveTo(-6, -32); cx.lineTo(-9, -40); cx.lineTo(-3, -36); cx.lineTo(4, -33); cx.closePath(); cx.fill(); cx.strokeStyle = OURO; cx.lineWidth = 0.9; cx.stroke();
+    function ombreira(cx, o, ang) {
+      cx.save(); cx.translate(o[0], o[1]); cx.rotate(-ang * 0.3 + 0.15);
+      // espinho de trás
+      cx.fillStyle = FANT || PLACA_E; cx.beginPath(); cx.moveTo(-5, -4); cx.lineTo(-13, -13); cx.lineTo(1, -6.5); cx.closePath(); cx.fill(); friso(cx, 0.8);
+      for (let k = 2; k >= 0; k--) {
+        const y = k * 3.6 - 3, w = 18 - k * 2.6;
+        cx.beginPath(); cx.moveTo(-w / 2, y); cx.quadraticCurveTo(0, y - 8, w / 2 + 1.5, y + 0.5); cx.quadraticCurveTo(1, y + 5.5, -w / 2, y); cx.closePath();
+        cx.fillStyle = metal(cx, y - 6, y + 4); cx.fill(); friso(cx, 1.1);
       }
-      // cinto
-      cx.fillStyle = cor('#060608'); cx.fillRect(-8.5, -4.5, 17.5, 5);
-      if (contorno) { cx.fillStyle = OURO; cx.fillRect(5.5, -4, 3.4, 4); }
+      if (!FANT) { cx.fillStyle = vis.brilho; cx.beginPath(); cx.arc(1, -5.6, 1.3, 0, 7); cx.fill(); }
+      cx.restore();
+    }
+    function bracelete(cx, c, m, tras) {
+      cx.save(); const l = noOsso(cx, c, m);
+      cx.beginPath(); cx.moveTo(l * 0.38, -3.7); cx.lineTo(l * 0.92, -4.6); cx.lineTo(l * 0.98, 0); cx.lineTo(l * 0.92, 4.6); cx.lineTo(l * 0.38, 3.7); cx.closePath();
+      cx.fillStyle = tras ? (FANT || PLACA_E) : metal(cx, -5, 5); cx.fill(); if (!tras) friso(cx, 0.9);
+      if (!tras) { cx.beginPath(); cx.moveTo(l * 0.42, -3.6); cx.lineTo(l * 0.26, -7); cx.lineTo(l * 0.56, -3.9); cx.closePath(); cx.fillStyle = FANT || PLACA_E; cx.fill(); friso(cx, 0.7); }
       cx.restore();
     }
 
-    function desenhaCabeca(cx, J, fant) {
+    function perna(cx, Q, J1, T, aCan, tras) {
+      const base = tras ? SOMBRA : TERNO;
+      membroS(cx, Q, J1, tras ? 10 : 11, 8.5, base, !tras);
+      membroS(cx, J1, T, 8.5, 7, base, !tras);
+      // grevas (bota armada)
+      cx.save(); const l = noOsso(cx, J1, T);
+      cx.beginPath(); cx.moveTo(l * 0.3, -5); cx.lineTo(l + 1, -4.6); cx.lineTo(l + 1, 4.6); cx.lineTo(l * 0.3, 5); cx.quadraticCurveTo(l * 0.18, 0, l * 0.3, -5); cx.closePath();
+      cx.fillStyle = tras ? (FANT || '#050506') : metal(cx, -5, 5); cx.fill();
+      if (!tras) { friso(cx, 1); if (!FANT) { cx.beginPath(); cx.moveTo(l * 0.55, -4.8); cx.lineTo(l * 0.55, 4.8); cx.strokeStyle = OURO; cx.lineWidth = 1.2; cx.stroke(); } }
+      cx.restore();
+      // pé (sapato de placas com bico)
+      cx.save(); cx.translate(T[0], T[1]); cx.rotate(-aCan * 0.5);
+      cx.beginPath(); cx.moveTo(-5, -3); cx.lineTo(4, -4); cx.quadraticCurveTo(11, -2.5, 14, 3.5); cx.lineTo(-5.5, 3.5); cx.closePath();
+      cx.fillStyle = tras ? (FANT || '#050506') : (FANT || BOTA); cx.fill();
+      if (!tras && !FANT) { cx.strokeStyle = OURO; cx.lineWidth = 0.9; cx.beginPath(); cx.moveTo(3, -3.8); cx.quadraticCurveTo(6, 0, 5, 3.5); cx.moveTo(8, -2.6); cx.quadraticCurveTo(10.5, 0.5, 10, 3.5); cx.stroke(); cx.fillStyle = OURO; cx.fillRect(-5.5, 2.4, 19.5, 1.1); }
+      cx.restore();
+      // joelheira em ponta
+      cx.save(); cx.translate(J1[0], J1[1]); cx.rotate(-aCan);
+      cx.beginPath(); cx.moveTo(-1, -5); cx.lineTo(5.5, -4); cx.lineTo(6.5, 1.5); cx.lineTo(3, 7.5); cx.lineTo(-0.5, 2); cx.closePath();
+      cx.fillStyle = tras ? (FANT || PLACA_E) : metal(cx, -5, 7); cx.fill(); if (!tras) friso(cx, 0.9);
+      cx.restore();
+    }
+    function saiote(cx, J, angCoxa, tras) {
+      // placas do quadril que acompanham a coxa
+      cx.save(); cx.translate(J.Q[0], J.Q[1] - 2); cx.rotate(-angCoxa * 0.55 + (tras ? 0.1 : 0));
+      for (let k = 0; k < 2; k++) {
+        const y = k * 4;
+        cx.beginPath(); cx.moveTo(-4.5 + (tras ? -3 : 1), y); cx.lineTo(6.5 + (tras ? -3 : 1), y - 0.5); cx.lineTo(5.5 + (tras ? -3 : 1), y + 7); cx.lineTo(-3.5 + (tras ? -3 : 1), y + 7.5); cx.closePath();
+        cx.fillStyle = tras ? (FANT || PLACA_E) : metal(cx, y, y + 8); cx.fill(); if (!tras) friso(cx, 0.8);
+      }
+      cx.restore();
+    }
+
+    function tronco(cx, J) {
+      cx.save(); cx.translate(J.Q[0], J.Q[1]); cx.rotate(J.tr);
+      const forma = () => { cx.beginPath(); cx.moveTo(-7.5, 3); cx.lineTo(7.5, 3); cx.quadraticCurveTo(11.5, -12, 11, -22); cx.quadraticCurveTo(10.5, -31, 4, -33); cx.lineTo(-7, -33); cx.quadraticCurveTo(-11.5, -31, -11, -22); cx.quadraticCurveTo(-10, -10, -7.5, 3); cx.closePath(); };
+      forma();
+      if (FANT) { cx.fillStyle = FANT; cx.fill(); cx.restore(); return; }
+      const g = cx.createLinearGradient(-11, -30, 11, 0); g.addColorStop(0, tom(TERNO, 0.25)); g.addColorStop(0.5, TERNO); g.addColorStop(1, tom(TERNO, -0.5)); cx.fillStyle = g; cx.fill();
+      cx.save(); cx.globalAlpha *= 0.5; cx.strokeStyle = vis.brilho; cx.lineWidth = 0.9; cx.beginPath(); cx.moveTo(-11, -22); cx.quadraticCurveTo(-11.5, -31, -7, -33); cx.lineTo(4, -33); cx.stroke(); cx.restore();
+      // peitoral em duas placas e abdômen segmentado
+      cx.beginPath(); cx.moveTo(0, -31); cx.quadraticCurveTo(11.5, -29, 10.8, -19); cx.quadraticCurveTo(8, -13.5, 1, -14.5); cx.quadraticCurveTo(-3, -22, 0, -31); cx.closePath();
+      cx.fillStyle = metal(cx, -31, -14); cx.fill(); friso(cx, 1.2);
+      cx.strokeStyle = tom(OURO, -0.35); cx.lineWidth = 0.9;
+      for (let k = 0; k < 3; k++) { cx.beginPath(); cx.moveTo(0.5, -11.5 + k * 3.6); cx.quadraticCurveTo(6, -10.5 + k * 3.6, 9.3, -12 + k * 3.6); cx.stroke(); }
+      // gravata dourada e friso da frente
+      cx.fillStyle = OURO; cx.beginPath(); cx.moveTo(6, -32); cx.lineTo(9, -32); cx.lineTo(8.5, -22); cx.lineTo(7.1, -19.5); cx.lineTo(5.7, -22); cx.closePath(); cx.fill();
+      cx.strokeStyle = OURO; cx.lineWidth = 1; cx.beginPath(); cx.moveTo(10.2, -14); cx.quadraticCurveTo(9, -5, 7.4, 2); cx.stroke();
+      // cinto com fivela
+      cx.fillStyle = '#060608'; cx.fillRect(-8.8, -4.8, 18.4, 5.2);
+      cx.fillStyle = OURO; cx.fillRect(5, -4.6, 4.4, 4.8); cx.fillStyle = '#060608'; cx.fillRect(6.2, -3.4, 2, 2.4);
+      cx.restore();
+    }
+    function golaTras(cx, J) {
+      cx.save(); cx.translate(J.Q[0], J.Q[1]); cx.rotate(J.tr);
+      cx.beginPath(); cx.moveTo(-7, -31); cx.lineTo(-12, -45); cx.lineTo(-5, -38); cx.lineTo(-2, -43); cx.lineTo(2, -34); cx.closePath();
+      cx.fillStyle = FANT || '#0d0e12'; cx.fill(); friso(cx, 0.9);
+      cx.restore();
+    }
+    function golaFrente(cx, J) {
+      cx.save(); cx.translate(J.Q[0], J.Q[1]); cx.rotate(J.tr);
+      cx.beginPath(); cx.moveTo(-1, -33.5); cx.lineTo(8.5, -38.5); cx.lineTo(7, -33); cx.lineTo(10, -30.5); cx.lineTo(2, -30.5); cx.closePath();
+      cx.fillStyle = FANT || '#101116'; cx.fill(); friso(cx, 0.9);
+      cx.restore();
+    }
+
+    function desenhaCabeca(cx, J) {
       cx.save(); cx.translate(J.pesc[0], J.pesc[1]); cx.rotate(J.cab);
       if (!cabeca && op.corpo) cabeca = recortaCabeca(op.corpo) || false;
-      if (cabeca && !fant) {
-        const h = L.cab, w = h / cabeca.ar; cx.drawImage(cabeca.c, -w / 2 + 1, -h * 0.9, w, h);
+      if (cabeca && !FANT) {
+        const h = L.cab, w = h / cabeca.ar;
+        cx.shadowColor = 'rgba(0,0,0,.85)'; cx.shadowBlur = 4; cx.drawImage(cabeca.c, -w / 2 + 1, -h * 0.9, w, h); cx.shadowBlur = 0;
+        // luz da cor do nível na borda de trás da cabeça
+        cx.save(); cx.globalCompositeOperation = 'source-atop'; cx.restore();
       } else {
-        cx.fillStyle = fant || '#0c0c0f'; cx.beginPath(); cx.ellipse(1, -10, 8.5, 10, 0, 0, 7); cx.fill();
+        cx.fillStyle = FANT || '#0c0c0f'; cx.beginPath(); cx.ellipse(1, -10, 8.5, 10, 0, 0, 7); cx.fill();
         cx.beginPath(); cx.moveTo(-8, -12); cx.lineTo(-17, -20); cx.lineTo(-6, -18); cx.lineTo(-14, -27); cx.lineTo(2, -21); cx.lineTo(4, -21); cx.closePath(); cx.fill();
-        if (!fant) { cx.fillStyle = vis.brilho; cx.fillRect(4.5, -12, 4, 1.6); }
+        if (!FANT) { cx.fillStyle = vis.brilho; cx.fillRect(4.5, -12, 4, 1.6); }
       }
       cx.restore();
     }
 
-    function espada(cx, m, ang, fant) {
+    const LAMINA = 66; // comprimento até a ponta (para o rastro)
+    function espada(cx, m, ang) {
       cx.save(); cx.translate(m[0], m[1]); cx.rotate(Math.atan2(Math.cos(ang), Math.sin(ang)));
-      const f = arma.forma;
-      cx.fillStyle = fant || '#14100a'; cx.fillRect(-8, -1.8, 10, 3.6); // cabo
-      if (!fant) { cx.fillStyle = OURO; cx.fillRect(-9.5, -2.2, 2, 4.4); }
-      cx.fillStyle = fant || OURO; cx.beginPath(); cx.ellipse(2.5, 0, 1.8, f === 'maquina' ? 0 : 6, 0, 0, 7); cx.fill(); // guarda
-      const corL = fant || arma.cor || '#cfd6dd';
-      if (!fant) { cx.shadowColor = vis.cor; cx.shadowBlur = 10; }
+      const f = arma.forma, corL = FANT || arma.cor || '#cfd6dd';
+      // cabo com fita, pomo com gema e guarda com asas
+      cx.fillStyle = FANT || '#1a120a'; cx.fillRect(-10, -1.9, 13, 3.8);
+      if (!FANT) { cx.strokeStyle = tom(OURO, -0.4); cx.lineWidth = 0.7; for (let k = -8; k < 2; k += 2.5) { cx.beginPath(); cx.moveTo(k, -1.9); cx.lineTo(k + 1.6, 1.9); cx.stroke(); } }
+      bolaL(cx, -11.5, 0, 2.6, FANT || OURO); bolaL(cx, -11.5, 0, 1.4, FANT || vis.cor);
+      if (f !== 'maquina') { cx.beginPath(); cx.moveTo(3, 0); cx.quadraticCurveTo(2, -6, 5.5, -10); cx.quadraticCurveTo(4.5, -4, 6.5, -1.5); cx.lineTo(6.5, 1.5); cx.quadraticCurveTo(4.5, 4, 5.5, 10); cx.quadraticCurveTo(2, 6, 3, 0); cx.closePath(); cx.fillStyle = FANT || OURO; cx.fill(); }
+      if (!FANT) { cx.shadowColor = vis.cor; cx.shadowBlur = 14; }
       if (f === 'foice') {
-        cx.fillStyle = fant || '#2a2420'; cx.fillRect(3, -1.4, 40, 2.8);
-        cx.fillStyle = corL; cx.beginPath(); cx.moveTo(40, -1); cx.quadraticCurveTo(46, -26, 22, -34); cx.quadraticCurveTo(38, -20, 34, -1); cx.closePath(); cx.fill();
+        cx.fillStyle = FANT || '#2a2420'; cx.fillRect(6, -1.5, 46, 3);
+        cx.fillStyle = corL; cx.beginPath(); cx.moveTo(48, -1); cx.quadraticCurveTo(56, -32, 24, -42); cx.quadraticCurveTo(46, -24, 41, -1); cx.closePath(); cx.fill();
       } else if (f === 'tesoura') {
-        cx.fillStyle = corL; for (const k of [-1, 1]) { cx.beginPath(); cx.moveTo(3, k * 1); cx.lineTo(44, k * 5); cx.lineTo(4, k * 4.5); cx.closePath(); cx.fill(); }
+        cx.fillStyle = corL; for (const k of [-1, 1]) { cx.beginPath(); cx.moveTo(6, k * 1); cx.lineTo(58, k * 6); cx.lineTo(7, k * 5.5); cx.closePath(); cx.fill(); }
       } else if (f === 'maquina') {
-        cx.fillStyle = fant || '#1d2a33'; cx.fillRect(2, -5, 26, 10); cx.fillStyle = corL; for (let k = 0; k < 6; k++) cx.fillRect(28, -5 + k * 1.8, 6, 1.1);
+        cx.fillStyle = FANT || '#1d2a33'; cx.fillRect(4, -6, 32, 12); cx.fillStyle = corL; for (let k = 0; k < 7; k++) cx.fillRect(36, -6 + k * 1.8, 7, 1.1);
       } else {
-        const g = fant ? corL : cx.createLinearGradient(0, -4, 0, 4); if (!fant) { g.addColorStop(0, '#ffffff'); g.addColorStop(0.45, corL); g.addColorStop(1, '#5b6672'); }
-        cx.fillStyle = g; cx.beginPath(); cx.moveTo(4, -3); cx.lineTo(44, -3.6); cx.lineTo(52, 0.2); cx.lineTo(44, 4); cx.lineTo(4, 3.2); cx.closePath(); cx.fill();
-        if (!fant) { cx.shadowBlur = 0; cx.strokeStyle = vis.brilho; cx.lineWidth = 0.9; cx.beginPath(); cx.moveTo(6, 3.1); cx.lineTo(44, 3.8); cx.lineTo(51.5, 0.2); cx.stroke(); }
+        const g = FANT ? corL : cx.createLinearGradient(0, -5, 0, 5); if (!FANT) { g.addColorStop(0, '#ffffff'); g.addColorStop(0.4, corL); g.addColorStop(1, '#4f5964'); }
+        cx.fillStyle = g; cx.beginPath(); cx.moveTo(6.5, -4); cx.lineTo(54, -4.6); cx.lineTo(LAMINA, 0.4); cx.lineTo(54, 5); cx.lineTo(6.5, 4.2); cx.closePath(); cx.fill();
+        if (!FANT) {
+          cx.shadowBlur = 0;
+          cx.strokeStyle = 'rgba(60,70,80,.7)'; cx.lineWidth = 1; cx.beginPath(); cx.moveTo(9, -0.6); cx.lineTo(48, -0.9); cx.stroke(); // canaleta
+          cx.save(); cx.globalCompositeOperation = 'lighter'; cx.strokeStyle = vis.brilho; cx.lineWidth = 1.2; cx.beginPath(); cx.moveTo(8, 4.1); cx.lineTo(54, 4.9); cx.lineTo(LAMINA - 0.5, 0.4); cx.stroke(); cx.restore();
+        }
       }
       cx.restore();
     }
+    function bolaL(cx, x, y, r, c) { cx.fillStyle = c; cx.beginPath(); cx.arc(x, y, r, 0, 7); cx.fill(); }
 
     // rastro da lâmina (pincelada do corte)
     function registraLamina(dt, atacando) {
@@ -300,9 +382,9 @@
       while (rastroLamina.length && rastroLamina[0].v <= 0) rastroLamina.shift();
       if (!atacando) return;
       const v = a => [Math.sin(a), Math.cos(a)], dv = v(J.aEsp);
-      const ponta = tela([J.mF[0] + dv[0] * 52, J.mF[1] + dv[1] * 52]), meio = tela([J.mF[0] + dv[0] * 20, J.mF[1] + dv[1] * 20]);
-      rastroLamina.push({ ponta, meio, v: 0.11 });
-      if (rastroLamina.length > 14) rastroLamina.shift();
+      const ponta = tela([J.mF[0] + dv[0] * LAMINA, J.mF[1] + dv[1] * LAMINA]), meio = tela([J.mF[0] + dv[0] * 22, J.mF[1] + dv[1] * 22]);
+      rastroLamina.push({ ponta, meio, v: 0.12 });
+      if (rastroLamina.length > 16) rastroLamina.shift();
     }
     function desenhaRastro(cx) {
       const r = rastroLamina; if (r.length < 3) return;
@@ -312,28 +394,39 @@
       for (let i = r.length - 1; i >= 0; i--) cx.lineTo(r[i].meio[0], r[i].meio[1]);
       cx.closePath();
       const a = r[0].ponta, b = r[r.length - 1].ponta, g = cx.createLinearGradient(a[0], a[1], b[0], b[1]);
-      g.addColorStop(0, vis.cor + '00'); g.addColorStop(0.6, vis.cor + '66'); g.addColorStop(1, 'rgba(255,255,255,.85)');
+      g.addColorStop(0, vis.cor + '00'); g.addColorStop(0.55, vis.cor + '70'); g.addColorStop(1, 'rgba(255,255,255,.9)');
       cx.fillStyle = g; cx.fill();
-      cx.strokeStyle = vis.brilho; cx.lineWidth = 2.2 * (TR ? TR.s : 1); cx.beginPath(); cx.moveTo(r[0].ponta[0], r[0].ponta[1]); for (let i = 1; i < r.length; i++) cx.lineTo(r[i].ponta[0], r[i].ponta[1]); cx.stroke();
+      cx.strokeStyle = '#ffffff'; cx.lineWidth = 2.4 * (TR ? TR.s : 1); cx.beginPath(); cx.moveTo(r[Math.floor(r.length / 2)].ponta[0], r[Math.floor(r.length / 2)].ponta[1]); for (let i = Math.floor(r.length / 2) + 1; i < r.length; i++) cx.lineTo(r[i].ponta[0], r[i].ponta[1]); cx.stroke();
       cx.restore();
     }
 
     function desenhaCapa(cx) {
       if (!capa) return;
-      const N = capa.length, esq = [], dir = [];
+      const N = capa.length, esq = [], dir = [], meio = [];
       for (let i = 0; i < N; i++) {
         const a = capa[Math.max(0, i - 1)], b = capa[Math.min(N - 1, i + 1)], dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1;
-        const w = (4 + 10 * Math.pow(i / (N - 1), 0.8)) * TR.s, nx = -dy / l * w, ny = dx / l * w;
-        esq.push([capa[i].x + nx, capa[i].y + ny]); dir.push([capa[i].x - nx, capa[i].y - ny]);
+        const w = (4.5 + 11 * Math.pow(i / (N - 1), 0.75)) * TR.s, nx = -dy / l * w, ny = dx / l * w;
+        esq.push([capa[i].x + nx, capa[i].y + ny]); dir.push([capa[i].x - nx, capa[i].y - ny]); meio.push([nx / w, ny / w, w]);
       }
-      const g = cx.createLinearGradient(capa[0].x, capa[0].y, capa[N - 1].x, capa[N - 1].y); g.addColorStop(0, '#0b0c12'); g.addColorStop(0.35, capaCor); g.addColorStop(1, capaCor + 'aa');
-      cx.fillStyle = g; cx.beginPath(); cx.moveTo(esq[0][0], esq[0][1]);
-      for (let i = 1; i < N; i++) cx.lineTo(esq[i][0], esq[i][1]);
-      // ponta recortada
-      const u = capa[N - 1]; cx.lineTo(u.x + (dir[N - 1][0] - esq[N - 1][0]) * 0.2, u.y + 6 * TR.s);
-      for (let i = N - 1; i >= 0; i--) cx.lineTo(dir[i][0], dir[i][1]);
-      cx.closePath(); cx.fill();
-      cx.strokeStyle = vis.brilho + '88'; cx.lineWidth = 1.2 * TR.s; cx.stroke();
+      const borda = () => {
+        cx.beginPath(); cx.moveTo(esq[0][0], esq[0][1]);
+        for (let i = 1; i < N; i++) cx.lineTo(esq[i][0], esq[i][1]);
+        // barra rasgada
+        const A = esq[N - 1], B = dir[N - 1];
+        for (let k = 1; k <= 5; k++) { const t = k / 6, fu = k % 2 ? 7 : 2; cx.lineTo(A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t + fu * TR.s); }
+        for (let i = N - 1; i >= 0; i--) cx.lineTo(dir[i][0], dir[i][1]);
+        cx.closePath();
+      };
+      // forro (aparece do lado de dentro, deslocado)
+      cx.save(); cx.translate(-TR.d * 2.5 * TR.s, 1.5 * TR.s); borda(); cx.fillStyle = tom(capaCor, -0.72); cx.fill(); cx.restore();
+      const g = cx.createLinearGradient(capa[0].x, capa[0].y, capa[N - 1].x, capa[N - 1].y); g.addColorStop(0, tom(capaCor, -0.7)); g.addColorStop(0.3, capaCor); g.addColorStop(1, tom(capaCor, -0.25));
+      borda(); cx.fillStyle = g; cx.fill();
+      // dobras
+      cx.save(); cx.strokeStyle = tom(capaCor, -0.55); cx.globalAlpha *= 0.55; cx.lineWidth = 1.4 * TR.s;
+      for (const off of [-0.45, 0.15, 0.6]) { cx.beginPath(); for (let i = 2; i < N; i++) { const q = meio[i], px = capa[i].x + q[0] * q[2] * off, py = capa[i].y + q[1] * q[2] * off; i === 2 ? cx.moveTo(px, py) : cx.lineTo(px, py); } cx.stroke(); }
+      cx.restore();
+      // friso de luz na borda externa
+      cx.strokeStyle = vis.brilho + 'aa'; cx.lineWidth = 1.3 * TR.s; cx.beginPath(); cx.moveTo(esq[1][0], esq[1][1]); for (let i = 2; i < N; i++) cx.lineTo(esq[i][0], esq[i][1]); cx.stroke();
     }
 
     return { atualiza, desenha, desenhaRastro, pronto: () => !!op.corpo };
