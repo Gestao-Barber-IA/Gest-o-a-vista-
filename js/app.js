@@ -783,6 +783,7 @@
       { r: 'pops', t: 'POPs · Guia do Sucesso', i: 'book' },
       { r: 'comissoes', t: 'Comissões e prêmios', i: 'gift', g: 1 },
       { r: 'sonhos', t: 'Sonhos', i: 'rocket' },
+      { r: 'game', t: 'Lendas da Navalha', i: 'sword' },
       { r: 'organograma', t: 'Organograma', i: 'org', g: 1 },
     ] },
     { group: 'Gestor', g: 1, items: [
@@ -7779,6 +7780,139 @@ Content-Type: application/json</pre>
       else AG().buscar(q).then(l => { box.innerHTML = l.length ? `<ul>${l.map(x => `<li><button type="button" class="ag-res-i" data-action="agIr" data-id="${esc(x.id)}" data-d="${iso(new Date(x.inicio))}"><b>${esc(x.cliente_nome)}</b><small>${new Date(x.inicio).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })} às ${agHm(agMinOf(x.inicio))} · ${esc(((barberById(x.barber_id) || {}).name || '').split(' ')[0])}${x.status !== 'agendado' ? ' · ' + (AG_ST[x.status] || '') : ''}</small></button></li>`).join('')}</ul>` : '<p class="muted">Nada encontrado nos últimos 30 dias nem nos próximos.</p>'; }).catch(() => { box.innerHTML = '<p class="muted">Não consegui buscar agora.</p>'; });
     }, 300);
   }
+  // ---------- Lendas da Navalha (aba Game) ----------
+  // Cada profissional tem um herói. O trabalho real vira moedas (faturamento), gemas (metas), XP (atendimentos) e
+  // energia (clientes do dia). O progresso do jogo (compras, equipamento, estrelas) fica em game_perfis.
+  const LG = () => window.Lendas;
+  const gmPerfis = () => (Cloud.enabled ? (ui.game && ui.game.perfis) : (state.game = state.game || {})) || {};
+  const gmDados = bid => ((gmPerfis()[bid] || {}).dados) || {};
+  function gmCarregar(forcar) {
+    if (!Cloud.enabled || (ui.game && !forcar)) return;
+    ui.game = ui.game || { perfis: {}, carregando: true };
+    Cloud.game.list().then(l => { const p = {}; for (const r of l || []) p[r.barber_id] = r; ui.game = { ...ui.game, perfis: p, carregando: false }; render(); })
+      .catch(e => { ui.game = { perfis: {}, carregando: false, erro: Cloud.message(e) }; render(); });
+  }
+  function gmCarteira(bid) {
+    const hoje = todayIso(), ag = (a, b) => window.GB.aggregate(state, bid, { type: 'custom', start: a, end: b });
+    return LG().carteira({ hoje, dados: gmDados(bid), cliHoje: ag(hoje, hoje).cli || 0,
+      somaMes: m => { const r = monthRange(m); return ag(r.start, r.end < hoje ? r.end : hoje); },
+      metaFat: () => window.GB.goalFor(state, bid, 'fat') });
+  }
+  const gmAvatar = bid => { const p = gmPerfis()[bid], b = barberById(bid) || {}; return (p && p.avatar_url) || b.photo || ''; };
+  function gmSalvar(bid, dados, msg) {
+    const p = gmPerfis(); p[bid] = { ...(p[bid] || { barber_id: bid }), dados };
+    if (!Cloud.enabled) { save(); if (msg) toast(msg); render(); return Promise.resolve(); }
+    render();
+    return Cloud.game.save({ barber_id: bid, dados }).then(r => { if (r) p[bid] = { ...p[bid], ...r }; if (msg) toast(msg); })
+      .catch(e => { toast('Não salvei o jogo: ' + Cloud.message(e), 5000, 'alert'); gmCarregar(true); });
+  }
+  const gmEu = user => (user && user.barberId && barberById(user.barberId)) ? user.barberId : null;
+  const gmAlvo = user => (ui.gmVer && (isGestor(user) || ui.gmVer === gmEu(user)) ? ui.gmVer : gmEu(user)) || (isGestor(user) ? (state.barbers.find(b => b.active !== false && !isRecep(b.id)) || {}).id : null);
+  const gmN = v => Math.round(v).toLocaleString('pt-BR');
+  function pageGame(user) {
+    if (!LG()) return '<section class="section card"><p class="muted">Carregando o jogo…</p></section>';
+    gmCarregar();
+    if (Cloud.enabled && (!ui.game || ui.game.carregando)) return '<section class="section card lg-hub"><p class="muted">Abrindo o portal…</p></section>';
+    const bid = gmAlvo(user), me = gmEu(user), meu = bid && bid === me, b = barberById(bid);
+    const tab = ui.gmTab || 'mapa';
+    const equipe = state.barbers.filter(x => x.active !== false && !isRecep(x.id));
+    if (!b) return `<section class="section card lg-hub"><h2 class="section-title">Lendas da Navalha</h2><p class="muted">Cadastre os profissionais para eles ganharem um herói.</p></section>`;
+    const c = gmCarteira(bid), d = gmDados(bid), at = LG().atributos(c.nivel, d), pxp = Math.round((c.xp - c.xpIni) / Math.max(1, c.xpProx - c.xpIni) * 100);
+    const sel = isGestor(user) ? `<label class="lg-sel">Herói <select data-change="gmVer">${equipe.map(x => `<option value="${esc(x.id)}" ${x.id === bid ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : '';
+    const tabs = [['mapa', 'Mapa'], ['heroi', 'Herói'], ['loja', 'Loja'], ['ranking', 'Ranking'], ...(isGestor(user) ? [['avatares', 'Avatares']] : [])];
+    return `<section class="lg-hub">
+      <div class="lg-top">
+        <div class="lg-retrato">${gmAvatar(bid) ? `<img src="${esc(gmAvatar(bid))}" alt="">` : `<b>${esc(b.name[0])}</b>`}<span class="lg-nvl">${c.nivel}</span></div>
+        <div class="lg-info"><h2>${esc(b.name)}</h2><p class="lg-titulo">${esc(gmTitulo(c.nivel))} · Poder ${gmN(LG().poder(c.nivel, d))}</p>
+          <div class="lg-xpbar" title="XP"><i style="width:${pxp}%"></i><span>XP ${gmN(c.xp)} / ${gmN(c.xpProx)}</span></div>
+          <div class="lg-moedas"><span title="Moedas: R$ 10 faturados = 1 moeda, produto vendido = 5">🪙 ${gmN(c.moedas)}</span><span title="Gemas: meta do mês batida = 50, estrelas e baús das fases">💎 ${gmN(c.gemas)}</span><span title="Energia de hoje: 3 + 1 a cada 3 clientes atendidos (máx. 10)">⚡ ${c.energia}/${c.energiaMax}</span></div></div>
+        ${sel}
+      </div>
+      <nav class="lg-tabs">${tabs.map(([k, t]) => `<button type="button" class="${k === tab ? 'on' : ''}" data-action="gmTab" data-t="${k}">${t}</button>`).join('')}</nav>
+      ${tab === 'mapa' ? gmMapa(bid, c, d, meu) : tab === 'heroi' ? gmHeroi(bid, c, d, at, meu) : tab === 'loja' ? gmLoja(bid, c, d, meu) : tab === 'ranking' ? gmRanking(equipe) : gmAvatares(equipe)}
+      <p class="lg-regras">Como ganhar: 🪙 <b>moedas</b> = R$ 10 faturados (produto vendido +5) · 💎 <b>gemas</b> = meta do mês batida (+50) e estrelas/baús das fases · <b>XP</b> = 10 por cliente atendido + 3 por serviço · ⚡ <b>energia</b> = 3 por dia + 1 a cada 3 clientes do dia. O chefão de cada mês só abre com a meta do mês batida.</p>
+    </section>`;
+  }
+  const gmTitulo = n => n >= 10 ? 'Lenda da Navalha' : n >= 8 ? 'Mestre do Degradê' : n >= 6 ? 'Cavaleiro da Tesoura' : n >= 4 ? 'Guerreiro do Pente' : n >= 2 ? 'Aprendiz da Navalha' : 'Recruta';
+  function gmFaseLivre(d, c, w, f) {
+    const est = (d.fases || {})[w.ym] || {};
+    if (f === 1) return { ok: true };
+    if (f < LG().FASES) return (Number(est[f - 1]) || 0) > 0 ? { ok: true } : { ok: false, por: 'Conclua a fase anterior' };
+    for (let k = 1; k < LG().FASES; k++) if (!(Number(est[k]) > 0)) return { ok: false, por: 'Conclua as 9 fases' };
+    const mt = c.metas[w.ym];
+    return mt && mt.batida ? { ok: true } : { ok: false, por: mt && mt.meta ? `Bata a meta do mês (${money2(mt.fat)} de ${money2(mt.meta)})` : 'Bata a meta do mês' };
+  }
+  function gmMapa(bid, c, d, meu) {
+    const ws = LG().mundos(todayIso()), w = ws.find(x => x.ym === ui.gmMundo) || ws[ws.length - 1];
+    const est = (d.fases || {})[w.ym] || {}, total = Object.values(est).reduce((a, v) => a + (Number(v) || 0), 0), baus = (d.baus || {})[w.ym] || [];
+    const nos = Array.from({ length: LG().FASES }, (_, i) => i + 1).map(f => {
+      const lv = gmFaseLivre(d, c, w, f), e = Number(est[f]) || 0, chefe = f === LG().FASES;
+      return `<button type="button" class="lg-no ${chefe ? 'lg-chefe' : ''} ${lv.ok ? '' : 'lg-trancado'} ${e ? 'lg-feito' : ''}" data-action="gmJogar" data-m="${w.ym}" data-f="${f}" ${meu && lv.ok ? '' : 'disabled'} title="${esc(lv.ok ? (chefe ? 'Chefão' : 'Fase ' + f) : lv.por)}">
+        <b>${chefe ? '☠' : `${w.i + 1}-${f}`}</b><span class="lg-est">${[1, 2, 3].map(k => `<i class="${k <= e ? 'on' : ''}">★</i>`).join('')}</span>${lv.ok ? '' : '<em>🔒</em>'}</button>`;
+    }).join('');
+    return `<div class="lg-mapa" style="--t0:${w.tons[0]};--t1:${w.tons[1]}">
+      <div class="lg-mhead"><select data-change="gmMundo">${ws.map(x => `<option value="${x.ym}" ${x.ym === w.ym ? 'selected' : ''}>Mundo ${x.i + 1} · ${esc(monthRange(x.ym).label)}</option>`).join('')}</select><h3>${esc(w.nome)}</h3>
+        <div class="lg-baus">${LG().BAUS.map(bb => `<span class="${baus.includes(bb.em) ? 'aberto' : total >= bb.em ? 'pronto' : ''}" title="Baú: ${bb.em} estrelas = ${bb.g} gemas">🧰 ${Math.min(total, bb.em)}/${bb.em}</span>`).join('')}</div></div>
+      <div class="lg-nos">${nos}</div>
+      ${meu ? `<p class="lg-dica">Cada fase gasta 1 ⚡. ${c.energia ? `Você tem ${c.energia} hoje.` : 'Sem energia hoje: cada 3 clientes atendidos dão +1.'} No celular, deite a tela para jogar.</p>` : '<p class="lg-dica">Só o próprio profissional joga as fases do herói dele.</p>'}
+    </div>`;
+  }
+  function gmHeroi(bid, c, d, at, meu) {
+    const tipos = [['arma', 'Arma'], ['armadura', 'Armadura'], ['capa', 'Capa']];
+    const inv = it => LG().possui(d, it.id);
+    return `<div class="lg-heroi-tab">
+      <div class="lg-atrib"><span>⚔ Ataque <b>${at.atq}</b></span><span>❤ Vida <b>${at.vida}</b></span><span>✦ Crítico <b>${at.crit}%</b></span><span>» Velocidade <b>+${at.vel}%</b></span></div>
+      ${tipos.map(([t, nome]) => `<h3 class="lg-h3">${nome}</h3><div class="lg-itens">${LG().ITENS.filter(it => it.tipo === t && inv(it)).map(it => gmItem(it, at.eq[t].id === it.id ? '<span class="chip chip-ok">Equipado</span>' : meu ? `<button class="btn btn-sm" type="button" data-action="gmEquipar" data-id="${it.id}">Equipar</button>` : '')).join('')}</div>`).join('')}
+      <h3 class="lg-h3">Habilidades</h3><div class="lg-itens">${LG().HABILIDADES.map(h => `<div class="lg-item ${c.nivel >= h.nivel ? '' : 'lg-off'}"><b>${esc(h.nome)}</b><small>${esc(h.desc)}</small><span class="chip ${c.nivel >= h.nivel ? 'chip-ok' : ''}">${c.nivel >= h.nivel ? 'Liberada' : '🔒 Nível ' + h.nivel}</span></div>`).join('')}</div>
+    </div>`;
+  }
+  function gmItem(it, acao) {
+    const b = Object.entries(it.bonus || {}).filter(([, v]) => v).map(([k, v]) => ({ atq: '⚔ +' + v, vida: '❤ +' + v, crit: '✦ +' + v + '%', vel: '» +' + v + '%' })[k]).join(' · ');
+    return `<div class="lg-item" style="--rar:${LG().RAR_COR[it.raridade]}"><i class="lg-cor" style="background:${it.cor}"></i><b>${esc(it.nome)}</b><small>${esc(it.raridade)}${b ? ' · ' + b : ''}</small>${acao || ''}</div>`;
+  }
+  function gmLoja(bid, c, d, meu) {
+    const tipo = ui.gmLoja || 'arma', lst = LG().ITENS.filter(it => it.tipo === tipo && it.preco);
+    return `<div class="lg-loja"><nav class="lg-sub">${[['arma', 'Armas'], ['armadura', 'Armaduras'], ['capa', 'Capas']].map(([k, t]) => `<button type="button" class="${k === tipo ? 'on' : ''}" data-action="gmLojaTab" data-t="${k}">${t}</button>`).join('')}</nav>
+      <div class="lg-itens">${lst.map(it => {
+        const tem = LG().possui(d, it.id), p = it.preco, custo = p.m ? `🪙 ${gmN(p.m)}` : `💎 ${gmN(p.g)}`, falta = p.m ? c.moedas < p.m : c.gemas < p.g, nv = c.nivel < it.nivel;
+        const acao = tem ? '<span class="chip chip-ok">Seu</span>' : !meu ? `<span class="chip">${custo}</span>` : `<button class="btn btn-sm ${falta || nv ? '' : 'btn-primary'}" type="button" data-action="gmComprar" data-id="${it.id}" ${falta || nv ? 'disabled' : ''}>${nv ? '🔒 Nível ' + it.nivel : custo}</button>`;
+        return gmItem(it, acao);
+      }).join('')}</div></div>`;
+  }
+  function gmRanking(equipe) {
+    const rows = equipe.map(b => { const c = gmCarteira(b.id), d = gmDados(b.id); const est = Object.values(d.fases || {}).reduce((a, m) => a + Object.values(m).reduce((x, v) => x + (Number(v) || 0), 0), 0); return { b, c, poder: LG().poder(c.nivel, d), est }; })
+      .sort((x, y) => y.poder - x.poder || y.c.xp - x.c.xp);
+    return `<div class="lg-rank">${rows.map((r, i) => `<div class="lg-rrow ${i < 3 ? 'lg-top' + (i + 1) : ''}"><b class="lg-pos">${i + 1}º</b><span class="lg-mini">${gmAvatar(r.b.id) ? `<img src="${esc(gmAvatar(r.b.id))}" alt="">` : esc(r.b.name[0])}</span><span class="lg-rn">${esc(r.b.name)}<small>${esc(gmTitulo(r.c.nivel))} · nível ${r.c.nivel}</small></span><span class="lg-rp">⚡ Poder <b>${gmN(r.poder)}</b><small>★ ${r.est}</small></span></div>`).join('')}</div>`;
+  }
+  function gmAvatares(equipe) {
+    return `<div class="lg-avs"><p class="muted">O personagem ilustrado é criado por IA a partir da foto do cadastro. Antes de gerar, confirme que o profissional autorizou usar a foto dele para isso (LGPD). A foto vai para o serviço de imagens só para criar o desenho.</p>
+      ${equipe.map(b => { const p = gmPerfis()[b.id] || {}; return `<div class="lg-avrow"><span class="lg-mini">${b.photo ? `<img src="${esc(b.photo)}" alt="">` : esc(b.name[0])}</span><span class="lg-mini lg-mini-av">${p.avatar_url ? `<img src="${esc(p.avatar_url)}" alt="">` : '—'}</span>
+        <span class="lg-rn">${esc(b.name)}<small>${p.avatar_url ? 'Avatar pronto' : !b.photo ? 'Sem foto no cadastro' : 'Sem avatar'}</small></span>
+        <label class="check"><input type="checkbox" data-change="gmAvOk" data-id="${esc(b.id)}" ${p.avatar_ok ? 'checked' : ''}><span>Autorizou</span></label>
+        <button class="btn btn-sm" type="button" data-action="gmAvGerar" data-id="${esc(b.id)}" ${p.avatar_ok && b.photo && !(ui.gmGerando || {})[b.id] ? '' : 'disabled'}>${(ui.gmGerando || {})[b.id] ? 'Gerando…' : p.avatar_url ? 'Gerar de novo' : 'Gerar avatar'}</button></div>`; }).join('')}</div>`;
+  }
+  function gmJogarFase(user, m, f) {
+    const bid = gmEu(user); if (!bid) return;
+    const c = gmCarteira(bid), d = JSON.parse(JSON.stringify(gmDados(bid))), ws = LG().mundos(todayIso()), w = ws.find(x => x.ym === m);
+    if (!w || !gmFaseLivre(d, c, w, f).ok) return;
+    if (c.energia <= 0) return toast('Sem energia hoje. Cada 3 clientes atendidos dão +1 ⚡.', 4000);
+    const hoje = todayIso(); d.energia = { dia: hoje, n: (d.energia && d.energia.dia === hoje ? Number(d.energia.n) || 0 : 0) + 1 };
+    gmSalvar(bid, d);
+    LG().abrirFase({ fase: f, mundoI: w.i, tons: w.tons, nivel: c.nivel, atributos: LG().atributos(c.nivel, d), avatar: gmAvatar(bid),
+      titulo: f === LG().FASES ? `Chefão · ${w.nome}` : `Fase ${w.i + 1}-${f} · ${w.nome}`,
+      aoTerminar: r => {
+        const dd = JSON.parse(JSON.stringify(gmDados(bid))); if (!r.venceu) return null;
+        const rc = LG().recompensa(dd, m, f, r.estrelas);
+        dd.fases = dd.fases || {}; dd.fases[m] = dd.fases[m] || {}; const antes = Number(dd.fases[m][f]) || 0; dd.fases[m][f] = Math.max(antes, r.estrelas);
+        dd.ganhos = dd.ganhos || {}; dd.ganhos.g = (Number(dd.ganhos.g) || 0) + rc.g; dd.ganhos.xp = (Number(dd.ganhos.xp) || 0) + rc.xp;
+        const tot = Object.values(dd.fases[m]).reduce((a, v) => a + (Number(v) || 0), 0); dd.baus = dd.baus || {}; dd.baus[m] = dd.baus[m] || []; let bau = 0;
+        for (const bb of LG().BAUS) if (tot >= bb.em && !dd.baus[m].includes(bb.em)) { dd.baus[m].push(bb.em); bau += bb.g; dd.ganhos.g += bb.g; }
+        gmSalvar(bid, dd);
+        return { g: rc.g, xp: rc.xp, bau, recorde: r.estrelas > antes };
+      },
+      proxima: f < LG().FASES ? () => setTimeout(() => gmJogarFase(currentUser(), m, f + 1), 50) : null,
+      aoFechar: () => render() });
+  }
   const PAGES = {
     inicio: { t: 'Início', r: pageInicio },
     fechamento: { t: 'Fechamento do mês', r: pageFechamento, g: 1, a: 1 },
@@ -7807,6 +7941,7 @@ Content-Type: application/json</pre>
     contratos: { t: 'Contratos', r: pageContratos },
     comissoes: { t: 'Comissões e prêmios', r: pageComissoes, g: 1 },
     sonhos: { t: 'Sonhos', r: pageSonhos },
+    game: { t: 'Lendas da Navalha', r: pageGame },
     sugestoes: { t: 'Sugestões de melhorias', r: pageSugestoes, g: 1 },
     erro: { t: 'Reportar erro', r: pageErro, g: 1 },
   };
@@ -9383,6 +9518,25 @@ Content-Type: application/json</pre>
       Cloud.integ.save({ srv_update_req: new Date().toISOString() }).then(r => { ui.integ = r || ui.integ; toast('Pedido enviado: o servidor atualiza em 1 a 2 minutos.'); render(); })
         .catch(e => { const m = Cloud.message(e); toast(/srv_|column|schema cache/i.test(m) ? 'O botão ainda está sendo ativado no servidor.' : m); });
     },
+    gmTab(el) { ui.gmTab = el.dataset.t; render(); },
+    gmLojaTab(el) { ui.gmLoja = el.dataset.t; render(); },
+    gmJogar(el) { gmJogarFase(currentUser(), el.dataset.m, Number(el.dataset.f)); },
+    gmComprar(el) {
+      const u = currentUser(), bid = gmEu(u), it = Lendas.item(el.dataset.id); if (!bid || !it || !it.preco) return;
+      const c = gmCarteira(bid), d = JSON.parse(JSON.stringify(gmDados(bid)));
+      if (Lendas.possui(d, it.id)) return; if (c.nivel < it.nivel) return toast(`Precisa do nível ${it.nivel}.`);
+      if (it.preco.m ? c.moedas < it.preco.m : c.gemas < it.preco.g) return toast('Saldo insuficiente.');
+      d.gasto = d.gasto || {}; if (it.preco.m) d.gasto.m = (Number(d.gasto.m) || 0) + it.preco.m; else d.gasto.g = (Number(d.gasto.g) || 0) + it.preco.g;
+      d.inv = [...new Set([...(d.inv || []), it.id])]; d.equip = { ...(d.equip || {}), [it.tipo]: it.id };
+      gmSalvar(bid, d, `${it.nome} comprado e equipado!`);
+    },
+    gmEquipar(el) { const u = currentUser(), bid = gmEu(u), it = Lendas.item(el.dataset.id); if (!bid || !it) return; const d = JSON.parse(JSON.stringify(gmDados(bid))); if (!Lendas.possui(d, it.id)) return; d.equip = { ...(d.equip || {}), [it.tipo]: it.id }; gmSalvar(bid, d, `${it.nome} equipado.`); },
+    gmAvGerar(el) {
+      const bid = el.dataset.id; if (!Cloud.enabled) return toast('Disponível com o app na nuvem.');
+      ui.gmGerando = { ...(ui.gmGerando || {}), [bid]: true }; render();
+      Cloud.game.avatar(bid).then(r => { const p = gmPerfis(); p[bid] = { ...(p[bid] || {}), ...(r || {}) }; toast('Avatar pronto!'); })
+        .catch(e => toast(Cloud.message(e), 6000, 'alert')).finally(() => { delete ui.gmGerando[bid]; render(); });
+    },
     rsTeste() {
       Cloud.integ.save({ rs_teste_req: new Date().toISOString() }).then(r => { ui.integ = r || ui.integ; toast('O teste chega no seu WhatsApp em até 5 minutos: todos os relatórios da semana, só para você.'); render(); }).catch(e => toast(Cloud.message(e)));
     },
@@ -10794,6 +10948,13 @@ Content-Type: application/json</pre>
       b.name = v; save(); toast('Nome salvo. Integrações que identificam pelo nome passam a usar este.'); render();
     },
     barberRole(el) { const b = barberById(el.dataset.id); if (!b) return; b.role = el.value.trim().slice(0, 60) || B().role; save(); toast('Função salva.'); },
+    gmVer(el) { ui.gmVer = el.value; render(); },
+    gmMundo(el) { ui.gmMundo = el.value; render(); },
+    gmAvOk(el) {
+      const bid = el.dataset.id, ok = !!el.checked, p = gmPerfis(); p[bid] = { ...(p[bid] || { barber_id: bid, dados: {} }), avatar_ok: ok };
+      if (!Cloud.enabled) { save(); render(); return; }
+      Cloud.game.save({ barber_id: bid, avatar_ok: ok }).then(r => { if (r) p[bid] = { ...p[bid], ...r }; render(); }).catch(e => { toast(Cloud.message(e), 5000, 'alert'); gmCarregar(true); });
+    },
     selfField(el) {
       if (!isGestor(currentUser())) return;
       const o = org(), k = el.dataset.k, f = o.self.fields;

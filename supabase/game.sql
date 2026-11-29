@@ -1,0 +1,33 @@
+-- Lendas da Navalha (aba Game): progresso de cada profissional no jogo.
+-- Moedas, gemas de meta, XP e energia são calculados no app a partir dos lançamentos (não ficam aqui);
+-- aqui fica o que o jogador fez: gastos, itens comprados, equipamento, estrelas das fases, baús, energia usada.
+create table if not exists public.game_perfis (
+  company_id uuid not null references public.companies(id) on delete cascade,
+  barber_id text not null,
+  dados jsonb not null default '{}'::jsonb,
+  avatar_url text,                 -- personagem ilustrado (IA) a partir da foto
+  avatar_ok boolean not null default false, -- o gestor confirmou a autorização do profissional para usar a foto
+  avatar_em timestamptz,
+  atualizado timestamptz not null default now(),
+  primary key (company_id, barber_id)
+);
+alter table public.game_perfis enable row level security;
+grant select, insert, update on public.game_perfis to authenticated;
+drop policy if exists game_ver on public.game_perfis;
+create policy game_ver on public.game_perfis for select using (company_id = my_company());
+drop policy if exists game_criar on public.game_perfis;
+create policy game_criar on public.game_perfis for insert with check (company_id = my_company() and (is_gestor() or barber_id = my_barber()));
+drop policy if exists game_editar on public.game_perfis;
+create policy game_editar on public.game_perfis for update using (company_id = my_company() and (is_gestor() or barber_id = my_barber()));
+-- O avatar (URL e autorização) só muda pelo gestor ou pela função game-avatar.
+create or replace function public.game_trava_avatar() returns trigger language plpgsql as $$
+begin
+  if not public.is_gestor() and coalesce(auth.role(), '') = 'authenticated' then
+    if tg_op = 'INSERT' then new.avatar_url := null; new.avatar_ok := false; new.avatar_em := null;
+    else new.avatar_url := old.avatar_url; new.avatar_ok := old.avatar_ok; new.avatar_em := old.avatar_em; end if;
+  end if;
+  new.atualizado := now();
+  return new;
+end $$;
+drop trigger if exists game_trava_avatar on public.game_perfis;
+create trigger game_trava_avatar before insert or update on public.game_perfis for each row execute function public.game_trava_avatar();
