@@ -203,7 +203,13 @@
         const cano = faixa(e.y0 + e.h * 0.45, e.y0 + e.h * 0.6), pe = faixa(e.y1 - e.h * 0.08, e.y1);
         if (!cano.n || !pe.n) return false; return (cano.c - pe.a) > (pe.b - cano.c);
       };
-      const botaEsq = peEsq(E.canela); if (botaEsq) P.canela = espelha(P.canela);
+      const botaEsq = peEsq(E.canela);
+      // bota em duas peças: o cano (até o tornozelo) e o pé. Mede a largura e o centro do cano para encaixar no osso.
+      { const e = E.canela; let a = 1e9, b = -1, sx = 0, n = 0;
+        for (let y = Math.round(e.y0 + e.h * 0.4); y <= Math.round(e.y0 + e.h * 0.62); y++) for (let i = e.x0; i <= e.x1; i++) if (d[(y * sw + i) * 4 + 3] > 120) { if (i < a) a = i; if (i > b) b = i; sx += i; n++; }
+        const larg = n ? (b - a + 1) / e.w : 0.6; let centro = n ? (sx / n - e.x0) / e.w : 0.5; if (botaEsq) centro = 1 - centro;
+        let cano = corta(e, 0, 0.8), pe = corta(e, 0.74, 1); if (botaEsq) { cano = espelha(cano); pe = espelha(pe); }
+        P.canela = Object.assign(cano, { larg, centro }); P.pe = Object.assign(pe, { larg, centro }); }
       // braço inteiro (ombro até o punho): divide em braço e antebraço
       if (E.braco.h > E.ante.h * 1.5) { P.braco = corta(E.braco, 0, 0.52); P.ante = corta(E.braco, 0.46, 1); }
       else { P.braco = corta(E.braco); P.ante = corta(E.ante); }
@@ -214,7 +220,7 @@
       // o tronco e os braços também estão virados e são espelhados junto
       if (rostoEsq && botaEsq) for (const k of ['tronco', 'braco', 'ante']) P[k] = espelha(P[k]);
       if (P.espada.h > P.espada.w) P.espada = gira90(P.espada);
-      for (const k of ['braco', 'ante', 'coxa', 'canela']) P[k + 'T'] = escurece(P[k], 0.5);
+      for (const k of ['braco', 'ante', 'coxa', 'canela', 'pe']) P[k + 'T'] = Object.assign(escurece(P[k], 0.5), { larg: P[k].larg, centro: P[k].centro });
       return P;
     } catch (e) { return null; }
   }
@@ -298,15 +304,24 @@
       const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, h = l * (1 + sobra * 2), nat = p.w * h / p.h, w = larg ? Math.max(larg * 0.85, Math.min(larg * 1.15, nat)) : nat;
       cx.save(); cx.translate(a[0], a[1]); cx.rotate(Math.atan2(dy, dx) - Math.PI / 2); cx.drawImage(p.c, -w / 2, -l * sobra, w, h); cx.restore();
     }
+    // Bota pintada: o cano preso à canela (largura fixa de perna, centro do cano no osso) e o pé apoiado,
+    // girando só um pouco com a perna, na mesma escala do cano.
+    function bota(cx, cano, pe, J1, T) {
+      const dx = T[0] - J1[0], dy = T[1] - J1[1], l = Math.hypot(dx, dy) || 1, ang = Math.atan2(dy, dx) - Math.PI / 2;
+      const w = 9.5 / (cano.larg || 0.6), k = w / cano.w, h = l * 1.08;
+      cx.save(); cx.translate(J1[0], J1[1]); cx.rotate(ang); cx.drawImage(cano.c, -cano.centro * w, -l * 0.06, w, h); cx.restore();
+      const hp = pe.h * k;
+      cx.save(); cx.translate(T[0], T[1]); cx.rotate(ang * 0.3); cx.drawImage(pe.c, -pe.centro * w, -hp * 0.3, w, hp); cx.restore();
+    }
     function desenhaPintado(cx) {
       const P = pecas; cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high';
       // larguras de herói (proporção de 7 a 8 cabeças): braço 11, antebraço 9,5, coxa 13; a canela leva a bota, então mantém o desenho
       pecaOsso(cx, P.bracoT, J.oT, J.cT, 0.2, 11); pecaOsso(cx, P.anteT, J.cT, J.mT, 0.14, 9.5);
-      pecaOsso(cx, P.coxaT, J.Q, J.jT, 0.18, 13); pecaOsso(cx, P.canelaT, J.jT, J.tT, 0.12, 0);
+      pecaOsso(cx, P.coxaT, J.Q, J.jT, 0.18, 13); bota(cx, P.canelaT, P.peT, J.jT, J.tT);
       // tronco: da cintura até o pescoço
       { const topo = J.pesc, h = Math.hypot(topo[0] - J.Q[0], topo[1] - J.Q[1]) * 1.18, w = Math.max(17, Math.min(23, P.tronco.w * h / P.tronco.h));
         cx.save(); cx.translate(J.Q[0], J.Q[1]); cx.rotate(J.tr); cx.drawImage(P.tronco.c, -w * 0.5, -h * 0.94, w, h); cx.restore(); }
-      pecaOsso(cx, P.coxa, J.Q, J.jF, 0.18, 13); pecaOsso(cx, P.canela, J.jF, J.tF, 0.12, 0);
+      pecaOsso(cx, P.coxa, J.Q, J.jF, 0.18, 13); bota(cx, P.canela, P.pe, J.jF, J.tF);
       // cabeça de perfil
       { const h = 21, w = P.cabeca.w * h / P.cabeca.h; cx.save(); cx.translate(J.pesc[0], J.pesc[1]); cx.rotate(J.cab); cx.drawImage(P.cabeca.c, -w * 0.45, -h * 0.92, w, h); cx.restore(); }
       // braço da frente e espada
