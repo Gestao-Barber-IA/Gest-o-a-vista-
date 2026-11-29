@@ -180,7 +180,7 @@
     const COMP = chefao ? 1500 : 2300 + 180 * fase;
     const chao = () => H - 104 * ESC;
     const HH = 112; // altura do herói (unidades do mundo)
-    const heroi = { x: 120, y: 0, vy: 0, dir: 1, vida: A.vida, vidaMax: A.vida, furia: 0, atq: 0, atqDur: 0.3, combo: 0, comboAte: 0, dash: 0, dashRec: 0, inv: 0, noChao: true, pulos: 0, gira: 0, anda: 0, rec: [0, 0, 0, 0], giro: 0, rastro: [], aereo: 0, aereoDur: 0.5, aereos: 0, agenda: [] };
+    const heroi = { x: 120, y: 0, vy: 0, dir: 1, vida: A.vida, vidaMax: A.vida, furia: 0, atq: 0, atqDur: 0.3, combo: 0, comboAte: 0, dash: 0, dashRec: 0, inv: 0, noChao: true, pulos: 0, gira: 0, anda: 0, rec: [0, 0, 0, 0], giro: 0, rastro: [], aereo: 0, aereoDur: 0.7, aereos: 0, agenda: [], desl: 0 };
     const inimigos = [], tiros = [], flechas = [], parts = [], textos = [], cortes = [], manchas = [], essencias = [], impactos = [];
     const TIPOS = {
       desgrenhado: { vida: 40, dano: 8, vel: 80, alc: 48, r: 26 },
@@ -276,11 +276,11 @@
     // Combo de 5 golpes: diagonal (ou revés), subindo (ou rasteira), giro de 360° (acerta em volta, 2x), estocada e golpe final saltando.
     // No ar: mortal girando com a espada (acerta em volta, 2x). Durante a investida: estocada em disparada.
     const GOLPE = [
-      { dur: 0.36, alc: 0, mult: 1, avanco: 12, corte: { dur: 0.2 } },
-      { dur: 0.36, alc: 0, mult: 1.1, avanco: 10, corte: { dur: 0.2, virado: true } },
-      { dur: 0.5, alc: 12, mult: 0.85, avanco: 10, corte: { dur: 0.36, circulo: true, segue: true }, segundo: 0.25, roda: true },
-      { dur: 0.42, alc: 46, mult: 1.35, avanco: 30, corte: { dur: 0.22, estocada: true } },
-      { dur: 0.56, alc: 26, mult: 2.1, avanco: 30, corte: { dur: 0.32, grande: true }, pesado: true },
+      { dur: 0.4, alc: 0, mult: 1, avanco: 34, corte: { dur: 0.2 } },
+      { dur: 0.4, alc: 0, mult: 1.1, avanco: 28, corte: { dur: 0.2, virado: true } },
+      { dur: 0.52, alc: 12, mult: 0.85, avanco: 24, corte: { dur: 0.36, circulo: true, segue: true }, segundo: 0.3, roda: true },
+      { dur: 0.44, alc: 46, mult: 1.35, avanco: 62, corte: { dur: 0.22, estocada: true } },
+      { dur: 0.6, alc: 26, mult: 2.1, avanco: 52, corte: { dur: 0.32, grande: true }, pesado: true },
     ];
     function acerta(alc, mult, forte, roda) {
       let acertou = false;
@@ -297,15 +297,14 @@
       const base = eq.arma.forma === 'foice' ? 118 : eq.arma.forma === 'maquina' ? 104 : 92;
       if (!heroi.noChao && rig) {
         if (heroi.aereo > 0 || heroi.aereos >= 2) return;
-        heroi.aereos++; heroi.aereo = heroi.aereoDur = 0.5; heroi.vy = Math.min(heroi.vy, -260); heroi.atq = 0;
-        cortes.push({ x: heroi.x, y: heroi.y - HH * 0.5, dir: heroi.dir, R: 128, t: 0, dur: 0.45, circulo: true, segue: true });
-        acerta(120, 1.2, false, true);
-        heroi.agenda.push({ t: 0.22, f: () => acerta(120, 1.2, true, true) });
+        heroi.aereos++; heroi.aereo = heroi.aereoDur = 0.7; heroi.vy = Math.min(heroi.vy, -300); heroi.atq = 0; heroi.desl = heroi.dir * 260;
+        acerta(120, 1, false, true);
+        heroi.agenda.push({ t: 0.22, f: () => acerta(120, 1, false, true) }, { t: 0.44, f: () => acerta(130, 1.3, true, true) });
         return;
       }
       if (heroi.atq > heroi.atqDur * 0.45) return;
       if (heroi.dash > 0 && rig) { // investida + estocada
-        heroi.combo = 3; heroi.comboAte = 0.8; heroi.atqDur = heroi.atq = 0.4; heroi.x += heroi.dir * 40;
+        heroi.combo = 3; heroi.comboAte = 0.8; heroi.atqDur = heroi.atq = 0.4; heroi.desl = heroi.dir * 700;
         cortes.push({ x: heroi.x + heroi.dir * 30, y: heroi.y - HH * 0.5, dir: heroi.dir, R: base + 70, t: 0, dur: 0.24, estocada: true });
         acerta(base + 70, 1.6, true); return;
       }
@@ -314,9 +313,12 @@
       const G = rig ? GOLPE[heroi.combo] : heroi.combo === 2 ? GOLPE[4] : GOLPE[heroi.combo];
       heroi.atqDur = rig ? G.dur : anim.golpe ? (heroi.combo === 2 ? 0.5 : 0.42) : (heroi.combo === 2 ? 0.38 : 0.28); heroi.atq = heroi.atqDur;
       const alc = base + G.alc;
-      heroi.x += heroi.dir * G.avanco;
-      cortes.push(Object.assign({ x: heroi.x + heroi.dir * 30, y: heroi.y - HH * 0.5, dir: heroi.dir, R: alc, t: 0 }, G.corte));
-      acerta(alc, G.mult, !!G.pesado, !!G.roda);
+      const corta = () => {
+        if (rig) heroi.desl = heroi.dir * G.avanco * 11; else heroi.x += heroi.dir * G.avanco; // desliza e freia
+        if (!rig || G.corte.circulo || G.corte.estocada) cortes.push(Object.assign({ x: heroi.x + heroi.dir * 30, y: heroi.y - HH * 0.5, dir: heroi.dir, R: alc, t: 0 }, G.corte));
+        acerta(alc + (rig ? 14 : 0), G.mult, !!G.pesado, !!G.roda);
+      };
+      if (rig) heroi.agenda.push({ t: heroi.atqDur * 0.31, f: corta }); else corta();
       if (G.segundo) heroi.agenda.push({ t: G.segundo, f: () => { if (!G.roda) cortes.push({ x: heroi.x + heroi.dir * 30, y: heroi.y - HH * 0.5, dir: heroi.dir, R: alc, t: 0, dur: 0.18, virado: true }); acerta(alc, G.mult, false, !!G.roda); } });
       if (G.pesado) soco = Math.max(soco, 0.06);
       if (eq.arma.forma === 'maquina') for (let i = 0; i < 5; i++) parts.push({ x: heroi.x + heroi.dir * 60, y: heroi.y - 55, vx: heroi.dir * 220 + rnd(-60, 60), vy: rnd(-120, 120), v: 0.25, c: '#7fd3ff', r: 2 });
@@ -350,6 +352,7 @@
       const mv = (tecla.dir ? 1 : 0) - (tecla.esq ? 1 : 0);
       if (mv && heroi.atq <= 0) heroi.dir = mv;
       if (heroi.dash > 0) heroi.x += heroi.dir * vel * dt; else if (mv && heroi.atq < heroi.atqDur * 0.4) heroi.x += mv * vel * dt;
+      if (heroi.desl) { heroi.x += heroi.desl * dt; heroi.desl *= Math.exp(-11 * dt); if (Math.abs(heroi.desl) < 8) heroi.desl = 0; }
       heroi.anda = mv && heroi.noChao && heroi.atq <= 0 ? heroi.anda + dt * 11 : 0;
       if (heroi.dash > 0 || (mv && !heroi.noChao)) { heroi.rastro.push({ x: heroi.x, y: heroi.y, t: 0.22, dir: heroi.dir }); }
       heroi.x = Math.max(40, Math.min(COMP + 60, heroi.x));
@@ -502,7 +505,7 @@
       const h = HH * s;
       cx.fillStyle = 'rgba(0,0,0,.45)'; cx.beginPath(); cx.ellipse(X(heroi.x), chao() + 2 * s, 26 * s * Math.max(0.4, 1 + heroi.y / 300), 6 * s, 0, 0, 7); cx.fill();
       const g = cx.createRadialGradient(x, y - h * 0.5, 0, x, y - h * 0.5, h * 0.5); g.addColorStop(0, vis.cor + '30'); g.addColorStop(1, vis.cor + '00'); cx.fillStyle = g; cx.beginPath(); cx.arc(x, y - h * 0.5, h * 0.5, 0, 7); cx.fill();
-      const rot = heroi.aereo > 0 ? d * (1 - heroi.aereo / heroi.aereoDur) * Math.PI * 2 : heroi.gira > 0 ? d * (1 - heroi.gira / 0.45) * Math.PI * 2 : (heroi.noChao ? 0 : d * Math.max(-0.12, Math.min(0.12, heroi.vy / 2500)));
+      const rot = heroi.aereo > 0 ? d * (1 - heroi.aereo / heroi.aereoDur) * Math.PI * 5 : heroi.gira > 0 ? d * (1 - heroi.gira / 0.45) * Math.PI * 2 : (heroi.noChao ? 0 : d * Math.max(-0.12, Math.min(0.12, heroi.vy / 2500)));
       const alpha = pisca ? 0.45 : 1;
       // quadro do vídeo (andar/golpe) ou herói ilustrado ou silhueta
       if (rig) {
@@ -516,6 +519,16 @@
         for (const r of heroi.rastro) rig.desenha(cx, { x: X(r.x), y: Y(r.y), s: sr, d: r.dir, rot: 0, dt: 0, fantasma: vis.cor, alpha: r.t * 1.6 * 0.45 });
         rig.desenha(cx, { x, y, s: sr, d, rot, dt: dtq, alpha, atacando: heroi.atq > 0 || heroi.giro > 0 || heroi.aereo > 0 });
         rig.desenhaRastro(cx);
+        if (heroi.aereo > 0) { // redemoinho: anéis de pincel girando em volta do herói
+          const pr = 1 - heroi.aereo / heroi.aereoDur, cxh = x, cyh = y - 56 * s, al = Math.min(1, Math.min(pr, 1 - pr) * 6);
+          cx.save(); cx.lineCap = 'round';
+          for (let k = 0; k < 3; k++) {
+            const R = (62 + k * 15) * s, a0 = d * (pr * 14 + k * 2.1), w = (13 - k * 3.5) * s;
+            cx.globalAlpha = al * (0.85 - k * 0.15); cx.strokeStyle = '#0c0c10'; cx.lineWidth = w; cx.beginPath(); cx.arc(cxh, cyh, R, a0, a0 + 3.6 - k * 0.5); cx.stroke();
+            cx.globalAlpha = al * 0.6; cx.strokeStyle = '#e9e9ee'; cx.lineWidth = w * 0.25; cx.beginPath(); cx.arc(cxh, cyh, R - w * 0.3, a0 + 0.4, a0 + 2.8 - k * 0.4); cx.stroke();
+          }
+          cx.restore();
+        }
         if (Math.random() < 0.3) parts.push({ x: heroi.x + rnd(-24, 24), y: heroi.y - rnd(10, 100), vx: 0, vy: -50, v: 0.45, c: vis.brilho, r: 1.5 });
         return;
       }

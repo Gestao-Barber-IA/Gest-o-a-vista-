@@ -83,6 +83,25 @@
     }
     return chaves[chaves.length - 1].p;
   }
+  // Ritmo de corte: preparo (0–30% do tempo), corte quase instantâneo (30–38%), pose segurada (38–78%) e volta.
+  // Remapeia o progresso do golpe para os quadros-chave (o corte é o trecho que termina no quadro "rapido").
+  function ritmo(ch, u) {
+    let s = ch.findIndex(c => c.e === rapido); if (s < 1) s = Math.min(2, ch.length - 1);
+    const a = ch[s - 1].u, b = ch[s].u, c = ch[s + 1] ? ch[s + 1].u : 1;
+    if (u < 0.3) return { uu: a * suave(u / 0.3), fase: 'prep', f: 0 };
+    if (u < 0.38) return { uu: a + (b - a) * ((u - 0.3) / 0.08), fase: 'corte', f: (u - 0.3) / 0.08 };
+    if (u < 0.78) return { uu: b + (c - b) * 0.5 * ((u - 0.38) / 0.4), fase: 'hold', f: 1 };
+    const k = (u - 0.78) / 0.22; return { uu: b + (c - b) * 0.5 + (1 - (b + (c - b) * 0.5)) * suave(k), fase: 'volta', f: 1 - k };
+  }
+  // Exagero da pose no corte e na pose segurada: passada longa, perna de trás esticada, corpo baixo e braço todo estendido.
+  function exagera(p, f) {
+    if (f <= 0) return p;
+    const q = Object.assign({}, p);
+    q.pF += 0.35 * f; q.jF += 0.25 * f; q.pT -= 0.4 * f; q.jT *= 1 - 0.75 * f; q.y += 5 * f; q.x += 6 * f;
+    if (q.tronco > 0.05) q.tronco += 0.18 * f;
+    q.aF *= 1 - 0.6 * f; q.torc = q.torc + (Math.sign(q.torc || 1) * 1.1 - q.torc) * 0.5 * f;
+    return q;
+  }
   // Movimento em cadeia: o quadril sai na frente, o peito logo depois, o braço em seguida e a lâmina por último.
   function amostraEmCadeia(chaves, u) {
     const base = amostra(chaves, u), quadril = amostra(chaves, u + 0.05), braco = amostra(chaves, u - 0.03), punho = amostra(chaves, u - 0.07);
@@ -98,13 +117,14 @@
   // parado: respira com o peito, transfere o peso entre as pernas e os ombros balançam de leve
   const parado = t => P({ x: Math.sin(t * 1.1) * 1.4, pF: 0.3 + Math.sin(t * 1.1) * 0.05, pT: -0.25 + Math.sin(t * 1.1) * 0.05, jF: 0.35 + Math.max(0, Math.sin(t * 1.1)) * 0.08,
     tronco: 0.08 + Math.sin(t * 1.1) * 0.03, peito: 0.03 + Math.sin(t * 2.2) * 0.05, torc: Math.sin(t * 0.9) * 0.25,
-    bT: -0.1 + Math.sin(t * 2.2 + 1) * 0.06, esp: 0.9 + Math.sin(t * 1.6) * 0.1, bF: 0.35 + Math.sin(t * 2.2 + 0.5) * 0.05, aF: 0.95 + Math.sin(t * 1.6 + 1) * 0.06, cabeca: -0.04 + Math.sin(t * 1.1) * 0.03 });
+    // espada apoiada no ombro: mão na frente do ombro e a lâmina subindo para trás, por cima do ombro
+    bT: -0.15 + Math.sin(t * 2.2 + 1) * 0.06, aT: 0.5, bF: 0.9 + Math.sin(t * 2.2 + 0.5) * 0.04, aF: 2.0 + Math.sin(t * 1.6 + 1) * 0.04, esp: 1.55 + Math.sin(t * 1.6) * 0.05, cabeca: -0.04 + Math.sin(t * 1.1) * 0.03 });
   // corrida: ombros giram ao contrário dos quadris, o peito vai à frente e o corpo sobe e desce
   const corrida = f => P({
-    tronco: 0.2, peito: 0.08 + Math.abs(Math.sin(f)) * 0.06, torc: -0.6 * Math.sin(f), cabeca: -0.12, y: -3.5 * Math.abs(Math.sin(f)),
+    tronco: 0.34, peito: 0.1 + Math.abs(Math.sin(f)) * 0.06, torc: -0.6 * Math.sin(f), cabeca: -0.12, y: -3.5 * Math.abs(Math.sin(f)),
     pF: 0.8 * Math.sin(f), jF: 0.15 + 1.35 * Math.max(0, Math.cos(f)),
     pT: 0.8 * Math.sin(f + Math.PI), jT: 0.15 + 1.35 * Math.max(0, Math.cos(f + Math.PI)),
-    bF: -0.6 + 0.2 * Math.sin(f), aF: 0.5, esp: -1.3 + 0.15 * Math.sin(f),
+    bF: -0.95 + 0.12 * Math.sin(f), aF: 0.3, esp: -0.75 + 0.08 * Math.sin(f), // lâmina arrastando atrás, na horizontal
     bT: 0.8 * Math.sin(f), aT: 1.1,
   });
 
@@ -266,7 +286,7 @@
     let cabeca = null, pose = parado(0), t = 0, fase = 0, antesChao = true, amassa = 0, giroU = -1;
     // cabeça com peso: ângulo próprio (no espaço do corpo), puxado por uma mola até o olhar desejado
     const CAB = { a: 0, v: 0, atqAntes: -1, feridoAntes: false, aceno: 3 };
-    const ATQ = { combo: -1, u: 0, var: false };
+    const ATQ = { combo: -1, u: 0, var: false, fase: '', f: 0 };
     let capa = null; const rastroLamina = [];
     let J = null; // juntas calculadas
 
@@ -305,14 +325,15 @@
       else if (e.atq >= 0) {
         if (e.combo !== ATQ.combo || e.atq < ATQ.u) { ATQ.combo = e.combo; ATQ.var = Math.random() < 0.5; } // golpe novo: sorteia a variação
         ATQ.u = e.atq; const i = e.combo % GOLPES.length, ch = ATQ.var && VARIANTES[i] ? VARIANTES[i] : GOLPES[i];
-        alvo = amostraEmCadeia(ch, e.atq); k = 45;
+        const r = ritmo(ch, e.atq); ATQ.fase = r.fase; ATQ.f = r.f;
+        alvo = exagera(amostraEmCadeia(ch, r.uu), r.f); k = r.fase === 'corte' ? 160 : r.fase === 'hold' ? 70 : r.fase === 'volta' ? 22 : 40;
       }
       else if (e.dash) { alvo = INVESTIDA; k = 30; }
       else if (e.ferido) { alvo = FERIDO; k = 22; }
       else if (!e.noChao) { alvo = mix(PULO_SOBE, PULO_DESCE, lim((e.vy + 150) / 600, 0, 1)); k = 12; }
       else if (e.mov) { fase += dt * 13; alvo = corrida(fase); k = 18; }
       else { fase = 0; alvo = parado(t); k = 10; }
-      if (e.atq < 0) ATQ.combo = -1;
+      if (e.atq < 0) { ATQ.combo = -1; ATQ.fase = ''; }
       pose = mix(pose, alvo, 1 - Math.exp(-k * dt));
       if (pose.vira > 0.96 && alvo.vira < 0.5) pose.vira -= 1; // terminou a volta: recomeça do zero sem girar de volta
       if (e.noChao && !antesChao) { amassa = 1; CAB.v += 4.5; } // pouso: o queixo afunda e volta
@@ -339,17 +360,17 @@
     const tela = pt => { const px = TR.d * TR.s * pt[0], py = TR.s * pt[1] + TR.pv, c = Math.cos(TR.rot), s = Math.sin(TR.rot); return [TR.x + px * c - py * s, TR.y - TR.pv + px * s + py * c]; };
 
     function atualizaCapa(dt) {
-      const anc = tela([J.pesc[0] - 4 * Math.cos(J.tr), J.pesc[1] + 3]), N = 9, seg = 7.2 * TR.s;
+      const anc = tela([J.pesc[0] - 4 * Math.cos(J.tr), J.pesc[1] + 3]), N = 11, seg = 7.8 * TR.s;
       if (!capa) { capa = []; for (let i = 0; i < N; i++) capa.push({ x: anc[0] - TR.d * i * seg * 0.5, y: anc[1] + i * seg, px: anc[0] - TR.d * i * seg * 0.5, py: anc[1] + i * seg }); }
       dt = Math.min(dt, 1 / 30);
       const g = 900 * TR.s, vento = (Math.sin(t * 3.1) * 60 + Math.sin(t * 7.3) * 25) * TR.s;
       for (let i = 1; i < N; i++) {
-        const p = capa[i], vx = (p.x - p.px) * 0.96, vy = (p.y - p.py) * 0.96;
+        const p = capa[i], vx = (p.x - p.px) * 0.965, vy = (p.y - p.py) * 0.965;
         p.px = p.x; p.py = p.y;
         p.x += vx + (-TR.d * 260 * TR.s + vento * (i / N) * (1 + Math.sin(t * 4 - i * 0.8))) * dt * dt; p.y += Math.sin(t * 5 - i * 0.9) * 40 * TR.s * (i / N) * dt * dt; p.y += vy + g * dt * dt;
       }
       capa[0].x = anc[0]; capa[0].y = anc[1]; capa[0].px = anc[0]; capa[0].py = anc[1];
-      for (let it = 0; it < 4; it++) for (let i = 1; i < N; i++) {
+      for (let it = 0; it < 7; it++) for (let i = 1; i < N; i++) {
         const a = capa[i - 1], b = capa[i], dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1, df = (l - seg) / l;
         if (i === 1) { b.x -= dx * df; b.y -= dy * df; } else { a.x += dx * df * 0.5; a.y += dy * df * 0.5; b.x -= dx * df * 0.5; b.y -= dy * df * 0.5; }
       }
@@ -386,7 +407,7 @@
       pecaOsso(cx, P.coxa, J.Q, J.jF, 0.18, 13); bota(cx, P.canela, P.pe, J.jF, J.tF);
       // braço da frente e espada
       pecaOsso(cx, P.braco, J.oF, J.cF, 0.22, 11);
-      { const a = J.aEsp, comp = LAMINA + 10, h = Math.min(9, P.espada.h * comp / P.espada.w); cx.save(); cx.translate(J.mF[0], J.mF[1]); cx.rotate(Math.atan2(Math.cos(a), Math.sin(a))); cx.shadowColor = vis.cor; cx.shadowBlur = 10; cx.drawImage(P.espada.c, -comp * 0.16, -h / 2, comp, h); cx.restore(); }
+      { const a = J.aEsp, comp = LAMINA + 10, h = Math.min(9, P.espada.h * comp / P.espada.w); cx.save(); cx.translate(J.mF[0], J.mF[1]); cx.rotate(Math.atan2(Math.cos(a), Math.sin(a))); cx.globalAlpha *= laminaVisivel(); cx.shadowColor = vis.cor; cx.shadowBlur = 10; cx.drawImage(P.espada.c, -comp * 0.16, -h / 2, comp, h); cx.restore(); }
       pecaOsso(cx, P.ante, J.cF, J.mF, 0.14, 9.5);
     }
     const hex = c => { const m = /^#?([0-9a-f]{6})/i.exec(c || ''); if (!m) return [128, 128, 128]; const n = parseInt(m[1], 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
@@ -426,7 +447,7 @@
       ombreira(cx, J.oF, J.trP + pose.bF);
       membroS(cx, J.cF, J.mF, 7, 6, TERNO, true);
       bracelete(cx, J.cF, J.mF, false);
-      espada(cx, J.mF, J.aEsp);
+      cx.save(); cx.globalAlpha *= laminaVisivel(); espada(cx, J.mF, J.aEsp); cx.restore();
       bola(cx, J.mF, 3.9, '#0a0a0d');
       cx.restore();
       if (!FANT) registraLamina(o.dt || 0, o.atacando);
@@ -598,26 +619,62 @@
     function bolaL(cx, x, y, r, c) { cx.fillStyle = c; cx.beginPath(); cx.arc(x, y, r, 0, 7); cx.fill(); }
 
     // rastro da lâmina (pincelada do corte)
+    // no meio do corte a lâmina quase some: o que se vê é o borrão
+    const laminaVisivel = () => ATQ.fase === 'corte' ? 0.12 : ATQ.fase === 'hold' && ATQ.u < 0.46 ? 0.55 : 1;
+    // Borrão do corte (meia-lua de tinta saindo da mão): guarda mão, ângulo e tamanho da lâmina na tela a cada quadro;
+    // no desenho, interpola entre os quadros (o corte dura 2–3 quadros) para formar um arco cheio.
+    const VIDA = 0.3;
     function registraLamina(dt, atacando) {
       for (const r of rastroLamina) r.v -= dt;
       while (rastroLamina.length && rastroLamina[0].v <= 0) rastroLamina.shift();
       if (!atacando) return;
-      const v = a => [Math.sin(a), Math.cos(a)], dv = v(J.aEsp);
-      const ponta = tela([J.mF[0] + dv[0] * LAMINA, J.mF[1] + dv[1] * LAMINA]), meio = tela([J.mF[0] + dv[0] * 22, J.mF[1] + dv[1] * 22]);
-      rastroLamina.push({ ponta, meio, v: 0.12 });
-      if (rastroLamina.length > 16) rastroLamina.shift();
+      const dv = [Math.sin(J.aEsp), Math.cos(J.aEsp)], mao = tela(J.mF), ponta = tela([J.mF[0] + dv[0] * LAMINA, J.mF[1] + dv[1] * LAMINA]);
+      const forte = ATQ.fase === 'corte' || ATQ.fase === 'hold' || ATQ.fase === '';
+      rastroLamina.push({ h: mao, a: Math.atan2(ponta[1] - mao[1], ponta[0] - mao[0]), L: Math.hypot(ponta[0] - mao[0], ponta[1] - mao[1]), v: forte ? VIDA : 0.07, f: forte });
+      if (rastroLamina.length > 26) rastroLamina.shift();
     }
     function desenhaRastro(cx) {
-      const r = rastroLamina; if (r.length < 3) return;
-      cx.save(); cx.globalCompositeOperation = 'lighter';
-      cx.beginPath(); cx.moveTo(r[0].ponta[0], r[0].ponta[1]);
-      for (let i = 1; i < r.length; i++) cx.lineTo(r[i].ponta[0], r[i].ponta[1]);
-      for (let i = r.length - 1; i >= 0; i--) cx.lineTo(r[i].meio[0], r[i].meio[1]);
-      cx.closePath();
-      const a = r[0].ponta, b = r[r.length - 1].ponta, g = cx.createLinearGradient(a[0], a[1], b[0], b[1]);
-      g.addColorStop(0, vis.cor + '00'); g.addColorStop(0.55, vis.cor + '70'); g.addColorStop(1, 'rgba(255,255,255,.9)');
-      cx.fillStyle = g; cx.fill();
-      cx.strokeStyle = '#ffffff'; cx.lineWidth = 2.4 * (TR ? TR.s : 1); cx.beginPath(); cx.moveTo(r[Math.floor(r.length / 2)].ponta[0], r[Math.floor(r.length / 2)].ponta[1]); for (let i = Math.floor(r.length / 2) + 1; i < r.length; i++) cx.lineTo(r[i].ponta[0], r[i].ponta[1]); cx.stroke();
+      const r = rastroLamina; if (r.length < 2) return;
+      const am = [];
+      for (let i = 0; i < r.length - 1; i++) {
+        const A = r[i], B = r[i + 1]; let da = B.a - A.a; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+        const n = Math.max(1, Math.min(10, Math.ceil(Math.abs(da) / 0.12)));
+        for (let k = 0; k < n; k++) { const t = k / n; am.push({ h: [A.h[0] + (B.h[0] - A.h[0]) * t, A.h[1] + (B.h[1] - A.h[1]) * t], a: A.a + da * t, L: A.L + (B.L - A.L) * t, v: A.v + (B.v - A.v) * t }); }
+      }
+      am.push(r[r.length - 1]);
+      if (am.length < 3) return;
+      const s = TR ? TR.s : 1, ponto = (q, fr) => { const cresce = 1 + (1 - Math.max(0, q.v) / VIDA) * 0.22; return [q.h[0] + Math.cos(q.a) * q.L * fr * cresce, q.h[1] + Math.sin(q.a) * q.L * fr * cresce]; };
+      cx.save();
+      // corpo do borrão: um só contorno (sem emendas), com degradê em volta da mão: velho = cinza transparente, novo = branco
+      { const vivos = am.filter(q => q.v > 0.02);
+        if (vivos.length >= 2) {
+          const fora = vivos.map(q => ponto(q, 1.08)), dentro = vivos.map(q => ponto(q, 0.12)), c0 = vivos[vivos.length - 1].h;
+          cx.beginPath(); cx.moveTo(dentro[0][0], dentro[0][1]); for (const p of fora) cx.lineTo(p[0], p[1]); for (let i = dentro.length - 1; i >= 0; i--) cx.lineTo(dentro[i][0], dentro[i][1]); cx.closePath();
+          const cor = q => { const vida = Math.max(0, Math.min(1, q.v / VIDA)), c = Math.round(130 + 120 * vida); return `rgba(${c},${c},${Math.min(255, c + 8)},${(0.85 * vida).toFixed(3)})`; };
+          let g = null;
+          if (cx.createConicGradient) {
+            const ang = fora.map(p => Math.atan2(p[1] - c0[1], p[0] - c0[0])), un = [0];
+            for (let i = 1; i < ang.length; i++) { let d = ang[i] - ang[i - 1]; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; un.push(un[i - 1] + d); }
+            const fim = un[un.length - 1], horario = fim >= 0, ini = horario ? ang[0] : ang[0] + fim, tot = Math.min(2 * Math.PI, Math.abs(fim)) || 1e-3;
+            g = cx.createConicGradient(ini, c0[0], c0[1]);
+            const paradas = vivos.map((q, i) => [Math.max(0, Math.min(1, (horario ? un[i] : un[i] - fim) / (2 * Math.PI))), cor(q)]).sort((x, y) => x[0] - y[0]);
+            let ult = -1; for (const [f, c] of paradas) { if (f <= ult) continue; g.addColorStop(f, c); ult = f; }
+            if (tot < 2 * Math.PI - 0.01) g.addColorStop(Math.min(1, tot / (2 * Math.PI) + 0.002), 'rgba(0,0,0,0)');
+          } else { const A = fora[0], B = fora[fora.length - 1]; g = cx.createLinearGradient(A[0], A[1], B[0], B[1]); g.addColorStop(0, cor(vivos[0])); g.addColorStop(1, cor(vivos[vivos.length - 1])); }
+          cx.fillStyle = g; cx.fill();
+        } }
+      // borda de fumaça escura na ponta e salpicos de tinta
+      cx.lineCap = 'round';
+      for (let i = 0; i < am.length - 1; i++) {
+        const q0 = am[i], q1 = am[i + 1], vida = Math.max(0, Math.min(1, q1.v / VIDA)); if (vida <= 0.02) continue;
+        const o0 = ponto(q0, 1.1), o1 = ponto(q1, 1.1);
+        cx.strokeStyle = `rgba(14,14,18,${0.55 * vida})`; cx.lineWidth = (3 + 5 * (1 - vida)) * s; cx.beginPath(); cx.moveTo(o0[0], o0[1]); cx.lineTo(o1[0], o1[1]); cx.stroke();
+        if (i % 4 === 0 && vida < 0.8) { const p = ponto(q1, 1.18 + (i % 3) * 0.05); cx.fillStyle = `rgba(14,14,18,${0.5 * vida})`; cx.beginPath(); cx.arc(p[0], p[1], (2 + (i % 5)) * s * (1.3 - vida), 0, 7); cx.fill(); }
+      }
+      // fio de luz da cor do nível na borda nova
+      cx.globalCompositeOperation = 'lighter'; cx.strokeStyle = vis.brilho; cx.lineWidth = 1.8 * s; cx.beginPath();
+      let ini = false; for (let i = Math.floor(am.length * 0.4); i < am.length; i++) { const q = am[i]; if (q.v <= 0.05) continue; const p = ponto(q, 1.02); if (!ini) { cx.moveTo(p[0], p[1]); ini = true; } else cx.lineTo(p[0], p[1]); }
+      cx.stroke();
       cx.restore();
     }
 
@@ -626,7 +683,7 @@
       const N = capa.length, esq = [], dir = [], meio = [];
       for (let i = 0; i < N; i++) {
         const a = capa[Math.max(0, i - 1)], b = capa[Math.min(N - 1, i + 1)], dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1;
-        const w = (4.5 + 11 * Math.pow(i / (N - 1), 0.75)) * TR.s, nx = -dy / l * w, ny = dx / l * w;
+        const w = (4.5 + 13 * Math.pow(i / (N - 1), 0.75)) * TR.s, nx = -dy / l * w, ny = dx / l * w;
         esq.push([capa[i].x + nx, capa[i].y + ny]); dir.push([capa[i].x - nx, capa[i].y - ny]); meio.push([nx / w, ny / w, w]);
       }
       const borda = () => {
