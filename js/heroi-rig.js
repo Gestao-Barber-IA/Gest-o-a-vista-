@@ -100,6 +100,8 @@
     q.pF += 0.35 * f; q.jF += 0.25 * f; q.pT -= 0.4 * f; q.jT *= 1 - 0.75 * f; q.y += 5 * f; q.x += 6 * f;
     if (q.tronco > 0.05) q.tronco += 0.18 * f;
     q.aF *= 1 - 0.6 * f; q.torc = q.torc + (Math.sign(q.torc || 1) * 1.1 - q.torc) * 0.5 * f;
+    // braço de trás abre para trás, contrabalançando a lâmina (golpes de cima: abre para baixo e para trás)
+    const alvoT = q.bF > 2.4 ? -0.6 : -1.45; q.bT = q.bT * (1 - f) + alvoT * f; q.aT = q.aT * (1 - f) + 0.3 * f;
     return q;
   }
   // Movimento em cadeia: o quadril sai na frente, o peito logo depois, o braço em seguida e a lâmina por último.
@@ -273,7 +275,7 @@
       try { const t = P.tronco, q = t.c.getContext('2d').getImageData(0, 0, t.w, t.h).data; let sx = 0, sy = 0, n = 0;
         for (let y = 0; y < t.h * 0.45; y++) for (let i = 0; i < t.w; i++) { const k = (y * t.w + i) * 4; if (q[k + 3] > 150 && q[k] > 150 && q[k + 1] > 95 && q[k + 2] < 90) { sx += i; sy += y; n++; } }
         t.ombro = n > 30 ? { fx: sx / n / t.w, fy: sy / n / t.h } : null; } catch (e) { /* sem acesso aos pixels */ }
-      for (const k of ['braco', 'ante', 'coxa', 'canela', 'pe']) P[k + 'T'] = Object.assign(escurece(P[k], 0.5), { larg: P[k].larg, centro: P[k].centro });
+      for (const k of ['braco', 'ante', 'coxa', 'canela', 'pe']) P[k + 'T'] = Object.assign(escurece(P[k], 0.32), { larg: P[k].larg, centro: P[k].centro });
       return P;
     } catch (e) { return null; }
   }
@@ -330,7 +332,8 @@
         if (e.combo !== ATQ.combo || e.atq < ATQ.u) { ATQ.combo = e.combo; ATQ.var = Math.random() < 0.5; } // golpe novo: sorteia a variação
         ATQ.u = e.atq; const i = e.combo % GOLPES.length, ch = ATQ.var && VARIANTES[i] ? VARIANTES[i] : GOLPES[i];
         const r = ritmo(ch, e.atq); ATQ.fase = r.fase; ATQ.f = r.f;
-        alvo = exagera(amostraEmCadeia(ch, r.uu), r.f); k = r.fase === 'corte' ? 160 : r.fase === 'hold' ? 70 : r.fase === 'volta' ? 22 : 40;
+        alvo = exagera(amostraEmCadeia(ch, r.uu), r.f);
+        if (r.fase === 'prep') { const k2 = suave(e.atq / 0.3); alvo = Object.assign({}, alvo, { bT: alvo.bT * (1 - k2) + 0.75 * k2, aT: alvo.aT * (1 - k2) + 1.0 * k2 }); } // no preparo, o braço de trás vem à frente k = r.fase === 'corte' ? 160 : r.fase === 'hold' ? 70 : r.fase === 'volta' ? 22 : 40;
       }
       else if (e.dash) { alvo = INVESTIDA; k = 30; }
       else if (e.ferido) { alvo = FERIDO; k = 22; }
@@ -397,10 +400,18 @@
       const hp = pe.h * k;
       cx.save(); cx.translate(T[0], T[1]); cx.rotate(ang * 0.3); cx.drawImage(pe.c, -pe.centro * w, -hp * 0.3, w, hp); cx.restore();
     }
+    // Dedos fechados em volta do cabo (desenhados por cima da mão), para a espada parecer segura e não colada.
+    function pega(cx, m, ang) {
+      cx.save(); cx.translate(m[0], m[1]); cx.rotate(Math.atan2(Math.cos(ang), Math.sin(ang)));
+      cx.fillStyle = '#16110d'; for (let k = 0; k < 3; k++) { cx.beginPath(); cx.ellipse(-2.6 + k * 2.1, 0, 1.25, 3.3, 0, 0, 7); cx.fill(); }
+      cx.strokeStyle = 'rgba(232,181,60,.55)'; cx.lineWidth = 0.6; for (let k = 0; k < 3; k++) { cx.beginPath(); cx.arc(-2.6 + k * 2.1, -2.2, 1, Math.PI, 0); cx.stroke(); }
+      cx.fillStyle = '#21180f'; cx.beginPath(); cx.ellipse(1.4, -2.6, 2.4, 1.1, 0.3, 0, 7); cx.fill(); // polegar por cima
+      cx.restore();
+    }
     function desenhaPintado(cx) {
       const P = pecas; cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high';
       // larguras de herói (proporção de 7 a 8 cabeças): braço 11, antebraço 9,5, coxa 13; a canela leva a bota, então mantém o desenho
-      pecaOsso(cx, P.bracoT, J.oT, J.cT, 0.2, 11); pecaOsso(cx, P.anteT, J.cT, J.mT, 0.14, 9.5);
+      pecaOsso(cx, P.bracoT, J.oT, J.cT, 0.2, 11.5); pecaOsso(cx, P.anteT, J.cT, J.mT, 0.16, 10.5);
       pecaOsso(cx, P.coxaT, J.Q, J.jT, 0.18, 13); bota(cx, P.canelaT, P.peT, J.jT, J.tT);
       // pescoço e cabeça antes do tronco: a gola do tronco pintado cobre a emenda do pescoço
       membroS(cx, J.baseP, J.pesc, 6.2, 5.6, P.pele || '#6b4a3a', false);
@@ -419,6 +430,7 @@
       // antebraço e espada
       { const a = J.aEsp, comp = LAMINA + 10, h = Math.min(9, P.espada.h * comp / P.espada.w); cx.save(); cx.translate(J.mF[0], J.mF[1]); cx.rotate(Math.atan2(Math.cos(a), Math.sin(a))); cx.globalAlpha *= laminaVisivel(); cx.shadowColor = vis.cor; cx.shadowBlur = 10; cx.drawImage(P.espada.c, -comp * 0.16, -h / 2, comp, h); cx.restore(); }
       pecaOsso(cx, P.ante, J.cF, J.mF, 0.14, 9.5);
+      pega(cx, J.mF, J.aEsp);
     }
     const hex = c => { const m = /^#?([0-9a-f]{6})/i.exec(c || ''); if (!m) return [128, 128, 128]; const n = parseInt(m[1], 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
     const tom = (c, f) => { const [r, g, b] = hex(c), m = v => Math.round(f >= 0 ? v + (255 - v) * f : v * (1 + f)); return `rgb(${m(r)},${m(g)},${m(b)})`; };
@@ -705,6 +717,7 @@
         for (let i = N - 1; i >= 0; i--) cx.lineTo(dir[i][0], dir[i][1]);
         cx.closePath();
       };
+      if (pecas && pecas.capa && !FANT) { capaPintada(cx); return; }
       // forro (aparece do lado de dentro, deslocado)
       cx.save(); cx.translate(-TR.d * 2.5 * TR.s, 1.5 * TR.s); borda(); cx.fillStyle = tom(capaCor, -0.72); cx.fill(); cx.restore();
       const g = cx.createLinearGradient(capa[0].x, capa[0].y, capa[N - 1].x, capa[N - 1].y); g.addColorStop(0, tom(capaCor, -0.7)); g.addColorStop(0.3, capaCor); g.addColorStop(1, tom(capaCor, -0.25));
@@ -715,6 +728,22 @@
       cx.restore();
       // friso de luz na borda externa
       cx.strokeStyle = vis.brilho + 'aa'; cx.lineWidth = 1.3 * TR.s; cx.beginPath(); cx.moveTo(esq[1][0], esq[1][1]); for (let i = 2; i < N; i++) cx.lineTo(esq[i][0], esq[i][1]); cx.stroke();
+    }
+
+    // Capa pintada pela IA: a imagem é fatiada na vertical e cada faixa vai presa a um segmento da corrente da capa,
+    // então a pintura dobra e balança com a física (e não fica dura como uma figura).
+    function capaPintada(cx) {
+      const P = pecas.capa, N = capa.length, W = 36 * TR.s, comp = (N - 1) * 7.8 * TR.s, esc = Math.max(1, comp / (P.h * W / P.w));
+      cx.save(); cx.imageSmoothingQuality = 'high';
+      for (let i = 0; i < N - 1; i++) {
+        const a = capa[i], b = capa[i + 1], dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1;
+        const sy = P.h * i / (N - 1), sh = P.h / (N - 1);
+        cx.save(); cx.translate(a.x, a.y); cx.rotate(Math.atan2(dy, dx) - Math.PI / 2); if (TR.d < 0) cx.scale(-1, 1);
+        const sobra = Math.min(sh * 0.6, P.h - sy - sh); cx.drawImage(P.c, 0, Math.max(0, sy - sh * 0.3), P.w, sh * 1.3 + Math.max(0, sobra), -W / 2, -l * 0.35, W, l * 1.75); // faixas sobrepostas: a capa não se parte nas dobras
+        cx.restore();
+      }
+      cx.restore();
+      void esc;
     }
 
     return { atualiza, desenha, desenhaRastro, pronto: () => !!op.corpo };
