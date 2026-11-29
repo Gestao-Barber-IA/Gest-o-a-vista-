@@ -10,11 +10,14 @@ const cors = {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-export const PROMPT = "Turn the person in this photo into a stylized hero portrait for a dark fantasy action game. " +
-  "Keep the face clearly recognizable: same face shape, skin tone, hairstyle, beard and expression traits. " +
-  "Digital painted illustration, bust portrait, confident heroic look, wearing dark armor with golden barber-themed details " +
-  "(subtle razor and scissors engravings) and a flowing crimson cape collar. Moody background with night fog, teal glow and moonlight. " +
-  "Rich contrast, cinematic rim light. No text, no letters, no logos, no watermark. Square composition, face centered.";
+export const PROMPT = "Turn the person in this photo into the heroic main character of a bright, epic fantasy adventure game. " +
+  "Keep the face clearly recognizable: same face shape, skin tone, hairstyle, beard and natural smile or expression. " +
+  "Outfit inspired by the barbershop uniform (black shirt, black vest, golden tie, black leather gloves): a sleek black armored vest " +
+  "with polished gold trim, a golden sash or emblem on the chest in place of the tie, black leather gauntlets, a small golden crown emblem " +
+  "on the chest or shoulder, and a short heroic cape. Confident, friendly, victorious look, bust or half-body portrait facing the viewer. " +
+  "Bright heroic atmosphere: sunrise sky with warm golden light, sun rays, soft clouds, golden sparkles in the air, city rooftops far below. " +
+  "Polished colorful painted illustration like a premium mobile RPG hero splash art, vibrant but natural colors, clean details. " +
+  "Not dark, not gloomy, no night, no horror. No text, no letters, no logos, no watermark. Square composition, face centered.";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
