@@ -235,8 +235,8 @@
   Cloud.game = {
     list: async () => RES(await c.from('game_perfis').select('*').eq('company_id', Cloud.companyId)) || [],
     save: async row => RES(await c.from('game_perfis').upsert({ ...row, company_id: Cloud.companyId }).select().single()),
-    avatar: async barberId => {
-      const { data, error } = await c.functions.invoke('game-avatar', { body: { company_id: Cloud.companyId, barber_id: barberId } });
+    avatar: async (barberId, tier) => {
+      const { data, error } = await c.functions.invoke('game-avatar', { body: { company_id: Cloud.companyId, barber_id: barberId, tier } });
       if (error) { let m = error.message; try { const j = await error.context.json(); if (j && j.erro) m = j.erro; } catch (e) { /* sem corpo */ } throw new Error(m); }
       if (data && data.erro) throw new Error(data.erro);
       return data;
