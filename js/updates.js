@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-11-29-heroi-video', date: '2026-11-29', title: 'Lendas da Navalha: herói em vídeo', items: [
+    ['novo', 'O herói pode ganhar vídeos animados de verdade (IA de vídeo): parado, ele respira com a capa e o cabelo ao vento; ao tocar, dá o golpe e comemora. Em Game › Avatares (botão 🎬) ou pelo próprio profissional no palco dele.'],
+  ] },
   { id: '2026-11-29-heroi-corpo', date: '2026-11-29', title: 'Lendas da Navalha: herói de corpo inteiro e animado', items: [
     ['novo', 'O herói agora é uma ilustração de corpo inteiro em estilo anime, com o uniforme da casa, animada no palco do jogo (respira, a capa balança, toque nele para golpear) e lutando nas fases.'],
     ['novo', 'O visual muda com o nível: Guardião Azul (nível 1), Tempestade Violeta (nível 5) e Chama Dourada (nível 8). Ao subir de faixa, o próprio profissional cria o novo visual (com a autorização marcada pelo gestor).'],
