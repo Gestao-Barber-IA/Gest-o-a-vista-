@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   // Medidas (unidades do mundo; o herói tem ~112 de altura)
-  const L = { coxa: 25, canela: 24, tronco: 31, pesc: 4, braco: 18, ante: 17, cab: 27 };
+  const L = { coxa: 25, canela: 24, tronco: 31, pesc: 4, braco: 18, ante: 17, cab: 30 };
   // Ângulos: braços/pernas 0 = para baixo, π/2 = para a frente, π = para cima, -π/2 = para trás.
   // aF/aT = dobra do cotovelo (para a frente); jF/jT = dobra do joelho (para trás); esp = punho (espada).
   const BASE = { x: 0, y: 0, tronco: 0.08, cabeca: -0.04, bF: 0.35, aF: 0.95, esp: 0.9, bT: -0.1, aT: 0.6, pF: 0.3, jF: 0.35, pT: -0.25, jT: 0.3 };
@@ -62,7 +62,8 @@
     bT: 0.75 * Math.sin(f), aT: 1.1,
   });
 
-  // Recorta a cabeça do avatar de corpo inteiro (fundo transparente) pelo contorno.
+  // Recorta a cabeça do avatar de corpo inteiro (fundo transparente): procura o rosto pela cor de pele
+  // (maior mancha de pele na parte de cima da figura), para não confundir com chamas, auras ou armas.
   function recortaCabeca(im) {
     if (!im || !im.width) return null;
     try {
@@ -72,12 +73,35 @@
       for (let y = 0; y < sh; y++) for (let i = 0; i < sw; i++) if (d[(y * sw + i) * 4 + 3] > 120) conta[y]++;
       let topo = conta.findIndex(n => n >= 3), base = sh - 1; while (base > 0 && conta[base] < 3) base--;
       if (topo < 0 || base - topo < 40) return null;
-      const Hf = base - topo; let sx = 0, n = 0;
-      for (let y = topo; y < topo + Hf * 0.09; y++) for (let i = 0; i < sw; i++) if (d[(y * sw + i) * 4 + 3] > 120) { sx += i; n++; }
-      const meio = sx / Math.max(1, n), lado = Hf * 0.17, alto = Hf * 0.15, y0 = topo - Hf * 0.012, f = im.width / sw;
+      const Hf = base - topo, ate = Math.min(sh, Math.round(topo + Hf * 0.4));
+      const pele = (r, g, b) => r > 60 && r > g && g > b && r - b > 22 && b / r > 0.28 && g / r > 0.45 && g / r < 0.88;
+      const m = new Uint8Array(sw * sh);
+      for (let y = topo; y < ate; y++) for (let i = 0; i < sw; i++) { const k = (y * sw + i) * 4; if (d[k + 3] > 200 && pele(d[k], d[k + 1], d[k + 2])) m[y * sw + i] = 1; }
+      // maior mancha conectada
+      let melhor = null; const pilha = [];
+      for (let y = topo; y < ate; y++) for (let i = 0; i < sw; i++) {
+        if (m[y * sw + i] !== 1) continue;
+        let n = 0, x0 = i, x1 = i, y0 = y, y1 = y, sx = 0; pilha.push(y * sw + i); m[y * sw + i] = 2;
+        while (pilha.length) {
+          const q = pilha.pop(), qy = (q / sw) | 0, qx = q - qy * sw; n++; sx += qx;
+          if (qx < x0) x0 = qx; if (qx > x1) x1 = qx; if (qy < y0) y0 = qy; if (qy > y1) y1 = qy;
+          for (const v of [q - 1, q + 1, q - sw, q + sw]) if (v >= 0 && v < m.length && m[v] === 1) { m[v] = 2; pilha.push(v); }
+        }
+        // rosto: mancha mais alta entre as grandes (mãos costumam ficar mais abaixo)
+        const nota = n * (1.4 - (y0 - topo) / Hf);
+        if (n >= 25 && (!melhor || nota > melhor.nota)) melhor = { n, x0, x1, y0, y1, cx: sx / n, nota };
+      }
+      let meio, lado, alto, y0;
+      if (melhor) { const t = Math.max(melhor.x1 - melhor.x0, melhor.y1 - melhor.y0); lado = Math.max(t * 2.1, Hf * 0.12); meio = melhor.cx; y0 = melhor.y0 - lado * 0.4; alto = lado * 0.98; }
+      else {
+        let sx = 0, n = 0; for (let y = topo; y < topo + Hf * 0.09; y++) for (let i = 0; i < sw; i++) if (d[(y * sw + i) * 4 + 3] > 120) { sx += i; n++; }
+        meio = sx / Math.max(1, n); lado = Hf * 0.17; alto = Hf * 0.15; y0 = topo - Hf * 0.012;
+      }
+      const f = im.width / sw;
       const out = document.createElement('canvas'); out.width = 160; out.height = Math.round(160 * alto / lado); const o = out.getContext('2d');
+      if (melhor) { o.beginPath(); o.ellipse(out.width / 2, out.height * 0.47, out.width * 0.4, out.height * 0.52, 0, 0, 7); o.clip(); } // tira chamas/armas em volta
       o.drawImage(im, (meio - lado / 2) * f, y0 * f, lado * f, alto * f, 0, 0, out.width, out.height);
-      o.globalCompositeOperation = 'destination-out'; const g = o.createLinearGradient(0, out.height * 0.78, 0, out.height); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,1)'); o.fillStyle = g; o.fillRect(0, 0, out.width, out.height);
+      o.globalCompositeOperation = 'destination-out'; const g = o.createLinearGradient(0, out.height * 0.8, 0, out.height); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,1)'); o.fillStyle = g; o.fillRect(0, 0, out.width, out.height);
       return { c: out, ar: out.height / out.width };
     } catch (e) { return null; }
   }
@@ -315,5 +339,5 @@
     return { atualiza, desenha, desenhaRastro, pronto: () => !!op.corpo };
   }
 
-  window.HeroiRig = { criar, GOLPES };
+  window.HeroiRig = { criar, GOLPES, recortaCabeca };
 })();
