@@ -2,6 +2,12 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-11-29-game', date: '2026-11-29', title: 'Lendas da Navalha: o game da equipe', items: [
+    ['novo', 'Nova aba Lendas da Navalha (menu GP · Gestão de pessoas): cada profissional tem um herói que evolui com o trabalho real. Faturamento vira moedas, meta batida vira gemas, atendimentos viram XP e os clientes do dia viram energia para jogar.'],
+    ['novo', 'Loja de armas, armaduras e capas, habilidades liberadas pelo nível, mapa de fases por mês com baús e um chefão que só abre com a meta do mês batida, e ranking de poder da equipe.'],
+    ['novo', 'Fases de ação no celular (deite a tela): ande, ataque, pule, use as habilidades e ganhe estrelas e gemas.'],
+    ['novo', 'Avatar ilustrado por IA a partir da foto do profissional (Game › Avatares, só o gestor, com a autorização de cada um).'],
+  ] },
   { id: '2026-11-28-feedback-lid', date: '2026-11-28', title: 'Atendente IA responde o feedback de quem já conversou no dia', items: [
     ['correcao', 'Cliente que já tinha conversado com a barbearia no mesmo dia e depois respondeu o pedido de feedback (ou outra mensagem automática) ficava sem resposta da atendente. Agora ela junta as conversas e responde com o link de avaliação.'],
   ] },
