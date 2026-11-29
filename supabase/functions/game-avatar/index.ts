@@ -38,7 +38,10 @@ Deno.serve(async (req) => {
     const bid = String(b.barber_id || "").slice(0, 60), cid = prof.company_id, tier = Math.max(1, Math.min(3, Number(b.tier) || 1));
     const gestor = prof.role === "gestor";
     if (!gestor && prof.barber_id !== bid) return json({ erro: "Você só pode criar o seu próprio herói." }, 403);
-    const { data: barber } = await db.from("barbers").select("id, name, photo").eq("company_id", cid).eq("id", bid).maybeSingle();
+    // Herói do dono: só o gestor; a foto é a que ele enviou no jogo (game_perfis.foto_url).
+    let barber: any = null;
+    if (bid === "dono") { if (!gestor) return json({ erro: "Só o gestor tem o herói do dono." }, 403); const { data: d } = await db.from("game_perfis").select("foto_url, nome").eq("company_id", cid).eq("barber_id", "dono").maybeSingle(); barber = { id: "dono", name: d?.nome || "Dono", photo: d?.foto_url || null }; }
+    else ({ data: barber } = await db.from("barbers").select("id, name, photo").eq("company_id", cid).eq("id", bid).maybeSingle());
     if (!barber) return json({ erro: "Profissional não encontrado." }, 404);
     if (!barber.photo) return json({ erro: "Coloque uma foto no cadastro do profissional antes." }, 400);
     const { data: gp } = await db.from("game_perfis").select("avatar_ok, avatar_corpo").eq("company_id", cid).eq("barber_id", bid).maybeSingle();

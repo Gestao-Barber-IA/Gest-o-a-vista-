@@ -57,3 +57,6 @@ begin
   new.atualizado := now();
   return new;
 end $$;
+-- Herói do dono (barber_id = 'dono'): o gestor também joga, com a foto dele; fica fora do ranking e dos relatórios.
+alter table public.game_perfis add column if not exists foto_url text;
+alter table public.game_perfis add column if not exists nome text;
