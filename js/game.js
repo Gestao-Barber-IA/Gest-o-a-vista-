@@ -782,11 +782,12 @@
         for (let k = -8; k < 14; k++) { const yy = py + ((k * 16 * s + t * 30 * s) % (ph + 64 * s)) - 32 * s; cx.fillStyle = k % 2 ? '#c8202a' : '#1f4fa8'; cx.beginPath(); cx.moveTo(px - pw / 2, yy); cx.lineTo(px + pw / 2, yy - 14 * s); cx.lineTo(px + pw / 2, yy - 8 * s); cx.lineTo(px - pw / 2, yy + 6 * s); cx.fill(); }
         cx.restore(); cx.fillStyle = '#c9a227'; cx.fillRect(px - pw / 2 - 3 * s, py - 8 * s, pw + 6 * s, 8 * s); cx.fillRect(px - pw / 2 - 3 * s, py + ph, pw + 6 * s, 8 * s); }
       // logo da barbearia aceso na parede (moldura dourada com brilho)
-      { const lx = W * 0.5, ly = chao * 0.3, r = Math.min(62 * s, H * 0.17);
+      { const lx = W * 0.5, ly = H > W ? chao * 0.5 : chao * 0.3, r = Math.min(62 * s, H > W ? W * 0.17 : H * 0.17); // em pé, o logo desce para não ficar sob o placar
         const halo = cx.createRadialGradient(lx, ly, r * 0.6, lx, ly, r * 2.2); halo.addColorStop(0, 'rgba(232,181,60,.35)'); halo.addColorStop(1, 'rgba(232,181,60,0)'); cx.fillStyle = halo; cx.fillRect(lx - r * 2.3, ly - r * 2.3, r * 4.6, r * 4.6);
-        cx.save(); cx.beginPath(); cx.arc(lx, ly, r, 0, 7); cx.clip(); cx.fillStyle = '#0b0b0b'; cx.fillRect(lx - r, ly - r, 2 * r, 2 * r); if (logo) cx.drawImage(logo, lx - r, ly - r, 2 * r, 2 * r); cx.restore();
+        cx.save(); cx.beginPath(); cx.arc(lx, ly, r, 0, 7); cx.clip(); cx.fillStyle = '#0b0b0b'; cx.fillRect(lx - r, ly - r, 2 * r, 2 * r);
+        if (logo) { const q = r * 1.42, k = Math.min(q / logo.width, q / logo.height), lw = logo.width * k, lh = logo.height * k; cx.drawImage(logo, lx - lw / 2, ly - lh / 2, lw, lh); } cx.restore(); // logo inteiro dentro do círculo
         cx.strokeStyle = '#e8b53c'; cx.lineWidth = 3 * s; cx.shadowColor = '#ffcf6b'; cx.shadowBlur = 14; cx.beginPath(); cx.arc(lx, ly, r + 2 * s, 0, 7); cx.stroke(); cx.shadowBlur = 0;
-        if (o.nomeCasa) { cx.font = `800 ${Math.round(14 * s)}px Archivo, sans-serif`; cx.textAlign = 'center'; cx.fillStyle = '#f2d48a'; cx.shadowColor = '#ffb84a'; cx.shadowBlur = 10; cx.fillText(o.nomeCasa.toUpperCase(), lx, ly + r + 22 * s); cx.shadowBlur = 0; } }
+        if (o.nomeCasa && !logo) { cx.font = `800 ${Math.round(14 * s)}px Archivo, sans-serif`; cx.textAlign = 'center'; cx.fillStyle = '#f2d48a'; cx.shadowColor = '#ffb84a'; cx.shadowBlur = 10; cx.fillText(o.nomeCasa.toUpperCase(), lx, ly + r + 22 * s); cx.shadowBlur = 0; } }
       // piso xadrez em perspectiva com reflexo
       const fg = cx.createLinearGradient(0, chao, 0, H); fg.addColorStop(0, '#1c1c1e'); fg.addColorStop(1, '#070708'); cx.fillStyle = fg; cx.fillRect(0, chao, W, H - chao);
       for (let r = 0; r < 7; r++) {
