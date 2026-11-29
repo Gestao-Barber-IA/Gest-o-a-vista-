@@ -148,6 +148,8 @@
       </div>
       <div class="lg-msg" hidden></div>`;
     document.body.appendChild(raiz); document.body.classList.add('lg-aberto');
+    const S = window.Som || null, som = (k, ...a) => { try { if (S && S[k]) S[k](...a); } catch (e) { /* sem som */ } };
+    som('liga'); som('musica'); raiz.addEventListener('pointerdown', () => som('liga'), { passive: true });
     // Sem zoom durante a fase (no iPhone, dois toques rápidos no mesmo botão ampliam a página).
     const vp = document.querySelector('meta[name="viewport"]'), vpAntes = vp ? vp.getAttribute('content') : null;
     if (vp) vp.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
@@ -190,7 +192,7 @@
       bruto: { vida: 150, dano: 16, vel: 48, alc: 70, r: 44, pesado: true },
     };
     const novo = (t, x) => { const b = TIPOS[t], vida = Math.round(b.vida * dif); return { t, x, y: 0, vida, vidaMax: vida, dano: Math.round(b.dano * dif), vel: b.vel, alc: b.alc, r: b.r, voa: !!b.voa, longe: !!b.longe, pesado: !!b.pesado, cd: 1 + Math.random(), golpe: 0, golpeDur: 0, dir: -1, hit: 0, acordado: false, fase: Math.random() * 6 }; };
-    if (chefao) { const v = Math.round(480 * dif); inimigos.push({ t: 'chefe', x: 950, y: 0, vida: v, vidaMax: v, dano: Math.round(15 * dif), vel: 62, alc: 100, r: 62, cd: 2, golpe: 0, golpeDur: 0, dir: -1, hit: 0, acordado: true, fase: 0, pesado: true }); for (let i = 0; i < 2 + mundoI; i++) inimigos.push(novo(i % 2 ? 'arqueiro' : 'piolho', 600 + i * 220)); }
+    if (chefao) { const v = Math.round(480 * dif); inimigos.push({ t: 'chefe', x: 950, y: 0, vida: v, vidaMax: v, dano: Math.round(15 * dif), vel: 62, alc: 100, r: 62, cd: 2, golpe: 0, golpeDur: 0, dir: -1, hit: 0, acordado: true, fase: 0, pesado: true }); for (let i = 0; i < 2 + mundoI; i++) inimigos.push(novo(i % 2 ? 'arqueiro' : 'piolho', 600 + i * 220));  setTimeout(() => som('chefe'), 700); }
     else {
       const n = Math.round(8 + 2 * fase + 3 * mundoI);
       for (let i = 0; i < n; i++) {
@@ -211,8 +213,8 @@
       if (k === 'esq' || k === 'dir') { tecla[k] = v; return; }
       if (!v) return;
       if (k === 'atq') atacar();
-      else if (k === 'pulo' && (heroi.noChao || heroi.pulos < 2)) { heroi.vy = heroi.noChao ? -560 : -500; if (!heroi.noChao) heroi.gira = 0.45; heroi.noChao = false; heroi.pulos++; poeira(heroi.x, 6); }
-      else if (k === 'dash' && heroi.dashRec <= 0) { heroi.dash = 0.2; heroi.dashRec = 0.8; heroi.inv = 0.28; tremor = Math.max(tremor, 3); }
+      else if (k === 'pulo' && (heroi.noChao || heroi.pulos < 2)) { heroi.vy = heroi.noChao ? -560 : -500; if (!heroi.noChao) heroi.gira = 0.45; heroi.noChao = false; heroi.pulos++; poeira(heroi.x, 6); som('pulo'); }
+      else if (k === 'dash' && heroi.dashRec <= 0) { heroi.dash = 0.2; heroi.dashRec = 0.8; heroi.inv = 0.28; tremor = Math.max(tremor, 3); som('investida'); }
       else if (k[0] === 'h') habilidade(Number(k[1]));
     };
     raiz.querySelectorAll('[data-k]').forEach(b => {
@@ -228,11 +230,12 @@
     const msg = raiz.querySelector('.lg-msg');
     function alternaPausa() {
       if (fim) return; pausa = !pausa;
-      if (pausa) { msg.hidden = false; msg.innerHTML = `<div class="lg-caixa"><h3>Pausado</h3><p>${esc(o.titulo)}</p><div class="lg-bts"><button type="button" data-a="voltar">Continuar</button><button type="button" data-a="sair" class="lg-sec">Sair da fase</button></div></div>`; }
+      if (pausa) { msg.hidden = false; msg.innerHTML = `<div class="lg-caixa"><h3>Pausado</h3><p>${esc(o.titulo)}</p><div class="lg-bts"><button type="button" data-a="voltar">Continuar</button><button type="button" data-a="sair" class="lg-sec">Sair da fase</button><button type="button" data-a="som" class="lg-sec">${S && S.mudo() ? '🔇 Som desligado' : '🔊 Som ligado'}</button></div></div>`; }
       else { msg.hidden = true; ultimo = performance.now(); }
     }
     msg.addEventListener('click', e => {
       const a = e.target.closest('[data-a]'); if (!a) return;
+      if (a.dataset.a === 'som') { if (S) { S.mudo(!S.mudo()); if (!S.mudo()) { S.liga(); } a.textContent = S.mudo() ? '🔇 Som desligado' : '🔊 Som ligado'; } return; }
       if (a.dataset.a === 'voltar') alternaPausa(); else if (a.dataset.a === 'sair') { if (!fim) terminar(false, true); else fechar(); }
       else if (a.dataset.a === 'prox') { fechar(); o.proxima && o.proxima(); } else if (a.dataset.a === 'mapa') fechar();
       else if (a.dataset.a === 'nivel') mostraNivel();
@@ -260,11 +263,11 @@
       impactos.push({ x: e.x - empurra * e.r * 0.3, y: iy, t: 0, forte: c || forte, rot: Math.random() * 3 });
       for (let k = 0; k < (c || forte ? 12 : 7); k++) { const a = rnd(-1.2, 1.2) + (empurra > 0 ? 0 : Math.PI); parts.push({ x: e.x - empurra * e.r * 0.3, y: iy, vx: Math.cos(a) * rnd(380, 760), vy: Math.sin(a) * rnd(380, 760) - 120, v: rnd(0.12, 0.26), c: k % 3 ? '#fff6d0' : vis.brilho, r: 1.6, faisca: true }); }
       heroi.furia = Math.min(100, heroi.furia + 4); hits++; hitsAte = 1.8; melhorCombo = Math.max(melhorCombo, hits);
-      impacto(c || forte);
+      impacto(c || forte); som('acerto', c, forte || e.pesado);
       if (e.vida <= 0) morreu(e, empurra);
     }
     function morreu(e, empurra) {
-      e.morto = true; mortos++; heroi.furia = Math.min(100, heroi.furia + 8);
+      e.morto = true; mortos++; som('morte', e.pesado || e.t === 'chefe'); heroi.furia = Math.min(100, heroi.furia + 8);
       e.voo = { vx: (empurra || 1) * rnd(320, 560) * (e.pesado ? 0.5 : 1), vy: -rnd(320, 520) * (e.pesado ? 0.6 : 1), rot: 0, vr: rnd(-12, 12), t: 0 };
       tinta(e.x, e.y - e.r, 22, 460, ['#08080a', '#9b0f14', '#f4f4f4', '#39ffb0']);
       const n = e.t === 'chefe' ? 12 : e.pesado ? 4 : 1 + Math.floor(Math.random() * 3);
@@ -297,14 +300,14 @@
       const base = eq.arma.forma === 'foice' ? 118 : eq.arma.forma === 'maquina' ? 104 : 92;
       if (!heroi.noChao && rig) {
         if (heroi.aereo > 0 || heroi.aereos >= 2) return;
-        heroi.aereos++; heroi.aereo = heroi.aereoDur = 0.7; heroi.vy = Math.min(heroi.vy, -300); heroi.atq = 0; heroi.desl = heroi.dir * 260;
+        som('redemoinho'); heroi.aereos++; heroi.aereo = heroi.aereoDur = 0.7; heroi.vy = Math.min(heroi.vy, -300); heroi.atq = 0; heroi.desl = heroi.dir * 260;
         acerta(120, 1, false, true);
         heroi.agenda.push({ t: 0.22, f: () => acerta(120, 1, false, true) }, { t: 0.44, f: () => acerta(130, 1.3, true, true) });
         return;
       }
       if (heroi.atq > heroi.atqDur * 0.45) return;
       if (heroi.dash > 0 && rig) { // investida + estocada
-        heroi.combo = 3; heroi.comboAte = 0.8; heroi.atqDur = heroi.atq = 0.4; heroi.desl = heroi.dir * 700;
+        heroi.combo = 3; heroi.comboAte = 0.8; heroi.atqDur = heroi.atq = 0.4; heroi.desl = heroi.dir * 700; som('corte', true);
         cortes.push({ x: heroi.x + heroi.dir * 30, y: heroi.y - HH * 0.5, dir: heroi.dir, R: base + 70, t: 0, dur: 0.24, estocada: true });
         acerta(base + 70, 1.6, true); return;
       }
@@ -314,6 +317,7 @@
       heroi.atqDur = rig ? G.dur : anim.golpe ? (heroi.combo === 2 ? 0.5 : 0.42) : (heroi.combo === 2 ? 0.38 : 0.28); heroi.atq = heroi.atqDur;
       const alc = base + G.alc;
       const corta = () => {
+        som('corte', !!G.pesado);
         if (rig) heroi.desl = heroi.dir * G.avanco * 11; else heroi.x += heroi.dir * G.avanco; // desliza e freia
         if (!rig || G.corte.circulo || G.corte.estocada) cortes.push(Object.assign({ x: heroi.x + heroi.dir * 30, y: heroi.y - HH * 0.5, dir: heroi.dir, R: alc, t: 0 }, G.corte));
         acerta(alc + (rig ? 14 : 0), G.mult, !!G.pesado, !!G.roda);
@@ -327,19 +331,19 @@
       const h = HABILIDADES[i]; if (!h || o.nivel < h.nivel || heroi.rec[i] > 0) return;
       if (h.id === 'furia') {
         if (heroi.furia < 100) { textos.push({ x: heroi.x, y: heroi.y - 140, t: 'Fúria incompleta', c: '#9aa', v: 0.8 }); return; }
-        heroi.furia = 0; clarao = 1; congela = 0.16; tremor = 18;
+        heroi.furia = 0; clarao = 1; congela = 0.16; tremor = 18; som('furia');
         cortes.push({ x: heroi.x + heroi.dir * 120, y: heroi.y - HH * 0.6, dir: heroi.dir, R: 300, t: 0, dur: 0.45, grande: true, lua: true });
         for (const e of inimigos) if (!e.morto && Math.abs(e.x - heroi.x) < 520) dano(e, A.atq * 6, Math.sign(e.x - heroi.x) || 1, true);
         textos.push({ x: heroi.x, y: heroi.y - 160, t: 'FÚRIA DO DEGRADÊ!', c: vis.brilho, v: 1.3, g: true }); return;
       }
-      heroi.rec[i] = h.recarga;
+      heroi.rec[i] = h.recarga; som('habilidade');
       if (h.id === 'giro') { heroi.giro = 0.5; cortes.push({ x: heroi.x, y: heroi.y - HH * 0.5, dir: 1, R: 150, t: 0, dur: 0.5, circulo: true }); for (const e of inimigos) if (!e.morto && Math.abs(e.x - heroi.x) < 160 && Math.abs((e.voa ? -100 : e.y) - heroi.y) < 140) dano(e, A.atq * 2.2, Math.sign(e.x - heroi.x) || 1, true); }
       else if (h.id === 'rajada') for (let k = 0; k < 3; k++) tiros.push({ x: heroi.x + heroi.dir * 30, y: heroi.y - 58 - k * 16 + 16, vx: heroi.dir * (620 + k * 50), v: 1.1, d: A.atq * 1.4 });
       else if (h.id === 'toalha') { const c = Math.round(heroi.vidaMax * 0.35); heroi.vida = Math.min(heroi.vidaMax, heroi.vida + c); textos.push({ x: heroi.x, y: heroi.y - 140, t: '+' + c, c: '#5dff9a', v: 1 }); for (let k = 0; k < 28; k++) parts.push({ x: heroi.x + rnd(-40, 40), y: heroi.y - rnd(0, 110), vx: 0, vy: -90, v: 0.9, c: '#f4f4f4', r: 3 }); }
     }
     function feriu(d, dir) {
       if (heroi.inv > 0 || fim) return;
-      heroi.vida -= d; heroi.inv = 0.6; heroi.x += dir * 46; vinheta = 1; tremor = Math.max(tremor, 8);
+      som('dano'); heroi.vida -= d; heroi.inv = 0.6; heroi.x += dir * 46; vinheta = 1; tremor = Math.max(tremor, 8);
       textos.push({ x: heroi.x, y: heroi.y - 130, t: '-' + d, c: '#ff3030', v: 0.8, g: true });
       tinta(heroi.x, heroi.y - 60, 8, 260, ['#9b0f14', '#08080a']);
       if (heroi.vida <= 0) { heroi.vida = 0; terminar(false); }
@@ -357,7 +361,7 @@
       if (heroi.dash > 0 || (mv && !heroi.noChao)) { heroi.rastro.push({ x: heroi.x, y: heroi.y, t: 0.22, dir: heroi.dir }); }
       heroi.x = Math.max(40, Math.min(COMP + 60, heroi.x));
       const antesChao = heroi.noChao;
-      heroi.vy += G * dt; heroi.y += heroi.vy * dt; if (heroi.y >= 0) { heroi.y = 0; heroi.vy = 0; heroi.noChao = true; heroi.pulos = 0; heroi.aereos = 0; if (!antesChao) { poeira(heroi.x, 8); if (heroi.aereo > 0) { heroi.aereo = 0; tremor = Math.max(tremor, 6); poeira(heroi.x, 14); } } }
+      heroi.vy += G * dt; heroi.y += heroi.vy * dt; if (heroi.y >= 0) { heroi.y = 0; heroi.vy = 0; heroi.noChao = true; heroi.pulos = 0; heroi.aereos = 0; if (!antesChao) { poeira(heroi.x, 8); som('pouso'); if (heroi.aereo > 0) { heroi.aereo = 0; tremor = Math.max(tremor, 6); poeira(heroi.x, 14); } } }
       for (const k of ['atq', 'comboAte', 'dash', 'dashRec', 'inv', 'giro', 'gira', 'aereo']) heroi[k] = Math.max(0, heroi[k] - dt);
       for (const g of heroi.agenda) { g.t -= dt; if (g.t <= 0 && !g.ok) { g.ok = true; g.f(); } } heroi.agenda = heroi.agenda.filter(g => !g.ok);
       heroi.rec = heroi.rec.map(r => Math.max(0, r - dt)); hitsAte = Math.max(0, hitsAte - dt); if (!hitsAte) hits = 0;
@@ -394,7 +398,7 @@
       for (const s of essencias) {
         s.t += dt;
         if (s.t < 0.45) { s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 1300 * dt; if (s.y > -8) { s.y = -8; s.vy *= -0.45; s.vx *= 0.6; } }
-        else { const ax = heroi.x - s.x, ay = (heroi.y - 55) - s.y, d = Math.hypot(ax, ay) || 1, sp = 420 + s.t * 600; s.x += ax / d * sp * dt; s.y += ay / d * sp * dt; if (d < 24) { s.pegou = true; coletadas++; heroi.furia = Math.min(100, heroi.furia + 2); textos.push({ x: heroi.x + rnd(-14, 14), y: heroi.y - 120, t: '+1', c: '#ffd23f', v: 0.5 }); } }
+        else { const ax = heroi.x - s.x, ay = (heroi.y - 55) - s.y, d = Math.hypot(ax, ay) || 1, sp = 420 + s.t * 600; s.x += ax / d * sp * dt; s.y += ay / d * sp * dt; if (d < 24) { s.pegou = true; coletadas++; if (coletadas % 2) som('moeda'); heroi.furia = Math.min(100, heroi.furia + 2); textos.push({ x: heroi.x + rnd(-14, 14), y: heroi.y - 120, t: '+1', c: '#ffd23f', v: 0.5 }); } }
       }
       for (let i = essencias.length - 1; i >= 0; i--) if (essencias[i].pegou) essencias.splice(i, 1);
       prune(tiros); prune(parts); prune(textos); prune(flechas); prune(manchas);
@@ -718,7 +722,7 @@
     function terminar(venceu, desistiu) {
       if (fim) return; fim = { venceu, sobra: Math.round(tempo) };
       const est = estrelasDe(venceu, fim.sobra);
-      if (venceu) { congela = 0.25; clarao = 0.5; }
+      som('paraMusica'); if (venceu) { congela = 0.25; clarao = 0.5; som('vitoria'); } else som('derrota');
       setTimeout(() => {
         const r = o.aoTerminar ? o.aoTerminar({ venceu, estrelas: est, sobra: fim.sobra, desistiu: !!desistiu }) : null;
         if (desistiu) { fechar(); return; }
@@ -736,6 +740,7 @@
       }, venceu ? 900 : 1000);
     }
     function fechar(silencio) {
+      som('paraMusica');
       cancelAnimationFrame(raf); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('resize', tamanho);
       try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) { /* ok */ }
       raiz.remove(); document.body.classList.remove('lg-aberto'); aberto = null;
