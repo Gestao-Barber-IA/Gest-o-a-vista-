@@ -261,7 +261,7 @@ Deno.serve(async (req) => {
   if (req.method === "GET" && url.searchParams.get("acao") === "lembretes") {
     const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
     const { data: ints, error } = await db.from("integrations")
-      .select("company_id, est_code, api_key, branch_code, pl_sem, oa_on, oa_daily, oa_text, cl_lead_pm, cl_pm_from, in_on, in_daily, in_min, in_beneficio, in_premio, in_text, ig_on, ig_token, rm_pedido, fc_agenda, srv_update_req, srv_update_done, bo_on, bo_hour, bo_phone, bo_sent_on, bo_force, ia_report_phone, ac_status, cf_status, ac_on, ac_limit, ac_daily, ac_days, ac_text, pl_on, pl_chat, pl_daily, pl_days, pl_plans, pl_text, cf_on, cf_hour, cf_second, cf_before, cf_text, cf_text2, fv_on, fv_per, fv_daily, fv_lead, fv_days, fv_text, wa_on, wa_hour, wa_min, wa_text, cl_on, cl_lead, cl_text, cl_reply, cl_numero, fb_on, fb_text, fb_reply, fb_pro_text, wb_on, wb_daily, wb_min_days, wb_max_days, wb_text, wb_gift, wb_gift_done, cl_status, cl_status_at, rt_on, rt_daily, rt_lead, rt_text, tt_on, tt_notify, tt_days, upsell, bd_on, bd_text, ia_on, ia_name, ia_model, ia_hours, ia_pause, ia_notes, ia_report_phone, ia_alert_phone, fb_dono, ia_arts, names, rs_on, rs_dia, rs_hora, rs_sem, rs_teste_req, rs_teste_done").or("wa_on.eq.true,cl_on.eq.true,fb_on.eq.true,wb_on.eq.true,rt_on.eq.true,tt_on.eq.true,bd_on.eq.true,ia_on.eq.true");
+      .select("company_id, est_code, api_key, branch_code, pl_sem, oa_on, oa_daily, oa_text, cl_lead_pm, cl_pm_from, in_on, in_daily, in_min, in_beneficio, in_premio, in_text, ig_on, ig_token, rm_pedido, rv_pedido, fc_agenda, srv_update_req, srv_update_done, bo_on, bo_hour, bo_phone, bo_sent_on, bo_force, ia_report_phone, ac_status, cf_status, ac_on, ac_limit, ac_daily, ac_days, ac_text, pl_on, pl_chat, pl_daily, pl_days, pl_plans, pl_text, cf_on, cf_hour, cf_second, cf_before, cf_text, cf_text2, fv_on, fv_per, fv_daily, fv_lead, fv_days, fv_text, wa_on, wa_hour, wa_min, wa_text, cl_on, cl_lead, cl_text, cl_reply, cl_numero, fb_on, fb_text, fb_reply, fb_pro_text, wb_on, wb_daily, wb_min_days, wb_max_days, wb_text, wb_gift, wb_gift_done, cl_status, cl_status_at, rt_on, rt_daily, rt_lead, rt_text, tt_on, tt_notify, tt_days, upsell, bd_on, bd_text, ia_on, ia_name, ia_model, ia_hours, ia_pause, ia_notes, ia_report_phone, ia_alert_phone, fb_dono, ia_arts, names, rs_on, rs_dia, rs_hora, rs_sem, rs_teste_req, rs_teste_done").or("wa_on.eq.true,cl_on.eq.true,fb_on.eq.true,wb_on.eq.true,rt_on.eq.true,tt_on.eq.true,bd_on.eq.true,ia_on.eq.true");
     if (error) return json({ erro: error.message }, 500);
     const { data: agc } = await db.from("ag_config").select("company_id, ativo");
     const agOn = new Set((agc || []).filter((x: any) => x.ativo).map((x: any) => x.company_id)), agUsa = new Set((agc || []).map((x: any) => x.company_id));
@@ -362,6 +362,8 @@ Deno.serve(async (req) => {
         agendaApp: agOn.has(i.company_id), // web app de agendamento: o servidor manda os códigos e confirmações pelo WhatsApp
         instagram: i.ig_on && i.ig_token && i.ia_on ? { ligado: true } : null, // a atendente IA responde o Direct
         // "Gerar a análise agora" pelo app: rm_pedido = "AAAA-MM@quando" (o "quando" separa um pedido do outro).
+        // Revisão das conversas de um dia (pedido do gestor): rv_pedido = "AAAA-MM-DD@quando".
+        revisao_pedido: /^\d{4}-\d{2}-\d{2}(@|$)/.test(String(i.rv_pedido || "")) ? String(i.rv_pedido) : null,
         mensal_pedido: /^\d{4}-\d{2}(@|$)/.test(String(i.rm_pedido || "")) ? String(i.rm_pedido).slice(0, 7) : null, mensal_pedido_em: String(i.rm_pedido || ""),
         // Botão "Atualizar servidor agora" do app (até o servidor responder com a versão).
         atualizar: !!(i.srv_update_req && (!i.srv_update_done || i.srv_update_done < i.srv_update_req) && Date.now() - new Date(i.srv_update_req).getTime() < 30 * 60000),
@@ -440,6 +442,16 @@ Deno.serve(async (req) => {
       if (!chave) return json({ erro: "Chave inválida." }, 400);
       const notas = (Array.isArray(b.notas) ? b.notas : []).slice(-10).map((n: any) => ({ t: String(n && n.t || "").slice(0, 120), em: String(n && n.em || "").slice(0, 10) })).filter((n: any) => n.t);
       const { error } = await db.from("ia_memorias").upsert({ company_id: b.company_id, chave, nome: String(b.nome || "").slice(0, 60), fone4: String(b.fone4 || "").replace(/\D/g, "").slice(-4), notas, atualizado: new Date().toISOString() }, { onConflict: "company_id,chave" });
+      return error ? json({ erro: error.message }, 500) : json({ ok: true });
+    }
+    if (b.acao === "ia_revisao") {
+      const dia = String(b.dia || "");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return json({ erro: "Dia inválido." }, 400);
+      const conv = Array.isArray(b.conversas) ? b.conversas.slice(0, 300) : [];
+      if (JSON.stringify(conv).length > 1500000) return json({ erro: "Grande demais." }, 400);
+      await db.from("ia_revisoes").delete().eq("company_id", b.company_id).lt("dia", new Date(Date.now() - 15 * 86400000).toISOString().slice(0, 10));
+      const { error } = await db.from("ia_revisoes").upsert({ company_id: b.company_id, dia, conversas: conv, criado_em: new Date().toISOString() }, { onConflict: "company_id,dia" });
+      await db.from("integrations").update({ rv_pedido: null, rv_status: (error ? "erro: " + error.message : "ok: " + conv.length + " conversa(s) de " + dia).slice(0, 200) }).eq("company_id", b.company_id);
       return error ? json({ erro: error.message }, 500) : json({ ok: true });
     }
     if (b.acao === "relatorio_mensal") {
