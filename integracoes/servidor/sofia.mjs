@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "9.7";
+export const SOFIA_VERSAO = "9.8";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -1210,7 +1210,7 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
   async function configurar(e) {
     if (!e || !e.sofia || !e.appbarber) { cfg = null; return; }
     const novo = { company_id: e.company_id, barbearia: e.nome, brand: e.brand, nome: e.sofia.nome || "Sofia", modelo: MODELOS.includes(e.sofia.modelo) ? e.sofia.modelo : MODELO_PADRAO,
-      janelas: e.sofia.janelas || JANELAS_PADRAO, horario: e.horario || null, artes: Array.isArray(e.sofia.artes) ? e.sofia.artes.filter((a) => a && a.url && a.nome) : [], avisar: so(e.sofia.avisar || ""), alerta: so(e.sofia.alerta || ""), critica: so(e.sofia.critica || ""), semanal: e.sofia.semanal || null, equipe: Array.isArray(e.barbers) ? e.barbers : [], nomesAB: (e.sofia && e.sofia.nomes) || {}, pausaMin: Math.max(15, Math.min(1440, Number(e.sofia.pausa) || 60)), parabens: (e.feedback && e.feedback.parabens) || "", aniversario: (e.aniversario && e.aniversario.texto) || "", indicacao: e.indicacao ? { beneficio: e.indicacao.beneficio, premio: e.indicacao.premio } : null, mensalPedido: e.mensal_pedido || null, mensalPedidoEm: e.mensal_pedido_em || "", planos: e.planos || null, notas: e.sofia.notas || "", upsell: Array.isArray(e.sofia.upsell) ? e.sofia.upsell : [], ab: e.appbarber };
+      janelas: e.sofia.janelas || JANELAS_PADRAO, horario: e.horario || null, artes: Array.isArray(e.sofia.artes) ? e.sofia.artes.filter((a) => a && a.url && a.nome) : [], avisar: so(e.sofia.avisar || ""), alerta: so(e.sofia.alerta || ""), critica: so(e.sofia.critica || ""), semanal: e.sofia.semanal || null, equipe: Array.isArray(e.barbers) ? e.barbers : [], nomesAB: (e.sofia && e.sofia.nomes) || {}, pausaMin: Math.max(15, Math.min(1440, Number(e.sofia.pausa) || 60)), parabens: (e.feedback && e.feedback.parabens) || "", aniversario: (e.aniversario && e.aniversario.texto) || "", indicacao: e.indicacao ? { beneficio: e.indicacao.beneficio, premio: e.indicacao.premio } : null, revisaoPedido: e.revisao_pedido || null, mensalPedido: e.mensal_pedido || null, mensalPedidoEm: e.mensal_pedido_em || "", planos: e.planos || null, notas: e.sofia.notas || "", upsell: Array.isArray(e.sofia.upsell) ? e.sofia.upsell : [], ab: e.appbarber };
     cfg = novo;
     aplicarMemoriasDoApp(e.memorias);
     if (abKey !== e.appbarber.appbarber_api_key + e.appbarber.codigo_estabelecimento) {
@@ -1229,6 +1229,7 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
     }
     await relatorioDaSemana().catch((err) => log("Sofia: relatório semanal: " + err.message));
     await relatorioDoMes().catch((err) => { log("Sofia: relatório mensal: " + err.message); });
+    await revisaoDoDia().catch((err) => { log("Sofia: revisão: " + err.message); });
     await relatorioEquipe().catch((err) => { log("Sofia: relatório da equipe: " + err.message); });
     for (const [j, t] of pausas) if (t < Date.now()) pausas.delete(j);
     // Conexão caiu ou voltou: atualiza o status na hora; senão, a cada 30 minutos.
@@ -1254,6 +1255,23 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
     const lista = lerJ(REG, []).filter((r) => r.em >= lim && r.id !== c.regId);
     lista.push({ id: c.regId, em: carimbo(c.inicio || c.ultima), fone4: c.fone ? c.fone.slice(-4) : "", resultado, motivo: c.motivo || "", feitos, semVaga, custo: Math.round((c.gasto || 0) * 10000) / 10000, texto: resultado === "resolvida" && !semVaga ? "" : texto });
     try { writeFileSync(REG, JSON.stringify(lista)); } catch (e) { log("Sofia: não gravei o registro: " + e.message); }
+  }
+  // Revisão pedida pelo gestor: manda as conversas de um dia (registro + as que ainda estão na memória), telefone com 4 dígitos.
+  const REVISAO = join(dir, "sofia-revisao.json");
+  async function revisaoDoDia() {
+    if (!cfg || !cfg.revisaoPedido) return;
+    const est = lerJ(REVISAO, {}); if (est.pedido === cfg.revisaoPedido) return;
+    est.pedido = cfg.revisaoPedido; writeFileSync(REVISAO, JSON.stringify(est));
+    const dia = cfg.revisaoPedido.slice(0, 10), out = [], vistos = new Set();
+    for (const [, c] of conversas) {
+      const em = carimbo(c.inicio || c.ultima); if (!String(em).startsWith(dia) || !c.mensagens || !c.mensagens.length) continue;
+      if (c.regId) vistos.add(c.regId);
+      out.push({ em, fone4: c.fone ? c.fone.slice(-4) : "", origem: c.origem || "", resultado: c.recepcao ? "recepcao" : c.humanoEm ? "recepcao_assumiu" : Object.values(c.feitos || {}).some((v) => v > 0) ? "resolvida" : "em_andamento", motivo: c.motivo || "", feitos: c.feitos || {}, texto: transcricao(c.mensagens, 12000) });
+    }
+    for (const r of lerJ(REG, [])) if (String(r.em).startsWith(dia) && !vistos.has(r.id)) out.push({ em: r.em, fone4: r.fone4, resultado: r.resultado, motivo: r.motivo, feitos: r.feitos, texto: r.texto || "(conversa resolvida; texto não guardado)" });
+    out.sort((a, b) => String(a.em).localeCompare(String(b.em)));
+    await api("POST", { company_id: cfg.company_id, acao: "ia_revisao", dia, conversas: out });
+    log(`Sofia: revisão de ${dia} enviada (${out.length} conversa(s)).`);
   }
   // Relatório mensal: no dia 1º (a partir das 9h, até o dia 3) analisa o mês anterior; ou na hora, pelo botão do app.
   const MENSAL = join(dir, "sofia-mensal.json");
