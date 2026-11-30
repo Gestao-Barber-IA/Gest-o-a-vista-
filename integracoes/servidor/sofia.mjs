@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "10.3";
+export const SOFIA_VERSAO = "10.4";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -1757,6 +1757,17 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
       const ts = Number(msg.messageTimestamp && msg.messageTimestamp.low !== undefined ? msg.messageTimestamp.low : msg.messageTimestamp) || 0;
       if (ts && Date.now() / 1000 - ts > 600) continue; // mensagens antigas (reconexão, histórico) não contam
       const t = texto(msg), md = midia(msg), conteudo = t || (md ? `[mandou um(a) ${md}]` : "");
+      // Mensagem que o WhatsApp do servidor não conseguiu abrir ("aguardando esta mensagem": falha de criptografia do
+      // aparelho conectado). Antes ela sumia em silêncio; agora a equipe é avisada para responder pelo celular.
+      if (!msg.key.fromMe && !conteudo && Number(msg.messageStubType) === 2) {
+        const c = obter(jid, msg), agora = Date.now(); c.ultima = agora;
+        log(`Sofia: (…${String(c.fone || "").slice(-4)}) chegou uma mensagem que não deu para abrir (${(msg.messageStubParameters || []).join(", ").slice(0, 80)}).`);
+        if (!c.ilegivelAvisado || agora - c.ilegivelAvisado > 30 * 60000) {
+          c.ilegivelAvisado = agora; pendencias.push(`(${c.fone ? "…" + c.fone.slice(-4) : "sem fone"}) mandou mensagem que o servidor não conseguiu abrir`);
+          alertaEquipe(c, "⚠️ Chegou uma mensagem deste cliente que o WhatsApp do servidor não conseguiu abrir (falha do WhatsApp em aparelho conectado). Responda pelo celular, por favor.").catch(() => {});
+        }
+        continue;
+      }
       if (msg.key.fromMe) {
         // Mensagem do próprio número. Respostas da Sofia já estão na conversa; lembretes automáticos viram contexto;
         // qualquer outra foi a recepção pelo celular → a Sofia sai da conversa por um tempo e guarda o que foi dito.
