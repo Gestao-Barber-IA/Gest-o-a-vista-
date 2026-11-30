@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "12.6";
+const VERSAO = "12.7";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -110,6 +110,9 @@ let sofia = null, retorno = null, totem = null, vagas = null, confirmacao = null
 
 // ---------- conexão ----------
 let sock = null, aberto = false, saiu = false, geracao = 0;
+// Contador de tentativas de reenvio (formato de cache que a biblioteca do WhatsApp espera) e mensagens enviadas recentes.
+const tentativasReenvio = (() => { const m = new Map(); return { get: (k) => m.get(k), set: (k, v) => { m.set(k, v); if (m.size > 2000) m.delete(m.keys().next().value); }, del: (k) => { m.delete(k); }, flushAll: () => m.clear() }; })();
+const enviadasRecentes = new Map();
 async function conectar({ qr = false, codigo = "" } = {}) {
   const minha = ++geracao; // ao trocar de número, as conexões antigas param de reagir
   // Fecha a conexão anterior (se ainda estiver aberta ou conectando): duas conexões ao mesmo tempo
@@ -118,11 +121,16 @@ async function conectar({ qr = false, codigo = "" } = {}) {
   mkdirSync(AUTH, { recursive: true });
   const { state, saveCreds } = await useMultiFileAuthState(AUTH);
   const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
-  sock = makeWASocket({ auth: state, version, logger: pino({ level: "silent" }), browser: Browsers.ubuntu("Gestão Barber IA"), markOnlineOnConnect: false, syncFullHistory: false });
+  // Reenvio de mensagens ("aguardando esta mensagem"): contador de tentativas e as mensagens enviadas recentes, para o
+  // WhatsApp do cliente conseguir pedir de novo o que não abriu (e o servidor pedir de novo o que ele não abriu).
+  sock = makeWASocket({ auth: state, version, logger: pino({ level: "silent" }), browser: Browsers.ubuntu("Gestão Barber IA"), markOnlineOnConnect: false, syncFullHistory: false,
+    msgRetryCounterCache: tentativasReenvio, getMessage: async (key) => enviadasRecentes.get(key && key.id) });
   sock.ev.on("creds.update", saveCreds);
   // Guarda os ids do que este programa manda: assim a Sofia sabe quando foi a recepção que respondeu pelo celular.
   const envia = sock.sendMessage.bind(sock);
-  sock.sendMessage = async (...a) => { const r = await envia(...a); if (sofia) sofia.marcarMinha(r && r.key && r.key.id); return r; };
+  sock.sendMessage = async (...a) => { const r = await envia(...a); if (sofia) sofia.marcarMinha(r && r.key && r.key.id);
+    if (r && r.key && r.key.id && r.message) { enviadasRecentes.set(r.key.id, r.message); if (enviadasRecentes.size > 1000) enviadasRecentes.delete(enviadasRecentes.keys().next().value); }
+    return r; };
   sock.ev.on("messages.upsert", (m) => { if (minha !== geracao) return; responder(m).catch(() => {}); if (sofia) sofia.aoReceber(m).catch(() => {}); });
   let pediuCodigo = false;
   return new Promise((ok) => {
