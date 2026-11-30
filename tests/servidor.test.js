@@ -41,3 +41,13 @@ test('relatório semanal do profissional mostra a comissão só quando completa'
   const t2 = textoProfissional({ ...p, semana: sem({ comissao_completa: false }) }, dados, dicas);
   assert.doesNotMatch(t2, /Sua comissão/);
 });
+
+test('convites: dia da semana e hora certa (cliente de sábado não é chamado na terça, nem 3 dias depois)', async () => {
+  const m = await import('../integracoes/servidor/sofia.mjs');
+  const v = [['2026-10-03', 600, 'Carlos', 'R'], ['2026-10-17', 600, 'Carlos', 'R'], ['2026-10-31', 600, 'Carlos', 'R'], ['2026-11-14', 600, 'Carlos', 'R'], ['2026-11-28', 600, 'Carlos', 'R']];
+  assert.equal(m.combinaDia(v, '2026-12-01'), false); // terça
+  assert.equal(m.combinaDia(v, '2026-12-11'), true);  // sexta (vizinho do sábado)
+  const a = m.analisarCliente(v, '2026-11-30');
+  assert.equal(m.naHora(a, '2026-12-01'), false);
+  assert.equal(m.naHora(a, '2026-12-12'), true);
+});

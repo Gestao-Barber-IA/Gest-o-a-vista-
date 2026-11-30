@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "9.8";
+export const SOFIA_VERSAO = "9.9";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -1831,6 +1831,16 @@ export function analisarCliente(visitas, hoje = hojeSP()) {
   const ultima = v[v.length - 1][0];
   return { media, dia, vezesDia, hora, prof, serv, ultima, dias: diasEntre(ultima, hoje), visitas: v.length };
 }
+// O dia combina com o jeito de vir do cliente? Pelo menos 40% das últimas 8 visitas no mesmo dia da semana ou num vizinho
+// (ex.: quem vem sábado aceita sexta ou domingo; quem vem sempre no fim de semana não recebe convite para terça).
+export function combinaDia(visitas, dia) {
+  const rec = (visitas || []).filter((x) => x && x[0]).sort((a, b) => a[0].localeCompare(b[0])).slice(-8); if (!rec.length) return false;
+  const alvo = diaDaSemana(dia), perto = (d) => { const x = Math.abs(d - alvo) % 7; return Math.min(x, 7 - x) <= 1; };
+  return rec.filter((x) => perto(diaDaSemana(x[0]))).length / rec.length >= 0.4;
+}
+// Já está na hora de oferecer? No dia oferecido, precisa ter passado ao menos ~80% do intervalo de costume dele
+// (quem vem a cada 14 dias não é chamado 3 dias depois da última visita).
+export const naHora = (a, dia, antes = 3) => { const passou = diasEntre(a.ultima, dia); return passou >= Math.max(a.media - antes, Math.round(a.media * 0.8)); };
 // Junta as linhas da agenda (um serviço por linha) em visitas: uma por cliente por dia.
 export function juntarVisitas(cli, linhas) {
   const porDia = new Map();
@@ -2037,7 +2047,8 @@ export function criarVagas({ dir, log = () => {}, api = async () => ({}), sock =
       for (const [kf, cl] of Object.entries(h.cli)) {
         if (kf === v.fone || marc.has(kf) || sair.has(kf)) continue;
         const a = analisarCliente(cl.v, hoje); if (!a || !a.prof || !a.serv || !mesmoProf(pV, a.prof)) continue;
-        const atraso = a.dias - a.media; if (atraso < -7 || atraso > 45) continue; // perto do prazo de voltar (até 1 semana antes)
+        const atraso = diasEntre(a.ultima, v.data) - a.media; if (!naHora(a, v.data, 5) || atraso > 45) continue; // perto do prazo de voltar
+        if (!combinaDia(cl.v, v.data)) continue; // dia da semana que combina com o jeito de vir dele
         const x = st.env[kf]; if (x && diasEntre(x, hoje) < 7) continue;
         if (rt[kf] && rt[kf].em && rt[kf].enviado && diasEntre(rt[kf].em, hoje) < 3) continue;
         if (wb[kf] && wb[kf].em && diasEntre(wb[kf].em, hoje) < 30) continue;
@@ -2397,7 +2408,8 @@ export function criarAgendaCheia({ dir, log = () => {}, api = async () => ({}), 
           if (rt[kf] && rt[kf].em && rt[kf].enviado && diasEntre(rt[kf].em, hoje) < 5) continue;
           if (wb[kf] && wb[kf].em && diasEntre(wb[kf].em, hoje) < 30) continue;
           const a = analisarCliente(cl.v, hoje); if (!a || !a.prof || !a.serv || a.hora == null || !mesmoProf(o.p, a.prof)) continue;
-          const atraso = diasEntre(a.ultima, dia) - a.media; if (atraso < -5 || atraso > 30) continue; // no dia, perto do prazo dele
+          const atraso = diasEntre(a.ultima, dia) - a.media; if (!naHora(a, dia) || atraso > 30) continue; // no dia, perto do prazo dele
+          if (!combinaDia(cl.v, dia)) continue; // o dia da semana precisa combinar com o jeito de vir dele
           cand.push({ kf, cl, a, atraso });
         }
         cand.sort((p, q) => Math.abs(p.atraso) - Math.abs(q.atraso) || q.a.visitas - p.a.visitas);
