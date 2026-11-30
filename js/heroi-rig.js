@@ -120,7 +120,7 @@
   const parado = t => P({ x: Math.sin(t * 1.1) * 1.4, pF: 0.3 + Math.sin(t * 1.1) * 0.05, pT: -0.25 + Math.sin(t * 1.1) * 0.05, jF: 0.35 + Math.max(0, Math.sin(t * 1.1)) * 0.08,
     tronco: 0.08 + Math.sin(t * 1.1) * 0.03, peito: 0.03 + Math.sin(t * 2.2) * 0.05, torc: Math.sin(t * 0.9) * 0.25,
     // espada apoiada no ombro: mão na frente do ombro e a lâmina subindo para trás, por cima do ombro
-    bT: -0.15 + Math.sin(t * 2.2 + 1) * 0.06, aT: 0.5, bF: 0.9 + Math.sin(t * 2.2 + 0.5) * 0.04, aF: 2.0 + Math.sin(t * 1.6 + 1) * 0.04, esp: 1.55 + Math.sin(t * 1.6) * 0.05, cabeca: -0.04 + Math.sin(t * 1.1) * 0.03 });
+    bT: 0.3 + Math.sin(t * 2.2 + 1) * 0.05, aT: 0.7, /* braço de trás recolhido atrás do corpo */ bF: 0.9 + Math.sin(t * 2.2 + 0.5) * 0.04, aF: 2.0 + Math.sin(t * 1.6 + 1) * 0.04, esp: 1.55 + Math.sin(t * 1.6) * 0.05, cabeca: -0.04 + Math.sin(t * 1.1) * 0.03 });
   // corrida: ombros giram ao contrário dos quadris, o peito vai à frente e o corpo sobe e desce
   const corrida = f => P({
     tronco: 0.34, peito: 0.1 + Math.abs(Math.sin(f)) * 0.06, torc: -0.6 * Math.sin(f), cabeca: -0.12, y: -3.5 * Math.abs(Math.sin(f)),
@@ -276,6 +276,9 @@
         for (let y = 0; y < t.h * 0.45; y++) for (let i = 0; i < t.w; i++) { const k = (y * t.w + i) * 4; if (q[k + 3] > 150 && q[k] > 150 && q[k + 1] > 95 && q[k + 2] < 90) { sx += i; sy += y; n++; } }
         t.ombro = n > 30 ? { fx: sx / n / t.w, fy: sy / n / t.h } : null; } catch (e) { /* sem acesso aos pixels */ }
       for (const k of ['braco', 'ante', 'coxa', 'canela', 'pe']) P[k + 'T'] = Object.assign(escurece(P[k], 0.32), { larg: P[k].larg, centro: P[k].centro });
+      // braço de trás sem a ombreira (ela ficaria aparecendo atrás das costas como uma peça solta)
+      { const b = P.braco, cut = Math.round(b.h * 0.3), o = document.createElement('canvas'); o.width = b.w; o.height = Math.max(2, b.h - cut); o.getContext('2d').drawImage(b.c, 0, cut, b.w, b.h - cut, 0, 0, b.w, b.h - cut);
+        P.bracoT = escurece({ c: o, w: o.width, h: o.height }, 0.32); }
       return P;
     } catch (e) { return null; }
   }
@@ -314,7 +317,7 @@
       const pesc = soma(baseP, up(angP, L.pesc + 2));
       // torção: o ombro da frente vai à frente (ou atrás) e o de trás faz o contrário
       const tc = lim(p.torc, -1.2, 1.2), nx = Math.cos(trP), ny = Math.sin(trP);
-      const oF = soma(ombro, [nx * (2 + tc * 3.5), ny * (2 + tc * 3.5)]), oT = soma(ombro, [-nx * (3 + tc * 3), -ny * (3 + tc * 3)]);
+      const oF = soma(ombro, [nx * (2 + tc * 3.5), ny * (2 + tc * 3.5)]), oT = soma(ombro, [-nx * (1 + tc * 2.2), -ny * (1 + tc * 2.2)]);
       const aBF = p.bF + trP, aBT = p.bT + trP;
       const cF = soma(oF, v(aBF, L.braco)), mF = soma(cF, v(aBF + p.aF, L.ante));
       const cT = soma(oT, v(aBT, L.braco)), mT = soma(cT, v(aBT + p.aT, L.ante));
@@ -430,7 +433,7 @@
     function desenhaPintado(cx) {
       const P = pecas; cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high';
       // larguras de herói (proporção de 7 a 8 cabeças): braço 11, antebraço 9,5, coxa 13; a canela leva a bota, então mantém o desenho
-      pecaOsso(cx, P.bracoT, J.oT, J.cT, 0.2, 11.5); pecaOsso(cx, P.anteT, J.cT, J.mT, 0.16, 10.5);
+      pecaOsso(cx, P.bracoT, J.oT, J.cT, 0.04, 10); pecaOsso(cx, P.anteT, J.cT, J.mT, 0.16, 10.5);
       pecaOsso(cx, P.coxaT, J.Q, J.jT, 0.18, 13); bota(cx, P.canelaT, P.peT, J.jT, J.tT);
       // pescoço e cabeça antes do tronco: a gola do tronco pintado cobre a emenda do pescoço
       membroS(cx, J.baseP, J.pesc, 6.2, 5.6, P.pele || '#6b4a3a', false);
@@ -462,7 +465,8 @@
       if (amassa) { p.jF += 0.7 * amassa; p.jT += 0.6 * amassa; p.pF += 0.3 * amassa; p.tronco += 0.2 * amassa; }
       J = esqueleto(p);
       const giroEsc = giroU >= 0 ? Math.cos(giroU * Math.PI * 4) : Math.cos(pose.vira * Math.PI * 2);
-      TR = { x: o.x, y: o.y, s: o.s, d: o.d * (Math.abs(giroEsc) < 0.15 ? 0.15 * Math.sign(giroEsc || 1) : giroEsc), rot: o.rot || 0, pv: 56 * o.s };
+      const giroK = Math.sign(giroEsc || 1) * Math.max(0.15, Math.pow(Math.abs(giroEsc), 0.3)); // vira rápido: quase sempre de largura cheia, achata só no instante da virada
+      TR = { x: o.x, y: o.y, s: o.s, d: o.d * giroK, rot: o.rot || 0, pv: 56 * o.s };
       FANT = o.fantasma || null;
       if (!FANT) atualizaCapa(o.dt || 0);
       cx.save(); cx.globalAlpha = o.alpha == null ? 1 : o.alpha;
@@ -787,9 +791,9 @@
       cx.save(); cx.imageSmoothingQuality = 'high';
       for (let i = 0; i < N - 1; i++) {
         const a = capa[i], b = capa[i + 1], dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1;
-        const sy = P.h * i / (N - 1), sh = P.h / (N - 1);
+        const topo = P.h * 0.3, util = P.h - topo, sy = topo + util * i / (N - 1), sh = util / (N - 1); // sem a ponta fina de cima da pintura (ficava solta atrás das costas)
         cx.save(); cx.translate(a.x, a.y); cx.rotate(Math.atan2(dy, dx) - Math.PI / 2); if (TR.d < 0) cx.scale(-1, 1);
-        const sobra = Math.min(sh * 0.6, P.h - sy - sh); cx.drawImage(P.c, 0, Math.max(0, sy - sh * 0.3), P.w, sh * 1.3 + Math.max(0, sobra), -W / 2, -l * 0.35, W, l * 1.75); // faixas sobrepostas: a capa não se parte nas dobras
+        const sobra = Math.min(sh * 0.6, P.h - sy - sh); if (i === 0) cx.drawImage(P.c, 0, sy, P.w, sh * 1.3, -W / 2, 0, W, l * 1.3); else cx.drawImage(P.c, 0, Math.max(topo, sy - sh * 0.3), P.w, sh * 1.3 + Math.max(0, sobra), -W / 2, -l * 0.35, W, l * 1.75); // faixas sobrepostas: a capa não se parte nas dobras
         cx.restore();
       }
       cx.restore();
