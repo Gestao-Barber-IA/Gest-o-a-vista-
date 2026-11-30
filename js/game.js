@@ -624,6 +624,8 @@
         for (const r of heroi.rastro) rig.desenha(cx, { x: X(r.x), y: Y(r.y), s: sr, d: r.dir, rot: 0, dt: 0, fantasma: vis.cor, alpha: r.t * 1.6 * 0.45 });
         rig.desenha(cx, { x, y, s: sr, d, rot, dt: dtq, alpha, atacando: heroi.atq > 0 || heroi.giro > 0 || heroi.aereo > 0 });
         rig.desenhaRastro(cx);
+        // faíscas soltando da ponta da lâmina durante o corte
+        if (rig.cortando && rig.cortando()) { const pt = rig.ponta(); if (pt) for (let k = 0; k < 3; k++) parts.push({ x: pt[0] / ESC + cam, y: (pt[1] - chao()) / ESC, vx: rnd(-140, 140), vy: rnd(-200, 40), v: rnd(0.18, 0.4), c: k ? vis.brilho : '#fff6d0', r: rnd(1, 2.2), faisca: true }); }
         if (heroi.aereo > 0) { // redemoinho: anéis de pincel girando em volta do herói
           const pr = 1 - heroi.aereo / heroi.aereoDur, cxh = x, cyh = y - 56 * s, al = Math.min(1, Math.min(pr, 1 - pr) * 6);
           cx.save(); cx.lineCap = 'round';

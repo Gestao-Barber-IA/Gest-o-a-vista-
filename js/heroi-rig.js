@@ -292,6 +292,8 @@
     let cabeca = null, pose = parado(0), t = 0, fase = 0, antesChao = true, amassa = 0, giroU = -1;
     // cabeça com peso: ângulo próprio (no espaço do corpo), puxado por uma mola até o olhar desejado
     const CAB = { a: 0, v: 0, atqAntes: -1, feridoAntes: false, aceno: 3 };
+    // punho com mola (a lâmina atrasa e estala como chicote), floreio quando parado e brilho correndo pelo fio
+    const PUN = { a: null, v: 0 }, FLOR = { ocioso: 0, t: -1 }, BRILHO = { t: -1 };
     const ATQ = { combo: -1, u: 0, var: false, fase: '', f: 0 };
     let capa = null; const rastroLamina = [];
     let J = null; // juntas calculadas
@@ -342,6 +344,23 @@
       else { fase = 0; alvo = parado(t); k = 10; }
       if (e.atq < 0) { ATQ.combo = -1; ATQ.fase = ''; }
       pose = mix(pose, alvo, 1 - Math.exp(-k * dt));
+      // floreio: depois de uns segundos parado em guarda, tira a espada do ombro, gira duas voltas na mão e apoia de novo
+      const ocioso = e.noChao && !e.mov && e.atq < 0 && !e.dash && !(e.giro >= 0) && !(e.aereo >= 0) && !e.ferido && !e.vitoria;
+      if (ocioso) { FLOR.ocioso += dt; if (FLOR.t < 0 && FLOR.ocioso > 4.5) FLOR.t = 0; } else { FLOR.ocioso = 0; if (FLOR.t >= 0 && PUN.a != null) PUN.a -= Math.round((PUN.a - pose.esp) / (2 * Math.PI)) * 2 * Math.PI; FLOR.t = -1; }
+      let alvoEsp = pose.esp;
+      if (FLOR.t >= 0) {
+        FLOR.t += dt; const kf = FLOR.t / 1.0;
+        if (kf >= 1) { FLOR.t = -1; FLOR.ocioso = 0; if (PUN.a != null) PUN.a -= 4 * Math.PI; BRILHO.t = 0; }
+        else { const tira = Math.sin(kf * Math.PI); pose = Object.assign({}, pose, { bF: pose.bF + (1.25 - pose.bF) * tira, aF: pose.aF + (0.35 - pose.aF) * tira, torc: pose.torc + 0.5 * tira }); alvoEsp = pose.esp + (1.2 - pose.esp) * tira + 4 * Math.PI * suave(Math.min(1, Math.max(0, (kf - 0.12) / 0.76))); }
+      }
+      // punho: mola rápida e solta no corte (passa do ponto e volta), firme no resto
+      if (PUN.a == null) PUN.a = alvoEsp;
+      { const corte = ATQ.fase === 'corte' || ATQ.fase === 'hold', kk = corte ? 620 : FLOR.t >= 0 ? 380 : 240, ze = corte ? 0.42 : 0.75, n = Math.max(1, Math.ceil(dt / 0.006)), h = dt / n;
+        for (let i = 0; i < n; i++) { PUN.v += (kk * (alvoEsp - PUN.a) - 2 * ze * Math.sqrt(kk) * PUN.v) * h; PUN.a += PUN.v * h; } }
+      // brilho percorre a lâmina quando o corte termina
+      if (ATQ.fase === 'hold' && ATQ.faseAntes === 'corte') BRILHO.t = 0;
+      ATQ.faseAntes = ATQ.fase;
+      if (BRILHO.t >= 0) { BRILHO.t += dt; if (BRILHO.t > 0.3) BRILHO.t = -1; }
       if (pose.vira > 0.96 && alvo.vira < 0.5) pose.vira -= 1; // terminou a volta: recomeça do zero sem girar de volta
       if (e.noChao && !antesChao) { amassa = 1; CAB.v += 4.5; } // pouso: o queixo afunda e volta
       antesChao = e.noChao; amassa = Math.max(0, amassa - dt * 6);
@@ -439,6 +458,7 @@
     function desenha(cx, o) {
       // o: { x, y (pés, pixels), s (escala), d (direção), rot, dt, fantasma (cor), alpha, atacando }
       const p = Object.assign({}, pose);
+      if (PUN.a != null) p.esp = PUN.a;
       if (amassa) { p.jF += 0.7 * amassa; p.jT += 0.6 * amassa; p.pF += 0.3 * amassa; p.tronco += 0.2 * amassa; }
       J = esqueleto(p);
       const giroEsc = giroU >= 0 ? Math.cos(giroU * Math.PI * 4) : Math.cos(pose.vira * Math.PI * 2);
@@ -472,7 +492,7 @@
       cx.save(); cx.globalAlpha *= laminaVisivel(); espada(cx, J.mF, J.aEsp); cx.restore();
       bola(cx, J.mF, 3.9, '#0a0a0d');
       cx.restore();
-      if (!FANT) registraLamina(o.dt || 0, o.atacando);
+      if (!FANT) registraLamina(o.dt || 0, o.atacando || FLOR.t >= 0, FLOR.t >= 0);
       FANT = null;
     }
 
@@ -641,21 +661,51 @@
     function bolaL(cx, x, y, r, c) { cx.fillStyle = c; cx.beginPath(); cx.arc(x, y, r, 0, 7); cx.fill(); }
 
     // rastro da lâmina (pincelada do corte)
+    // Lâminas fantasma (cópias brilhantes seguindo o arco, logo atrás da lâmina) e o brilho que corre pelo fio.
+    function fantasmasEBrilho(cx) {
+      if (!TR || !J) return;
+      const r = rastroLamina, s0 = TR.s, ult = r.length - 1;
+      if (r.length > 2) {
+        cx.save(); cx.globalCompositeOperation = 'lighter';
+        for (let k = 1; k <= 5; k++) {
+          const q = r[ult - k * 2]; if (!q || q.v <= 0) continue;
+          const al = 0.32 * (1 - k / 6) * Math.min(1, q.v / 0.1);
+          cx.save(); cx.translate(q.h[0], q.h[1]); cx.rotate(q.a); cx.globalAlpha = al;
+          if (pecas && pecas.espada) { const P = pecas.espada, comp = q.L * (LAMINA + 10) / LAMINA, hh = Math.min(9 * s0, P.h * comp / P.w); cx.filter = 'brightness(1.6)'; cx.drawImage(P.c, -comp * 0.16, -hh / 2, comp, hh); cx.filter = 'none'; }
+          else { cx.fillStyle = vis.brilho; cx.beginPath(); cx.moveTo(4 * s0, -3 * s0); cx.lineTo(q.L * 0.85, -3.5 * s0); cx.lineTo(q.L, 0); cx.lineTo(q.L * 0.85, 3.5 * s0); cx.lineTo(4 * s0, 3 * s0); cx.closePath(); cx.fill(); }
+          cx.restore();
+        }
+        cx.restore();
+      }
+      if (BRILHO.t >= 0) { // estrela de luz deslizando do guarda-mão até a ponta
+        const u = Math.min(1, BRILHO.t / 0.22), dv = [Math.sin(J.aEsp), Math.cos(J.aEsp)], d0 = 8 + (LAMINA - 8) * u;
+        const p = tela([J.mF[0] + dv[0] * d0, J.mF[1] + dv[1] * d0]), al = Math.sin(u * Math.PI), R = 10 * s0 * (0.6 + al * 0.6);
+        cx.save(); cx.globalCompositeOperation = 'lighter'; cx.globalAlpha = al;
+        const g = cx.createRadialGradient(p[0], p[1], 0, p[0], p[1], R); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.4, vis.brilho); g.addColorStop(1, 'rgba(255,255,255,0)');
+        cx.fillStyle = g; cx.beginPath(); cx.arc(p[0], p[1], R, 0, 7); cx.fill();
+        cx.strokeStyle = '#fff'; cx.lineWidth = 1.4 * s0; cx.beginPath(); cx.moveTo(p[0] - R * 1.6, p[1]); cx.lineTo(p[0] + R * 1.6, p[1]); cx.moveTo(p[0], p[1] - R * 1.6); cx.lineTo(p[0], p[1] + R * 1.6); cx.stroke();
+        cx.restore();
+      }
+    }
+    // ponta da lâmina na tela (para as faíscas) e se está cortando agora
+    const ponta = () => { if (!J || !TR) return null; const dv = [Math.sin(J.aEsp), Math.cos(J.aEsp)]; return tela([J.mF[0] + dv[0] * LAMINA, J.mF[1] + dv[1] * LAMINA]); };
+    const cortando = () => ATQ.fase === 'corte' || (ATQ.fase === 'hold' && ATQ.u < 0.45);
     // no meio do corte a lâmina quase some: o que se vê é o borrão
     const laminaVisivel = () => ATQ.fase === 'corte' ? 0.12 : ATQ.fase === 'hold' && ATQ.u < 0.46 ? 0.55 : 1;
     // Borrão do corte (meia-lua de tinta saindo da mão): guarda mão, ângulo e tamanho da lâmina na tela a cada quadro;
     // no desenho, interpola entre os quadros (o corte dura 2–3 quadros) para formar um arco cheio.
     const VIDA = 0.3;
-    function registraLamina(dt, atacando) {
+    function registraLamina(dt, atacando, leve) {
       for (const r of rastroLamina) r.v -= dt;
       while (rastroLamina.length && rastroLamina[0].v <= 0) rastroLamina.shift();
       if (!atacando) return;
       const dv = [Math.sin(J.aEsp), Math.cos(J.aEsp)], mao = tela(J.mF), ponta = tela([J.mF[0] + dv[0] * LAMINA, J.mF[1] + dv[1] * LAMINA]);
-      const forte = ATQ.fase === 'corte' || ATQ.fase === 'hold' || ATQ.fase === '';
+      const forte = !leve && (ATQ.fase === 'corte' || ATQ.fase === 'hold' || ATQ.fase === '');
       rastroLamina.push({ h: mao, a: Math.atan2(ponta[1] - mao[1], ponta[0] - mao[0]), L: Math.hypot(ponta[0] - mao[0], ponta[1] - mao[1]), v: forte ? VIDA : 0.07, f: forte });
       if (rastroLamina.length > 26) rastroLamina.shift();
     }
     function desenhaRastro(cx) {
+      fantasmasEBrilho(cx);
       const r = rastroLamina; if (r.length < 2) return;
       const am = [];
       for (let i = 0; i < r.length - 1; i++) {
@@ -746,7 +796,7 @@
       void esc;
     }
 
-    return { atualiza, desenha, desenhaRastro, pronto: () => !!op.corpo };
+    return { atualiza, desenha, desenhaRastro, ponta, cortando, pronto: () => !!op.corpo };
   }
 
   window.HeroiRig = { criar, GOLPES, recortaCabeca, recortaPerfil };
