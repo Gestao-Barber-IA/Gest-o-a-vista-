@@ -109,24 +109,24 @@
     const base = amostra(chaves, u), quadril = amostra(chaves, u + 0.05), braco = amostra(chaves, u - 0.03), punho = amostra(chaves, u - 0.07);
     return Object.assign({}, base, { tronco: quadril.tronco, peito: (quadril.peito + base.peito) / 2, torc: quadril.torc, bF: braco.bF, aF: (braco.aF + punho.aF) / 2, esp: punho.esp });
   }
-  const PULO_SOBE = P({ tronco: 0.15, peito: -0.1, torc: -0.4, pF: 1.1, jF: 1.7, pT: 0.3, jT: 1.5, bF: -0.5, aF: 0.9, esp: -1.0, bT: 2.4, aT: 0.4 });
-  const PULO_DESCE = P({ tronco: 0.05, peito: 0.12, torc: 0.3, pF: 0.5, jF: 0.5, pT: -0.25, jT: 0.8, bF: 1.9, aF: 0.4, esp: 0.5, bT: 2.0, aT: 0.5 });
-  const INVESTIDA = P({ tronco: 0.65, peito: 0.25, torc: -0.8, pF: 1.2, jF: 1.5, pT: -1.0, jT: 0.5, bF: -1.4, aF: -0.1, esp: -0.1, bT: -1.3, aT: 0.2, cabeca: -0.4, y: 4 });
-  const FERIDO = P({ tronco: -0.3, peito: -0.3, torc: -0.6, cabeca: -0.3, bF: 1.8, aF: 0.8, esp: 0.3, bT: 2.2, aT: 0.6, pF: 0.6, jF: 0.9, pT: -0.1, jT: 0.4 });
+  const PULO_SOBE = P({ tronco: 0.15, peito: -0.1, torc: -0.4, pF: 1.1, jF: 1.7, pT: 0.3, jT: 1.5, bF: 0.6, aF: 1.2, esp: 1.2, bT: -0.8, aT: 0.3 });
+  const PULO_DESCE = P({ tronco: 0.05, peito: 0.12, torc: 0.3, pF: 0.5, jF: 0.5, pT: -0.25, jT: 0.8, bF: 1.9, aF: 0.4, esp: 0.5, bT: -0.5, aT: 0.3 });
+  const INVESTIDA = P({ tronco: 0.65, peito: 0.25, torc: -0.8, pF: 1.2, jF: 1.5, pT: -1.0, jT: 0.5, bF: -1.2, aF: 0.1, esp: -1.25, bT: -1.3, aT: 0.2, cabeca: -0.4, y: 4 });
+  const FERIDO = P({ tronco: -0.3, peito: -0.3, torc: -0.6, cabeca: -0.3, bF: 1.2, aF: 0.8, esp: 0.5, bT: -0.7, aT: 0.4, pF: 0.6, jF: 0.9, pT: -0.1, jT: 0.4 });
   const VITORIA = P({ bF: 3.1, aF: 0.15, esp: 0.05, bT: 0.2, aT: 0.6, tronco: -0.05, peito: -0.2, torc: 0.4, cabeca: -0.15, pF: 0.25, jF: 0.1, pT: -0.25, jT: 0.1 });
-  const MORTAL = P({ pF: 1.5, jF: 2.1, pT: 1.1, jT: 2.0, bF: 1.55, aF: 0.05, esp: 0, tronco: 0.3, peito: 0.35, bT: 2.2, aT: 0.5, cabeca: 0.1 });
+  const MORTAL = P({ pF: 1.5, jF: 2.1, pT: 1.1, jT: 2.0, bF: 1.55, aF: 0.05, esp: 0, tronco: 0.3, peito: 0.35, bT: -0.9, aT: 0.4, cabeca: 0.1 });
   const GIRO = P({ bF: 1.57, aF: 0, esp: 0, bT: -1.57, aT: 0, tronco: 0.1, peito: 0.05, pF: 0.4, jF: 0.5, pT: -0.4, jT: 0.4 });
   // parado: respira com o peito, transfere o peso entre as pernas e os ombros balançam de leve
   const parado = t => P({ x: Math.sin(t * 1.1) * 1.4, pF: 0.3 + Math.sin(t * 1.1) * 0.05, pT: -0.25 + Math.sin(t * 1.1) * 0.05, jF: 0.35 + Math.max(0, Math.sin(t * 1.1)) * 0.08,
     tronco: 0.08 + Math.sin(t * 1.1) * 0.03, peito: 0.03 + Math.sin(t * 2.2) * 0.05, torc: Math.sin(t * 0.9) * 0.25,
     // espada apoiada no ombro: mão na frente do ombro e a lâmina subindo para trás, por cima do ombro
-    bT: 0.3 + Math.sin(t * 2.2 + 1) * 0.05, aT: 0.7, /* braço de trás recolhido atrás do corpo */ bF: 0.9 + Math.sin(t * 2.2 + 0.5) * 0.04, aF: 2.0 + Math.sin(t * 1.6 + 1) * 0.04, esp: 1.55 + Math.sin(t * 1.6) * 0.05, cabeca: -0.04 + Math.sin(t * 1.1) * 0.03 });
+    bT: 0.02 + Math.sin(t * 2.2 + 1) * 0.04, aT: 0.3, /* braço de trás recolhido atrás do corpo */ bF: 0.9 + Math.sin(t * 2.2 + 0.5) * 0.04, aF: 2.0 + Math.sin(t * 1.6 + 1) * 0.04, esp: 1.55 + Math.sin(t * 1.6) * 0.05, cabeca: -0.04 + Math.sin(t * 1.1) * 0.03 });
   // corrida: ombros giram ao contrário dos quadris, o peito vai à frente e o corpo sobe e desce
   const corrida = f => P({
     tronco: 0.34, peito: 0.1 + Math.abs(Math.sin(f)) * 0.06, torc: -0.6 * Math.sin(f), cabeca: -0.12, y: -3.5 * Math.abs(Math.sin(f)),
     pF: 0.8 * Math.sin(f), jF: 0.15 + 1.35 * Math.max(0, Math.cos(f)),
     pT: 0.8 * Math.sin(f + Math.PI), jT: 0.15 + 1.35 * Math.max(0, Math.cos(f + Math.PI)),
-    bF: -0.95 + 0.12 * Math.sin(f), aF: 0.3, esp: -0.75 + 0.08 * Math.sin(f), // lâmina arrastando atrás, na horizontal
+    bF: -0.75 + 0.12 * Math.sin(f), aF: 0.45, esp: -1.6 + 0.08 * Math.sin(f), // lâmina arrastando atrás, acima das pernas
     bT: 0.8 * Math.sin(f), aT: 1.1,
   });
 
@@ -318,7 +318,11 @@
       // torção: o ombro da frente vai à frente (ou atrás) e o de trás faz o contrário
       const tc = lim(p.torc, -1.2, 1.2), nx = Math.cos(trP), ny = Math.sin(trP);
       const oF = soma(ombro, [nx * (2 + tc * 3.5), ny * (2 + tc * 3.5)]), oT = soma(ombro, [-nx * (1 + tc * 2.2), -ny * (1 + tc * 2.2)]);
-      const aBF = p.bF + trP, aBT = p.bT + trP;
+      // braço de trás: na faixa baixa à frente (mão encostada na cintura parecia um punho saindo do corpo) ele passa rápido;
+      // à frente fica estendido, nunca dobrado junto da barriga
+      if (p.bT > 0.12 && p.bT < 1.4) { const fr = (p.bT - 0.12) / 1.28; p = Object.assign({}, p, { bT: 0.12 + 1.28 * Math.pow(fr, 3.5) }); }
+      if (p.bT > -0.5 && p.bT < 2.4) p = Object.assign({}, p, { aT: Math.min(p.aT, 0.28 + Math.max(0, p.bT - 1.9)) }); // braço de trás à frente: estendido, nunca dobrado junto da barriga
+      const aBF = p.bF + trP, aBT = p.bT + trP * (p.bT < 0.6 && p.bT > -0.6 ? 0.15 : 1); // braço de trás solto cai na vertical (gravidade), não acompanha a inclinação do tronco
       const cF = soma(oF, v(aBF, L.braco)), mF = soma(cF, v(aBF + p.aF, L.ante));
       const cT = soma(oT, v(aBT, L.braco)), mT = soma(cT, v(aBT + p.aT, L.ante));
       return { Q, tr, ombro, pesc, oF, oT, cF, mF, cT, mT, aAnteF: aBF + p.aF, aAnteT: aBT + p.aT, aEsp: aBF + p.aF + p.esp,
@@ -338,7 +342,7 @@
         ATQ.u = e.atq; const i = e.combo % GOLPES.length, ch = ATQ.var && VARIANTES[i] ? VARIANTES[i] : GOLPES[i];
         const r = ritmo(ch, e.atq); ATQ.fase = r.fase; ATQ.f = r.f;
         alvo = exagera(amostraEmCadeia(ch, r.uu), r.f);
-        if (r.fase === 'prep') { const k2 = suave(e.atq / 0.3); alvo = Object.assign({}, alvo, { bT: alvo.bT * (1 - k2) + 0.75 * k2, aT: alvo.aT * (1 - k2) + 1.0 * k2 }); } // no preparo, o braço de trás vem à frente k = r.fase === 'corte' ? 160 : r.fase === 'hold' ? 70 : r.fase === 'volta' ? 22 : 40;
+        if (r.fase === 'prep') { const k2 = suave(e.atq / 0.3); alvo = Object.assign({}, alvo, { bT: alvo.bT * (1 - k2) + 1.35 * k2, aT: alvo.aT * (1 - k2) + 0.2 * k2 }); } // no preparo, o braço de trás vem à frente k = r.fase === 'corte' ? 160 : r.fase === 'hold' ? 70 : r.fase === 'volta' ? 22 : 40;
       }
       else if (e.dash) { alvo = INVESTIDA; k = 30; }
       else if (e.ferido) { alvo = FERIDO; k = 22; }
