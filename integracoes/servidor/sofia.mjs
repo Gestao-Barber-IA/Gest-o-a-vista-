@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "10.2";
+export const SOFIA_VERSAO = "10.3";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -1289,10 +1289,16 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
     const est = lerJ(REVISAO, {}); if (est.pedido === cfg.revisaoPedido) return;
     est.pedido = cfg.revisaoPedido; writeFileSync(REVISAO, JSON.stringify(est));
     const dia = cfg.revisaoPedido.slice(0, 10), out = [], vistos = new Set();
-    for (const [, c] of conversas) {
-      const em = carimbo(c.inicio || c.ultima); if (!String(em).startsWith(dia) || !c.mensagens || !c.mensagens.length) continue;
+    for (const [jid, c] of conversas) {
+      // Conversa com qualquer movimento no dia (mesmo que tenha começado antes ou só tenha mensagens esperando).
+      const em = carimbo(c.inicio || c.ultima), ult = c.ultima ? carimbo(c.ultima) : em;
+      if (!String(em).startsWith(dia) && !String(ult).startsWith(dia)) continue;
+      if (!(c.mensagens && c.mensagens.length) && !(c.fila && c.fila.length)) continue;
       if (c.regId) vistos.add(c.regId);
-      out.push({ em, fone4: c.fone ? c.fone.slice(-4) : "", origem: c.origem || "", resultado: c.recepcao ? "recepcao" : c.humanoEm ? "recepcao_assumiu" : Object.values(c.feitos || {}).some((v) => v > 0) ? "resolvida" : "em_andamento", motivo: c.motivo || "", feitos: c.feitos || {}, texto: transcricao(c.mensagens, 12000) });
+      const p = pausas.get(jid) || 0, h = (x) => (x ? carimbo(x).slice(11) : "");
+      out.push({ em, ultima: ult, fone4: c.fone ? c.fone.slice(-4) : "", origem: c.origem || "", resultado: c.recepcao ? "recepcao" : c.humanoEm ? "recepcao_assumiu" : Object.values(c.feitos || {}).some((v) => v > 0) ? "resolvida" : "em_andamento", motivo: c.motivo || "", feitos: c.feitos || {},
+        estado: { com_recepcao: !!c.recepcao, recepcao_desde: h(c.recepcaoEm), equipe_falou: h(c.humanoEm), pausada_ate: p > Date.now() ? h(p) : "", esperando_resposta: (c.fila || []).length, guardada_desde: h(c.noturna), tipo_espera: c.pendTipo || "", sofia_respondeu: h(c.ultimaSofia), ocupada: !!c.ocupado },
+        texto: (c.mensagens && c.mensagens.length ? transcricao(c.mensagens, 12000) : "") + ((c.fila || []).length ? "\n[esperando resposta] " + c.fila.map((x) => (typeof x === "string" ? x : "[áudio]")).join(" | ") : "") });
     }
     for (const r of lerJ(REG, [])) if (String(r.em).startsWith(dia) && !vistos.has(r.id)) out.push({ em: r.em, fone4: r.fone4, resultado: r.resultado, motivo: r.motivo, feitos: r.feitos, texto: r.texto || "(conversa resolvida; texto não guardado)" });
     out.sort((a, b) => String(a.em).localeCompare(String(b.em)));
