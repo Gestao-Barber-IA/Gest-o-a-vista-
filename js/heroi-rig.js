@@ -61,7 +61,7 @@
   ];
   const VARIANTES = [
     [ // 1B — revés por trás: a lâmina sai das costas, passa por baixo e sobe na frente
-      { u: 0, p: P({ ...PERNA_BASE, bF: 0.2, aF: 0.8, esp: -0.4, tronco: 0.05, torc: -0.2 }) },
+      { u: 0, p: P({ ...PERNA_BASE, bF: -0.5, aF: 0.5, esp: -0.6, tronco: 0.05, torc: -0.5 }) },
       { u: 0.22, e: suave, p: P({ ...PERNA_BASE, bF: -1.4, aF: 0.3, esp: -0.6, tronco: -0.02, peito: -0.12, torc: -1, bT: 0.9, aT: 0.6, x: -3 }) },
       { u: 0.44, e: rapido, p: P({ ...AVANCO, bF: 1.9, aF: 0.1, esp: 0.25, tronco: 0.2, peito: 0.15, torc: 1, bT: -1.2, aT: 0.3, x: 9, y: -2 }) },
       { u: 0.6, e: suave, p: P({ ...AVANCO, bF: 2.3, aF: 0.15, esp: 0.35, tronco: 0.12, peito: 0.05, torc: 1, bT: -1.3, aT: 0.3, x: 10 }) },
@@ -97,7 +97,7 @@
   function exagera(p, f) {
     if (f <= 0) return p;
     const q = Object.assign({}, p);
-    q.pF += 0.35 * f; q.jF += 0.25 * f; q.pT -= 0.4 * f; q.jT *= 1 - 0.75 * f; q.y += 5 * f; q.x += 6 * f;
+    q.pF += 0.35 * f; q.jF += 0.25 * f; q.pT -= 0.4 * f; q.jT *= 1 - 0.75 * f; q.x += 6 * f;
     if (q.tronco > 0.05) q.tronco += 0.18 * f;
     q.aF *= 1 - 0.6 * f; q.torc = q.torc + (Math.sign(q.torc || 1) * 1.1 - q.torc) * 0.5 * f;
     // braço de trás abre para trás, contrabalançando a lâmina (golpes de cima: abre para baixo e para trás)
@@ -111,7 +111,7 @@
   }
   const PULO_SOBE = P({ tronco: 0.15, peito: -0.1, torc: -0.4, pF: 1.1, jF: 1.7, pT: 0.3, jT: 1.5, bF: 0.6, aF: 1.2, esp: 1.2, bT: -0.8, aT: 0.3 });
   const PULO_DESCE = P({ tronco: 0.05, peito: 0.12, torc: 0.3, pF: 0.5, jF: 0.5, pT: -0.25, jT: 0.8, bF: 1.9, aF: 0.4, esp: 0.5, bT: -0.5, aT: 0.3 });
-  const INVESTIDA = P({ tronco: 0.65, peito: 0.25, torc: -0.8, pF: 1.2, jF: 1.5, pT: -1.0, jT: 0.5, bF: -1.2, aF: 0.1, esp: -1.25, bT: -1.3, aT: 0.2, cabeca: -0.4, y: 4 });
+  const INVESTIDA = P({ tronco: 0.65, peito: 0.25, torc: -0.8, pF: 1.2, jF: 1.5, pT: -1.0, jT: 0.5, bF: -1.35, aF: 0.6, esp: -2.0, bT: -1.3, aT: 0.2, cabeca: -0.4, y: 4 });
   const FERIDO = P({ tronco: -0.3, peito: -0.3, torc: -0.6, cabeca: -0.3, bF: 1.2, aF: 0.8, esp: 0.5, bT: -0.7, aT: 0.4, pF: 0.6, jF: 0.9, pT: -0.1, jT: 0.4 });
   const VITORIA = P({ bF: 3.1, aF: 0.15, esp: 0.05, bT: 0.2, aT: 0.6, tronco: -0.05, peito: -0.2, torc: 0.4, cabeca: -0.15, pF: 0.25, jF: 0.1, pT: -0.25, jT: 0.1 });
   const MORTAL = P({ pF: 1.5, jF: 2.1, pT: 1.1, jT: 2.0, bF: 1.55, aF: 0.05, esp: 0, tronco: 0.3, peito: 0.35, bT: -0.9, aT: 0.4, cabeca: 0.1 });
@@ -120,13 +120,13 @@
   const parado = t => P({ x: Math.sin(t * 1.1) * 1.4, pF: 0.3 + Math.sin(t * 1.1) * 0.05, pT: -0.25 + Math.sin(t * 1.1) * 0.05, jF: 0.35 + Math.max(0, Math.sin(t * 1.1)) * 0.08,
     tronco: 0.08 + Math.sin(t * 1.1) * 0.03, peito: 0.03 + Math.sin(t * 2.2) * 0.05, torc: Math.sin(t * 0.9) * 0.25,
     // espada apoiada no ombro: mão na frente do ombro e a lâmina subindo para trás, por cima do ombro
-    bT: 0.02 + Math.sin(t * 2.2 + 1) * 0.04, aT: 0.3, /* braço de trás recolhido atrás do corpo */ bF: 0.9 + Math.sin(t * 2.2 + 0.5) * 0.04, aF: 2.0 + Math.sin(t * 1.6 + 1) * 0.04, esp: 1.55 + Math.sin(t * 1.6) * 0.05, cabeca: -0.04 + Math.sin(t * 1.1) * 0.03 });
+    bT: 0.02 + Math.sin(t * 2.2 + 1) * 0.04, aT: 0.3, /* braço de trás recolhido atrás do corpo */ bF: 0.75 + Math.sin(t * 2.2 + 0.5) * 0.04, aF: 1.75 + Math.sin(t * 1.6 + 1) * 0.04, esp: 2.2 + Math.sin(t * 1.6) * 0.05, cabeca: -0.04 + Math.sin(t * 1.1) * 0.03 });
   // corrida: ombros giram ao contrário dos quadris, o peito vai à frente e o corpo sobe e desce
   const corrida = f => P({
     tronco: 0.34, peito: 0.1 + Math.abs(Math.sin(f)) * 0.06, torc: -0.6 * Math.sin(f), cabeca: -0.12, y: -3.5 * Math.abs(Math.sin(f)),
     pF: 0.8 * Math.sin(f), jF: 0.15 + 1.35 * Math.max(0, Math.cos(f)),
     pT: 0.8 * Math.sin(f + Math.PI), jT: 0.15 + 1.35 * Math.max(0, Math.cos(f + Math.PI)),
-    bF: -0.75 + 0.12 * Math.sin(f), aF: 0.45, esp: -1.6 + 0.08 * Math.sin(f), // lâmina arrastando atrás, acima das pernas
+    bF: -1.05 + 0.1 * Math.sin(f), aF: 0.3, esp: -1.65 + 0.08 * Math.sin(f), // lâmina arrastando atrás, acima das pernas
     bT: 0.8 * Math.sin(f), aT: 1.1,
   });
 
@@ -306,7 +306,7 @@
       const q = [p.x, 0];
       const jF = soma(q, v(p.pF, L.coxa)), tF = soma(jF, v(p.pF - p.jF, L.canela));
       const jT = soma(q, v(p.pT, L.coxa)), tT = soma(jT, v(p.pT - p.jT, L.canela));
-      const desce = Math.max(tF[1], tT[1]) + 4, dy = -desce + p.y;
+      const desce = Math.max(tF[1], tT[1]) + 4, dy = -desce + Math.min(0, p.y); // y só levanta o corpo; abaixar é com os joelhos (senão o pé afunda no chão)
       const sobe = pt => [pt[0], pt[1] + dy];
       const Q = sobe(q), tr = p.tronco, up = (a, l) => [Math.sin(a) * l, -Math.cos(a) * l];
       // coluna em duas partes: abdômen (inclinação do tronco) e peito (inclinação + dobra do peito)
@@ -328,6 +328,7 @@
       return { Q, tr, ombro, pesc, oF, oT, cF, mF, cT, mT, aAnteF: aBF + p.aF, aAnteT: aBT + p.aT, aEsp: aBF + p.aF + p.esp,
         jF: sobe(jF), tF: sobe(tF), jT: sobe(jT), tT: sobe(tT), aCanF: p.pF - p.jF, aCanT: p.pT - p.jT, cab: CAB.a, baseP, A, trP, torc: tc,
         // braço de trás aparece só quando sai de trás do corpo (estendido à frente, para cima ou para trás); senão fica escondido
+        espAtras: Math.sin(aBF + p.aF + p.esp) < -0.25 && Math.cos(aBF + p.aF + p.esp) < 0.35, // lâmina para trás (e não para baixo)
         tras: Math.max(0, Math.min(1, Math.max((p.bT - 1.05) / 0.35, (-p.bT - 0.45) / 0.3))) };
     }
 
@@ -436,11 +437,15 @@
       cx.fillStyle = '#21180f'; cx.beginPath(); cx.ellipse(1.4, -2.6, 2.4, 1.1, 0.3, 0, 7); cx.fill(); // polegar por cima
       cx.restore();
     }
+    function espadaPintada(cx) {
+      const P = pecas; { const a = J.aEsp, comp = LAMINA + 10, h = Math.min(9, P.espada.h * comp / P.espada.w); cx.save(); cx.translate(J.mF[0], J.mF[1]); cx.rotate(Math.atan2(Math.cos(a), Math.sin(a))); cx.globalAlpha *= laminaVisivel(); cx.shadowColor = vis.cor; cx.shadowBlur = 10; cx.drawImage(P.espada.c, -comp * 0.16, -h / 2, comp, h); cx.restore(); }
+    }
     function desenhaPintado(cx) {
       const P = pecas; cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high';
       // larguras de herói (proporção de 7 a 8 cabeças): braço 11, antebraço 9,5, coxa 13; a canela leva a bota, então mantém o desenho
       if (J.tras > 0.02) { cx.save(); cx.globalAlpha *= J.tras; pecaOsso(cx, P.bracoT, J.oT, J.cT, 0.04, 10); pecaOsso(cx, P.anteT, J.cT, J.mT, 0.16, 10.5); cx.restore(); }
       pecaOsso(cx, P.coxaT, J.Q, J.jT, 0.18, 13); bota(cx, P.canelaT, P.peT, J.jT, J.tT);
+      if (J.espAtras) espadaPintada(cx); // lâmina apontando para trás: passa por trás da cabeça e do tronco
       // pescoço e cabeça antes do tronco: a gola do tronco pintado cobre a emenda do pescoço
       membroS(cx, J.baseP, J.pesc, 6.2, 5.6, P.pele || '#6b4a3a', false);
       { const h = 21, w = P.cabeca.w * h / P.cabeca.h; cx.save(); cx.translate(J.pesc[0], J.pesc[1]); cx.rotate(J.cab); cx.drawImage(P.cabeca.c, -w * 0.45, -h * 0.92, w, h); cx.restore(); }
@@ -456,7 +461,7 @@
       emDuasPartes(cx, J, () => cx.drawImage(P.tronco.c, -wT * 0.5, -hT * 0.94, wT, hT));
       pecaOsso(cx, P.coxa, J.Q, J.jF, 0.18, 13); bota(cx, P.canela, P.pe, J.jF, J.tF);
       // antebraço e espada
-      { const a = J.aEsp, comp = LAMINA + 10, h = Math.min(9, P.espada.h * comp / P.espada.w); cx.save(); cx.translate(J.mF[0], J.mF[1]); cx.rotate(Math.atan2(Math.cos(a), Math.sin(a))); cx.globalAlpha *= laminaVisivel(); cx.shadowColor = vis.cor; cx.shadowBlur = 10; cx.drawImage(P.espada.c, -comp * 0.16, -h / 2, comp, h); cx.restore(); }
+      if (!J.espAtras) espadaPintada(cx);
       pecaOsso(cx, P.ante, J.cF, J.mF, 0.14, 9.5);
       pega(cx, J.mF, J.aEsp);
     }
@@ -482,6 +487,7 @@
       if (pecas && !FANT) { desenhaPintado(cx); cx.restore(); registraLamina(o.dt || 0, o.atacando); FANT = null; return; }
       // braço de trás
       if (J.tras > 0.02) { cx.save(); cx.globalAlpha *= J.tras; membroS(cx, J.oT, J.cT, 7, 6, SOMBRA, false); membroS(cx, J.cT, J.mT, 6, 5.4, SOMBRA, false); bracelete(cx, J.cT, J.mT, true); bola(cx, J.mT, 3.4, '#050507'); cx.restore(); }
+      if (J.espAtras) { cx.save(); cx.globalAlpha *= laminaVisivel(); espada(cx, J.mF, J.aEsp); cx.restore(); }
       // perna de trás e saiote de trás
       perna(cx, J.Q, J.jT, J.tT, J.aCanT, true);
       saiote(cx, J, pose.pT, true);
@@ -499,7 +505,7 @@
       ombreira(cx, J.oF, J.trP + pose.bF);
       membroS(cx, J.cF, J.mF, 7, 6, TERNO, true);
       bracelete(cx, J.cF, J.mF, false);
-      cx.save(); cx.globalAlpha *= laminaVisivel(); espada(cx, J.mF, J.aEsp); cx.restore();
+      if (!J.espAtras) { cx.save(); cx.globalAlpha *= laminaVisivel(); espada(cx, J.mF, J.aEsp); cx.restore(); }
       bola(cx, J.mF, 3.9, '#0a0a0d');
       cx.restore();
       if (!FANT) registraLamina(o.dt || 0, o.atacando || FLOR.t >= 0, FLOR.t >= 0);
@@ -806,7 +812,7 @@
       void esc;
     }
 
-    return { atualiza, desenha, desenhaRastro, ponta, cortando, pronto: () => !!op.corpo };
+    return { atualiza, desenha, desenhaRastro, ponta, cortando, pronto: () => !!op.corpo, _dbg: () => ({ J, pose, cab: CAB.a, capa: capa && capa.map(p => [p.x, p.y]), TR }) };
   }
 
   window.HeroiRig = { criar, GOLPES, recortaCabeca, recortaPerfil };
