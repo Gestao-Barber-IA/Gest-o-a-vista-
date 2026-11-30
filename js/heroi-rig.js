@@ -326,7 +326,9 @@
       const cF = soma(oF, v(aBF, L.braco)), mF = soma(cF, v(aBF + p.aF, L.ante));
       const cT = soma(oT, v(aBT, L.braco)), mT = soma(cT, v(aBT + p.aT, L.ante));
       return { Q, tr, ombro, pesc, oF, oT, cF, mF, cT, mT, aAnteF: aBF + p.aF, aAnteT: aBT + p.aT, aEsp: aBF + p.aF + p.esp,
-        jF: sobe(jF), tF: sobe(tF), jT: sobe(jT), tT: sobe(tT), aCanF: p.pF - p.jF, aCanT: p.pT - p.jT, cab: CAB.a, baseP, A, trP, torc: tc };
+        jF: sobe(jF), tF: sobe(tF), jT: sobe(jT), tT: sobe(tT), aCanF: p.pF - p.jF, aCanT: p.pT - p.jT, cab: CAB.a, baseP, A, trP, torc: tc,
+        // braço de trás aparece só quando sai de trás do corpo (estendido à frente, para cima ou para trás); senão fica escondido
+        tras: Math.max(0, Math.min(1, Math.max((p.bT - 1.05) / 0.35, (-p.bT - 0.45) / 0.3))) };
     }
 
     // estado: { mov, noChao, vy, atq (0..1 ou -1), combo, dash, giro (0..1 ou -1), ferido, vitoria }
@@ -437,7 +439,7 @@
     function desenhaPintado(cx) {
       const P = pecas; cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high';
       // larguras de herói (proporção de 7 a 8 cabeças): braço 11, antebraço 9,5, coxa 13; a canela leva a bota, então mantém o desenho
-      pecaOsso(cx, P.bracoT, J.oT, J.cT, 0.04, 10); pecaOsso(cx, P.anteT, J.cT, J.mT, 0.16, 10.5);
+      if (J.tras > 0.02) { cx.save(); cx.globalAlpha *= J.tras; pecaOsso(cx, P.bracoT, J.oT, J.cT, 0.04, 10); pecaOsso(cx, P.anteT, J.cT, J.mT, 0.16, 10.5); cx.restore(); }
       pecaOsso(cx, P.coxaT, J.Q, J.jT, 0.18, 13); bota(cx, P.canelaT, P.peT, J.jT, J.tT);
       // pescoço e cabeça antes do tronco: a gola do tronco pintado cobre a emenda do pescoço
       membroS(cx, J.baseP, J.pesc, 6.2, 5.6, P.pele || '#6b4a3a', false);
@@ -479,7 +481,7 @@
       if (!pecas && op.pecas && !op._pecasFalhou) { pecas = recortaPecas(op.pecas); if (!pecas) op._pecasFalhou = true; }
       if (pecas && !FANT) { desenhaPintado(cx); cx.restore(); registraLamina(o.dt || 0, o.atacando); FANT = null; return; }
       // braço de trás
-      membroS(cx, J.oT, J.cT, 7, 6, SOMBRA, false); membroS(cx, J.cT, J.mT, 6, 5.4, SOMBRA, false); bracelete(cx, J.cT, J.mT, true); bola(cx, J.mT, 3.4, '#050507');
+      if (J.tras > 0.02) { cx.save(); cx.globalAlpha *= J.tras; membroS(cx, J.oT, J.cT, 7, 6, SOMBRA, false); membroS(cx, J.cT, J.mT, 6, 5.4, SOMBRA, false); bracelete(cx, J.cT, J.mT, true); bola(cx, J.mT, 3.4, '#050507'); cx.restore(); }
       // perna de trás e saiote de trás
       perna(cx, J.Q, J.jT, J.tT, J.aCanT, true);
       saiote(cx, J, pose.pT, true);
