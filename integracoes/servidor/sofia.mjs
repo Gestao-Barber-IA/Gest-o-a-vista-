@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "10.5";
+export const SOFIA_VERSAO = "10.6";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -1210,9 +1210,11 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
   const minhas = new Set();    // ids das mensagens que este programa mandou (lembretes, feedback, parabéns…)
   const daSofia = new Set();   // ids das respostas da própria Sofia
   const pendencias = [];       // recados para a recepção (vão para o app)
+  const inicioProg = Date.now();
   let stats = { dia: "", conversas: 0, agendados: 0, remarcados: 0, cancelados: 0, recepcao: 0, gasto: 0 }, statusEm = 0;
 
-  const zera = () => { const d = hojeSP(); if (stats.dia !== d) { stats = { dia: d, conversas: 0, agendados: 0, remarcados: 0, cancelados: 0, recepcao: 0, gasto: 0 }; pendencias.length = 0; } };
+  let recebidas = { clientes: 0, proprias: 0, atrasadas: 0, ultima: 0 }; // mensagens que chegaram hoje (diagnóstico no app)
+  const zera = () => { const d = hojeSP(); if (stats.dia !== d) { stats = { dia: d, conversas: 0, agendados: 0, remarcados: 0, cancelados: 0, recepcao: 0, gasto: 0 }; recebidas = { clientes: 0, proprias: 0, atrasadas: 0, ultima: 0 }; pendencias.length = 0; } };
   const texto = (msg) => { const m = msg.message || {}; return String(m.conversation || (m.extendedTextMessage && m.extendedTextMessage.text) || (m.ephemeralMessage && m.ephemeralMessage.message && (m.ephemeralMessage.message.conversation || (m.ephemeralMessage.message.extendedTextMessage || {}).text)) || "").trim(); };
   const midia = (msg) => { const m = msg.message || {}; return m.audioMessage ? "áudio" : m.imageMessage ? "foto" : m.videoMessage ? "vídeo" : m.stickerMessage ? "figurinha" : m.documentMessage ? "documento" : m.locationMessage ? "localização" : ""; };
   const foneDe = (msg) => { const j = [msg.key.remoteJid, msg.key.remoteJidAlt, msg.key.senderPn, msg.key.participantPn].find((x) => x && /@s\.whatsapp\.net$/.test(x)); return j ? so(j.split("@")[0]) : ""; };
@@ -1225,6 +1227,9 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
     const partes = [`${quando} · versão ${SOFIA_VERSAO} · ${ativa ? "atendendo agora" : "fora do horário dela (a recepção atende)"}`,
       `hoje: ${stats.conversas} conversa(s), ${stats.agendados} agendamento(s), ${stats.remarcados} remarcação(ões), ${stats.cancelados} cancelamento(s), ${stats.recepcao} passada(s) para a recepção`,
       `custo da IA hoje ≈ US$ ${stats.gasto.toFixed(2).replace(".", ",")}`];
+    // Número conectado (final) e quantas mensagens chegaram desde que o programa abriu: mostra se o WhatsApp está recebendo.
+    const eu = String((sock() && sock().user && sock().user.id) || "").split(/[:@]/)[0];
+    partes.push(`número conectado: ${eu ? "final " + eu.slice(-4) : "?"} · recebidas desde ${new Date(inicioProg).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" })}: ${recebidas.clientes} de clientes${recebidas.ultima ? " (última " + new Date(recebidas.ultima).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }) + ")" : ""}, ${recebidas.proprias} do próprio número${recebidas.atrasadas ? `, ${recebidas.atrasadas} atrasada(s) respondida(s)` : ""}`);
     const esperando = [...conversas.values()].filter((c) => c.noturna && c.pendTipo === "noite" && c.fila.length).length;
     try { const nEsp = JSON.parse(readFileSync(join(dir, "sofia-espera.json"), "utf8")).length; if (nEsp) partes.push(`${nEsp} cliente(s) na lista de espera`); } catch { /* sem lista */ }
     if (esperando) partes.push(`${esperando} conversa(s) da noite esperando para ela responder às 7h`);
@@ -1756,8 +1761,16 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
       if (!jid || !/@(s\.whatsapp\.net|lid|instagram)$/.test(jid)) continue; // ignora grupos, status e canais (Instagram: "ig_<id>@instagram")
       if (/@lid$/.test(jid) && !foneDe(msg)) { const pn = await pnDoLid(jid); if (pn) msg.key.remoteJidAlt = pn + "@s.whatsapp.net"; }
       const ts = Number(msg.messageTimestamp && msg.messageTimestamp.low !== undefined ? msg.messageTimestamp.low : msg.messageTimestamp) || 0;
-      if (ts && Date.now() / 1000 - ts > 600) continue; // mensagens antigas (reconexão, histórico) não contam
-      const t = texto(msg), md = midia(msg), conteudo = t || (md ? `[mandou um(a) ${md}]` : "");
+      zera(); if (msg.key.fromMe) recebidas.proprias++; else { recebidas.clientes++; recebidas.ultima = Date.now(); }
+      // Mensagem antiga: histórico ou reconexão não contam. Exceção: cliente que escreveu nas últimas 3 horas e a mensagem
+      // só chegou agora (o WhatsApp do servidor estava fora do ar) — ela responde, pedindo desculpa pela demora.
+      const idade = ts ? Date.now() / 1000 - ts : 0;
+      const atrasada = idade > 600 && idade <= 3 * 3600 && !msg.key.fromMe && m.type === "notify";
+      if (idade > 600 && !atrasada) continue;
+      if (atrasada) recebidas.atrasadas++;
+      const t0 = texto(msg), md = midia(msg);
+      const t = t0 && atrasada ? `[mensagem que o cliente mandou às ${new Date(ts * 1000).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" })} e só chegou agora porque o WhatsApp do atendimento ficou fora do ar; peça desculpa pela demora] ${t0}` : t0;
+      const conteudo = t || (md ? `[mandou um(a) ${md}]` : "");
       // Mensagem que o WhatsApp do servidor não conseguiu abrir ("aguardando esta mensagem": falha de criptografia do
       // aparelho conectado). Antes ela sumia em silêncio; agora a equipe é avisada para responder pelo celular.
       if (!msg.key.fromMe && !conteudo && Number(msg.messageStubType) === 2) {
