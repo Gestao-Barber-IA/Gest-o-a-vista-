@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "13.0";
+const VERSAO = "13.1";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -34,6 +34,7 @@ let NUMERO = CLI ? (arg("--sessao") || process.env.WA_SESSAO || "") : "";
 let AUTH = pasta(NUMERO), CMD = cmdDe(NUMERO);
 const ENVIADOS = join(DIR, "enviados.json");
 const ENV_CLI = join(DIR, "enviados-clientes.json");
+const HIST = join(DIR, "historico-recente.json");
 const TOKEN = process.env.SYNC_TOKEN || "";
 const SYNC_URL = process.env.SYNC_URL || "https://sekkmnkajnaqubyhpxvd.supabase.co/functions/v1/sync-servidor";
 const SITE = (process.env.SITE_URL || "https://gestaoperformance.vercel.app").replace(/\/$/, "");
@@ -131,6 +132,18 @@ async function conectar({ qr = false, codigo = "" } = {}) {
   sock.sendMessage = async (...a) => { const r = await envia(...a); if (sofia) sofia.marcarMinha(r && r.key && r.key.id);
     if (r && r.key && r.key.id && r.message) { enviadasRecentes.set(r.key.id, r.message); if (enviadasRecentes.size > 1000) enviadasRecentes.delete(enviadasRecentes.keys().next().value); }
     return r; };
+  // Conversas que o celular manda ao conectar (histórico): guarda as das últimas 3 horas para a Sofia ver quem ficou
+  // sem resposta enquanto o servidor estava desconectado (ela responde as que ainda estiverem sem resposta, até 2 h).
+  if (CLI) sock.ev.on("messaging-history.set", ({ messages = [] } = {}) => {
+    try {
+      const lim = Date.now() / 1000 - 3 * 3600, tsDe = (x) => Number(x && x.low !== undefined ? x.low : x) || 0;
+      const novas = messages.filter((x) => x && x.key && /@(s\.whatsapp\.net|lid)$/.test(x.key.remoteJid || "") && tsDe(x.messageTimestamp) > lim);
+      if (!novas.length) return;
+      let ant = []; try { ant = JSON.parse(readFileSync(HIST, "utf8")); } catch { /* primeiro lote */ }
+      const vistos = new Set(ant.map((x) => x.key.id)), tudo = ant.concat(novas.filter((x) => !vistos.has(x.key.id))).filter((x) => tsDe(x.messageTimestamp) > lim);
+      writeFileSync(HIST, JSON.stringify(tudo), { mode: 0o600 }); log(`Histórico: ${novas.length} mensagem(ns) recente(s) guardada(s) para a Sofia conferir.`);
+    } catch (e) { log("Histórico não guardado: " + e.message); }
+  });
   sock.ev.on("messages.upsert", (m) => { if (minha !== geracao) return; responder(m).catch(() => {}); if (sofia) sofia.aoReceber(m).catch(() => {}); });
   let pediuCodigo = false;
   return new Promise((ok) => {

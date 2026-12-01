@@ -11,11 +11,11 @@
 // Relatório semanal (domingo à noite): o servidor guarda por 30 dias um registro curto das conversas (telefone só com os
 // 4 últimos dígitos); a IA lê as que deram problema e sugere regras novas, que o dono aprova no app.
 
-import { readFileSync, writeFileSync, statSync } from "node:fs";
+import { readFileSync, writeFileSync, statSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "10.7";
+export const SOFIA_VERSAO = "10.8";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -1259,6 +1259,7 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
       if (!c.ocupado && c.contada && !c.registrada && Date.now() - c.ultima > 3600000) registrar(c);
       if (Date.now() - c.ultima > 6 * 3600000 && !c.ocupado && !c.noturna) conversas.delete(j);
     }
+    if (conectado()) await recuperarHistorico().catch((err) => log("Sofia: histórico: " + err.message));
     await relatorioDaSemana().catch((err) => log("Sofia: relatório semanal: " + err.message));
     await relatorioDoMes().catch((err) => { log("Sofia: relatório mensal: " + err.message); });
     await revisaoDoDia().catch((err) => { log("Sofia: revisão: " + err.message); });
@@ -1270,6 +1271,28 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
   }
   let ultimaCon = true;
   const ligada = () => !!(cfg && client);
+  // Mensagens do histórico que o celular mandou ao conectar: em cada conversa cuja última mensagem é do cliente
+  // (ninguém respondeu) e tem até 2 horas, as mensagens dele depois da última resposta entram como atrasadas.
+  async function recuperarHistorico() {
+    const f = join(dir, "historico-recente.json"); let lista; try { lista = JSON.parse(readFileSync(f, "utf8")); } catch { return; }
+    if (!ligada()) return;
+    try { rmSync(f, { force: true }); } catch { /* segue */ }
+    const tsDe = (x) => Number(x && x.low !== undefined ? x.low : x) || 0, porChat = new Map();
+    for (const x of lista) { const j = x.key.remoteJid; if (!porChat.has(j)) porChat.set(j, []); porChat.get(j).push(x); }
+    let n = 0;
+    for (const [jid, msgs] of porChat) {
+      msgs.sort((a, b) => tsDe(a.messageTimestamp) - tsDe(b.messageTimestamp));
+      const ult = msgs[msgs.length - 1];
+      if (ult.key.fromMe || Date.now() / 1000 - tsDe(ult.messageTimestamp) > 2 * 3600) continue;
+      const c = conversas.get(jid); if (c && (c.ultimaSofia || c.humanoEm || 0) / 1000 > tsDe(ult.messageTimestamp)) continue; // já respondida depois
+      let i = msgs.length; while (i > 0 && !msgs[i - 1].key.fromMe) i--;
+      const doCliente = msgs.slice(i).filter((x) => texto(x) || midia(x));
+      if (!doCliente.length) continue;
+      n++; await aoReceber({ type: "notify", messages: doCliente });
+    }
+    log(`Sofia: histórico conferido: ${n} conversa(s) sem resposta das últimas 2 horas entraram para ela responder.`);
+    if (n) pendencias.push(`${n} conversa(s) que ficaram sem resposta enquanto o WhatsApp estava desconectado foram respondidas`);
+  }
 
   // ---- registro das conversas (30 dias) e relatório de domingo à noite ----
   const REG = join(dir, "sofia-registro.json"), REL = join(dir, "sofia-relatorio.json"), APRES = join(dir, "sofia-apresentados.json");
@@ -1765,7 +1788,7 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
       // Mensagem antiga: histórico ou reconexão não contam. Exceção: cliente que escreveu nas últimas 3 horas e a mensagem
       // só chegou agora (o WhatsApp do servidor estava fora do ar) — ela responde, pedindo desculpa pela demora.
       const idade = ts ? Date.now() / 1000 - ts : 0;
-      const atrasada = idade > 600 && idade <= 3 * 3600 && !msg.key.fromMe && m.type === "notify";
+      const atrasada = idade > 600 && idade <= 2 * 3600 && !msg.key.fromMe && m.type === "notify";
       if (idade > 600 && !atrasada) continue;
       if (atrasada) recebidas.atrasadas++;
       const t0 = texto(msg), md = midia(msg);
