@@ -788,6 +788,7 @@
     ] },
     { group: 'Gestor', g: 1, items: [
       { r: 'resultado-ia', t: 'Resultado da Sofia', i: 'chart', g: 1 },
+      { r: 'trafego', t: 'Tráfego Google Ads', i: 'target', g: 1 },
       { r: 'fiscalizacao', t: 'Fiscalização', i: 'alert', g: 1, a: 1 },
       { r: 'barbeiros', t: 'Adicionar profissional', i: 'users', g: 1 },
       { r: 'configuracoes', t: 'Configurações', i: 'gear' },
@@ -4907,6 +4908,94 @@ Content-Type: application/json</pre>
     }
     return { tot, porO, porP, porD, canc, rem, cf, pl, ind };
   }
+  // ---------- Tráfego Google Ads (agente que analisa e ajusta as campanhas sozinho, dentro dos limites do dono) ----------
+  const GA_AUTO = [['lances', 'Lances e orçamento', 'Tira dinheiro do que não traz cliente e põe no que traz (sempre dentro do teto).'], ['palavras', 'Palavras e buscas', 'Adiciona palavras que trazem agendamento e bloqueia buscas que só gastam.'], ['anuncios', 'Anúncios e horários', 'Pausa anúncios fracos, testa textos novos e ajusta dias e horários.'], ['campanhas', 'Campanhas novas', 'Cria campanha nova quando há motivo claro (ex.: Natal), com orçamento pequeno.']];
+  const GA_TIPO = { orcamento: 'Orçamento', cpa_alvo: 'Custo alvo', lance_palavra: 'Lance', pausar_palavra: 'Palavra', ativar_palavra: 'Palavra', nova_palavra: 'Palavra nova', negativa: 'Busca bloqueada', pausar_anuncio: 'Anúncio', novo_anuncio: 'Anúncio novo', horario: 'Horário', pausar_campanha: 'Campanha', ativar_campanha: 'Campanha', nova_campanha: 'Campanha nova' };
+  function gaCarregar(forcar) {
+    const g = ui.ga = ui.ga || {};
+    if (!Cloud.enabled || (g.carregado && !forcar) || g.carregando) return;
+    g.carregando = true;
+    const desde = iso(new Date(Date.now() - 31 * 86400000));
+    Promise.all([Cloud.integ.get(), Cloud.ads.dias(desde), Cloud.ads.acoes(), Cloud.ads.analises()])
+      .then(([integ, dias, acoes, analises]) => { ui.integ = integ || {}; Object.assign(g, { dias, acoes, analises, erro: '', carregado: true }); })
+      .catch(e => { g.erro = Cloud.message(e); g.carregado = true; })
+      .finally(() => { g.carregando = false; render(); });
+  }
+  function pageTrafego() {
+    const g = ui.ga = ui.ga || {};
+    if (!Cloud.enabled) return `<section class="section card res-vazio">${icon('target')}<h2>Tráfego Google Ads</h2><p class="muted">O agente de tráfego funciona com o sistema na nuvem e o servidor da barbearia ligados.</p></section>`;
+    gaCarregar();
+    if (!g.carregado) return '<section class="section card"><p class="muted">Carregando…</p></section>';
+    if (g.erro) return `<section class="section card"><p class="form-msg err">Não consegui carregar o tráfego (${esc(String(g.erro).slice(0, 140))}).</p></section>`;
+    const it = ui.integ || {}, r = it.ga_resumo || null, teto = Number(it.ga_teto) || 2000, auto = { lances: true, palavras: true, anuncios: true, campanhas: true, ...(it.ga_auto || {}) };
+    const st = String(it.ga_status || ''), stErro = /^erro|aguardando/.test(st), quando = it.ga_status_at ? new Date(it.ga_status_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+    const pedido = it.ga_pedido && Date.now() - new Date(it.ga_pedido).getTime() < 15 * 60000 && !(it.ga_status_at && new Date(it.ga_status_at) > new Date(it.ga_pedido) && /análise de hoje feita/.test(st));
+    const topo = `<section class="section card ga-topo">
+      <div class="ga-topo-l"><span class="res-eyebrow">${icon('target')} Agente de tráfego</span>
+        <b>${it.ga_on ? 'Ligado: analisa e ajusta as campanhas todo dia às 7h' : 'Desligado'}</b>
+        ${st ? `<small class="${stErro ? 'ga-err' : 'muted'}">${esc(st.replace(/^(ok|erro): /, ''))}${quando ? ' · ' + quando : ''}</small>` : ''}</div>
+      <div class="ga-topo-b">${it.ga_on ? `<button class="btn btn-primary" type="button" data-action="gaAnalisar" ${pedido ? 'disabled' : ''}>${icon('sparkle')} ${pedido ? 'Analisando… (até 5 min)' : 'Analisar agora'}</button>` : ''}
+        <button class="btn" type="button" data-action="gaLigar">${icon(it.ga_on ? 'x' : 'bolt')} ${it.ga_on ? 'Desligar' : 'Ligar o agente'}</button>
+        <button class="btn btn-sm" type="button" data-action="gaRecarregar" aria-label="Atualizar">${icon('undo')}</button></div></section>`;
+    const passos = !r ? `<section class="section card"><h2 class="section-title">${icon('plug')} Como conectar o Google Ads (uma vez só)</h2>
+      <ol class="ga-passos">
+        <li><b>Token de desenvolvedor:</b> no Google Ads, entre na <b>conta de administrador (MCC)</b> › Ferramentas › <b>Central de API</b> e peça o token. Para usar na conta de verdade, peça o <b>acesso básico</b> (o Google aprova em poucos dias). Sem MCC? Crie uma grátis em ads.google.com/home/tools/manager-accounts e vincule a sua conta.</li>
+        <li><b>Credencial OAuth:</b> em console.cloud.google.com crie um projeto, ative a <b>Google Ads API</b> e, em Credenciais, crie um <b>ID do cliente OAuth</b> do tipo <b>App para computador</b>. Anote o ID e a chave secreta. Na Tela de consentimento, publique o app (ou adicione o seu e-mail como testador).</li>
+        <li><b>No servidor</b> (PowerShell: <code>ssh root@${esc((window.GB_CONFIG || {}).syncIp || 'IP-do-servidor')}</code>), rode <code>node /opt/gbia-sync/whatsapp/trafego.mjs --conectar</code> e siga as perguntas. As chaves ficam só no servidor.</li>
+        <li>Volte aqui e clique em <b>Ligar o agente</b>.</li></ol>
+      <p class="section-note">Para o agente saber quais agendamentos vieram do anúncio, use no anúncio o link do WhatsApp com a mensagem pronta <b>"Olá! Vim pelo Google e quero agendar"</b>: a ${esc(iaNome())} marca esses agendamentos como vindos do Google.</p></section>` : '';
+    // Números
+    let kpis = '', grafico = '', tabela = '';
+    if (r) {
+      const u = r.ult30 || {}, ag = (r.agendamentos_anuncio || []).reduce((t, x) => ({ n: t.n + (x.n || 0), valor: t.valor + (x.valor || 0) }), { n: 0, valor: 0 });
+      const pct = Math.min(100, Math.round((r.gasto_mes || 0) / teto * 100)), prev = r.previsao_mes || 0;
+      const tile = (cls, ic, rot, val, sub, extra = '') => `<div class="res-tile ${cls}"><span class="res-tile-ic">${icon(ic)}</span><span class="res-tile-r">${rot}</span><b class="num">${val}</b>${extra}<small>${sub}</small></div>`;
+      kpis = `<div class="res-tiles">
+        ${tile('t-custo', 'wallet', 'Gasto no mês', money0(r.gasto_mes || 0), `de ${money0(teto)} · previsão ${money0(Math.min(prev, teto))}`, `<span class="res-meter" role="img" aria-label="${pct}% do teto"><i style="width:${pct}%"></i></span>`)}
+        ${tile('t-conv', 'signal', 'Cliques (30 dias)', nf0.format(u.cliques || 0), u.cliques ? `${money2(u.custo / u.cliques)} por clique · ${nf0.format(u.impressoes || 0)} vezes exibido` : 'sem cliques')}
+        ${tile('t-ok', 'checksq', 'Conversões (30 dias)', nf0.format(Math.round(u.conversoes || 0)), u.conversoes ? `${money2(u.custo / u.conversoes)} por conversão` : 'ligação, WhatsApp, agendamento')}
+        ${tile('t-ag', 'clipboard', 'Agendaram pelo anúncio', ag.n, ag.n ? `${money2((u.custo || 0) / ag.n)} por agendamento · ${money0(ag.valor)} agendados` : `pela ${esc(iaNome())} (mensagem "Vim pelo Google")`)}
+      </div>`;
+      // gráfico: gasto por dia (barras) e conversões (pontos)
+      const porDia = new Map(); for (const d of g.dias || []) { const x = porDia.get(d.dia) || { custo: 0, conv: 0 }; x.custo += Number(d.custo) || 0; x.conv += Number(d.conversoes) || 0; porDia.set(d.dia, x); }
+      const dias = []; for (let i = 29; i >= 0; i--) { const k = iso(new Date(Date.now() - i * 86400000)); dias.push([k, porDia.get(k) || { custo: 0, conv: 0 }]); }
+      const maxC = Math.max(1, ...dias.map(([, x]) => x.custo)), maxV = Math.max(1, ...dias.map(([, x]) => x.conv)), W = 600, H = 140, bw = W / dias.length;
+      grafico = `<section class="section card"><h2 class="section-title">${icon('chart')} Últimos 30 dias</h2>
+        <svg class="ga-graf" viewBox="0 0 ${W} ${H + 18}" role="img" aria-label="Gasto e conversões por dia nos últimos 30 dias">
+          ${dias.map(([k, x], i) => `<rect x="${(i * bw + 2).toFixed(1)}" y="${(H - x.custo / maxC * H).toFixed(1)}" width="${(bw - 4).toFixed(1)}" height="${Math.max(0, x.custo / maxC * H).toFixed(1)}" rx="2" class="ga-bar"><title>${k.split('-').reverse().slice(0, 2).join('/')}: ${money2(x.custo)} · ${nf0.format(x.conv)} conversões</title></rect>`).join('')}
+          <polyline class="ga-linha" fill="none" points="${dias.map(([, x], i) => `${(i * bw + bw / 2).toFixed(1)},${(H - x.conv / maxV * (H - 8)).toFixed(1)}`).join(' ')}"/>
+          ${[0, 10, 20, 29].map(i => `<text x="${(i * bw + bw / 2).toFixed(1)}" y="${H + 14}" class="ga-eixo" text-anchor="middle">${dias[i][0].split('-').reverse().slice(0, 2).join('/')}</text>`).join('')}
+        </svg><p class="ga-leg"><span><i class="ga-l-bar"></i> Gasto por dia (máx. ${money0(maxC)})</span><span><i class="ga-l-linha"></i> Conversões (máx. ${nf0.format(maxV)})</span></p></section>`;
+      const camps = (r.campanhas || []).slice().sort((a, b) => (b.status === 'ENABLED') - (a.status === 'ENABLED') || (b.custo || 0) - (a.custo || 0));
+      tabela = `<section class="section card"><h2 class="section-title">${icon('target')} Campanhas${r.conta && r.conta.nome ? ' · ' + esc(r.conta.nome) : ''}</h2>
+        <div class="table-wrap"><table class="table ga-tab"><thead><tr><th>Campanha</th><th class="num">Por dia</th><th class="num">Gasto 30d</th><th class="num">Cliques</th><th class="num">Conv.</th><th class="num">Custo/conv.</th><th class="num">Aparece</th></tr></thead>
+        <tbody>${camps.map(c => `<tr class="${c.status === 'ENABLED' ? '' : 'ga-off'}"><td><b>${esc(c.nome)}</b><small>${c.status === 'ENABLED' ? 'Ativa' : c.status === 'PAUSED' ? 'Pausada' : esc(c.status || '')}${c.perdida_orcamento ? ` · perde ${c.perdida_orcamento}% por orçamento` : ''}</small></td><td class="num">${money0(c.orcamento_dia || 0)}</td><td class="num">${money0(c.custo || 0)}</td><td class="num">${nf0.format(c.cliques || 0)}</td><td class="num">${nf0.format(Math.round(c.conversoes || 0))}</td><td class="num">${c.cpa ? money2(c.cpa) : '—'}</td><td class="num">${c.parcela_impressoes != null ? c.parcela_impressoes + '%' : '—'}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">Nenhuma campanha.</td></tr>'}</tbody></table></div>
+        <p class="section-note">"Aparece" é a parcela das buscas em que o anúncio apareceu. Orçamento total por dia: ${money2(r.orcamento_dia || 0)} (≈ ${money0((r.orcamento_dia || 0) * 30.4)} por mês).</p></section>`;
+    }
+    // Análise da IA
+    const an = (g.analises || [])[0], ad = (an && an.dados) || {};
+    const analise = an ? `<section class="section card"><h2 class="section-title">${icon('sparkle')} Análise de ${new Date(an.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</h2>
+      <p>${esc(an.resumo || '')}</p>
+      ${(ad.diagnostico || []).length ? `<h3 class="ga-h3">O que o agente viu</h3><ul class="ga-lista">${ad.diagnostico.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      ${(ad.proximos_passos || []).length ? `<h3 class="ga-h3">Vai acompanhar nos próximos dias</h3><ul class="ga-lista">${ad.proximos_passos.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      ${(ad.recusadas || []).length ? `<p class="section-note">${ad.recusadas.length} ajuste(s) sugerido(s) pela IA foram barrados pelos limites de segurança: ${esc(ad.recusadas.slice(0, 4).join('; '))}${ad.recusadas.length > 4 ? '…' : ''}.</p>` : ''}</section>` : '';
+    // Ajustes feitos
+    const stTxt = { feita: '', erro: 'não aplicado', desfazer: 'desfazendo…', desfeita: 'desfeito' };
+    const acoes = (g.acoes || []).length ? `<section class="section card"><h2 class="section-title">${icon('edit')} Ajustes feitos pelo agente</h2>
+      <ul class="ga-acoes">${g.acoes.map(a => `<li class="ga-a ga-a-${esc(a.status)}"><div class="ga-a-t"><span class="chip">${esc(GA_TIPO[a.tipo] || a.tipo)}</span><b>${esc(a.detalhe || '')}</b>${stTxt[a.status] ? `<span class="ga-a-st">${stTxt[a.status]}</span>` : ''}</div>
+        <small class="muted">${new Date(a.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${a.campanha ? ' · ' + esc(a.campanha) : ''}${a.sistema ? ' · regra do teto' : ''}</small>
+        ${a.motivo ? `<p>${esc(a.motivo)}</p>` : ''}${a.erro ? `<p class="ga-err">${esc(a.erro)}</p>` : ''}
+        ${a.status === 'feita' && !a.sistema ? `<button class="btn btn-sm" type="button" data-action="gaDesfazer" data-id="${esc(a.id)}">${icon('undo')} Desfazer</button>` : ''}</li>`).join('')}</ul></section>` : (r ? `<section class="section card"><p class="muted">Ainda sem ajustes. A primeira análise acontece às 7h (ou clique em Analisar agora).</p></section>` : '');
+    // Configurações
+    const cfg = `<section class="section card"><h2 class="section-title">${icon('gear')} Limites do agente</h2>
+      <form class="form" data-form="gaCfg" novalidate>
+        <label class="field"><span>Teto de gasto por mês (R$) · o agente nunca passa</span><input class="input" type="number" name="teto" min="50" max="100000" step="50" value="${esc(teto)}" required></label>
+        <label class="field"><span>Conta do Google Ads (opcional: o servidor usa a conectada)</span><input class="input" name="conta" inputmode="numeric" placeholder="123-456-7890" value="${esc(it.ga_customer || '')}"></label>
+        <fieldset class="ga-auto"><legend>O que ele faz sozinho</legend>${GA_AUTO.map(([k, t, d]) => `<label class="check"><input type="checkbox" name="auto_${k}" ${auto[k] ? 'checked' : ''}><span><b>${t}</b><small>${d}</small></span></label>`).join('')}</fieldset>
+        <button class="btn btn-primary" type="submit">${icon('check')} Salvar limites</button><p class="form-msg" data-msg></p></form>
+      <p class="section-note">Travas fixas, além do teto: no máximo 15 ajustes por dia; orçamento sobe até 30% e desce até 50% por vez; o mesmo item só muda de novo depois de 3 dias; 1 campanha nova por semana; nada é apagado (só pausado), e todo ajuste pode ser desfeito aqui. Se o gasto do mês chegar a 97% do teto, ele pausa as campanhas até o dia 1º.</p></section>`;
+    return topo + passos + kpis + grafico + analise + acoes + tabela + cfg;
+  }
   function pageResultadoIa() {
     autoSyncCard(); // carrega o nome da atendente (Integração)
     const r = ui.iaRes = ui.iaRes || { p: 'mes' };
@@ -8154,6 +8243,7 @@ Content-Type: application/json</pre>
     fiscalizacao: { t: 'Fiscalização', r: pageFiscalizacao, g: 1, a: 1 },
     agenda: { t: 'Agenda', r: pageAgenda },
     'resultado-ia': { t: 'Resultado da Sofia', r: pageResultadoIa, g: 1 },
+    trafego: { t: 'Tráfego Google Ads', r: pageTrafego, g: 1 },
     bonus: { t: 'Bônus', r: pageBonus },
     contratos: { t: 'Contratos', r: pageContratos },
     comissoes: { t: 'Comissões e prêmios', r: pageComissoes, g: 1 },
@@ -9905,6 +9995,23 @@ Content-Type: application/json</pre>
     agAbrirCx(el) { const a = ui.ag, x = (a.ags || []).find(v => v.id === el.dataset.id); if (!x) return; a.tab = 'dia'; a.edit = agEditDe(x); a.cmd = null; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
     agImprimir() { window.print(); },
     agCopiar() { copyText(document.getElementById('ag-url')?.value || '', document.getElementById('ag-url'), 'Link do agendamento copiado.'); },
+    gaRecarregar() { gaCarregar(true); },
+    gaLigar() {
+      const it = ui.integ || {}, liga = !it.ga_on;
+      Cloud.integ.save({ ga_on: liga, ...(liga ? { ga_pedido: new Date().toISOString() } : {}) }).then(r => { ui.integ = r || { ...it, ga_on: liga }; toast(liga ? 'Agente ligado. A primeira análise começa em até 5 minutos.' : 'Agente desligado. As campanhas continuam como estão no Google Ads.'); })
+        .catch(e => toast(Cloud.message(e), 5000, 'alert')).finally(render);
+    },
+    gaAnalisar() {
+      const it = ui.integ || {};
+      Cloud.integ.save({ ga_pedido: new Date().toISOString() }).then(r => { ui.integ = r || it; toast('Pedido enviado: o servidor analisa em até 5 minutos.'); setTimeout(() => gaCarregar(true), 120000); })
+        .catch(e => toast(Cloud.message(e), 5000, 'alert')).finally(render);
+    },
+    gaDesfazer(el) {
+      const id = Number(el.dataset.id); if (!id) return;
+      if (!confirm('Desfazer este ajuste no Google Ads? O servidor volta ao que era antes em até 5 minutos.')) return;
+      Cloud.ads.desfazer(id).then(() => { const a = ((ui.ga || {}).acoes || []).find(x => x.id === id); if (a) a.status = 'desfazer'; toast('Pedido de desfazer enviado.'); })
+        .catch(e => toast(Cloud.message(e), 5000, 'alert')).finally(render);
+    },
     resPer(el) {
       const ant = ui.iaRes || {}, h = new Date();
       ui.iaRes = el.dataset.p === 'per' ? { p: 'per', de: ant.de || iso(new Date(h.getFullYear(), h.getMonth(), 1)), ate: ant.ate || iso(h) } : { p: el.dataset.p, de: ant.de, ate: ant.ate };
@@ -10851,6 +10958,14 @@ Content-Type: application/json</pre>
       const row = { barber_id: f.dataset.b, ativo: !!E.ativo.checked, online: !!E.online.checked, horarios, servicos: [...f.querySelectorAll('input[name="serv"]:checked')].map(x => x.value) };
       setMsg(f, 'Salvando…', true);
       AG().profSave(row).then(() => { toast('Horários salvos.'); ui.ag.diaCarregado = null; agCarregar('base'); }).catch(err => setMsg(f, Cloud.message ? Cloud.message(err) : String(err)));
+    },
+    gaCfg(f) {
+      const teto = Math.round(Number(f.elements.teto.value)), conta = String(f.elements.conta.value || '').replace(/\D/g, '');
+      if (!(teto >= 50 && teto <= 100000)) return setMsg(f, 'Informe um teto entre R$ 50 e R$ 100.000.');
+      if (conta && conta.length !== 10) return setMsg(f, 'A conta do Google Ads tem 10 números (ex.: 123-456-7890).');
+      const auto = {}; for (const [k] of GA_AUTO) auto[k] = !!f.elements['auto_' + k].checked;
+      Cloud.integ.save({ ga_teto: teto, ga_customer: conta || null, ga_auto: auto }).then(r => { ui.integ = r || { ...(ui.integ || {}), ga_teto: teto, ga_customer: conta, ga_auto: auto }; toast('Limites salvos.'); render(); })
+        .catch(e => setMsg(f, Cloud.message(e)));
     },
     resData(f) {
       const de = f.elements.de.value, ate = f.elements.ate.value;

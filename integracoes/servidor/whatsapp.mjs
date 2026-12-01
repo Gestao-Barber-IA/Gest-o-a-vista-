@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "13.2";
+const VERSAO = "13.3";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -52,6 +52,14 @@ async function carregarSofiaMod() {
   try { return await import("./sofia.mjs"); } catch (e) { console.log("Sofia indisponível: " + e.message); return null; }
 }
 const SOFIA = CLI ? await carregarSofiaMod() : null;
+// Agente de tráfego do Google Ads (trafego.mjs, ao lado deste arquivo): baixa do site se ainda não estiver no servidor.
+async function carregarTrafegoMod() {
+  const f = join(DIR, "trafego.mjs");
+  if (!existsSync(f)) { try { const r = await fetch(`${SITE}/integracoes/servidor/trafego.mjs`, { cache: "no-store" }); if (r.ok) writeFileSync(f, await r.text()); } catch { /* sem internet: tenta depois */ } }
+  try { return await import("./trafego.mjs"); } catch (e) { console.log("Agente de tráfego indisponível: " + e.message); return null; }
+}
+const TRAFEGO = CLI ? await carregarTrafegoMod() : null;
+let trafego = null;
 const boletimEm = {};
 // Instagram (Direct): conversas "ig_<id>@instagram" passam pela mesma atendente; o envio sai pela API do Instagram
 // (sync-servidor › ig_enviar). sockMisto() é o WhatsApp de sempre, mas manda as conversas do Instagram para lá.
@@ -608,6 +616,9 @@ async function atualizar(forcar = false, empresas = []) {
     // A Sofia (sofia.mjs) atualiza junto.
     const rs = await fetch(`${SITE}/integracoes/servidor/sofia.mjs?v=${Date.now()}`, { cache: "no-store" });
     if (rs.ok) { const ns = await rs.text(), ts = join(DIR, "sofia.novo.mjs"); writeFileSync(ts, ns); if (ns.length > 1000 && spawnSync(process.execPath, ["--check", ts]).status === 0) renameSync(ts, join(DIR, "sofia.mjs")); else rmSync(ts, { force: true }); }
+    // O agente de tráfego (trafego.mjs) também.
+    const rt = await fetch(`${SITE}/integracoes/servidor/trafego.mjs?v=${Date.now()}`, { cache: "no-store" }).catch(() => null);
+    if (rt && rt.ok) { const nt = await rt.text(), tt = join(DIR, "trafego.novo.mjs"); writeFileSync(tt, nt); if (nt.length > 1000 && spawnSync(process.execPath, ["--check", tt]).status === 0) renameSync(tt, join(DIR, "trafego.mjs")); else rmSync(tt, { force: true }); }
     renameSync(tmp, eu); log(`Atualizado para a versão ${v}. Reiniciando…`); if (sofia && sofia.salvar) sofia.salvar(); process.exit(0);
   } catch { /* sem internet: tenta depois */ }
 }
@@ -634,7 +645,7 @@ async function ciclo() {
   const pedidas = empresas.filter((e) => e.atualizar);
   if (pedidas.length) { log("Atualização pedida pelo app."); await atualizar(true, pedidas); }
   // Cada número cuida só das empresas com o seu tipo de lembrete ligado.
-  const minhas = empresas.filter((e) => (CLI ? !!(e.clientes || e.feedback || e.reconquista || e.retorno || e.vagas || e.confirmacao || e.planos || e.agendaCheia || e.indicacao || e.otimizar || e.totem || e.aniversario || e.sofia || e.agendaApp) : e.cfg.ligado !== false));
+  const minhas = empresas.filter((e) => (CLI ? !!(e.clientes || e.feedback || e.reconquista || e.retorno || e.vagas || e.confirmacao || e.planos || e.agendaCheia || e.indicacao || e.otimizar || e.totem || e.aniversario || e.sofia || e.agendaApp || e.trafego) : e.cfg.ligado !== false));
   empresasConhecidas = minhas.map((e) => e.company_id);
   if (CLI) await escolherNumero(minhas);
   // Sofia: atende o número dos clientes da primeira barbearia com a atendente IA ligada.
@@ -649,6 +660,8 @@ async function ciclo() {
   if (CLI && SOFIA && SOFIA.resultadosDe) { const eR = minhas.find((e) => e.appbarber && (e.sofia || e.totem)); if (eR) SOFIA.resultadosDe(DIR, api, log).configurar(eR); }
   // Totem da recepção: funciona mesmo com o WhatsApp desconectado (só o aviso ao profissional usa o WhatsApp).
   if (CLI && SOFIA && SOFIA.criarTotem) { if (!totem) totem = SOFIA.criarTotem({ dir: DIR, log, api, sock: () => (aberto ? sock : null), resultados: SOFIA.resultadosDe ? SOFIA.resultadosDe(DIR, api, log) : null }); try { totem.configurar(minhas.find((e) => e.totem)); } catch (err) { log("Totem: " + err.message); } }
+  // Agente de tráfego do Google Ads: não depende do WhatsApp (roda em segundo plano, sem travar os lembretes).
+  if (CLI && TRAFEGO) { const eG = minhas.find((e) => e.trafego); if (eG && SOFIA) { if (!trafego) trafego = TRAFEGO.criarTrafego({ dir: DIR, log, api, carregarSDK: SOFIA.carregarSDK }); trafego.rodar(eG).catch(() => {}); } }
   if (!aberto) { if (Date.now() - avisouOff > 3600000) { avisouOff = Date.now(); await status(`desconectado: conecte o número no servidor (${CMD}).`); } return; }
   if (avisarConectado) { avisarConectado = false; await status(CLI ? `ok: ${NUMERO === "principal" ? "WhatsApp principal" : "2º chip"} conectado, aguardando os horários.` : "conectado: aguardando o horário dos lembretes."); }
   if (CLI) {

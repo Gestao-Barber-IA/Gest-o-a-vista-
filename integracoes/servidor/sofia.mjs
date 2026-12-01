@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "10.9";
+export const SOFIA_VERSAO = "11.0";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -28,6 +28,7 @@ const DIAS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quint
 const so = (t) => String(t || "").replace(/\D/g, "");
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 // Telefone para comparar: DDD + 8 últimos dígitos (ignora o 55 e o 9 extra).
+export const veioDoAnuncio = (t) => /\b(vim|vi|achei|encontrei|cheguei)\b[^.!?]{0,40}\b(google|an[uú]ncio)|\b(pelo|no|do) (google|an[uú]ncio)\b|an[uú]ncio do google/i.test(String(t || ""));
 export const chaveFone = (f) => { let d = so(f); if (d.length > 11 && d.startsWith("55")) d = d.slice(2); d = d.replace(/^0+/, ""); if (d.length === 11) d = d.slice(0, 2) + d.slice(3); return d.slice(-10); };
 // Celular com DDI 55 (aceita "55 019 9…", "(19) 9…", "019…").
 export const normFone = (t) => { let d = so(t); if (d.startsWith("55") && d.length >= 12) d = d.slice(2); d = d.replace(/^0+/, ""); return d.length >= 10 && d.length <= 11 ? "55" + d : so(t); };
@@ -1829,6 +1830,9 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
       const c = obter(jid, msg); c.ultima = Date.now(); c.ultimaMsg = msg; c.ultimaCliente = Date.now();
       respostas[jid] = Date.now(); if (c.fone) respostas["f" + chaveFone(c.fone)] = Date.now(); respostasMudou = true;
       if (/@instagram$/.test(jid) && !c.origem) c.origem = "instagram";
+      // Cliente que veio do anúncio do Google (o link do WhatsApp no anúncio já traz "vim pelo Google"): o agendamento
+      // conta como resultado do anúncio na aba Tráfego.
+      if (!c.origem && t && veioDoAnuncio(t)) c.origem = "google";
       if (msg.pushName && !c.pushName) c.pushName = msg.pushName;
       // Sem atender agora (desligada, recepção na conversa ou fora do horário): guarda para contexto.
       // Conversa nova só começa dentro do horário; a que a Sofia está atendendo continua até ficar 20 min parada.
