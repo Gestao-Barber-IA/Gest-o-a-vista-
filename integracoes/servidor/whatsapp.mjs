@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "12.9";
+const VERSAO = "13.0";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -752,7 +752,16 @@ if (TOKEN.length < 32) { log("ERRO: falta o SYNC_TOKEN em /etc/gbia-sync.env.");
 if (process.argv.includes("--conectar") || arg("--codigo") !== null) {
   rmSync(AUTH, { recursive: true, force: true });
   const ok = await conectar({ qr: process.argv.includes("--conectar"), codigo: arg("--codigo") || "" });
-  if (ok) { console.log("\nPronto! Número conectado.\n"); await espera(3000); }
+  if (ok) {
+    // Logo depois de ler o QR code, o celular ainda está mandando as conversas para o novo aparelho ("Mantenha o app aberto
+    // nos dois dispositivos"). Sair na hora deixava a conexão pela metade e o serviço pedia QR code de novo.
+    console.log("\nConectado! Aguarde: sincronizando com o celular (deixe o WhatsApp do celular aberto, com a tela ligada)…");
+    let ultimo = Date.now(), pendentes = false; const ini = Date.now();
+    sock.ev.on("messaging-history.set", () => { ultimo = Date.now(); });
+    sock.ev.on("connection.update", (u) => { if (u.receivedPendingNotifications) pendentes = true; });
+    while (Date.now() - ini < 150000 && !(Date.now() - ini > 45000 && pendentes && Date.now() - ultimo > 20000)) await espera(2000);
+    console.log("\nPronto! Número conectado. O serviço volta a funcionar sozinho em seguida.\n"); await espera(3000);
+  }
   process.exit(ok ? 0 : 1);
 }
 // Diagnóstico da agenda: mostra quantos agendamentos de hoje a AppBarber devolve (sem nomes nem telefones).
