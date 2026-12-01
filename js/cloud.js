@@ -322,6 +322,13 @@
     for (;;) { const { data, error } = await c.from('ia_eventos').select('em, tipo, origem, valor, ref, compareceu, dados').eq('company_id', Cloud.companyId).gte('em', desde).lt('em', ate).order('em').range(de, de + 999); if (error) throw error; out.push(...(data || [])); if (!data || data.length < 1000) break; de += 1000; }
     return out;
   };
+  // Agente de tráfego do Google Ads: números por dia, ajustes feitos (com pedido de desfazer) e análises da IA.
+  Cloud.ads = {
+    dias: async desde => RES(await c.from('ads_dias').select('dia, campanha_id, campanha, custo, cliques, impressoes, conversoes, valor').eq('company_id', Cloud.companyId).gte('dia', desde).order('dia').limit(5000)) || [],
+    acoes: async () => RES(await c.from('ads_acoes').select('id, em, tipo, campanha, detalhe, motivo, antes, depois, sistema, status, erro').eq('company_id', Cloud.companyId).order('em', { ascending: false }).limit(150)) || [],
+    analises: async () => RES(await c.from('ads_analises').select('em, resumo, dados').eq('company_id', Cloud.companyId).order('em', { ascending: false }).limit(10)) || [],
+    desfazer: async id => RES(await c.from('ads_acoes').update({ status: 'desfazer' }).eq('company_id', Cloud.companyId).eq('id', id).eq('status', 'feita').select('id, status').single()),
+  };
   Cloud.rotateKey = async () => { const { data, error } = await c.rpc('rotate_api_key'); if (error) throw error; return data; };
 
   // ---------- conversão entre o app e as tabelas ----------
