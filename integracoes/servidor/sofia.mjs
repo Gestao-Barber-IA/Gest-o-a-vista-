@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "10.8";
+export const SOFIA_VERSAO = "10.9";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -1288,7 +1288,12 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
       let i = msgs.length; while (i > 0 && !msgs[i - 1].key.fromMe) i--;
       const doCliente = msgs.slice(i).filter((x) => texto(x) || midia(x));
       if (!doCliente.length) continue;
-      n++; await aoReceber({ type: "notify", messages: doCliente });
+      // O que veio antes (recepção e cliente) entra como contexto: a pergunta pode ser sobre algo que a recepção ofereceu
+      // (ex.: plano, um horário no sábado). Repetidas (o cliente mandou duas vezes) contam uma vez só.
+      const antes = msgs.slice(Math.max(0, i - 12), i).filter((x) => texto(x));
+      if (antes.length) { const c2 = obter(jid, doCliente[0]); for (const x of antes) anotar(c2, x.key.fromMe ? "Barbearia (mensagem anterior)" : "Cliente (mensagem anterior)", texto(x)); }
+      const unicas = doCliente.filter((x, k) => !texto(x) || doCliente.findIndex((y) => texto(y) === texto(x)) === k);
+      n++; await aoReceber({ type: "notify", messages: unicas });
     }
     log(`Sofia: histórico conferido: ${n} conversa(s) sem resposta das últimas 2 horas entraram para ela responder.`);
     if (n) pendencias.push(`${n} conversa(s) que ficaram sem resposta enquanto o WhatsApp estava desconectado foram respondidas`);
