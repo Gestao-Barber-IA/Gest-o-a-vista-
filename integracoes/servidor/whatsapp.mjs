@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "13.6";
+const VERSAO = "13.7";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -130,10 +130,9 @@ async function conectar({ qr = false, codigo = "" } = {}) {
   mkdirSync(AUTH, { recursive: true });
   const { state, saveCreds } = await useMultiFileAuthState(AUTH);
   const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
-  // Reenvio de mensagens ("aguardando esta mensagem"): contador de tentativas e as mensagens enviadas recentes, para o
-  // WhatsApp do cliente conseguir pedir de novo o que não abriu (e o servidor pedir de novo o que ele não abriu).
-  sock = makeWASocket({ auth: state, version, logger: pino({ level: "silent" }), browser: Browsers.ubuntu("Gestão Barber IA"), markOnlineOnConnect: false, syncFullHistory: false,
-    msgRetryCounterCache: tentativasReenvio, getMessage: async (key) => enviadasRecentes.get(key && key.id) });
+  sock = makeWASocket({ auth: state, version, logger: pino({ level: "silent" }), browser: Browsers.ubuntu("Gestão Barber IA"), markOnlineOnConnect: false, syncFullHistory: false });
+  // (Sem msgRetryCounterCache/getMessage próprios: desde que foram ligados (12.7), o número principal passou a ficar
+  // horas sem receber mensagens de clientes; voltou ao padrão da biblioteca.)
   sock.ev.on("creds.update", saveCreds);
   // Guarda os ids do que este programa manda: assim a Sofia sabe quando foi a recepção que respondeu pelo celular.
   const envia = sock.sendMessage.bind(sock);
@@ -766,14 +765,14 @@ function filtrarSentinela(m) {
   }
   return { ...m, messages: fica };
 }
-let surdoVisto = 0;
+let surdoVisto = 0, reconectouEm = 0;
 async function sentinelaPrincipal() { // roda no programa dos clientes (principal)
   if (NUMERO !== "principal") return;
   const eu = so(String((sock && sock.user && sock.user.id) || "").split(/[:@]/)[0]);
   try { writeFileSync(SENT_P, JSON.stringify({ numero: eu, aberto, em: Date.now() })); } catch { /* segue */ }
   const sd = lerJ(SENT_SURDO, null);
-  if (aberto && sd && sd.em > surdoVisto && Date.now() - sd.em < 15 * 60000) {
-    surdoVisto = sd.em; log("Sentinela: o teste de recebimento não chegou; reconectando o WhatsApp principal.");
+  if (aberto && sd && sd.em > surdoVisto && Date.now() - sd.em < 15 * 60000 && Date.now() - reconectouEm > 60 * 60000) {
+    surdoVisto = sd.em; reconectouEm = Date.now(); // no máximo 1 reconexão por hora (reconectar demais também atrapalha) log("Sentinela: o teste de recebimento não chegou; reconectando o WhatsApp principal.");
     await Promise.race([conectar(), espera(30000)]);
   } else if (sd && sd.em > surdoVisto) surdoVisto = sd.em;
 }
