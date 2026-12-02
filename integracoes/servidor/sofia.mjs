@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "11.2";
+export const SOFIA_VERSAO = "11.3";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -1232,6 +1232,9 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
     const eu = String((sock() && sock().user && sock().user.id) || "").split(/[:@]/)[0];
     partes.push(`número conectado: ${eu ? "final " + eu.slice(-4) : "?"} · recebidas desde ${new Date(inicioProg).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" })}: ${recebidas.clientes} de clientes${recebidas.ultima ? " (última " + new Date(recebidas.ultima).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }) + ")" : ""}, ${recebidas.proprias} do próprio número${recebidas.atrasadas ? `, ${recebidas.atrasadas} atrasada(s) respondida(s)` : ""}`);
     const esperando = [...conversas.values()].filter((c) => c.noturna && c.pendTipo === "noite" && c.fila.length).length;
+    // Sentinela (teste automático de recebimento feito pelo 2º número): último resultado.
+    try { const se = JSON.parse(readFileSync(join(dir, "sentinela-equipe.json"), "utf8")), hm = (t) => new Date(t).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+      if (se.falhas) partes.push(`teste de recebimento FALHOU ${se.falhas} vez(es) (reconectando)`); else if (se.okEm && Date.now() - se.okEm < 26 * 3600000) partes.push(`teste de recebimento ok às ${hm(se.okEm)}`); } catch { /* sem sentinela ainda */ }
     try { const nEsp = JSON.parse(readFileSync(join(dir, "sofia-espera.json"), "utf8")).length; if (nEsp) partes.push(`${nEsp} cliente(s) na lista de espera`); } catch { /* sem lista */ }
     if (esperando) partes.push(`${esperando} conversa(s) da noite esperando para ela responder às 7h`);
     if (pendencias.length) partes.push("para a recepção: " + pendencias.slice(-5).join(" | "));
