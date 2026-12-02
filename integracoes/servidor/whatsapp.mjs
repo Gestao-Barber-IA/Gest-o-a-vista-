@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "13.4";
+const VERSAO = "13.5";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -152,7 +152,7 @@ async function conectar({ qr = false, codigo = "" } = {}) {
       writeFileSync(HIST, JSON.stringify(tudo), { mode: 0o600 }); log(`Histórico: ${novas.length} mensagem(ns) recente(s) guardada(s) para a Sofia conferir.`);
     } catch (e) { log("Histórico não guardado: " + e.message); }
   });
-  sock.ev.on("messages.upsert", (m) => { if (minha !== geracao) return; responder(m).catch(() => {}); if (sofia) sofia.aoReceber(m).catch(() => {}); });
+  sock.ev.on("messages.upsert", (m) => { if (minha !== geracao) return; m = filtrarSentinela(m); if (!m.messages.length) return; responder(m).catch(() => {}); if (sofia) sofia.aoReceber(m).catch(() => {}); });
   let pediuCodigo = false;
   return new Promise((ok) => {
     sock.ev.on("connection.update", async (u) => {
@@ -662,6 +662,7 @@ async function ciclo() {
   if (CLI && SOFIA && SOFIA.criarTotem) { if (!totem) totem = SOFIA.criarTotem({ dir: DIR, log, api, sock: () => (aberto ? sock : null), resultados: SOFIA.resultadosDe ? SOFIA.resultadosDe(DIR, api, log) : null }); try { totem.configurar(minhas.find((e) => e.totem)); } catch (err) { log("Totem: " + err.message); } }
   // Agente de tráfego do Google Ads: não depende do WhatsApp (roda em segundo plano, sem travar os lembretes).
   if (CLI && TRAFEGO) { const eG = minhas.find((e) => e.trafego); if (eG && SOFIA) { if (!trafego) trafego = TRAFEGO.criarTrafego({ dir: DIR, log, api, carregarSDK: SOFIA.carregarSDK }); trafego.rodar(eG).catch(() => {}); } }
+  if (CLI) await sentinelaPrincipal().catch((err) => log("Sentinela: " + err.message));
   if (!aberto) { if (Date.now() - avisouOff > 3600000) { avisouOff = Date.now(); await status(`desconectado: conecte o número no servidor (${CMD}).`); } return; }
   if (avisarConectado) { avisarConectado = false; await status(CLI ? `ok: ${NUMERO === "principal" ? "WhatsApp principal" : "2º chip"} conectado, aguardando os horários.` : "conectado: aguardando o horário dos lembretes."); }
   if (CLI) {
@@ -725,6 +726,7 @@ async function ciclo() {
   }
   // O número da equipe (conectado) avisa quando o WhatsApp dos clientes cai.
   await avisarDesconectado(empresas).catch((err) => log("Aviso de desconexão: " + err.message));
+  await sentinelaEquipe(empresas).catch((err) => log("Sentinela: " + err.message));
   const env = lerEnviados(); for (const d of Object.keys(env)) if (d < hoje) delete env[d];
   env[hoje] = env[hoje] || {};
   for (const e of minhas) {
@@ -743,6 +745,63 @@ async function ciclo() {
     const quando = new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
     await status(`ok: ${quando} · ${ok.length ? `lembrete enviado para ${ok.join(", ")}` : "todos já tinham feito o mínimo, ninguém precisou de lembrete"}${erros.length ? ` · não enviado: ${erros.join(", ")}` : ""}.`, [e.company_id]);
   }
+}
+
+// ---------- sentinela: o WhatsApp principal está RECEBENDO mensagens? ----------
+// Já aconteceu de o número principal ficar "conectado" (enviando normalmente), mas sem receber nenhuma mensagem de
+// cliente por horas, e a Sofia ficava muda sem ninguém saber. O programa da equipe (2º número) manda a cada 45 minutos,
+// no horário de atendimento, uma mensagem de teste para o principal; o principal confirma num arquivo do servidor.
+// Não chegou em 4 minutos → o principal reconecta sozinho; falhou de novo → aviso no WhatsApp de avisos urgentes.
+// As mensagens de teste são apagadas dos dois lados (não aparecem para a recepção).
+const SENT_P = join(DIR, "sentinela-principal.json"), SENT_PONG = join(DIR, "sentinela-pong.json"), SENT_SURDO = join(DIR, "sentinela-surdo.json"), SENT_EQ = join(DIR, "sentinela-equipe.json");
+const TESTE_RE = /^🔄 GBIA-TESTE ([A-Z0-9]{6})\b/;
+function filtrarSentinela(m) {
+  const fica = [];
+  for (const msg of (m && m.messages) || []) {
+    const t = (msg.message && (msg.message.conversation || (msg.message.extendedTextMessage && msg.message.extendedTextMessage.text))) || "";
+    const x = CLI && !(msg.key && msg.key.fromMe) && TESTE_RE.exec(t);
+    if (!x) { fica.push(msg); continue; }
+    try { writeFileSync(SENT_PONG, JSON.stringify({ id: x[1], em: Date.now() })); } catch { /* tenta no próximo */ }
+    sock.chatModify({ delete: true, lastMessages: [{ key: msg.key, messageTimestamp: msg.messageTimestamp }] }, msg.key.remoteJid).catch(() => {});
+  }
+  return { ...m, messages: fica };
+}
+let surdoVisto = 0;
+async function sentinelaPrincipal() { // roda no programa dos clientes (principal)
+  if (NUMERO !== "principal") return;
+  const eu = so(String((sock && sock.user && sock.user.id) || "").split(/[:@]/)[0]);
+  try { writeFileSync(SENT_P, JSON.stringify({ numero: eu, aberto, em: Date.now() })); } catch { /* segue */ }
+  const sd = lerJ(SENT_SURDO, null);
+  if (aberto && sd && sd.em > surdoVisto && Date.now() - sd.em < 15 * 60000) {
+    surdoVisto = sd.em; log("Sentinela: o teste de recebimento não chegou; reconectando o WhatsApp principal.");
+    await Promise.race([conectar(), espera(30000)]);
+  } else if (sd && sd.em > surdoVisto) surdoVisto = sd.em;
+}
+async function sentinelaEquipe(empresas) { // roda no programa da equipe (2º número)
+  const e = empresas.find((x) => x.wa_clientes && x.wa_clientes.sofia && x.wa_clientes.numero === "principal"); if (!e || !aberto) return;
+  const w = e.wa_clientes, p = lerJ(SENT_P, null), h = agoraSP();
+  if (!p || !p.numero || !p.aberto || Date.now() - p.em > 10 * 60000 || h < 7 * 60 || h > 22 * 60) return;
+  const st = lerJ(SENT_EQ, {});
+  if (st.id) {
+    if (Date.now() - st.em < 4 * 60000) return;
+    const pong = lerJ(SENT_PONG, {}), chegou = pong.id === st.id;
+    if (st.key) sock.chatModify({ delete: true, lastMessages: [{ key: st.key, messageTimestamp: st.ts }] }, st.key.remoteJid).catch(() => {});
+    if (chegou) {
+      if (st.avisado && w.alerta) await enviar(w.alerta, `✅ Gestão Barber IA: o WhatsApp principal da ${e.nome} voltou a receber mensagens. A Sofia está respondendo de novo.`).catch(() => {});
+      st.falhas = 0; st.avisado = 0; st.okEm = Date.now();
+    } else {
+      st.falhas = (st.falhas || 0) + 1; writeFileSync(SENT_SURDO, JSON.stringify({ em: Date.now(), falhas: st.falhas }));
+      log(`Sentinela: o WhatsApp principal não recebeu o teste (${st.falhas}ª vez).`);
+      if (st.falhas >= 2 && !st.avisado && w.alerta) {
+        await enviar(w.alerta, `⚠️ Gestão Barber IA: o WhatsApp principal da ${e.nome} está conectado, mas NÃO está recebendo as mensagens dos clientes (o teste automático não chegou ${st.falhas} vezes, mesmo depois de reconectar). A Sofia não está respondendo.\n\nNo celular da barbearia: WhatsApp › Dispositivos conectados › desconecte o aparelho do servidor. Depois, no servidor rode:\ngbia-whatsapp-conectar-principal\ne leia o QR code, deixando o WhatsApp do celular aberto até aparecer "Pronto".`).then(() => { st.avisado = Date.now(); }).catch((err) => log("Sentinela: aviso não enviado: " + err.message));
+      }
+    }
+    delete st.id; delete st.key; st.proxima = Date.now() + (chegou ? 45 : 6) * 60000; writeFileSync(SENT_EQ, JSON.stringify(st)); return;
+  }
+  if (Date.now() < (st.proxima || 0)) return;
+  const id = Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, "X");
+  const r = await sock.sendMessage(p.numero + "@s.whatsapp.net", { text: `🔄 GBIA-TESTE ${id} · teste automático de conexão do servidor (pode ignorar, é apagado sozinho)` });
+  writeFileSync(SENT_EQ, JSON.stringify({ ...st, id, em: Date.now(), key: r && r.key, ts: r && r.messageTimestamp }));
 }
 
 // ---------- aviso: WhatsApp dos clientes desconectado ----------
