@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "11.7";
+export const SOFIA_VERSAO = "11.8";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -1342,6 +1342,9 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
     }
     for (const r of lerJ(REG, [])) if (String(r.em).startsWith(dia) && !vistos.has(r.id)) out.push({ em: r.em, fone4: r.fone4, resultado: r.resultado, motivo: r.motivo, feitos: r.feitos, texto: r.texto || "(conversa resolvida; texto não guardado)" });
     out.sort((a, b) => String(a.em).localeCompare(String(b.em)));
+    // Diagnóstico do WhatsApp: últimas linhas de aviso/erro da biblioteca (números trocados por [n]).
+    try { const linhas = readFileSync(join(dir, "baileys-erros.log"), "utf8").trim().split("\n").slice(-150).map((l) => l.replace(/\d{8,}/g, "[n]").slice(0, 400));
+      if (linhas.length) out.push({ em: `${dia} 23:59`, fone4: "", resultado: "diagnostico_whatsapp", texto: linhas.join("\n") }); } catch { /* sem registro */ }
     await api("POST", { company_id: cfg.company_id, acao: "ia_revisao", dia, conversas: out });
     log(`Sofia: revisão de ${dia} enviada (${out.length} conversa(s)).`);
   }
