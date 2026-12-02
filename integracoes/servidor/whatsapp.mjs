@@ -13,13 +13,13 @@
 //   node whatsapp.mjs --clientes --sofia-relatorio   gera agora o relatório semanal da Sofia
 //   node whatsapp.mjs                        serviço (systemd gbia-whatsapp)
 // Variáveis (em /etc/gbia-sync.env): SYNC_TOKEN (obrigatória), SYNC_URL, SITE_URL, ANTHROPIC_API_KEY (Sofia, atendente IA).
-import { mkdirSync, readFileSync, writeFileSync, existsSync, rmSync, renameSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync, existsSync, rmSync, renameSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "14.0";
+const VERSAO = "14.1";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -119,6 +119,16 @@ let sofia = null, retorno = null, totem = null, vagas = null, confirmacao = null
 
 // ---------- conexão ----------
 let sock = null, aberto = false, saiu = false, geracao = 0;
+// Avisos e erros da biblioteca do WhatsApp (só o programa dos clientes): ficam em baileys-erros.log para diagnóstico
+// (a revisão do dia pedida pelo app leva as últimas linhas, sem números de telefone). Arquivo zerado ao passar de 5 MB.
+let _logB = null;
+function logBaileys() {
+  if (_logB) return _logB;
+  const f = join(DIR, "baileys-erros.log");
+  try { if (statSync(f).size > 5 * 1024 * 1024) writeFileSync(f, ""); } catch { /* ainda não existe */ }
+  _logB = pino({ level: "warn", timestamp: pino.stdTimeFunctions.isoTime }, pino.destination({ dest: f, sync: false, mkdir: true }));
+  return _logB;
+}
 // Vigia de recebimento (programa dos clientes): o WhatsApp às vezes fica "conectado", enviando normalmente, mas para de
 // entregar as mensagens recebidas para o programa. Reconectar não resolveu; reiniciar o programa resolve (e o WhatsApp
 // entrega na volta o que ficou pendente; a Sofia responde, pedindo desculpa, o que tiver até 2 horas).
@@ -134,7 +144,7 @@ async function conectar({ qr = false, codigo = "" } = {}) {
   mkdirSync(AUTH, { recursive: true });
   const { state, saveCreds } = await useMultiFileAuthState(AUTH);
   const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
-  sock = makeWASocket({ auth: state, version, logger: pino({ level: "silent" }), browser: Browsers.ubuntu("Gestão Barber IA"), markOnlineOnConnect: false, syncFullHistory: false });
+  sock = makeWASocket({ auth: state, version, logger: CLI ? logBaileys() : pino({ level: "silent" }), browser: Browsers.ubuntu("Gestão Barber IA"), markOnlineOnConnect: false, syncFullHistory: false });
   // (Sem msgRetryCounterCache/getMessage próprios: desde que foram ligados (12.7), o número principal passou a ficar
   // horas sem receber mensagens de clientes; voltou ao padrão da biblioteca.)
   sock.ev.on("creds.update", saveCreds);
@@ -670,6 +680,8 @@ async function ciclo() {
   if (CLI && TRAFEGO) { const eG = minhas.find((e) => e.trafego); if (eG && SOFIA) { if (!trafego) trafego = TRAFEGO.criarTrafego({ dir: DIR, log, api, carregarSDK: SOFIA.carregarSDK }); trafego.rodar(eG).catch(() => {}); } }
   if (CLI) await sentinelaPrincipal().catch((err) => log("Sentinela: " + err.message));
   if (CLI) await vigiaRecebimento();
+  // Chaves para os clientes abrirem conversa com este aparelho: confere a cada 10 min e repõe se estiverem acabando.
+  if (CLI && aberto && sock && sock.uploadPreKeysToServerIfRequired && Date.now() - (globalThis.__preKeyEm || 0) > 10 * 60000) { globalThis.__preKeyEm = Date.now(); sock.uploadPreKeysToServerIfRequired().catch(() => {}); }
   if (!aberto) { if (Date.now() - avisouOff > 3600000) { avisouOff = Date.now(); await status(`desconectado: conecte o número no servidor (${CMD}).`); } return; }
   if (avisarConectado) { avisarConectado = false; await status(CLI ? `ok: ${NUMERO === "principal" ? "WhatsApp principal" : "2º chip"} conectado, aguardando os horários.` : "conectado: aguardando o horário dos lembretes."); }
   if (CLI) {
