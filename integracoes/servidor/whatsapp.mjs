@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "13.7";
+const VERSAO = "13.8";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -766,7 +766,11 @@ function filtrarSentinela(m) {
   return { ...m, messages: fica };
 }
 let surdoVisto = 0, reconectouEm = 0;
+// DESLIGADA a pedido do dono (as mensagens de teste apareciam no celular da barbearia quando o servidor não recebia).
+// Apagar o arquivo do principal faz o programa da equipe (mesmo que ainda na versão antiga) parar de mandar testes.
+const SENTINELA_LIGADA = false;
 async function sentinelaPrincipal() { // roda no programa dos clientes (principal)
+  if (!SENTINELA_LIGADA) { for (const f of [SENT_P, SENT_EQ, SENT_SURDO, SENT_PONG]) rmSync(f, { force: true }); return; }
   if (NUMERO !== "principal") return;
   const eu = so(String((sock && sock.user && sock.user.id) || "").split(/[:@]/)[0]);
   try { writeFileSync(SENT_P, JSON.stringify({ numero: eu, aberto, em: Date.now() })); } catch { /* segue */ }
@@ -777,6 +781,7 @@ async function sentinelaPrincipal() { // roda no programa dos clientes (principa
   } else if (sd && sd.em > surdoVisto) surdoVisto = sd.em;
 }
 async function sentinelaEquipe(empresas) { // roda no programa da equipe (2º número)
+  if (!SENTINELA_LIGADA) return;
   const e = empresas.find((x) => x.wa_clientes && x.wa_clientes.sofia && x.wa_clientes.numero === "principal"); if (!e || !aberto) return;
   const w = e.wa_clientes, p = lerJ(SENT_P, null), h = agoraSP();
   if (!p || !p.numero || !p.aberto || Date.now() - p.em > 10 * 60000 || h < 7 * 60 || h > 22 * 60) return;
