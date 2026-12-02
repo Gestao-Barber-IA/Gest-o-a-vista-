@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "13.9";
+const VERSAO = "14.0";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -119,6 +119,10 @@ let sofia = null, retorno = null, totem = null, vagas = null, confirmacao = null
 
 // ---------- conexão ----------
 let sock = null, aberto = false, saiu = false, geracao = 0;
+// Vigia de recebimento (programa dos clientes): o WhatsApp às vezes fica "conectado", enviando normalmente, mas para de
+// entregar as mensagens recebidas para o programa. Reconectar não resolveu; reiniciar o programa resolve (e o WhatsApp
+// entrega na volta o que ficou pendente; a Sofia responde, pedindo desculpa, o que tiver até 2 horas).
+const inicioProg = Date.now(); let ultimoCliente = Date.now(), enviosSemResposta = 0;
 // Contador de tentativas de reenvio (formato de cache que a biblioteca do WhatsApp espera) e mensagens enviadas recentes.
 const tentativasReenvio = (() => { const m = new Map(); return { get: (k) => m.get(k), set: (k, v) => { m.set(k, v); if (m.size > 2000) m.delete(m.keys().next().value); }, del: (k) => { m.delete(k); }, flushAll: () => m.clear() }; })();
 const enviadasRecentes = new Map();
@@ -137,6 +141,7 @@ async function conectar({ qr = false, codigo = "" } = {}) {
   // Guarda os ids do que este programa manda: assim a Sofia sabe quando foi a recepção que respondeu pelo celular.
   const envia = sock.sendMessage.bind(sock);
   sock.sendMessage = async (...a) => { const r = await envia(...a); if (sofia) sofia.marcarMinha(r && r.key && r.key.id);
+    if (/@(s\.whatsapp\.net|lid)$/.test(String(a[0] || "")) && !(a[1] && a[1].delete)) enviosSemResposta++;
     if (r && r.key && r.key.id && r.message) { enviadasRecentes.set(r.key.id, r.message); if (enviadasRecentes.size > 1000) enviadasRecentes.delete(enviadasRecentes.keys().next().value); }
     return r; };
   // Conversas que o celular manda ao conectar (histórico): guarda as das últimas 3 horas para a Sofia ver quem ficou
@@ -151,7 +156,9 @@ async function conectar({ qr = false, codigo = "" } = {}) {
       writeFileSync(HIST, JSON.stringify(tudo), { mode: 0o600 }); log(`Histórico: ${novas.length} mensagem(ns) recente(s) guardada(s) para a Sofia conferir.`);
     } catch (e) { log("Histórico não guardado: " + e.message); }
   });
-  sock.ev.on("messages.upsert", (m) => { if (minha !== geracao) return; m = filtrarSentinela(m); if (!m.messages.length) return; responder(m).catch(() => {}); if (sofia) sofia.aoReceber(m).catch(() => {}); });
+  sock.ev.on("messages.upsert", (m) => { if (minha !== geracao) return;
+    if ((m.messages || []).some((x) => x.key && !x.key.fromMe && /@(s\.whatsapp\.net|lid)$/.test(x.key.remoteJid || ""))) { ultimoCliente = Date.now(); enviosSemResposta = 0; }
+    m = filtrarSentinela(m); if (!m.messages.length) return; responder(m).catch(() => {}); if (sofia) sofia.aoReceber(m).catch(() => {}); });
   let pediuCodigo = false;
   return new Promise((ok) => {
     sock.ev.on("connection.update", async (u) => {
@@ -662,6 +669,7 @@ async function ciclo() {
   // Agente de tráfego do Google Ads: não depende do WhatsApp (roda em segundo plano, sem travar os lembretes).
   if (CLI && TRAFEGO) { const eG = minhas.find((e) => e.trafego); if (eG && SOFIA) { if (!trafego) trafego = TRAFEGO.criarTrafego({ dir: DIR, log, api, carregarSDK: SOFIA.carregarSDK }); trafego.rodar(eG).catch(() => {}); } }
   if (CLI) await sentinelaPrincipal().catch((err) => log("Sentinela: " + err.message));
+  if (CLI) await vigiaRecebimento();
   if (!aberto) { if (Date.now() - avisouOff > 3600000) { avisouOff = Date.now(); await status(`desconectado: conecte o número no servidor (${CMD}).`); } return; }
   if (avisarConectado) { avisarConectado = false; await status(CLI ? `ok: ${NUMERO === "principal" ? "WhatsApp principal" : "2º chip"} conectado, aguardando os horários.` : "conectado: aguardando o horário dos lembretes."); }
   if (CLI) {
@@ -806,6 +814,21 @@ async function sentinelaEquipe(empresas) { // roda no programa da equipe (2º n�
   const id = Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, "X");
   const r = await sock.sendMessage(p.numero + "@s.whatsapp.net", { text: `🔄 GBIA-TESTE ${id} · teste automático de conexão do servidor (pode ignorar, é apagado sozinho)` });
   writeFileSync(SENT_EQ, JSON.stringify({ ...st, id, em: Date.now(), key: r && r.key, ts: r && r.messageTimestamp }));
+}
+
+// Das 8h às 21h: 35 minutos sem nenhuma mensagem de cliente chegar, mesmo depois de 6 ou mais envios para clientes
+// (lembretes, convites, respostas) → reinicia o programa (o systemd sobe de novo em segundos). No máximo 1 vez a cada 40 min.
+const VIGIA = join(DIR, "vigia-recebimento.json");
+async function vigiaRecebimento() {
+  const h = agoraSP(), semReceber = Date.now() - ultimoCliente;
+  if (!aberto || h < 8 * 60 || h > 21 * 60 || semReceber < 35 * 60000 || enviosSemResposta < 6 || Date.now() - inicioProg < 35 * 60000) return;
+  const v = lerJ(VIGIA, { reinicios: [] }); if (v.reinicios.some((t) => Date.now() - t < 40 * 60000)) return;
+  v.reinicios = v.reinicios.filter((t) => Date.now() - t < 7 * 86400000).concat(Date.now()); writeFileSync(VIGIA, JSON.stringify(v));
+  const min = Math.round(semReceber / 60000), hoje = v.reinicios.filter((t) => new Date(t).toDateString() === new Date().toDateString()).length;
+  log(`Vigia: ${min} min sem receber mensagem de cliente depois de ${enviosSemResposta} envios; reiniciando o programa.`);
+  await status(`ok: o WhatsApp principal ficou ${min} min sem entregar mensagens de clientes ao servidor; o programa foi reiniciado sozinho para voltar a receber (${hoje}ª vez hoje).`).catch(() => {});
+  if (sofia && sofia.salvar) sofia.salvar();
+  process.exit(0);
 }
 
 // ---------- aviso: WhatsApp dos clientes desconectado ----------

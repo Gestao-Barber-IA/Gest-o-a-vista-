@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "11.6";
+export const SOFIA_VERSAO = "11.7";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -1232,6 +1232,8 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
     const eu = String((sock() && sock().user && sock().user.id) || "").split(/[:@]/)[0];
     partes.push(`número conectado: ${eu ? "final " + eu.slice(-4) : "?"} · recebidas desde ${new Date(inicioProg).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" })}: ${recebidas.clientes} de clientes${recebidas.ultima ? " (última " + new Date(recebidas.ultima).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }) + ")" : ""}, ${recebidas.proprias} do próprio número${recebidas.atrasadas ? `, ${recebidas.atrasadas} atrasada(s) respondida(s)` : ""}`);
     const esperando = [...conversas.values()].filter((c) => c.noturna && c.pendTipo === "noite" && c.fila.length).length;
+    // Vigia: quantas vezes hoje o programa reiniciou porque o WhatsApp parou de entregar as mensagens recebidas.
+    try { const v = JSON.parse(readFileSync(join(dir, "vigia-recebimento.json"), "utf8")), n = (v.reinicios || []).filter((x) => new Date(x).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }) === hojeSP()).length; if (n) partes.push(`reinícios por falta de recebimento hoje: ${n}`); } catch { /* nenhum */ }
     // Sentinela (teste automático de recebimento feito pelo 2º número): último resultado.
     try { const se = JSON.parse(readFileSync(join(dir, "sentinela-equipe.json"), "utf8")), hm = (t) => new Date(t).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
       if (se.falhas) partes.push(`teste de recebimento FALHOU ${se.falhas} vez(es) (reconectando)`); else if (se.okEm && Date.now() - se.okEm < 26 * 3600000) partes.push(`teste de recebimento ok às ${hm(se.okEm)}`); } catch { /* sem sentinela ainda */ }
