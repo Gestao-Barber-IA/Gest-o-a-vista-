@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const VERSAO = "3.6";
+const VERSAO = "3.7";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const TESTE = process.argv.includes("--teste");
 const CARGA = process.argv.includes("--carga"); // carga inicial: lê todas as comandas no ritmo máximo permitido
@@ -378,7 +378,44 @@ async function main() {
     console.log('  Linhas marcadas com ">>>" parecem ser de comissão.\n');
   }
   async function enviar(silencioso) {
-    const itens = comRetencao(calc());
+    // Diagnóstico pedido pelo app (Integração): relê na AppBarber as comandas de alguns dias e compara com a leitura
+  // guardada (comanda alterada depois de lida, cashback, gorjeta, item sem profissional, desconto). A leitura nova
+  // passa a valer (corrige o que tinha ficado velho). Resultado em diagnostico.json (o servidor manda para o app).
+  if (cfg.diagnostico && !TESTE) await diagnostico(String(cfg.diagnostico)).catch((e) => log("Diagnóstico: " + e.message));
+  async function diagnostico(pedido) {
+    const ARQ = join(DIR, "diagnostico.json"); try { if (JSON.parse(readFileSync(ARQ, "utf8")).pedido === pedido) return; } catch { /* novo */ }
+    const m = pedido.match(/^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})/); if (!m) return;
+    const [, de, ate] = m, cods = new Set(Object.keys(cache).filter((c) => cache[c].d && cache[c].d >= de && cache[c].d <= ate));
+    for (const a of lista) { const d0 = dia(a.scheduling_start); if (a.invoice_code && d0 >= de && d0 <= ate) cods.add(String(a.invoice_code)); }
+    const porProf = {}, mudaram = [], chaves = {}, R = (v) => Math.round(v * 100) / 100; let lidasD = 0, semProf = 0, naoLidas = 0;
+    const P = (n) => (porProf[n] = porProf[n] || { antes: 0, depois: 0, cashback: 0, gorjeta: 0, consumo: 0, abertas: 0 });
+    for (const c of [...cods].slice(0, 220)) {
+      const rr = await getExato(`${BASE}/v1/invoice/${encodeURIComponent(c)}?establishment_code=${encodeURIComponent(cfg.codigo_estabelecimento)}`, HDR).catch((e) => ({ ok: false, status: 0, text: e.message }));
+      if (rr.status === 429) break; if (!rr.ok) { naoLidas++; continue; }
+      const inv = (JSON.parse(rr.text).data) || {}, novo = montarComanda(inv, c), velho = cache[c]; lidasD++;
+      for (const it of inv.items || []) {
+        for (const k of Object.keys(it)) if (/disc|desc|cashback|tip|total|value|price/i.test(k) && !/descri/i.test(k)) chaves[k] = R((chaves[k] || 0) + (num(it[k]) || 0));
+        const n = String(it.employee_name || "").trim();
+        if (!n) { semProf += num(it.item_value); continue; }
+        if (Number(it.product_is_cashback) === 1) P(n).cashback += num(it.item_value);
+        if (Number(it.product_is_tip) === 1) P(n).gorjeta += num(it.item_value);
+      }
+      const soma = (x) => { const t = {}; for (const it of (x && x.itens) || []) if (it.p) t[it.p] = (t[it.p] || 0) + it.v; return t; };
+      const a0 = soma(velho), a1 = soma(novo);
+      for (const n of new Set([...Object.keys(a0), ...Object.keys(a1)])) { const x = P(n); if (velho && velho.final) x.antes += a0[n] || 0; x.depois += a1[n] || 0; if (!novo.final) x.abertas += a1[n] || 0;
+        for (const it of (novo.itens || [])) if (it.p === n && it.prod && consumo(it)) x.consumo += it.v; }
+      const tv = Object.values(a0).reduce((t, v) => t + v, 0), tn = Object.values(a1).reduce((t, v) => t + v, 0);
+      if (!velho || Math.abs(tv - tn) > 0.009 || (velho.itens || []).length !== (novo.itens || []).length || !!velho.final !== !!novo.final)
+        mudaram.push({ comanda: c, dia: novo.d, antes: velho ? R(tv) : null, depois: R(tn), itens_antes: velho ? (velho.itens || []).length : null, itens_depois: (novo.itens || []).length, finalizada_antes: velho ? !!velho.final : null, finalizada_agora: !!novo.final, lida_em: velho && velho.lida ? new Date(velho.lida).toISOString() : null });
+      cache[c] = novo;
+      await new Promise((ok) => setTimeout(ok, 2100));
+    }
+    salvarCache(cache);
+    for (const x of Object.values(porProf)) for (const k of Object.keys(x)) x[k] = R(x[k]);
+    writeFileSync(ARQ, JSON.stringify({ pedido, de, ate, comandas: cods.size, lidas: lidasD, nao_lidas: naoLidas, sem_profissional: R(semProf), por_profissional: porProf, mudaram: mudaram.slice(0, 80), total_mudaram: mudaram.length, campos_de_valor: chaves }));
+    log(`Diagnóstico ${de} a ${ate}: ${lidasD} comandas relidas, ${mudaram.length} diferentes da leitura guardada.`);
+  }
+  const itens = comRetencao(calc());
     if (!itens.length) { if (!silencioso) log("Nada para enviar."); return; }
     const g = await fetch(GESTAO_URL, { method: "POST", headers: { Authorization: "Bearer " + cfg.gestao_api_key, "Content-Type": "application/json" }, body: JSON.stringify(itens) });
     const res = await g.json().catch(() => ({}));
@@ -465,6 +502,23 @@ async function main() {
   // Limites da AppBarber: 30/min por IP e 1.000/hora por chave. Carga: ~16/min (cabe nas 1.000/hora).
   const PAUSA = Number(cfg.pausa_ms) || (CARGA ? 3700 : 2100);
   if (CARGA) log(`Carga inicial: ${faltam.length} comandas para ler (cerca de ${Math.ceil(faltam.length * PAUSA / 60000)} minutos). Pode deixar a janela aberta; os números vão sendo atualizados no app.`);
+  // Comanda da AppBarber → o que o sincronizador guarda (itens sem gorjeta nem cashback; gorjetas à parte).
+  function montarComanda(inv, c) {
+      const d = dia(inv.invoice_date) || null;
+      const pago = num(inv.invoice_payed_value) > 0 || !!inv.payment_type_code;
+      const antiga = d && d < iso(hoje);
+      const itensV = (inv.items || []).filter((it) => Number(it.product_is_tip) !== 1 && Number(it.product_is_cashback) !== 1);
+      // Gorjetas (fora do faturamento, mas a AppBarber soma no "Total realizado"): guardadas para conferência.
+      const gj = (inv.items || []).filter((it) => Number(it.product_is_tip) === 1).map((it) => ({ p: String(it.employee_name || "").trim(), v: num(it.item_value) })).filter((x) => x.v);
+      return {
+        ...(gj.length ? { gj } : {}), d, cli: String(inv.person_code || inv.person_name || c), final: pago || !!antiga, pago: pago || undefined, lida: Date.now(), h: 3, pl: ehPlano(inv) || undefined,
+        itens: itensV.map((it) => ({ pl: itemPlano(it) || undefined,
+          p: String(it.employee_name || "").trim(), ag: it.scheduling_code ? String(it.scheduling_code) : undefined, ini: minutos(it.scheduling_start) ?? undefined, fim: minutos(it.scheduling_end) ?? undefined, v: num(it.item_value), q: Number(it.item_quantity) || 1, prod: !!it.product_code && !it.service_code, pc: it.product_code,
+          // Comissão do profissional nesse item, como a AppBarber calculou (sem o campo: fica de fora e o dia não manda comissão).
+          cm: comissaoDoItem(it) ? String(it.product_code) : undefined, nm: it.product_description ? String(it.product_description).slice(0, 60) : undefined, sc: it.service_code ? String(it.service_code) : undefined, sn: !it.product_code && it.service_code ? nomeDeServico(it) || undefined : undefined,
+        })),
+      };
+  }
   let lidas = 0, parou = "";
   for (const c of faltam.slice(0, MAX)) {
     if (CARGA) { try { writeFileSync(LOCK, String(Date.now())); } catch { /* opcional */ } }
@@ -473,20 +527,7 @@ async function main() {
     if (rr.status === 404) { cache[c] = { final: true, itens: [], d: null }; continue; }
     if (!rr.ok) { parou = `AppBarber respondeu ${rr.status} ao ler a comanda ${c}`; break; }
     const inv = (JSON.parse(rr.text).data) || {};
-    const d = dia(inv.invoice_date) || null;
-    const pago = num(inv.invoice_payed_value) > 0 || !!inv.payment_type_code;
-    const antiga = d && d < iso(hoje);
-    const itensV = (inv.items || []).filter((it) => Number(it.product_is_tip) !== 1 && Number(it.product_is_cashback) !== 1);
-    // Gorjetas (fora do faturamento, mas a AppBarber soma no "Total realizado"): guardadas para conferência.
-    const gj = (inv.items || []).filter((it) => Number(it.product_is_tip) === 1).map((it) => ({ p: String(it.employee_name || "").trim(), v: num(it.item_value) })).filter((x) => x.v);
-    cache[c] = {
-      ...(gj.length ? { gj } : {}), d, cli: String(inv.person_code || inv.person_name || c), final: pago || !!antiga, pago: pago || undefined, lida: Date.now(), h: 3, pl: ehPlano(inv) || undefined,
-      itens: itensV.map((it) => ({ pl: itemPlano(it) || undefined,
-        p: String(it.employee_name || "").trim(), ag: it.scheduling_code ? String(it.scheduling_code) : undefined, ini: minutos(it.scheduling_start) ?? undefined, fim: minutos(it.scheduling_end) ?? undefined, v: num(it.item_value), q: Number(it.item_quantity) || 1, prod: !!it.product_code && !it.service_code, pc: it.product_code,
-        // Comissão do profissional nesse item, como a AppBarber calculou (sem o campo: fica de fora e o dia não manda comissão).
-        cm: comissaoDoItem(it) ? String(it.product_code) : undefined, nm: it.product_description ? String(it.product_description).slice(0, 60) : undefined, sc: it.service_code ? String(it.service_code) : undefined, sn: !it.product_code && it.service_code ? nomeDeServico(it) || undefined : undefined,
-      })),
-    };
+    cache[c] = montarComanda(inv, c);
     lidas++;
     if (!CARGA && process.stdout.isTTY && lidas % 20 === 0) console.log(`  … ${lidas} comandas lidas`);
     if (CARGA && lidas % 100 === 0) {

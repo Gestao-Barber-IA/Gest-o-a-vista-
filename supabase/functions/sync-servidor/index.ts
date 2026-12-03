@@ -403,7 +403,7 @@ Deno.serve(async (req) => {
 
   if (req.method === "GET") {
     const { data: ints, error } = await db.from("integrations")
-      .select("company_id, provider, est_code, api_key, branch_code, names, fb_on").eq("active", true);
+      .select("company_id, provider, est_code, api_key, branch_code, names, fb_on, ab_diag").eq("active", true);
     if (error) return json({ erro: error.message }, 500);
     const ids = (ints || []).filter((i) => i.est_code && i.api_key).map((i) => i.company_id);
     if (!ids.length) return json({ empresas: [] });
@@ -428,6 +428,7 @@ Deno.serve(async (req) => {
         codigo_filial: i.branch_code || undefined, nomes: i.names || {},
         gestao_api_key: keyOf.get(i.company_id),
         feedback: !!i.fb_on, // a sincronização separa as comandas pagas de clientes novos para o pedido de feedback
+        ...(/^\d{4}-\d{2}-\d{2}\.\.\d{4}-\d{2}-\d{2}/.test(String(i.ab_diag || "")) ? { diagnostico: String(i.ab_diag) } : {}), // conferência das comandas pedida pelo app
       });
     }
     return json({ empresas });
@@ -614,8 +615,9 @@ Deno.serve(async (req) => {
       return error ? json({ erro: error.message }, 500) : json({ ok: true });
     }
     const msg = String(b.mensagem || "").slice(0, 500);
+    const diag = b.diag && typeof b.diag === "object" && JSON.stringify(b.diag).length < 200000 ? { ab_diag_res: { ...b.diag, em: new Date().toISOString() }, ab_diag: null } : {};
     const { error } = await db.from("integrations")
-      .update({ last_sync_at: new Date().toISOString(), last_status: (b.ok ? "ok: " : "erro: ") + msg })
+      .update({ last_sync_at: new Date().toISOString(), last_status: (b.ok ? "ok: " : "erro: ") + msg, ...diag })
       .eq("company_id", b.company_id);
     return error ? json({ erro: error.message }, 500) : json({ ok: true });
   }
