@@ -3690,3 +3690,6 @@ body.lg-aberto { overflow: hidden; }
 .fc-num { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; align-items: end; margin-top: 12px; }
 @media (max-width: 640px) { .fx-emp { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .fx-etile { padding: 14px 8px 12px; } .fx-etile b { font-size: clamp(1.3rem, 6.5vw, 2rem); } }
 .fx-delta:not(.up):not(.down) { color: #e8e1ff; background: rgba(255, 255, 255, 0.08); }
+.fc-sub { grid-column: 1 / -1; margin: 10px 0 0; font-size: 1rem; }
+.fc-num-full { grid-column: 1 / -1; margin: 0; }
+.fx-metas .fx-etile { border-color: rgba(127, 240, 168, 0.5); box-shadow: 0 0 26px rgba(82, 211, 126, 0.18); }

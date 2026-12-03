@@ -5471,8 +5471,20 @@ Content-Type: application/json</pre>
       <form class="form fc-num" data-form="fcNum" data-ym="${ym}" novalidate>
         <label class="field"><span>Clientes novos no mês${t.novosAuto !== null ? ` <small class="muted">(automático: ${nf0.format(t.novosAuto)})</small>` : ''}</span><input class="input" type="number" name="novos" min="0" max="100000" step="1" inputmode="numeric" value="${isNum(m.novos) ? esc(m.novos) : ''}" placeholder="${t.novosAuto !== null ? 'Em branco = ' + nf0.format(t.novosAuto) + ' (automático)' : 'Ex.: 85'}"></label>
         <label class="field"><span>Avaliações no Google no mês${t.googleAuto !== null ? ` <small class="muted">(automático: ${nf0.format(t.googleAuto)}${t.googleDesde ? ' desde ' + esc(t.googleDesde.split('-').reverse().slice(0, 2).join('/')) : ''})</small>` : ''}</span><input class="input" type="number" name="google" min="0" max="100000" step="1" inputmode="numeric" value="${isNum(m.google) ? esc(m.google) : ''}" placeholder="${t.googleAuto !== null ? 'Em branco = ' + nf0.format(t.googleAuto) + ' (automático)' : 'Ex.: 32'}"></label>
+        ${fcMetasForm(ym, t)}
         <button class="btn btn-primary" type="submit">${icon('check')} Salvar</button><p class="form-msg" data-msg></p>
       </form></section>`;
+  }
+  // Metas do mês seguinte (tela depois dos números): sugestão = mês do fechamento + crescimento moderado.
+  function fcMetasForm(ym, t) {
+    const nm = addMonths(ym, 1), hg = (state.houseGoalsM || {})[nm] || {}, f = (state.fcNum || {})[nm] || {}, r = (v, n) => Math.round(v / n) * n;
+    const sug = { fat: r(t.fat * 1.15, 1000), cli: r(t.cli * 1.1, 10), serv: r(t.serv * 1.12, 10), novos: t.novos ? r(t.novos * 1.15, 5) : null };
+    sug.ticket = sug.cli ? Math.round(sug.fat / sug.cli * 100) / 100 : null;
+    const campo = (n, rot, val, s2, step = '1') => `<label class="field"><span>${rot}</span><input class="input" type="number" name="${n}" min="0" step="${step}" inputmode="decimal" value="${isNum(val) ? esc(val) : ''}" placeholder="${s2 ? 'Sugestão: ' + esc(String(s2).replace('.', ',')) : ''}"></label>`;
+    return `<h3 class="fc-sub">Metas de ${esc(ymLabel(nm))} (tela seguinte aos números)</h3>
+      <p class="section-note fc-num-full">Faturamento, clientes, serviços e ticket são as mesmas Metas da empresa do mês (aparecem no app o mês inteiro). Em branco = não aparece.</p>
+      ${campo('m_fat', 'Faturamento (R$)', hg.fat, sug.fat)}${campo('m_cli', 'Clientes atendidos', hg.cli, sug.cli)}${campo('m_serv', 'Serviços realizados', hg.serv, sug.serv)}
+      ${campo('m_ticket', 'Ticket médio (R$)', hg.ticket, sug.ticket, '0.01')}${campo('m_novos', 'Clientes novos', f.metaNovos, sug.novos)}${campo('m_google', 'Avaliações no Google', f.metaGoogle, null)}`;
   }
 
   function fxPhoto(b) {
@@ -5485,7 +5497,7 @@ Content-Type: application/json</pre>
     const R = mode ? monthR(ym) : scopedR(ym);
     const rows = R.rows, s = mode ? [] : [{ k: 'intro' }];
     // Números da empresa no mês (faturamento, clientes, serviços, ticket, clientes novos e avaliações no Google).
-    if (!mode && fcTotais(ym, R).fat > 0) s.push({ k: 'empresa' });
+    if (!mode && fcTotais(ym, R).fat > 0) { s.push({ k: 'empresa' }); if (fcMetas(ym).length) s.push({ k: 'metas' }); }
     s.push({ k: 'podium' });
     for (const p of [3, 2, 1]) if (rows[p - 1]) s.push({ k: 'card', row: rows[p - 1], place: p });
     // Líderes de cada indicador (e o recorde da maior comanda), antes do Parabéns ao pódio.
@@ -5499,10 +5511,14 @@ Content-Type: application/json</pre>
   // Totais da empresa no mês (para o slide "Números da empresa" e o cartão do fechamento). Clientes novos e avaliações
   // no Google são digitados pelo gestor (state.fcNum[ym]); o resto vem dos lançamentos.
   function fcTotais(ym, R) {
-    R = R || scopedR(ym);
-    const t = { fat: 0, cli: 0, serv: 0 };
-    for (const r of R.rows) { t.fat += Number(r.sums.fat) || 0; t.cli += Number(r.sums.cli) || 0; t.serv += Number(r.sums.serv) || 0; }
+    // Soma de todos os profissionais, inclusive quem foi desligado e teve resultado no mês (mesma conta das Metas da empresa).
+    const own = isGestor(currentUser()), scope = own ? null : new Set((R || scopedR(ym)).rows.map(r => r.barber.id));
+    const H = houseTotals(ym, scope);
+    const t = { fat: H.fat, cli: H.cli, serv: H.sum('serv') };
     t.ticket = t.cli ? t.fat / t.cli : 0;
+    // Mês incompleto no sistema (ex.: começou a lançar no meio do mês): não serve de comparação.
+    const ini = monthRange(ym).start, primeiro = (state.entries || []).reduce((m, e) => (isNum(e.fat) && (!m || e.date < m) ? e.date : m), null);
+    t.parcial = !primeiro || (new Date(primeiro + 'T12:00:00Z') - new Date(ini + 'T12:00:00Z')) / 86400000 > 3;
     const m = (state.fcNum || {})[ym] || {}, auto = fcAuto(ym);
     t.novosAuto = auto && isNum(auto.novos) ? Number(auto.novos) : null; t.unicos = auto && isNum(auto.unicos) ? Number(auto.unicos) : null;
     const gAuto = Cloud.enabled && ui.fcGoo ? ui.fcGoo[ym] : null;
@@ -5516,10 +5532,29 @@ Content-Type: application/json</pre>
     if (ui.fcCli === undefined) { ui.fcCli = null; Cloud.integ.get().then(r => { ui.integ = r || ui.integ || {}; ui.fcCli = (r && r.fc_clientes) || {}; ui.fcGoo = (r && r.fc_google) || {}; render(); }).catch(() => { ui.fcCli = {}; ui.fcGoo = {}; }); }
     return (ui.fcCli || {})[ym] || null;
   }
+  // Metas do mês seguinte ao fechamento: faturamento, clientes, serviços e ticket vêm das Metas da empresa (mês seguinte);
+  // clientes novos e avaliações no Google ficam em state.fcNum[mês seguinte].
+  function fcMetas(ym) {
+    const nm = addMonths(ym, 1), hg = (state.houseGoalsM || {})[nm] || {}, f = (state.fcNum || {})[nm] || {};
+    return [['wallet', 'Faturamento', hg.fat, 'money0', 'fat'], ['users', 'Clientes atendidos', hg.cli, 'int', 'cli'], ['scissors', 'Serviços realizados', hg.serv, 'int', 'serv'],
+      ['card', 'Ticket médio', hg.ticket, 'money2', 'ticket'], ['plus', 'Clientes novos', f.metaNovos, 'int', 'novos'], ['medal', 'Avaliações no Google', f.metaGoogle, 'int', 'google']]
+      .filter(x => isNum(x[2]) && Number(x[2]) > 0);
+  }
+  function fxMetasHtml(ym) {
+    const nm = addMonths(ym, 1), t = fcTotais(ym), nomeAt = ymLabel(ym).split(' ')[0], nomeNx = ymLabel(nm).split(' ')[0];
+    const num = (v, f) => f === 'money0' ? `R$ <span data-count="${Math.round(v)}">0</span>` : f === 'money2' ? `R$ <span data-count="${Number(v).toFixed(2)}" data-dec="2">0</span>` : `<span data-count="${Math.round(v)}">0</span>`;
+    const tiles = fcMetas(ym);
+    return `<div class="fx-slide fx-empresa fx-metas">
+      <p class="fx-kicker">Próximo desafio</p>
+      <h1 class="fx-title gold">Metas de ${esc(nomeNx)}</h1>
+      <div class="fx-emp n${tiles.length}">${tiles.map(([ic, rot, v, f, k], i) => { const at = t[k]; const d = isNum(at) && at > 0 ? Math.round((Number(v) / at - 1) * 100) : null;
+        return `<div class="fx-etile" style="--d:${(0.2 + i * 0.15).toFixed(2)}s"><span class="fx-eic">${icon(ic)}</span><span class="fx-erot">${rot}</span><b class="num">${num(Number(v), f)}</b>${d !== null ? `<small class="fx-delta ${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d > 0 ? '+' + d + '% sobre ' : d < 0 ? d + '% sobre ' : 'igual a '}${esc(nomeAt)}</small>` : ''}</div>`; }).join('')}</div>
+      <p class="fx-tag">Juntos a gente chega lá.</p></div>`;
+  }
   function fxEmpresaHtml(ym, R, month) {
     const t = fcTotais(ym, R), pv = addMonths(ym, -1), a = fcTotais(pv), pvNome = ymLabel(pv).split(' ')[0];
     const pvNum = ((state.fcNum || {})[pv]) || {};
-    const delta = (v, o) => { if (!(o > 0) || v == null) return ''; const d = Math.round((v / o - 1) * 100); return d === 0 ? `<small class="fx-delta">= igual a ${esc(pvNome)}</small>` : `<small class="fx-delta ${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d)}% vs ${esc(pvNome)}</small>`; };
+    const delta = (v, o) => { if (a.parcial || !(o > 0) || v == null) return ''; const d = Math.round((v / o - 1) * 100); return d === 0 ? `<small class="fx-delta">= igual a ${esc(pvNome)}</small>` : `<small class="fx-delta ${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d)}% vs ${esc(pvNome)}</small>`; };
     const tiles = [
       ['wallet', 'Faturamento', t.fat, 'money0', delta(t.fat, a.fat)],
       ['users', 'Clientes atendidos', t.cli, 'int', delta(t.cli, a.cli)],
@@ -5563,6 +5598,7 @@ Content-Type: application/json</pre>
         <div class="fx-open-p2"><p class="fx-open-c">${['Aumente', 'as'].map((w, i) => `<span style="--i:${i}">${w}</span>`).join(' ')}</p>
           <p class="fx-open-d">${'EXPECTATIVAS'.split('').map((ch, i) => `<i style="--i:${i}">${ch}</i>`).join('')}</p></div></div>`;
     if (sl.k === 'empresa') return fxEmpresaHtml(ym, R, month);
+    if (sl.k === 'metas') return fxMetasHtml(ym);
     if (sl.k === 'podium') {
       const t1 = fxTier(R, R.rows[0], 1);
       return `<div class="fx-slide fx-pintro">
@@ -11031,9 +11067,16 @@ Content-Type: application/json</pre>
       const ym = f.dataset.ym, rd = n => { const v = String(f.elements[n].value || '').trim(); if (v === '') return null; const x = Math.round(Number(v)); return x >= 0 && x <= 100000 ? x : NaN; };
       const novos = rd('novos'), google = rd('google');
       if (Number.isNaN(novos) || Number.isNaN(google)) return setMsg(f, 'Use números inteiros (0 ou mais).');
-      const M = { ...(state.fcNum || {}) }; M[ym] = { ...(novos !== null ? { novos } : {}), ...(google !== null ? { google } : {}) };
-      if (!Object.keys(M[ym]).length) delete M[ym];
-      state.fcNum = M; save(); toast('Números salvos para a apresentação.'); render();
+      const nm = addMonths(ym, 1), md = n => { const v = String(f.elements[n] ? f.elements[n].value : '').trim().replace(',', '.'); if (v === '') return null; const x = Number(v); return x >= 0 && x <= 10000000 ? x : NaN; };
+      const mt = { fat: md('m_fat'), cli: md('m_cli'), serv: md('m_serv'), ticket: md('m_ticket'), novos: md('m_novos'), google: md('m_google') };
+      if (Object.values(mt).some(v => Number.isNaN(v))) return setMsg(f, 'Confira as metas: use só números.');
+      const M = { ...(state.fcNum || {}) }, put = (k, obj) => { const x = { ...(M[k] || {}) }; for (const [a, v] of Object.entries(obj)) { if (v === null) delete x[a]; else x[a] = v; } if (Object.keys(x).length) M[k] = x; else delete M[k]; };
+      put(ym, { novos, google }); put(nm, { metaNovos: mt.novos, metaGoogle: mt.google });
+      // Metas da empresa do mês seguinte: parte do padrão (para não perder as outras metas) e troca só as daqui.
+      const HM = { ...(state.houseGoalsM || {}) }, g = { ...(HM[nm] || state.houseGoals || {}) };
+      for (const k of ['fat', 'cli', 'serv', 'ticket']) { if (mt[k] === null) delete g[k]; else g[k] = k === 'ticket' ? Math.round(mt[k] * 100) / 100 : Math.round(mt[k]); }
+      if (Object.keys(g).length) HM[nm] = g; else delete HM[nm];
+      state.fcNum = M; state.houseGoalsM = HM; save(); toast('Números e metas salvos para a apresentação.'); render();
     },
     resData(f) {
       const de = f.elements.de.value, ate = f.elements.ate.value;
