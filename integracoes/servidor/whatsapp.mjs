@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "14.2";
+const VERSAO = "14.3";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -695,6 +695,13 @@ async function ciclo() {
     if (eRt && SOFIA && SOFIA.criarRetorno) {
       if (!retorno) retorno = SOFIA.criarRetorno({ dir: DIR, log, api, sock: () => (aberto ? sock : null), sofia: () => sofia, pode: () => pausadoDia !== hoje });
       await retorno.rodar(eRt, hoje).catch((err) => { log(`${eRt.nome}: retorno: ${err.message}`); api("POST", { company_id: eRt.company_id, acao: "rt_status", status: "erro: " + err.message }).catch(() => {}); });
+    }
+    // Clientes do mês (fechamento): novos (1ª visita) e únicos, do histórico da agenda. A cada 6 horas.
+    if (eRt && SOFIA && SOFIA.clientesDoMes && Date.now() - (globalThis.__fcCliEm || 0) > 6 * 3600000) {
+      globalThis.__fcCliEm = Date.now();
+      const ym = hoje.slice(0, 7), [y, m] = ym.split("-").map(Number), ant = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
+      const meses = [SOFIA.clientesDoMes(DIR, ant), SOFIA.clientesDoMes(DIR, ym)].filter(Boolean);
+      if (meses.length) api("POST", { company_id: eRt.company_id, acao: "fc_clientes", meses }).catch((err) => log("Clientes do mês: " + err.message));
     }
     // Confirmação de presença: na véspera pede a confirmação; no dia, 2º aviso para quem não respondeu.
     const eCf = minhas.find((e) => e.confirmacao);
