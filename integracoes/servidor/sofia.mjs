@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "12.5";
+export const SOFIA_VERSAO = "12.6";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -796,6 +796,12 @@ export function gravarMemorias(dir, m) { try { writeFileSync(join(dir, MEM), JSO
 const SENSIVEL = /\b(doen[cç]a|diabet|c[aâ]ncer|hiv|depress|ansiedade|rem[eé]dio|gr[aá]vid|religi|igreja|evang[eé]l|cat[oó]lic|pol[ií]tic|partido|vot[oa]|sal[aá]rio|d[ií]vida|empr[eé]stimo|cpf|rg\b|senha|cart[aã]o de cr[eé]dito|conta banc)/i;
 export function costumeLinha(dir, fone, hoje = hojeSP()) {
   let h; try { h = JSON.parse(readFileSync(join(dir, "retorno-historico.json"), "utf8")); } catch { return ""; }
+  // Já tem horário marcado (de hoje a 30 dias, conferido na agenda a cada 1h30): avisa antes de qualquer oferta.
+  const marcado = Array.isArray(h.marcados) && h.marcados.includes(chaveFone(fone))
+    ? "[ATENÇÃO: este cliente JÁ TEM horário marcado nos próximos dias. Antes de oferecer qualquer horário (inclusive o de sempre), use consultar_cliente para ver qual é e lembre o cliente dele. Só ofereça outro horário se ele pedir para marcar mais um ou remarcar.]\n" : "";
+  return marcado + costumeLinha2(h, fone, hoje);
+}
+function costumeLinha2(h, fone, hoje) {
   const cl = h && h.cli && h.cli[chaveFone(fone)]; if (!cl) return "";
   const a = analisarCliente(cl.v, hoje);
   const v = (cl.v || []).slice().sort((x, y) => String(x[0]).localeCompare(String(y[0]))), ult = v[v.length - 1];
