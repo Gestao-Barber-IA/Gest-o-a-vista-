@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "11.8";
+export const SOFIA_VERSAO = "11.9";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -358,7 +358,7 @@ Regras (muito importantes):
 - Se uma ferramenta der erro, não tente adivinhar: peça desculpas e use chamar_recepcao. Exceção: se o erro for de horário (não cabe, choque, não está livre), explique com naturalidade e ofereça outros horários ou outro profissional, sem chamar a recepção.
 - Não fale de outros clientes nem mostre códigos internos.
 - Cada mensagem do cliente começa com [Agora: …], com o dia e a hora atuais e o WhatsApp do cliente. Use para saber "hoje", "amanhã" e que horários já passaram; não comente essa linha com o cliente.
-${hor ? `- Horário de funcionamento da ${casa}: ${hor}. Você responde o WhatsApp também fora desse horário (ex.: cedo e à noite), mas só existem atendimentos dentro dele. Mensagens que chegam de madrugada você responde a partir das 7h. Se o cliente pedir um horário antes da abertura ou depois do fechamento, ou num dia fechado, explique com simpatia o horário de atendimento e ofereça os primeiros horários livres depois da abertura (ou no próximo dia aberto). Se ele quiser "agora" com a ${casa} fechada, diga a que horas abrimos.
+${hor ? `- Horário de funcionamento da ${casa}: ${hor}. Você responde o WhatsApp também fora desse horário (ex.: cedo e à noite), mas só existem atendimentos dentro dele. Mensagens que chegam de madrugada você responde a partir das 7h. ATENÇÃO: esse horário é só a referência da casa; alguns profissionais abrem a agenda mais cedo ou estendem depois do fechamento. O que vale é a agenda: antes de dizer que não tem horário antes da abertura ou depois do fechamento, SEMPRE consulte ver_horarios desse dia (sem profissional, para ver todos; e com o profissional, se o cliente ou a recepção citou um). Se aparecer horário fora do horário de referência, ofereça normalmente. Nunca diga que um horário "não existe" ou que "fechamos às ..." sem ter conferido. Se a recepção já ofereceu um horário nesta conversa, considere que ele é real: confira com ver_horarios e agende; se a agenda recusar, diga que vai confirmar com a equipe (avisar_equipe), sem desmentir a recepção. Só se ver_horarios não mostrar nada nesse período, ou num dia fechado, explique com simpatia o horário de atendimento e ofereça os horários livres mais próximos. Se ele quiser "agora" com a ${casa} fechada, diga a que horas abrimos.
 ` : ""}- Às vezes a mensagem do cliente vem junto com o que foi conversado sem você (com a recepção ou mensagens automáticas da barbearia, como lembretes). Leia com atenção e continue de onde pararam: respeite o que a recepção combinou, não repita o que ela já disse e não se reapresente.
 ${upsell.length ? `\nOferta no final (upsell): primeiro MARQUE o horário que o cliente escolheu (agendar); a oferta nunca segura o agendamento. Na mensagem que confirma o horário marcado, ofereça UMA vez, numa frase leve e animada, o adicional que mais combina com o que ele vai fazer (só um), por exemplo: "Prontinho, Pedro! Quarta às 19h com o Igor está marcado ✅ Aproveita e adiciona uma hidratação no cabelo e na barba por apenas R$ 50? 😉". Opções:\n${upsell.map((o) => `- ${o.texto}${o.valor ? ` por apenas R$ ${String(o.valor).replace(".", ",")}` : ""} (${o.semTempo ? "vai na comanda, sem tempo extra na agenda" : `na agenda: ${o.servicos}`})${regraTexto(o.quando) ? `: ${regraTexto(o.quando)}` : ""}`).join("\n")}\nAdicionais marcados "vai na comanda": não ocupam tempo. Se ele aceitar, use incluir_adicional (serviço do adicional, mesmo profissional, data_hora e serviços do horário já marcado); se der erro, use avisar_equipe com o profissional do horário, ex.: "Incluir na comanda de <cliente> (<dia> <hora>): <adicional> por R$ <valor>". Nos dois casos, confirme ao cliente que já está incluído, no mesmo horário, com o novo total. Não ofereça o que ele já vai fazer. Nos outros adicionais, se ele aceitar, use agendar de novo só com o(s) serviço(s) do adicional, com o mesmo profissional, começando no horário em que termina o serviço já marcado (horário marcado + duração do serviço, de ver_servicos), e coloque na observação "Adicional: <oferta> por R$ <valor>". Se ele recusar ou não comentar, siga sem insistir (o horário dele já está garantido). Se o adicional não couber logo depois ou o profissional não fizer esse serviço (o agendar dá erro), avise com naturalidade que o horário principal continua marcado e que o adicional pode ser combinado na barbearia.\n` : ""}${aniversario ? `\nAniversário: no dia do aniversário do cliente a barbearia manda esta mensagem; o que ela promete vale (use se o cliente falar de aniversário, sem prometer mais nada): «${String(aniversario).replace(/\{[^}]+\}/g, "").replace(/\s+/g, " ").trim().slice(0, 600)}»\n` : ""}${notas ? `\nInformações da ${casa} (passadas pelo dono, use quando ajudar):\n${notas}\n` : ""}${artes.length ? `\nArtes que você pode enviar com enviar_arte (envie a arte em vez de digitar a tabela inteira; depois explique só o que o cliente perguntar):\n${artes.map((a) => `- "${a.nome}": enviar quando ${a.quando || "o assunto da arte aparecer"}`).join("\n")}\n` : ""}`;
 }
@@ -1297,7 +1297,12 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
       // O que veio antes (recepção e cliente) entra como contexto: a pergunta pode ser sobre algo que a recepção ofereceu
       // (ex.: plano, um horário no sábado). Repetidas (o cliente mandou duas vezes) contam uma vez só.
       const antes = msgs.slice(Math.max(0, i - 12), i).filter((x) => texto(x));
-      if (antes.length) { const c2 = obter(jid, doCliente[0]); for (const x of antes) anotar(c2, x.key.fromMe ? "Barbearia (mensagem anterior)" : "Cliente (mensagem anterior)", texto(x)); }
+      if (antes.length) { const c2 = obter(jid, doCliente[0]); for (const x of antes) anotar(c2, x.key.fromMe ? "Barbearia (mensagem anterior)" : "Cliente (mensagem anterior)", texto(x));
+        // A recepção estava conversando (mensagem do número que não foi da Sofia nem automática): respeita a pausa dela,
+        // como acontece ao vivo; as mensagens do cliente ficam para a recepção responder.
+        const hum = antes.filter((x) => x.key.fromMe && !daSofia.has(x.key.id) && !minhas.has(x.key.id)).pop();
+        const fimPausa = hum ? tsDe(hum.messageTimestamp) * 1000 + (cfg ? cfg.pausaMin : 60) * 60000 : 0;
+        if (fimPausa > Date.now()) { c2.humanoEm = tsDe(hum.messageTimestamp) * 1000; pausas.set(jid, fimPausa); } }
       const unicas = doCliente.filter((x, k) => !texto(x) || doCliente.findIndex((y) => texto(y) === texto(x)) === k);
       n++; await aoReceber({ type: "notify", messages: unicas });
     }
@@ -1732,7 +1737,9 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
           : c.origem && c.origem !== "whatsapp" && c.origem !== "instagram"
           ? "[Apresentação: o cliente está respondendo a uma mensagem da barbearia (confirmação, lembrete ou convite); não se apresente, vá direto ao assunto]\n"
           : `[Apresentação: é a primeira vez que você fala com este cliente; na sua resposta, apresente-se em uma frase curta e simpática (ex.: "Eu sou a ${cfg.nome}, atendente da ${cfg.barbearia} 😊")]\n`));
-        const naoEnviada = c.naoEnviada ? "[Sua resposta anterior NÃO foi enviada, porque o cliente mandou mais mensagens enquanto você respondia. Responda agora considerando tudo.]\n" : ""; c.naoEnviada = false;
+        const naoEnviada = (c.naoEnviada ? "[Sua resposta anterior NÃO foi enviada, porque o cliente mandou mais mensagens enquanto você respondia. Responda agora considerando tudo.]\n" : "")
+          + (c.acabouDeEnviar ? "[Você ACABOU de enviar a mensagem acima, e estas mensagens do cliente chegaram enquanto você a escrevia. Se elas já foram atendidas por ela (ex.: ele confirmou o que você já fez), responda exatamente [sem resposta]. Se pedirem algo novo, responda só o que falta, sem repetir nada do que já disse (nem confirmações, nem pedido de data de nascimento).]\n" : "");
+        c.naoEnviada = false; c.acabouDeEnviar = false;
         c.mensagens.push({ role: "user", content: agoraTexto(c.fone) + "\n" + cadLinha + naoEnviada + (antes.length
           ? `[Para contexto: mensagens desta conversa enquanto você não estava atendendo]\n${antes.join("\n")}\n\n[Mensagem nova do cliente]\n${novas.join("\n")}`
           : novas.join("\n")) });
@@ -1758,7 +1765,8 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
         // (a próxima já considera tudo), para não sair duas respostas seguidas.
         const agiu = stats.agendados + stats.remarcados + stats.cancelados > antesStats.agendou + antesStats.remarcou + antesStats.cancelou || (c.artesEnviadas || []).length > artesAntes;
         if (r.texto && c.fila.length && !agiu && !c.recepcao) { c.naoEnviada = true; continue; }
-        if (r.texto) { await enviar(jid, r.texto); c.ultimaSofia = Date.now(); marcarApresentou(c.fone); }
+        if (r.texto && /^\[?\s*sem resposta\s*\]?\.?$/i.test(r.texto.trim())) r.texto = "";
+        if (r.texto) { await enviar(jid, r.texto); c.ultimaSofia = Date.now(); marcarApresentou(c.fone); if (c.fila.length) c.acabouDeEnviar = true; }
         // Arte com retorno: se o cliente não responder em 15 minutos, ela pergunta de novo (uma vez).
         if (c.retornoPendente) { c.retorno = { em: Date.now(), arte: c.retornoPendente }; c.retornoPendente = null; }
         if (c.recepcao) { try { await sock().chatModify({ markRead: false, lastMessages: [c.ultimaMsg].filter(Boolean) }, jid); } catch { /* não deu para marcar como não lida */ } await status(); }
