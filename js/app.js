@@ -5461,7 +5461,7 @@ Content-Type: application/json</pre>
   function fcNumCard(ym, R) {
     const t = fcTotais(ym, R), m = (state.fcNum || {})[ym] || {};
     return `<section class="section card"><h2 class="section-title">${icon('chart')} Números da empresa na apresentação</h2>
-      <p class="section-note">Aparecem logo depois da abertura do fechamento. Faturamento, clientes, serviços e ticket vêm dos lançamentos. Clientes novos vêm automáticos da agenda (quem veio pela 1ª vez no mês, sem atendimento nos 12 meses anteriores); digite um número só se quiser trocar. Avaliações no Google você digita (em branco = não mostra).${t.unicos !== null ? ` Pessoas diferentes atendidas no mês: <b>${nf0.format(t.unicos)}</b>.` : ''}</p>
+      <p class="section-note">Aparecem logo depois da abertura do fechamento. Faturamento, clientes, serviços e ticket vêm dos lançamentos. Clientes novos vêm automáticos da agenda (quem veio pela 1ª vez no mês, sem atendimento nos 12 meses anteriores); digite um número só se quiser trocar. Avaliações no Google vêm automáticas do perfil no Google quando a chave estiver no servidor; até lá, digite (em branco = não mostra).${t.unicos !== null ? ` Pessoas diferentes atendidas no mês: <b>${nf0.format(t.unicos)}</b>.` : ''}</p>
       <div class="perf-stats">
         <div class="stat"><span>Faturamento</span><b class="num">${money0(t.fat)}</b></div>
         <div class="stat"><span>Clientes atendidos</span><b class="num">${nf0.format(t.cli)}</b></div>
@@ -5470,7 +5470,7 @@ Content-Type: application/json</pre>
       </div>
       <form class="form fc-num" data-form="fcNum" data-ym="${ym}" novalidate>
         <label class="field"><span>Clientes novos no mês${t.novosAuto !== null ? ` <small class="muted">(automático: ${nf0.format(t.novosAuto)})</small>` : ''}</span><input class="input" type="number" name="novos" min="0" max="100000" step="1" inputmode="numeric" value="${isNum(m.novos) ? esc(m.novos) : ''}" placeholder="${t.novosAuto !== null ? 'Em branco = ' + nf0.format(t.novosAuto) + ' (automático)' : 'Ex.: 85'}"></label>
-        <label class="field"><span>Avaliações no Google no mês</span><input class="input" type="number" name="google" min="0" max="100000" step="1" inputmode="numeric" value="${isNum(m.google) ? esc(m.google) : ''}" placeholder="Ex.: 32"></label>
+        <label class="field"><span>Avaliações no Google no mês${t.googleAuto !== null ? ` <small class="muted">(automático: ${nf0.format(t.googleAuto)}${t.googleDesde ? ' desde ' + esc(t.googleDesde.split('-').reverse().slice(0, 2).join('/')) : ''})</small>` : ''}</span><input class="input" type="number" name="google" min="0" max="100000" step="1" inputmode="numeric" value="${isNum(m.google) ? esc(m.google) : ''}" placeholder="${t.googleAuto !== null ? 'Em branco = ' + nf0.format(t.googleAuto) + ' (automático)' : 'Ex.: 32'}"></label>
         <button class="btn btn-primary" type="submit">${icon('check')} Salvar</button><p class="form-msg" data-msg></p>
       </form></section>`;
   }
@@ -5505,13 +5505,15 @@ Content-Type: application/json</pre>
     t.ticket = t.cli ? t.fat / t.cli : 0;
     const m = (state.fcNum || {})[ym] || {}, auto = fcAuto(ym);
     t.novosAuto = auto && isNum(auto.novos) ? Number(auto.novos) : null; t.unicos = auto && isNum(auto.unicos) ? Number(auto.unicos) : null;
-    t.novos = isNum(m.novos) ? Number(m.novos) : t.novosAuto; t.google = isNum(m.google) ? Number(m.google) : null;
+    const gAuto = Cloud.enabled && ui.fcGoo ? ui.fcGoo[ym] : null;
+    t.googleAuto = gAuto && isNum(gAuto.novas) ? Number(gAuto.novas) : null; t.googleDesde = gAuto && gAuto.desde ? gAuto.desde : null;
+    t.novos = isNum(m.novos) ? Number(m.novos) : t.novosAuto; t.google = isNum(m.google) ? Number(m.google) : t.googleAuto;
     return t;
   }
   // Clientes do mês calculados pelo servidor (integrations.fc_clientes); carrega uma vez ao abrir o fechamento.
   function fcAuto(ym) {
     if (!Cloud.enabled) return null;
-    if (ui.fcCli === undefined) { ui.fcCli = null; Cloud.integ.get().then(r => { ui.integ = r || ui.integ || {}; ui.fcCli = (r && r.fc_clientes) || {}; render(); }).catch(() => { ui.fcCli = {}; }); }
+    if (ui.fcCli === undefined) { ui.fcCli = null; Cloud.integ.get().then(r => { ui.integ = r || ui.integ || {}; ui.fcCli = (r && r.fc_clientes) || {}; ui.fcGoo = (r && r.fc_google) || {}; render(); }).catch(() => { ui.fcCli = {}; ui.fcGoo = {}; }); }
     return (ui.fcCli || {})[ym] || null;
   }
   function fxEmpresaHtml(ym, R, month) {

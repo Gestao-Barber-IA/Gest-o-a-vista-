@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "14.3";
+const VERSAO = "14.4";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -702,6 +702,13 @@ async function ciclo() {
       const ym = hoje.slice(0, 7), [y, m] = ym.split("-").map(Number), ant = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
       const meses = [SOFIA.clientesDoMes(DIR, ant), SOFIA.clientesDoMes(DIR, ym)].filter(Boolean);
       if (meses.length) api("POST", { company_id: eRt.company_id, acao: "fc_clientes", meses }).catch((err) => log("Clientes do mês: " + err.message));
+    }
+    // Avaliações no Google (fechamento): total do perfil anotado a cada 6 horas; novas por mês = diferença.
+    if (TRAFEGO && TRAFEGO.avaliacoesGoogle && process.env.GPLACES_KEY && minhas[0] && Date.now() - (globalThis.__gAvEm || 0) > 6 * 3600000) {
+      globalThis.__gAvEm = Date.now();
+      try { const l = await TRAFEGO.avaliacoesGoogle(); const por = TRAFEGO.avaliacoesPorMes(DIR, l, hoje);
+        await api("POST", { company_id: minhas[0].company_id, acao: "fc_google", meses: Object.entries(por).slice(-3).map(([ym, x]) => ({ ym, ...x })) }); }
+      catch (err) { log("Avaliações no Google: " + err.message); }
     }
     // Confirmação de presença: na véspera pede a confirmação; no dia, 2º aviso para quem não respondeu.
     const eCf = minhas.find((e) => e.confirmacao);

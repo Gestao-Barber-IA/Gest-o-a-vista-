@@ -475,6 +475,15 @@ Deno.serve(async (req) => {
       const { error } = await db.from("integrations").update({ fc_clientes: atual }).eq("company_id", b.company_id);
       return error ? json({ erro: error.message }, 500) : json({ ok: true });
     }
+    // Avaliações no Google por mês (fechamento): { AAAA-MM: { novas, total, nota, desde } }.
+    if (b.acao === "fc_google") {
+      const { data: g } = await db.from("integrations").select("fc_google").eq("company_id", b.company_id).maybeSingle();
+      const atual: any = (g && g.fc_google) || {};
+      for (const x of (Array.isArray(b.meses) ? b.meses : []).slice(0, 3)) if (/^\d{4}-\d{2}$/.test(String(x.ym))) atual[x.ym] = { novas: Math.max(0, Math.round(Number(x.novas) || 0)), total: Math.round(Number(x.total) || 0), nota: Number(x.nota) || null, desde: /^\d{4}-\d{2}-\d{2}$/.test(String(x.desde || "")) ? x.desde : null, em: new Date().toISOString() };
+      for (const k of Object.keys(atual).sort().slice(0, -24)) delete atual[k];
+      const { error } = await db.from("integrations").update({ fc_google: atual }).eq("company_id", b.company_id);
+      return error ? json({ erro: error.message }, 500) : json({ ok: true });
+    }
     if (b.acao === "ga_status") {
       const { error } = await db.from("integrations").update({ ga_status: String(b.status || "").slice(0, 500), ga_status_at: new Date().toISOString() }).eq("company_id", b.company_id);
       return error ? json({ erro: error.message }, 500) : json({ ok: true });
