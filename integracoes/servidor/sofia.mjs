@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "12.2";
+export const SOFIA_VERSAO = "12.3";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -1811,6 +1811,12 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
       // só chegou agora (o WhatsApp do servidor estava fora do ar) — ela responde, pedindo desculpa pela demora.
       const idade = ts ? Date.now() / 1000 - ts : 0;
       const atrasada = idade > 600 && idade <= 2 * 3600 && !msg.key.fromMe && m.type === "notify";
+      // Resposta antiga que só chegou agora (o servidor ficou sem receber): não responde, mas registra que o cliente
+      // respondeu, para a confirmação de presença não mandar o 2º aviso a quem já confirmou.
+      if (idade > 600 && !atrasada && !msg.key.fromMe && m.type === "notify" && idade <= 36 * 3600) {
+        const fo = foneDe(msg), quando = ts * 1000;
+        if ((respostas[jid] || 0) < quando) respostas[jid] = quando; if (fo && (respostas["f" + chaveFone(fo)] || 0) < quando) respostas["f" + chaveFone(fo)] = quando; respostasMudou = true;
+      }
       if (idade > 600 && !atrasada) continue;
       if (atrasada) recebidas.atrasadas++;
       const t0 = texto(msg), md = midia(msg);
