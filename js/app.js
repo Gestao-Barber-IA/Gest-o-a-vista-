@@ -5455,7 +5455,24 @@ Content-Type: application/json</pre>
         ${hide ? '' : `<ol class="fc-top">${top.map(r => `<li>${avatar(r.barber, 40)}<span><b>${ord(r.pos)} ${esc(r.barber.name)}</b><small class="muted num">${score(r.overall)} pts · ${r.leads.length}/${R.N} lideradas</small></span></li>`).join('')}</ol>`}
         <p class="section-note">A apresentação revela só os 3 primeiros colocados: cada lugar, do 3º ao 1º, só aparece quando você tocar em Revelar, com música que cresce até o 1º lugar. Use em tela cheia na TV da loja.</p>
       </section>` : ''}
+      ${own && R.rows.length && R.active.length ? fcNumCard(ym, R) : ''}
       ${own ? podiumMusicCard() : ''}`;
+  }
+  function fcNumCard(ym, R) {
+    const t = fcTotais(ym, R), m = (state.fcNum || {})[ym] || {};
+    return `<section class="section card"><h2 class="section-title">${icon('chart')} Números da empresa na apresentação</h2>
+      <p class="section-note">Aparecem logo depois da abertura do fechamento. Os quatro primeiros vêm dos lançamentos; clientes novos e avaliações no Google você digita aqui (deixe em branco para não mostrar).</p>
+      <div class="perf-stats">
+        <div class="stat"><span>Faturamento</span><b class="num">${money0(t.fat)}</b></div>
+        <div class="stat"><span>Clientes atendidos</span><b class="num">${nf0.format(t.cli)}</b></div>
+        <div class="stat"><span>Serviços realizados</span><b class="num">${nf0.format(t.serv)}</b></div>
+        <div class="stat"><span>Ticket médio</span><b class="num">${money2(t.ticket)}</b></div>
+      </div>
+      <form class="form fc-num" data-form="fcNum" data-ym="${ym}" novalidate>
+        <label class="field"><span>Clientes novos no mês</span><input class="input" type="number" name="novos" min="0" max="100000" step="1" inputmode="numeric" value="${isNum(m.novos) ? esc(m.novos) : ''}" placeholder="Ex.: 85"></label>
+        <label class="field"><span>Avaliações no Google no mês</span><input class="input" type="number" name="google" min="0" max="100000" step="1" inputmode="numeric" value="${isNum(m.google) ? esc(m.google) : ''}" placeholder="Ex.: 32"></label>
+        <button class="btn btn-primary" type="submit">${icon('check')} Salvar</button><p class="form-msg" data-msg></p>
+      </form></section>`;
   }
 
   function fxPhoto(b) {
@@ -5467,6 +5484,8 @@ Content-Type: application/json</pre>
     const mode = ui.fx && ui.fx.mode;
     const R = mode ? monthR(ym) : scopedR(ym);
     const rows = R.rows, s = mode ? [] : [{ k: 'intro' }];
+    // Números da empresa no mês (faturamento, clientes, serviços, ticket, clientes novos e avaliações no Google).
+    if (!mode && fcTotais(ym, R).fat > 0) s.push({ k: 'empresa' });
     s.push({ k: 'podium' });
     for (const p of [3, 2, 1]) if (rows[p - 1]) s.push({ k: 'card', row: rows[p - 1], place: p });
     // Líderes de cada indicador (e o recorde da maior comanda), antes do Parabéns ao pódio.
@@ -5476,6 +5495,37 @@ Content-Type: application/json</pre>
   }
   const fxDots = n => Array.from({ length: n }, (_, i) => `<i class="fx-dot" style="left:${(i * 37.7) % 100}%;top:${(i * 61.3) % 100}%;--d:${(i % 7) * 0.9}s;--s:${2 + (i % 4)}px"></i>`).join('');
   const fxConfetti = n => Array.from({ length: n }, (_, i) => `<i class="fx-cf" style="left:${(i * 47.3) % 100}%;--d:${((i * 0.37) % 2.6).toFixed(2)}s;--r:${(i * 53) % 360}deg;--c:${(MARCA === 'salao' ? ['#eab35a', '#eaa59f', '#fff6ee', '#ff8fc8', '#f3d9c4'] : ['#d6b46a', '#6cc8ff', '#ffffff', '#f4a95c', '#9b8cff'])[i % 5]};--x:${((i % 9) - 4) * 14}px"></i>`).join('');
+
+  // Totais da empresa no mês (para o slide "Números da empresa" e o cartão do fechamento). Clientes novos e avaliações
+  // no Google são digitados pelo gestor (state.fcNum[ym]); o resto vem dos lançamentos.
+  function fcTotais(ym, R) {
+    R = R || scopedR(ym);
+    const t = { fat: 0, cli: 0, serv: 0 };
+    for (const r of R.rows) { t.fat += Number(r.sums.fat) || 0; t.cli += Number(r.sums.cli) || 0; t.serv += Number(r.sums.serv) || 0; }
+    t.ticket = t.cli ? t.fat / t.cli : 0;
+    const m = (state.fcNum || {})[ym] || {};
+    t.novos = isNum(m.novos) ? Number(m.novos) : null; t.google = isNum(m.google) ? Number(m.google) : null;
+    return t;
+  }
+  function fxEmpresaHtml(ym, R, month) {
+    const t = fcTotais(ym, R), pv = addMonths(ym, -1), a = fcTotais(pv), pvNome = ymLabel(pv).split(' ')[0];
+    const pvNum = ((state.fcNum || {})[pv]) || {};
+    const delta = (v, o) => { if (!(o > 0) || v == null) return ''; const d = Math.round((v / o - 1) * 100); return d === 0 ? `<small class="fx-delta">= igual a ${esc(pvNome)}</small>` : `<small class="fx-delta ${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d)}% vs ${esc(pvNome)}</small>`; };
+    const tiles = [
+      ['wallet', 'Faturamento', t.fat, 'money0', delta(t.fat, a.fat)],
+      ['users', 'Clientes atendidos', t.cli, 'int', delta(t.cli, a.cli)],
+      ['scissors', 'Serviços realizados', t.serv, 'int', delta(t.serv, a.serv)],
+      ['card', 'Ticket médio', t.ticket, 'money2', delta(t.ticket, a.ticket)],
+      ['plus', 'Clientes novos', t.novos, 'int', delta(t.novos, Number(pvNum.novos))],
+      ['medal', 'Avaliações no Google', t.google, 'int', delta(t.google, Number(pvNum.google))],
+    ].filter(x => x[2] !== null && x[2] > 0);
+    const num = (v, f) => f === 'money0' ? `R$ <span data-count="${Math.round(v)}">0</span>` : f === 'money2' ? `R$ <span data-count="${v.toFixed(2)}" data-dec="2">0</span>` : `<span data-count="${Math.round(v)}">0</span>`;
+    return `<div class="fx-slide fx-empresa">
+      <p class="fx-kicker">${esc(state.company.name)}</p>
+      <h1 class="fx-title gold">Números de ${month}</h1>
+      <div class="fx-emp n${tiles.length}">${tiles.map(([ic, rot, v, f, d], i) => `<div class="fx-etile" style="--d:${(0.2 + i * 0.15).toFixed(2)}s"><span class="fx-eic">${icon(ic)}</span><span class="fx-erot">${rot}</span><b class="num">${num(v, f)}</b>${d}</div>`).join('')}</div>
+      <p class="fx-tag">Resultado de todo o time. Cada atendimento conta.</p></div>`;
+  }
 
   function fxTier(R, row, place) {
     if (place === 3) return { cls: 'fx-bronze', label: 'Bronze' };
@@ -5503,6 +5553,7 @@ Content-Type: application/json</pre>
           <p class="fx-open-b">${'FECHAMENTO'.split('').map((ch, i) => `<i style="--i:${i}">${ch}</i>`).join('')}</p></div>
         <div class="fx-open-p2"><p class="fx-open-c">${['Aumente', 'as'].map((w, i) => `<span style="--i:${i}">${w}</span>`).join(' ')}</p>
           <p class="fx-open-d">${'EXPECTATIVAS'.split('').map((ch, i) => `<i style="--i:${i}">${ch}</i>`).join('')}</p></div></div>`;
+    if (sl.k === 'empresa') return fxEmpresaHtml(ym, R, month);
     if (sl.k === 'podium') {
       const t1 = fxTier(R, R.rows[0], 1);
       return `<div class="fx-slide fx-pintro">
@@ -5573,7 +5624,7 @@ Content-Type: application/json</pre>
   function fxCount(scope) {
     scope.querySelectorAll('[data-count]').forEach(el => {
       const target = Number(el.dataset.count), dec = Number(el.dataset.dec || 0);
-      const f = dec ? nf1 : nf0;
+      const f = dec === 2 ? nf2 : dec ? nf1 : nf0;
       if (reduceMotion()) { el.textContent = f.format(target); return; }
       const t0 = performance.now(), dur = 1500;
       const step = now => {
@@ -10966,6 +11017,14 @@ Content-Type: application/json</pre>
       const auto = {}; for (const [k] of GA_AUTO) auto[k] = !!f.elements['auto_' + k].checked;
       Cloud.integ.save({ ga_teto: teto, ga_customer: conta || null, ga_auto: auto }).then(r => { ui.integ = r || { ...(ui.integ || {}), ga_teto: teto, ga_customer: conta, ga_auto: auto }; toast('Limites salvos.'); render(); })
         .catch(e => setMsg(f, Cloud.message(e)));
+    },
+    fcNum(f) {
+      const ym = f.dataset.ym, rd = n => { const v = String(f.elements[n].value || '').trim(); if (v === '') return null; const x = Math.round(Number(v)); return x >= 0 && x <= 100000 ? x : NaN; };
+      const novos = rd('novos'), google = rd('google');
+      if (Number.isNaN(novos) || Number.isNaN(google)) return setMsg(f, 'Use números inteiros (0 ou mais).');
+      const M = { ...(state.fcNum || {}) }; M[ym] = { ...(novos !== null ? { novos } : {}), ...(google !== null ? { google } : {}) };
+      if (!Object.keys(M[ym]).length) delete M[ym];
+      state.fcNum = M; save(); toast('Números salvos para a apresentação.'); render();
     },
     resData(f) {
       const de = f.elements.de.value, ate = f.elements.ate.value;
