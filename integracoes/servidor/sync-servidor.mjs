@@ -8,7 +8,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const VERSAO = "1.4";
+const VERSAO = "1.5";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const TOKEN = process.env.SYNC_TOKEN || "";
 const SYNC_URL = process.env.SYNC_URL || "https://sekkmnkajnaqubyhpxvd.supabase.co/functions/v1/sync-servidor";
@@ -70,6 +70,7 @@ function rodar(e) {
     gestao_api_key: e.gestao_api_key, nomes: e.nomes || {}, auto_atualizar: false, feedback: !!e.feedback,
   };
   if (e.codigo_filial) cfg.codigo_filial = e.codigo_filial;
+  if (e.diagnostico) cfg.diagnostico = e.diagnostico; // conferência pedida pelo app (relê as comandas de alguns dias)
   if (process.env.GESTAO_URL) cfg.gestao_url = process.env.GESTAO_URL;
   if (process.env.APPBARBER_URL) cfg.appbarber_url = process.env.APPBARBER_URL;
   writeFileSync(join(pasta, "config.json"), JSON.stringify(cfg, null, 2), { mode: 0o600 });
@@ -88,7 +89,8 @@ function rodar(e) {
       const cr = out.match(/CREDITOS_USADOS=(\d+)( SEM_SALDO)?/);
       const linhas = out.trim().split("\n").map((l) => l.replace(/^\[[^\]]*\]\s*/, "").trim()).filter((l) => l && !/^CREDITOS_USADOS=/.test(l));
       const imp = linhas.filter((l) => /ERRO|ATENÇÃO|gravados|Fora do horário|Nada para enviar|Problemas|limite/i.test(l));
-      ok({ ok: code === 0 && !imp.some((l) => /^ERRO/.test(l)), mensagem: (imp.length ? imp : linhas).slice(-2).join(" | ") || `terminou (código ${code})`, creditos: cr ? Number(cr[1]) : 0, sem_saldo: !!(cr && cr[2]) });
+      let diag = null; try { const d = JSON.parse(readFileSync(join(pasta, "diagnostico.json"), "utf8")); if (e.diagnostico && d.pedido === e.diagnostico) diag = d; } catch { /* sem diagnóstico */ }
+      ok({ ok: code === 0 && !imp.some((l) => /^ERRO/.test(l)), mensagem: (imp.length ? imp : linhas).slice(-2).join(" | ") || `terminou (código ${code})`, creditos: cr ? Number(cr[1]) : 0, sem_saldo: !!(cr && cr[2]), diag });
     });
   });
 }
@@ -102,7 +104,7 @@ async function ciclo() {
   for (const e of lista) {
     const r = await rodar(e);
     log(`${e.nome}: ${r.ok ? "ok" : "ERRO"} · ${r.mensagem}`);
-    await api("POST", { company_id: e.company_id, ok: r.ok, mensagem: r.mensagem, creditos: r.creditos, sem_saldo: r.sem_saldo }).catch((x) => log("Falha ao gravar o status: " + x.message));
+    await api("POST", { company_id: e.company_id, ok: r.ok, mensagem: r.mensagem, creditos: r.creditos, sem_saldo: r.sem_saldo, ...(r.diag ? { diag: r.diag } : {}) }).catch((x) => log("Falha ao gravar o status: " + x.message));
     // Uma barbearia de cada vez: o limite da AppBarber (30 chamadas por minuto) é por IP.
     await espera(3000);
   }
