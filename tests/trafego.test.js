@@ -57,3 +57,14 @@ test("descrição legível para o dono", () => {
   assert.equal(descrever({ tipo: "orcamento", valor: 36 }, { orcamento_dia: 30 }), "Orçamento por dia: R$ 30,00 → R$ 36,00");
   assert.equal(descrever({ tipo: "horario", dia: "SUNDAY", hora_inicio: 8, hora_fim: 12, valor: -1 }), "Horário domingo 8h–12h: não mostrar");
 });
+
+test("avaliações no Google: novas do mês pela diferença do total", async () => {
+  const { avaliacoesPorMes } = await import("../integracoes/servidor/trafego.mjs");
+  const fs = await import("node:fs"), os = await import("node:os"), path = await import("node:path");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "av-"));
+  avaliacoesPorMes(dir, { total: 400, nota: 4.9 }, "2026-12-03");
+  avaliacoesPorMes(dir, { total: 410, nota: 4.9 }, "2026-12-31");
+  const r = avaliacoesPorMes(dir, { total: 413, nota: 4.9 }, "2027-01-05");
+  assert.deepEqual(r["2026-12"], { novas: 10, total: 410, nota: 4.9, desde: "2026-12-03" });
+  assert.deepEqual(r["2027-01"], { novas: 3, total: 413, nota: 4.9, desde: null });
+});

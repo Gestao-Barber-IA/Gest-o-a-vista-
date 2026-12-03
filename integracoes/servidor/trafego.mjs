@@ -418,6 +418,30 @@ async function pedirPlano(client, { barbearia, teto, autonomia, entrada }) {
   return JSON.parse(r.content.filter((b) => b.type === "text").map((b) => b.text).join(""));
 }
 
+// ---------- avaliações no Google (perfil da empresa no Google Maps) ----------
+// A API de Lugares do Google (Places API New) informa o total de avaliações do perfil. O servidor anota o total
+// algumas vezes por dia; avaliações novas do mês = total no fim do mês − total no fim do mês anterior (no 1º mês,
+// desde a primeira anotação). Chave: GPLACES_KEY e GPLACE_ID em /etc/gbia-sync.env (node trafego.mjs --avaliacoes).
+export async function avaliacoesGoogle({ env = process.env } = {}) {
+  if (!env.GPLACES_KEY || !env.GPLACE_ID) return null;
+  const r = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(env.GPLACE_ID)}`, { headers: { "X-Goog-Api-Key": env.GPLACES_KEY, "X-Goog-FieldMask": "userRatingCount,rating" }, signal: AbortSignal.timeout(20000) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error("Google: " + ((j.error && j.error.message) || r.status));
+  return { total: Number(j.userRatingCount) || 0, nota: Number(j.rating) || null };
+}
+// Guarda o total do dia e calcula as avaliações novas por mês: { "AAAA-MM": { novas, total, nota, desde } }.
+export function avaliacoesPorMes(dir, leitura, hoje = hojeSP()) {
+  const f = join(dir, "avaliacoes-google.json"); let h = {}; try { h = JSON.parse(readFileSync(f, "utf8")); } catch { /* 1ª vez */ }
+  if (leitura) { h[hoje] = { total: leitura.total, nota: leitura.nota }; writeFileSync(f, JSON.stringify(h)); }
+  const dias = Object.keys(h).sort(), meses = [...new Set(dias.map((d) => d.slice(0, 7)))], out = {};
+  for (const ym of meses) {
+    const noMes = dias.filter((d) => d.startsWith(ym)), antes = dias.filter((d) => d < ym + "-01").pop();
+    const base = antes ? h[antes].total : h[noMes[0]].total, fim = h[noMes[noMes.length - 1]];
+    out[ym] = { novas: Math.max(0, fim.total - base), total: fim.total, nota: fim.nota, desde: antes ? null : noMes[0] };
+  }
+  return out;
+}
+
 // ---------- conectar (no servidor, como root): node trafego.mjs --conectar ----------
 const ENVF = "/etc/gbia-sync.env";
 async function conectarCLI() {
@@ -451,6 +475,31 @@ async function conectarCLI() {
   rl.close();
   const { spawnSync } = await import("node:child_process"); spawnSync("systemctl", ["restart", "gbia-whatsapp-clientes"], { stdio: "inherit" });
   console.log("\nPronto. Ligue o agente no app: Tráfego Google Ads › Ligar.\n");
+}
+// node trafego.mjs --avaliacoes (como root): guarda a chave da API de Lugares e acha o perfil da barbearia no Google.
+async function avaliacoesCLI() {
+  const { createInterface } = await import("node:readline/promises");
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const lerEnv = () => { try { return readFileSync(ENVF, "utf8"); } catch { return ""; } };
+  const salvar = (k, v) => { const l = lerEnv().split("\n").filter((x) => x && !x.startsWith(k + "=")); l.push(`${k}=${v}`); writeFileSync(ENVF, l.join("\n") + "\n", { mode: 0o600 }); };
+  console.log("\n== Avaliações do Google no fechamento ==\n");
+  const key = (await rl.question("Chave da API do Google (Places API), começa com AIza: ")).trim();
+  if (!/^AIza[\w-]{20,}$/.test(key)) { console.log("Isso não parece uma chave do Google (começa com AIza)."); process.exit(1); }
+  const busca = (await rl.question("Nome da barbearia como aparece no Google Maps, com a cidade (ex.: Barbearia Nuno Santos Campinas): ")).trim();
+  const r = await fetch("https://places.googleapis.com/v1/places:searchText", { method: "POST", headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.userRatingCount,places.rating" }, body: JSON.stringify({ textQuery: busca, languageCode: "pt-BR" }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { console.log("\nO Google recusou: " + ((j.error && j.error.message) || r.status) + "\nConfira se a Places API (New) está ativada no projeto e se o faturamento está ligado."); process.exit(1); }
+  const ps = (j.places || []).slice(0, 5); if (!ps.length) { console.log("Nenhum lugar encontrado. Tente com o endereço."); process.exit(1); }
+  ps.forEach((p, i) => console.log(`  ${i + 1}) ${p.displayName && p.displayName.text} — ${p.formattedAddress} · ${p.userRatingCount || 0} avaliações (nota ${p.rating || "-"})`));
+  const n = Number((await rl.question("\nQual é a sua barbearia? Digite o número: ")).trim()) - 1;
+  if (!ps[n]) { console.log("Opção inválida."); process.exit(1); }
+  salvar("GPLACES_KEY", key); salvar("GPLACE_ID", ps[n].id); rl.close();
+  const { spawnSync } = await import("node:child_process"); spawnSync("systemctl", ["restart", "gbia-whatsapp-clientes"], { stdio: "inherit" });
+  console.log(`\nPronto. O servidor passa a anotar as avaliações de "${ps[n].displayName.text}" (hoje: ${ps[n].userRatingCount || 0}).\n`);
+}
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1] && process.argv.includes("--avaliacoes")) {
+  if (process.getuid && process.getuid() !== 0) { console.log("Rode como root."); process.exit(1); }
+  await avaliacoesCLI(); process.exit(0);
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1] && process.argv.includes("--conectar")) {
   if (process.getuid && process.getuid() !== 0) { console.log("Rode como root."); process.exit(1); }
