@@ -3671,3 +3671,22 @@ body.lg-aberto { overflow: hidden; }
 .ga-auto { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px; display: grid; gap: 8px; }
 .ga-auto legend { padding: 0 4px; font-weight: 600; }
 .ga-auto small { display: block; color: var(--muted); }
+
+/* Fechamento: números da empresa no mês */
+.fx-empresa { max-width: 1100px; }
+.fx-empresa .fx-title { font-size: min(clamp(2rem, 8vw, 4.6rem), calc(min(1100px, 100vw - 40px) / 11)); }
+.fx-emp { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; width: 100%; margin: 14px 0 6px; }
+.fx-emp.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 760px; }
+.fx-emp.n1, .fx-emp.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 760px; }
+.fx-etile { display: grid; justify-items: center; gap: 6px; padding: 18px 12px 16px; min-width: 0; border-radius: 22px; border: 1.5px solid rgba(246, 215, 123, 0.55);
+  background: rgba(20, 16, 34, 0.82); box-shadow: 0 0 26px rgba(246, 200, 90, 0.22); animation: fx-chip 0.8s cubic-bezier(0.3, 1.5, 0.5, 1) var(--d) both; }
+.fx-eic { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: rgba(246, 215, 123, 0.14); color: #f6d77b; }
+.fx-eic .ico { width: 24px; height: 24px; }
+.fx-erot { font-size: 0.82rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #f6d77b; line-height: 1.2; }
+.fx-etile b { font-family: var(--font-display); font-size: clamp(1.6rem, 4.4vw, 3rem); line-height: 1.05; color: #fff; white-space: nowrap; }
+.fx-delta { font-size: 0.85rem; font-weight: 700; padding: 2px 10px; border-radius: 99px; }
+.fx-delta.up { color: #7ff0a8; background: rgba(82, 211, 126, 0.14); }
+.fx-delta.down { color: #ffb0a8; background: rgba(229, 90, 80, 0.14); }
+.fc-num { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; align-items: end; margin-top: 12px; }
+@media (max-width: 640px) { .fx-emp { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .fx-etile { padding: 14px 8px 12px; } .fx-etile b { font-size: clamp(1.3rem, 6.5vw, 2rem); } }
+.fx-delta:not(.up):not(.down) { color: #e8e1ff; background: rgba(255, 255, 255, 0.08); }
