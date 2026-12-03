@@ -5469,6 +5469,7 @@ Content-Type: application/json</pre>
         <div class="stat"><span>Ticket médio</span><b class="num">${money2(t.ticket)}</b></div>
       </div>
       <form class="form fc-num" data-form="fcNum" data-ym="${ym}" novalidate>
+        <label class="field"><span>Faturamento conferido (opcional) <small class="muted">(lançamentos: ${money2(t.fatLanc)})</small></span><input class="input" type="number" name="fat" min="0" step="0.01" inputmode="decimal" value="${isNum(m.fat) ? esc(m.fat) : ''}" placeholder="Em branco = soma dos lançamentos"></label>
         <label class="field"><span>Clientes novos no mês${t.novosAuto !== null ? ` <small class="muted">(automático: ${nf0.format(t.novosAuto)})</small>` : ''}</span><input class="input" type="number" name="novos" min="0" max="100000" step="1" inputmode="numeric" value="${isNum(m.novos) ? esc(m.novos) : ''}" placeholder="${t.novosAuto !== null ? 'Em branco = ' + nf0.format(t.novosAuto) + ' (automático)' : 'Ex.: 85'}"></label>
         <label class="field"><span>Avaliações no Google no mês${t.googleAuto !== null ? ` <small class="muted">(automático: ${nf0.format(t.googleAuto)}${t.googleDesde ? ' desde ' + esc(t.googleDesde.split('-').reverse().slice(0, 2).join('/')) : ''})</small>` : ''}</span><input class="input" type="number" name="google" min="0" max="100000" step="1" inputmode="numeric" value="${isNum(m.google) ? esc(m.google) : ''}" placeholder="${t.googleAuto !== null ? 'Em branco = ' + nf0.format(t.googleAuto) + ' (automático)' : 'Ex.: 32'}"></label>
         ${fcMetasForm(ym, t)}
@@ -5520,6 +5521,8 @@ Content-Type: application/json</pre>
     const ini = monthRange(ym).start, primeiro = (state.entries || []).reduce((m, e) => (isNum(e.fat) && (!m || e.date < m) ? e.date : m), null);
     t.parcial = !primeiro || (new Date(primeiro + 'T12:00:00Z') - new Date(ini + 'T12:00:00Z')) / 86400000 > 3;
     const m = (state.fcNum || {})[ym] || {}, auto = fcAuto(ym);
+    // Faturamento conferido no sistema de agenda (ex.: total da AppBarber): substitui a soma dos lançamentos no slide.
+    t.fatLanc = t.fat; if (isNum(m.fat) && Number(m.fat) > 0) { t.fat = Number(m.fat); t.ticket = t.cli ? t.fat / t.cli : 0; }
     t.novosAuto = auto && isNum(auto.novos) ? Number(auto.novos) : null; t.unicos = auto && isNum(auto.unicos) ? Number(auto.unicos) : null;
     const gAuto = Cloud.enabled && ui.fcGoo ? ui.fcGoo[ym] : null;
     t.googleAuto = gAuto && isNum(gAuto.novas) ? Number(gAuto.novas) : null; t.googleDesde = gAuto && gAuto.desde ? gAuto.desde : null;
@@ -11079,13 +11082,14 @@ Content-Type: application/json</pre>
     },
     fcNum(f) {
       const ym = f.dataset.ym, rd = n => { const v = String(f.elements[n].value || '').trim(); if (v === '') return null; const x = Math.round(Number(v)); return x >= 0 && x <= 100000 ? x : NaN; };
-      const novos = rd('novos'), google = rd('google');
+      const novos = rd('novos'), google = rd('google'), fatV = String(f.elements.fat.value || '').trim().replace(',', '.'), fat = fatV === '' ? null : Math.round(Number(fatV) * 100) / 100;
+      if (fat !== null && !(fat >= 0 && fat <= 100000000)) return setMsg(f, 'Confira o faturamento conferido.');
       if (Number.isNaN(novos) || Number.isNaN(google)) return setMsg(f, 'Use números inteiros (0 ou mais).');
       const nm = addMonths(ym, 1), md = n => { const v = String(f.elements[n] ? f.elements[n].value : '').trim().replace(',', '.'); if (v === '') return null; const x = Number(v); return x >= 0 && x <= 10000000 ? x : NaN; };
       const mt = { fat: md('m_fat'), cli: md('m_cli'), serv: md('m_serv'), ticket: md('m_ticket'), novos: md('m_novos'), google: md('m_google'), gpro: md('m_gpro') };
       if (Object.values(mt).some(v => Number.isNaN(v))) return setMsg(f, 'Confira as metas: use só números.');
       const M = { ...(state.fcNum || {}) }, put = (k, obj) => { const x = { ...(M[k] || {}) }; for (const [a, v] of Object.entries(obj)) { if (v === null) delete x[a]; else x[a] = v; } if (Object.keys(x).length) M[k] = x; else delete M[k]; };
-      put(ym, { novos, google }); put(nm, { metaNovos: mt.novos, metaGoogle: mt.google, metaGooglePro: mt.gpro });
+      put(ym, { novos, google, fat }); put(nm, { metaNovos: mt.novos, metaGoogle: mt.google, metaGooglePro: mt.gpro });
       // Metas da empresa do mês seguinte: parte do padrão (para não perder as outras metas) e troca só as daqui.
       const HM = { ...(state.houseGoalsM || {}) }, g = { ...(HM[nm] || state.houseGoals || {}) };
       for (const k of ['fat', 'cli', 'serv', 'ticket']) { if (mt[k] === null) delete g[k]; else g[k] = k === 'ticket' ? Math.round(mt[k] * 100) / 100 : Math.round(mt[k]); }
