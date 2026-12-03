@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "12.3";
+export const SOFIA_VERSAO = "12.4";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -1347,6 +1347,11 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
     }
     for (const r of lerJ(REG, [])) if (String(r.em).startsWith(dia) && !vistos.has(r.id)) out.push({ em: r.em, fone4: r.fone4, resultado: r.resultado, motivo: r.motivo, feitos: r.feitos, texto: r.texto || "(conversa resolvida; texto não guardado)" });
     out.sort((a, b) => String(a.em).localeCompare(String(b.em)));
+    // 2º aviso da confirmação de presença enviado no dia (hora do envio, horário marcado, final do telefone, nome).
+    try { const st = JSON.parse(readFileSync(join(dir, "confirmacao-estado.json"), "utf8")), hm = (t) => new Date(t).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+      const l = Object.values(st.env || {}).filter((v) => v.em2 && new Date(v.em2).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }) === dia)
+        .map((v) => `${hm(v.em2)} · horário ${String(Math.floor(v.min / 60)).padStart(2, "0")}:${String(v.min % 60).padStart(2, "0")}${v.prof ? " com " + v.prof : ""} · ${v.nome ? v.nome + " · " : ""}final ${v.f4 || "?"} · 1º pedido ${hm(v.em1)}${respondeu(v.jid, v.em1) ? " · o cliente tinha respondido ao 1º" : ""}`);
+      if (l.length) out.push({ em: `${dia} 23:58`, fone4: "", resultado: "confirmacao_2o_aviso", texto: l.join("\n") }); } catch { /* sem confirmação */ }
     // Diagnóstico do WhatsApp: últimas linhas de aviso/erro da biblioteca (números trocados por [n]).
     try { const linhas = readFileSync(join(dir, "baileys-erros.log"), "utf8").trim().split("\n").slice(-150).map((l) => l.replace(/\d{8,}/g, "[n]").slice(0, 400));
       if (linhas.length) out.push({ em: `${dia} 23:59`, fone4: "", resultado: "diagnostico_whatsapp", texto: linhas.join("\n") }); } catch { /* sem registro */ }
@@ -2299,7 +2304,7 @@ export function criarConfirmacao({ dir, log = () => {}, api = async () => ({}), 
         if (b.reg && Date.now() - b.reg < 3 * 3600000) { st.env[kb] = { dia: alvo, pulado: "marcou há pouco" }; continue; } // acabou de marcar: já sabe
         if (n >= 8) break; // no máximo 8 por rodada (a próxima continua)
         const txt = texto(c.texto || TEXTOS_CF.join("\n---\n"), b, alvo, hoje, agora, e);
-        st.env[kb] = { dia: alvo, min: b.min, f4: b.f.slice(-4), em1: Date.now() }; gravar(st);
+        st.env[kb] = { dia: alvo, min: b.min, f4: b.f.slice(-4), em1: Date.now(), nome: primeiroNome(b.nome) || "", prof: primeiroNome(b.prof) || "" }; gravar(st);
         try { const jid = await mandar(s, b, txt, detalhe(b, alvo), 30, e); if (!jid) { st.env[kb].semZap = true; } else { st.env[kb].jid = jid; n++;
           if (resultados) resultados.evento(e.company_id, { tipo: "confirmacao", origem: "confirmacao", ref: `cf:${kb}` }); log(`Confirmação: pedido enviado (${primeiroNome(b.nome) || "cliente"} → ${alvo} ${hhmm(b.min)}).`); } }
         catch (err) { st.env[kb].erro = String(err.message).slice(0, 80); log("Confirmação: não enviada: " + err.message); }
