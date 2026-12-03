@@ -5462,7 +5462,20 @@ Content-Type: application/json</pre>
         <p class="section-note">A apresentação revela só os 3 primeiros colocados: cada lugar, do 3º ao 1º, só aparece quando você tocar em Revelar, com música que cresce até o 1º lugar. Use em tela cheia na TV da loja.</p>
       </section>` : ''}
       ${own && R.rows.length && R.active.length ? fcNumCard(ym, R) : ''}
+      ${own && Cloud.enabled ? fcCmdCard() : ''}
       ${own ? podiumMusicCard() : ''}`;
+  }
+  // Maior comanda: serviços que não contam (ex.: prótese capilar, feito só por um profissional). A sincronização ignora
+  // as comandas que têm algum desses serviços (vale do mês atual em diante; nos 3 primeiros dias, também o anterior).
+  function fcCmdCard() {
+    fcAuto(curYm()); // carrega a integração
+    const l = Array.isArray((ui.integ || {}).cmd_excluir) ? ui.integ.cmd_excluir : [];
+    return `<section class="section card"><h2 class="section-title">${icon('wallet')} Maior comanda: serviços que não contam</h2>
+      <p class="section-note">Comandas com algum destes serviços ficam fora do recorde de maior comanda (ex.: um serviço que só um profissional faz). Basta parte do nome, separado por vírgula.</p>
+      <form class="form fc-num" data-form="cmdExcl" novalidate>
+        <label class="field fc-num-full"><span>Serviços</span><input class="input" name="lista" maxlength="400" value="${esc(l.join(', '))}" placeholder="Ex.: prótese, mega hair"></label>
+        <button class="btn btn-primary" type="submit">${icon('check')} Salvar</button><p class="form-msg" data-msg></p>
+      </form></section>`;
   }
   function fcNumCard(ym, R) {
     const t = fcTotais(ym, R), m = (state.fcNum || {})[ym] || {};
@@ -11084,6 +11097,11 @@ Content-Type: application/json</pre>
       if (conta && conta.length !== 10) return setMsg(f, 'A conta do Google Ads tem 10 números (ex.: 123-456-7890).');
       const auto = {}; for (const [k] of GA_AUTO) auto[k] = !!f.elements['auto_' + k].checked;
       Cloud.integ.save({ ga_teto: teto, ga_customer: conta || null, ga_auto: auto }).then(r => { ui.integ = r || { ...(ui.integ || {}), ga_teto: teto, ga_customer: conta, ga_auto: auto }; toast('Limites salvos.'); render(); })
+        .catch(e => setMsg(f, Cloud.message(e)));
+    },
+    cmdExcl(f) {
+      const lista = String(f.elements.lista.value || '').split(',').map(x => x.trim()).filter(x => x.length >= 3).slice(0, 30);
+      Cloud.integ.save({ cmd_excluir: lista }).then(r => { ui.integ = r || { ...(ui.integ || {}), cmd_excluir: lista }; toast(lista.length ? 'Salvo: essas comandas não contam mais para o recorde.' : 'Lista apagada: todas as comandas contam.'); render(); })
         .catch(e => setMsg(f, Cloud.message(e)));
     },
     fcNum(f) {

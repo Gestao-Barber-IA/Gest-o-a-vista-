@@ -403,7 +403,7 @@ Deno.serve(async (req) => {
 
   if (req.method === "GET") {
     const { data: ints, error } = await db.from("integrations")
-      .select("company_id, provider, est_code, api_key, branch_code, names, fb_on, ab_diag").eq("active", true);
+      .select("company_id, provider, est_code, api_key, branch_code, names, fb_on, ab_diag, cmd_excluir").eq("active", true);
     if (error) return json({ erro: error.message }, 500);
     const ids = (ints || []).filter((i) => i.est_code && i.api_key).map((i) => i.company_id);
     if (!ids.length) return json({ empresas: [] });
@@ -428,7 +428,8 @@ Deno.serve(async (req) => {
         codigo_filial: i.branch_code || undefined, nomes: i.names || {},
         gestao_api_key: keyOf.get(i.company_id),
         feedback: !!i.fb_on, // a sincronização separa as comandas pagas de clientes novos para o pedido de feedback
-        ...(/^\d{4}-\d{2}-\d{2}\.\.\d{4}-\d{2}-\d{2}/.test(String(i.ab_diag || "")) ? { diagnostico: String(i.ab_diag) } : {}), // conferência das comandas pedida pelo app
+        ...(/^\d{4}-\d{2}-\d{2}\.\.\d{4}-\d{2}-\d{2}/.test(String(i.ab_diag || "")) ? { diagnostico: String(i.ab_diag) } : {}),
+        ...(Array.isArray(i.cmd_excluir) && i.cmd_excluir.length ? { comanda_excluir: i.cmd_excluir.map((x: unknown) => String(x).slice(0, 60)).slice(0, 30) } : {}), // não contam para a maior comanda // conferência das comandas pedida pelo app
       });
     }
     return json({ empresas });
