@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "14.4";
+const VERSAO = "14.5";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -42,7 +42,7 @@ const log = (m) => console.log(`[${new Date().toLocaleString("pt-BR", { timeZone
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 const so = (t) => String(t || "").replace(/\D/g, "");
 
-const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers, downloadMediaMessage } = await import("baileys");
+const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers, downloadMediaMessage, isJidBroadcast } = await import("baileys");
 const pino = (await import("pino")).default;
 
 // Sofia, a atendente IA (sofia.mjs, ao lado deste arquivo). Se ainda não estiver no servidor, baixa do site.
@@ -132,7 +132,7 @@ function logBaileys() {
 // Vigia de recebimento (programa dos clientes): o WhatsApp às vezes fica "conectado", enviando normalmente, mas para de
 // entregar as mensagens recebidas para o programa. Reconectar não resolveu; reiniciar o programa resolve (e o WhatsApp
 // entrega na volta o que ficou pendente; a Sofia responde, pedindo desculpa, o que tiver até 2 horas).
-const inicioProg = Date.now(); let ultimoCliente = Date.now(), enviosSemResposta = 0;
+const inicioProg = Date.now(); let ultimoCliente = Date.now(), enviosSemResposta = 0, ultimoRecibo = Date.now(), enviosSemRecibo = 0, ultimoEnvio = 0;
 // Contador de tentativas de reenvio (formato de cache que a biblioteca do WhatsApp espera) e mensagens enviadas recentes.
 const tentativasReenvio = (() => { const m = new Map(); return { get: (k) => m.get(k), set: (k, v) => { m.set(k, v); if (m.size > 2000) m.delete(m.keys().next().value); }, del: (k) => { m.delete(k); }, flushAll: () => m.clear() }; })();
 const enviadasRecentes = new Map();
@@ -144,14 +144,17 @@ async function conectar({ qr = false, codigo = "" } = {}) {
   mkdirSync(AUTH, { recursive: true });
   const { state, saveCreds } = await useMultiFileAuthState(AUTH);
   const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
-  sock = makeWASocket({ auth: state, version, logger: CLI ? logBaileys() : pino({ level: "silent" }), browser: Browsers.ubuntu("Gestão Barber IA"), markOnlineOnConnect: false, syncFullHistory: false });
+  sock = makeWASocket({ auth: state, version, logger: CLI ? logBaileys() : pino({ level: "silent" }), browser: Browsers.ubuntu("Gestão Barber IA"), markOnlineOnConnect: false, syncFullHistory: false,
+    // Status/Stories e listas de transmissão não interessam: ignorá-los evita a queda da conexão a cada ~50 min
+    // ("stream errored out" no recibo de mídia de status), que deixava o número sem receber mensagens.
+    shouldIgnoreJid: (jid) => !!jid && (jid === "status@broadcast" || (isJidBroadcast ? isJidBroadcast(jid) : /@broadcast$/.test(jid))) });
   // (Sem msgRetryCounterCache/getMessage próprios: desde que foram ligados (12.7), o número principal passou a ficar
   // horas sem receber mensagens de clientes; voltou ao padrão da biblioteca.)
   sock.ev.on("creds.update", saveCreds);
   // Guarda os ids do que este programa manda: assim a Sofia sabe quando foi a recepção que respondeu pelo celular.
   const envia = sock.sendMessage.bind(sock);
   sock.sendMessage = async (...a) => { const r = await envia(...a); if (sofia) sofia.marcarMinha(r && r.key && r.key.id);
-    if (/@(s\.whatsapp\.net|lid)$/.test(String(a[0] || "")) && !(a[1] && a[1].delete)) enviosSemResposta++;
+    if (/@(s\.whatsapp\.net|lid)$/.test(String(a[0] || "")) && !(a[1] && a[1].delete)) { enviosSemResposta++; enviosSemRecibo++; ultimoEnvio = Date.now(); }
     if (r && r.key && r.key.id && r.message) { enviadasRecentes.set(r.key.id, r.message); if (enviadasRecentes.size > 1000) enviadasRecentes.delete(enviadasRecentes.keys().next().value); }
     return r; };
   // Conversas que o celular manda ao conectar (histórico): guarda as das últimas 3 horas para a Sofia ver quem ficou
@@ -166,6 +169,10 @@ async function conectar({ qr = false, codigo = "" } = {}) {
       writeFileSync(HIST, JSON.stringify(tudo), { mode: 0o600 }); log(`Histórico: ${novas.length} mensagem(ns) recente(s) guardada(s) para a Sofia conferir.`);
     } catch (e) { log("Histórico não guardado: " + e.message); }
   });
+  // Recibo de entrega/leitura das mensagens que este número mandou: prova de que o WhatsApp está entregando ao servidor
+  // o que chega (se o recebimento travar, os recibos também param de chegar).
+  sock.ev.on("messages.update", (l) => { if (minha !== geracao) return; if ((l || []).some((u) => u && u.key && u.key.fromMe && u.update && Number(u.update.status) >= 3)) { ultimoRecibo = Date.now(); enviosSemRecibo = 0; } });
+  sock.ev.on("message-receipt.update", (l) => { if (minha === geracao && (l || []).length) { ultimoRecibo = Date.now(); enviosSemRecibo = 0; } });
   sock.ev.on("messages.upsert", (m) => { if (minha !== geracao) return;
     if ((m.messages || []).some((x) => x.key && !x.key.fromMe && /@(s\.whatsapp\.net|lid)$/.test(x.key.remoteJid || ""))) { ultimoCliente = Date.now(); enviosSemResposta = 0; }
     m = filtrarSentinela(m); if (!m.messages.length) return; responder(m).catch(() => {}); if (sofia) sofia.aoReceber(m).catch(() => {}); });
@@ -847,11 +854,14 @@ async function sentinelaEquipe(empresas) { // roda no programa da equipe (2º n�
 const VIGIA = join(DIR, "vigia-recebimento.json");
 async function vigiaRecebimento() {
   const h = agoraSP(), semReceber = Date.now() - ultimoCliente;
-  if (!aberto || h < 8 * 60 || h > 21 * 60 || semReceber < 35 * 60000 || enviosSemResposta < 6 || Date.now() - inicioProg < 35 * 60000) return;
+  // Sinal 2 (mais rápido, também de madrugada/cedo): mandou 3+ mensagens e há 20 min não chega nenhum recibo de entrega.
+  const semRecibo = aberto && enviosSemRecibo >= 3 && Date.now() - ultimoRecibo > 20 * 60000 && Date.now() - ultimoEnvio > 5 * 60000 && Date.now() - inicioProg > 20 * 60000;
+  const semClientes = aberto && h >= 7 * 60 && h <= 22 * 60 && semReceber >= 35 * 60000 && enviosSemResposta >= 6 && Date.now() - inicioProg >= 35 * 60000;
+  if (!semRecibo && !semClientes) return;
   const v = lerJ(VIGIA, { reinicios: [] }); if (v.reinicios.some((t) => Date.now() - t < 40 * 60000)) return;
   v.reinicios = v.reinicios.filter((t) => Date.now() - t < 7 * 86400000).concat(Date.now()); writeFileSync(VIGIA, JSON.stringify(v));
   const min = Math.round(semReceber / 60000), hoje = v.reinicios.filter((t) => new Date(t).toDateString() === new Date().toDateString()).length;
-  log(`Vigia: ${min} min sem receber mensagem de cliente depois de ${enviosSemResposta} envios; reiniciando o programa.`);
+  log(semRecibo && !semClientes ? `Vigia: ${enviosSemRecibo} mensagens enviadas sem nenhum recibo de entrega há ${Math.round((Date.now() - ultimoRecibo) / 60000)} min; reiniciando o programa.` : `Vigia: ${min} min sem receber mensagem de cliente depois de ${enviosSemResposta} envios; reiniciando o programa.`);
   await status(`ok: o WhatsApp principal ficou ${min} min sem entregar mensagens de clientes ao servidor; o programa foi reiniciado sozinho para voltar a receber (${hoje}ª vez hoje).`).catch(() => {});
   if (sofia && sofia.salvar) sofia.salvar();
   process.exit(0);
