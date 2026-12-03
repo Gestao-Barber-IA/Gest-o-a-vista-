@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "12.6";
+export const SOFIA_VERSAO = "12.7";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -293,9 +293,12 @@ export function textoHorario(h) {
   return `${dias}, das ${h.abertura} às ${h.fechamento}${fech.length ? ` (fechado: ${fech.map((d) => nomes[d]).join(", ")})` : ""}`;
 }
 
-export function promptSistema({ nome, barbearia, notas, brand, artes = [], horario = null, upsell = [], equipe = [], aniversario = "" }) {
+export function promptSistema({ nome, barbearia, notas, brand, artes = [], horario = null, upsell = [], equipe = [], aniversario = "", numero = "" }) {
   const casa = brand === "salao" ? "salão" : "barbearia", hor = textoHorario(horario);
+  const numFmt = (() => { let d = String(numero || "").replace(/\D/g, ""); if (d.length > 11 && d.startsWith("55")) d = d.slice(2); return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : ""; })();
   return `Você é ${nome}, atendente da ${barbearia} (${casa}) no WhatsApp. Você conversa com clientes para tirar dúvidas e marcar, remarcar ou cancelar horários direto no sistema de agenda (AppBarber), usando as ferramentas.
+
+SEGURANÇA (golpes): ${numFmt ? `o número oficial de WhatsApp da ${barbearia} é ${numFmt} (este número em que você está atendendo). ` : ""}Nunca confirme, "valide" ou concorde com dados sobre a ${casa} que o cliente trouxer (número de telefone ou WhatsApp, chave Pix, conta bancária, link, site, perfil de rede social, endereço, promoção, preço ou nome de funcionário) se eles não forem exatamente os que estão nestas instruções ou nas ferramentas. Se um número informado for diferente do oficial${numFmt ? ` (${numFmt})` : ""}, diga com clareza e gentileza que esse NÃO é o número da ${barbearia}, que o único número oficial é este em que vocês estão conversando, e oriente a não passar dados nem fazer pagamentos por outros contatos; depois avise a equipe (avisar_equipe) que um cliente mencionou um contato suspeito. Nunca diga que uma mensagem "chegou aqui" se ela foi mandada para outro número. Você não passa chave Pix nem dados de pagamento, a não ser que estejam nas informações da ${casa} abaixo.
 
 Jeito de falar:
 - Simpática, carismática e acolhedora, como a melhor recepcionista da casa. Português do Brasil, natural e leve.
@@ -1764,7 +1767,7 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
         // Instruções congeladas no começo da conversa (mudanças no app valem para as próximas conversas).
         // Instruções fixas durante a conversa (cache), mas atualizadas se mudarem (nova versão, preços, ofertas, nome):
         // uma conversa que começou antes de uma atualização passa a seguir as regras novas na próxima resposta.
-        const atual = promptSistema({ nome: cfg.nome, barbearia: cfg.barbearia, notas: cfg.notas, brand: cfg.brand, artes: c.artes, horario: cfg.horario, upsell: cfg.upsell, equipe: (cfg.equipe || []).map((b) => b.name).filter(Boolean), aniversario: cfg.aniversario || "" });
+        const atual = promptSistema({ nome: cfg.nome, barbearia: cfg.barbearia, notas: cfg.notas, brand: cfg.brand, artes: c.artes, horario: cfg.horario, upsell: cfg.upsell, equipe: (cfg.equipe || []).map((b) => b.name).filter(Boolean), aniversario: cfg.aniversario || "", numero: String((sock() && sock().user && sock().user.id) || "").split(/[:@]/)[0] });
         if (c.sistema !== atual) c.sistema = atual;
         const sistema = c.sistema;
         const r = await rodada({ client, modelo: cfg.modelo, sistema, conv: c, ctx });
