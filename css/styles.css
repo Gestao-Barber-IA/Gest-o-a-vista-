@@ -3693,3 +3693,29 @@ body.lg-aberto { overflow: hidden; }
 .fc-sub { grid-column: 1 / -1; margin: 10px 0 0; font-size: 1rem; }
 .fc-num-full { grid-column: 1 / -1; margin: 0; }
 .fx-metas .fx-etile { border-color: rgba(127, 240, 168, 0.5); box-shadow: 0 0 26px rgba(82, 211, 126, 0.18); }
+/* Fechamento: metas do mês seguinte (atual à esquerda, meta à direita) */
+.fx-metas { max-width: 1100px; gap: 10px; }
+.fx-metas .fx-title { font-size: min(clamp(2rem, 8vw, 4.4rem), calc(min(1100px, 100vw - 40px) / 10)); }
+.fx-mhead, .fx-mrow { display: grid; grid-template-columns: 44px minmax(120px, 1.1fr) minmax(0, 1fr) 36px minmax(0, 1.2fr); align-items: center; gap: 12px; width: 100%; }
+.fx-mhead { font-size: 0.78rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(255, 255, 255, 0.6); padding: 0 16px; }
+.fx-mhead span:nth-child(2) { grid-column: 3; } .fx-mhead span:nth-child(4) { grid-column: 5; color: #7ff0a8; }
+.fx-mhead span:first-child, .fx-mhead span:nth-child(3) { display: none; }
+.fx-mlist { display: grid; gap: 10px; width: 100%; }
+.fx-mrow { padding: 10px 16px; border-radius: 18px; background: rgba(20, 16, 34, 0.82); border: 1.5px solid rgba(246, 215, 123, 0.35); text-align: left; animation: fx-chip 0.8s cubic-bezier(0.3, 1.5, 0.5, 1) var(--d) both; }
+.fx-mrot { font-size: 0.9rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #f6d77b; line-height: 1.2; }
+.fx-mv { display: grid; gap: 1px; min-width: 0; }
+.fx-mv small { font-size: 0.72rem; color: rgba(255, 255, 255, 0.55); text-transform: uppercase; letter-spacing: 0.08em; }
+.fx-mv b { font-family: var(--font-display); font-size: clamp(1.25rem, 3vw, 2.2rem); line-height: 1.05; white-space: nowrap; }
+.fx-mv-at b { color: rgba(255, 255, 255, 0.85); }
+.fx-mv-meta { padding: 6px 12px; border-radius: 14px; background: rgba(82, 211, 126, 0.1); border: 1px solid rgba(127, 240, 168, 0.45); }
+.fx-mv-meta b { color: #7ff0a8; }
+.fx-mv-meta em { font-style: normal; font-size: 0.8rem; font-weight: 700; color: #b9f7cf; }
+.fx-mv-nd { color: rgba(255, 255, 255, 0.4); }
+.fx-marrow { font-size: 1.5rem; color: #f6d77b; text-align: center; }
+@media (max-width: 700px) {
+  .fx-mhead { display: none; }
+  .fx-mrow { grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr); gap: 6px 10px; padding: 10px 12px; }
+  .fx-mrow .fx-eic { width: 34px; height: 34px; grid-row: span 2; }
+  .fx-mrow .fx-mrot { grid-column: 2 / -1; font-size: 0.8rem; }
+  .fx-mrow .fx-marrow { display: none; }
+}
