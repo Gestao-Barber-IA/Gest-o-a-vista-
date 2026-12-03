@@ -1386,8 +1386,11 @@
   }
   if (revealBC) revealBC.onmessage = e => onRevealMsg(e.data);
   Cloud.onReveal = onRevealMsg;
-  // Quem não viu ao vivo assiste à revelação uma vez, ao abrir o app.
+  // Desligado a pedido do dono: a revelação não abre mais sozinha no celular da equipe ao abrir o app (o pódio fica
+  // no app para quem quiser ver; ao vivo, durante a apresentação do gestor, continua acompanhando).
+  const AUTO_REVEAL = false;
   function maybeAutoReveal() {
+    if (!AUTO_REVEAL) return;
     const u = currentUser();
     if (!u || isGestor(u) || ui.fx || location.hash === '#apresentacao' || document.getElementById('fx')) return;
     const done = revealCfg().done, seen = seenReveal();
