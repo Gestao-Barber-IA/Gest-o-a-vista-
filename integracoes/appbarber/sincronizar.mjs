@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const VERSAO = "3.7";
+const VERSAO = "3.8";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const TESTE = process.argv.includes("--teste");
 const CARGA = process.argv.includes("--carga"); // carga inicial: lê todas as comandas no ritmo máximo permitido
@@ -325,7 +325,7 @@ async function main() {
         x.n++; if (typeof it.cm === "number") x.cm += it.cm; else x.cmSem++;
         x.fat += it.v; if (it.pl) x.plv += it.v; if (it.pl) { /* plano mensal: entra no faturamento, mas não como produto nem serviço */ } else if (it.prod) { x.prod += it.q; x.pv += it.v; } else { x.serv += it.q; x.sv += it.v; const n = it.sn || agNome.get(it.ag) || (it.sc ? "Serviço " + it.sc : "Serviço sem nome"); const a = x.svc[n] || (x.svc[n] = [0, 0]); a[0] += it.q; a[1] += it.v; }
         if (!it.prod && it.ini != null && it.fim > it.ini && it.fim - it.ini <= 600) x.int.push([it.ini, it.fim]);
-        x.cli.add(inv.cli); if (!inv.pl && inv.pago) x.com.set(c, (x.com.get(c) || 0) + it.v); // maior comanda: só paga e sem plano
+        x.cli.add(inv.cli); if (!inv.pl && inv.pago && !comandaFora(inv)) x.com.set(c, (x.com.get(c) || 0) + it.v); // maior comanda: só paga, sem plano e sem serviço da lista de exclusão
       }
     }
     // Profissional com atendimento no dia mas sem comanda finalizada ainda: envia zero, para não ficar um valor antigo.
@@ -503,6 +503,10 @@ async function main() {
   const PAUSA = Number(cfg.pausa_ms) || (CARGA ? 3700 : 2100);
   if (CARGA) log(`Carga inicial: ${faltam.length} comandas para ler (cerca de ${Math.ceil(faltam.length * PAUSA / 60000)} minutos). Pode deixar a janela aberta; os números vão sendo atualizados no app.`);
   // Comanda da AppBarber → o que o sincronizador guarda (itens sem gorjeta nem cashback; gorjetas à parte).
+  // Maior comanda: comandas com algum serviço da lista do app (ex.: prótese capilar, que só um profissional faz) não contam.
+  const semAcento = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  const FORA = (Array.isArray(cfg.comanda_excluir) ? cfg.comanda_excluir : []).map(semAcento).filter((t) => t.length >= 3);
+  function comandaFora(inv) { return FORA.length > 0 && (inv.itens || []).some((it) => { const n = semAcento(it.sn || it.nm); return n && FORA.some((t) => n.includes(t)); }); }
   function montarComanda(inv, c) {
       const d = dia(inv.invoice_date) || null;
       const pago = num(inv.invoice_payed_value) > 0 || !!inv.payment_type_code;

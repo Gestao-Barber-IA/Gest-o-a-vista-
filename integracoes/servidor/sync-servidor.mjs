@@ -8,7 +8,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const VERSAO = "1.5";
+const VERSAO = "1.6";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const TOKEN = process.env.SYNC_TOKEN || "";
 const SYNC_URL = process.env.SYNC_URL || "https://sekkmnkajnaqubyhpxvd.supabase.co/functions/v1/sync-servidor";
@@ -70,6 +70,7 @@ function rodar(e) {
     gestao_api_key: e.gestao_api_key, nomes: e.nomes || {}, auto_atualizar: false, feedback: !!e.feedback,
   };
   if (e.codigo_filial) cfg.codigo_filial = e.codigo_filial;
+  if (Array.isArray(e.comanda_excluir) && e.comanda_excluir.length) cfg.comanda_excluir = e.comanda_excluir; // serviços que não contam para a maior comanda
   if (e.diagnostico) cfg.diagnostico = e.diagnostico; // conferência pedida pelo app (relê as comandas de alguns dias)
   if (process.env.GESTAO_URL) cfg.gestao_url = process.env.GESTAO_URL;
   if (process.env.APPBARBER_URL) cfg.appbarber_url = process.env.APPBARBER_URL;
