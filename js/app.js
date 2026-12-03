@@ -5484,7 +5484,7 @@ Content-Type: application/json</pre>
     return `<h3 class="fc-sub">Metas de ${esc(ymLabel(nm))} (tela seguinte aos números)</h3>
       <p class="section-note fc-num-full">Faturamento, clientes, serviços e ticket são as mesmas Metas da empresa do mês (aparecem no app o mês inteiro). Em branco = não aparece.</p>
       ${campo('m_fat', 'Faturamento (R$)', hg.fat, sug.fat)}${campo('m_cli', 'Clientes atendidos', hg.cli, sug.cli)}${campo('m_serv', 'Serviços realizados', hg.serv, sug.serv)}
-      ${campo('m_ticket', 'Ticket médio (R$)', hg.ticket, sug.ticket, '0.01')}${campo('m_novos', 'Clientes novos', f.metaNovos, sug.novos)}${campo('m_google', 'Avaliações no Google', f.metaGoogle, null)}`;
+      ${campo('m_ticket', 'Ticket médio (R$)', hg.ticket, sug.ticket, '0.01')}${campo('m_novos', 'Clientes novos', f.metaNovos, sug.novos)}${campo('m_google', 'Avaliações novas no Google (casa)', f.metaGoogle, null)}${campo('m_gpro', 'Avaliações por profissional', f.metaGooglePro, null)}`;
   }
 
   function fxPhoto(b) {
@@ -5541,14 +5541,28 @@ Content-Type: application/json</pre>
       .filter(x => isNum(x[2]) && Number(x[2]) > 0);
   }
   function fxMetasHtml(ym) {
+    // Uma linha por indicador: o número do mês do fechamento à esquerda e a meta do mês seguinte à direita.
     const nm = addMonths(ym, 1), t = fcTotais(ym), nomeAt = ymLabel(ym).split(' ')[0], nomeNx = ymLabel(nm).split(' ')[0];
-    const num = (v, f) => f === 'money0' ? `R$ <span data-count="${Math.round(v)}">0</span>` : f === 'money2' ? `R$ <span data-count="${Number(v).toFixed(2)}" data-dec="2">0</span>` : `<span data-count="${Math.round(v)}">0</span>`;
-    const tiles = fcMetas(ym);
-    return `<div class="fx-slide fx-empresa fx-metas">
+    const f = (state.fcNum || {})[nm] || {}, goo = Object.entries(ui.fcGoo || {}).sort().pop(), totalGoo = goo && isNum(goo[1].total) ? Number(goo[1].total) : null;
+    const num = (v, fm) => v === null || v === undefined ? '<span class="fx-mv-nd">—</span>' : fm === 'money0' ? `R$ <span data-count="${Math.round(v)}">0</span>` : fm === 'money2' ? `R$ <span data-count="${Number(v).toFixed(2)}" data-dec="2">0</span>` : `<span data-count="${Math.round(v)}">0</span>`;
+    const linhas = fcMetas(ym).map(([ic, rot, v, fm, k]) => {
+      let at = isNum(t[k]) ? Number(t[k]) : null, meta = Number(v), atRot = nomeAt, metaRot = 'Meta de ' + nomeNx, extra = '';
+      if (k === 'google') { // avaliações: total no Google hoje → total esperado no fim do mês (+ novas, por profissional)
+        at = totalGoo; atRot = 'Hoje no Google'; metaRot = 'Até o fim de ' + nomeNx;
+        extra = `+${nf0.format(meta)} novas${isNum(f.metaGooglePro) ? ` · ${nf0.format(f.metaGooglePro)} por profissional` : ''}`;
+        if (totalGoo !== null) meta = totalGoo + meta;
+      }
+      const d = k !== 'google' && at > 0 ? Math.round((meta / at - 1) * 100) : null;
+      return `<div class="fx-mrow"><span class="fx-eic">${icon(ic)}</span><span class="fx-mrot">${rot}</span>
+        <div class="fx-mv fx-mv-at"><small>${esc(atRot)}</small><b class="num">${num(at, fm)}</b></div>
+        <span class="fx-marrow" aria-hidden="true">➜</span>
+        <div class="fx-mv fx-mv-meta"><small>${esc(metaRot)}</small><b class="num">${num(meta, fm)}</b>${extra ? `<em>${esc(extra)}</em>` : d !== null ? `<em>${d >= 0 ? '+' : ''}${d}%</em>` : ''}</div></div>`;
+    });
+    return `<div class="fx-slide fx-metas">
       <p class="fx-kicker">Próximo desafio</p>
       <h1 class="fx-title gold">Metas de ${esc(nomeNx)}</h1>
-      <div class="fx-emp n${tiles.length}">${tiles.map(([ic, rot, v, f, k], i) => { const at = t[k]; const d = isNum(at) && at > 0 ? Math.round((Number(v) / at - 1) * 100) : null;
-        return `<div class="fx-etile" style="--d:${(0.2 + i * 0.15).toFixed(2)}s"><span class="fx-eic">${icon(ic)}</span><span class="fx-erot">${rot}</span><b class="num">${num(Number(v), f)}</b>${d !== null ? `<small class="fx-delta ${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d > 0 ? '+' + d + '% sobre ' : d < 0 ? d + '% sobre ' : 'igual a '}${esc(nomeAt)}</small>` : ''}</div>`; }).join('')}</div>
+      <div class="fx-mhead"><span></span><span>${esc(nomeAt)} (onde estamos)</span><span></span><span>${esc(nomeNx)} (aonde vamos)</span></div>
+      <div class="fx-mlist">${linhas.map((l, i) => l.replace('class="fx-mrow"', `class="fx-mrow" style="--d:${(0.25 + i * 0.18).toFixed(2)}s"`)).join('')}</div>
       <p class="fx-tag">Juntos a gente chega lá.</p></div>`;
   }
   function fxEmpresaHtml(ym, R, month) {
@@ -11068,10 +11082,10 @@ Content-Type: application/json</pre>
       const novos = rd('novos'), google = rd('google');
       if (Number.isNaN(novos) || Number.isNaN(google)) return setMsg(f, 'Use números inteiros (0 ou mais).');
       const nm = addMonths(ym, 1), md = n => { const v = String(f.elements[n] ? f.elements[n].value : '').trim().replace(',', '.'); if (v === '') return null; const x = Number(v); return x >= 0 && x <= 10000000 ? x : NaN; };
-      const mt = { fat: md('m_fat'), cli: md('m_cli'), serv: md('m_serv'), ticket: md('m_ticket'), novos: md('m_novos'), google: md('m_google') };
+      const mt = { fat: md('m_fat'), cli: md('m_cli'), serv: md('m_serv'), ticket: md('m_ticket'), novos: md('m_novos'), google: md('m_google'), gpro: md('m_gpro') };
       if (Object.values(mt).some(v => Number.isNaN(v))) return setMsg(f, 'Confira as metas: use só números.');
       const M = { ...(state.fcNum || {}) }, put = (k, obj) => { const x = { ...(M[k] || {}) }; for (const [a, v] of Object.entries(obj)) { if (v === null) delete x[a]; else x[a] = v; } if (Object.keys(x).length) M[k] = x; else delete M[k]; };
-      put(ym, { novos, google }); put(nm, { metaNovos: mt.novos, metaGoogle: mt.google });
+      put(ym, { novos, google }); put(nm, { metaNovos: mt.novos, metaGoogle: mt.google, metaGooglePro: mt.gpro });
       // Metas da empresa do mês seguinte: parte do padrão (para não perder as outras metas) e troca só as daqui.
       const HM = { ...(state.houseGoalsM || {}) }, g = { ...(HM[nm] || state.houseGoals || {}) };
       for (const k of ['fat', 'cli', 'serv', 'ticket']) { if (mt[k] === null) delete g[k]; else g[k] = k === 'ticket' ? Math.round(mt[k] * 100) / 100 : Math.round(mt[k]); }
