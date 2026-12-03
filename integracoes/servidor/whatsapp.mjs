@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "14.7";
+const VERSAO = "14.8";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -687,8 +687,16 @@ async function ciclo() {
   if (CLI && TRAFEGO) { const eG = minhas.find((e) => e.trafego); if (eG && SOFIA) { if (!trafego) trafego = TRAFEGO.criarTrafego({ dir: DIR, log, api, carregarSDK: SOFIA.carregarSDK }); trafego.rodar(eG).catch(() => {}); } }
   if (CLI) await sentinelaPrincipal().catch((err) => log("Sentinela: " + err.message));
   if (CLI) await vigiaRecebimento();
-  // Chaves para os clientes abrirem conversa com este aparelho: confere a cada 10 min e repõe se estiverem acabando.
-  if (CLI && aberto && sock && sock.uploadPreKeysToServerIfRequired && Date.now() - (globalThis.__preKeyEm || 0) > 10 * 60000) { globalThis.__preKeyEm = Date.now(); sock.uploadPreKeysToServerIfRequired().catch(() => {}); }
+  // Chaves para os clientes abrirem conversa com este aparelho ("pre-keys"): cada cliente novo gasta uma. A biblioteca só
+  // repõe 5 por vez, e com o movimento da barbearia elas acabavam em minutos: o WhatsApp parava de entregar as mensagens
+  // ao servidor até o próximo reinício. Agora repõe em lote: 150 ao conectar e mais 60 a cada 30 minutos.
+  if (CLI && aberto && sock && sock.uploadPreKeys) {
+    const prim = !globalThis.__preKeyLote || globalThis.__preKeySock !== sock;
+    if (prim || Date.now() - globalThis.__preKeyLote > 30 * 60000) {
+      globalThis.__preKeyLote = Date.now(); globalThis.__preKeySock = sock;
+      sock.uploadPreKeys(prim ? 150 : 60).then(() => log(`Chaves de criptografia repostas (${prim ? 150 : 60}).`)).catch((e) => log("Chaves de criptografia: " + e.message));
+    }
+  }
   if (!aberto) { if (Date.now() - avisouOff > 3600000) { avisouOff = Date.now(); await status(`desconectado: conecte o número no servidor (${CMD}).`); } return; }
   if (avisarConectado) { avisarConectado = false; await status(CLI ? `ok: ${NUMERO === "principal" ? "WhatsApp principal" : "2º chip"} conectado, aguardando os horários.` : "conectado: aguardando o horário dos lembretes."); }
   if (CLI) {
