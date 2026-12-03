@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "11.9";
+export const SOFIA_VERSAO = "12.0";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -1947,6 +1947,23 @@ export function combinaDia(visitas, dia) {
 // (quem vem a cada 14 dias não é chamado 3 dias depois da última visita).
 export const naHora = (a, dia, antes = 3) => { const passou = diasEntre(a.ultima, dia); return passou >= Math.max(a.media - antes, Math.round(a.media * 0.8)); };
 // Junta as linhas da agenda (um serviço por linha) em visitas: uma por cliente por dia.
+// Clientes do mês pelo histórico da agenda (sem gastar crédito da AppBarber): únicos = pessoas diferentes atendidas;
+// novos = cuja 1ª visita no histórico (12 meses) caiu no mês. Quem tem 15 visitas guardadas (o histórico corta nas
+// últimas 15) não é novo. Só conta o mês se o histórico cobre pelo menos 60 dias antes dele.
+export function clientesDoMes(dir, ym) {
+  let h; try { h = JSON.parse(readFileSync(join(dir, "retorno-historico.json"), "utf8")); } catch { return null; }
+  if (!h || !h.cli) return null;
+  let unicos = 0, novos = 0, maisAntiga = "9999";
+  for (const c of Object.values(h.cli)) {
+    const v = (c.v || []).map((x) => x[0]).filter(Boolean).sort(); if (!v.length) continue;
+    if (v[0] < maisAntiga) maisAntiga = v[0];
+    if (!v.some((d) => d.startsWith(ym))) continue;
+    unicos++;
+    if (v[0].startsWith(ym) && v.length < 15) novos++;
+  }
+  const [y, m] = ym.split("-").map(Number), ini = new Date(Date.UTC(y, m - 1, 1)), cobre = maisAntiga <= new Date(ini.getTime() - 60 * 86400000).toISOString().slice(0, 10);
+  return unicos ? { ym, unicos, novos: cobre ? novos : null, ate: h.ate || null } : null;
+}
 export function juntarVisitas(cli, linhas) {
   const porDia = new Map();
   for (const a of linhas || []) {

@@ -466,6 +466,15 @@ Deno.serve(async (req) => {
       return error ? json({ erro: error.message }, 500) : json({ ok: true });
     }
     // Agente de tráfego do Google Ads.
+    // Clientes do mês para o fechamento (novos = 1ª visita; únicos), calculados pelo servidor a partir da agenda.
+    if (b.acao === "fc_clientes") {
+      const { data: g } = await db.from("integrations").select("fc_clientes").eq("company_id", b.company_id).maybeSingle();
+      const atual: any = (g && g.fc_clientes) || {};
+      for (const x of (Array.isArray(b.meses) ? b.meses : []).slice(0, 3)) if (/^\d{4}-\d{2}$/.test(String(x.ym))) atual[x.ym] = { unicos: Math.round(Number(x.unicos) || 0), novos: x.novos == null ? null : Math.round(Number(x.novos) || 0), em: new Date().toISOString() };
+      for (const k of Object.keys(atual).sort().slice(0, -24)) delete atual[k];
+      const { error } = await db.from("integrations").update({ fc_clientes: atual }).eq("company_id", b.company_id);
+      return error ? json({ erro: error.message }, 500) : json({ ok: true });
+    }
     if (b.acao === "ga_status") {
       const { error } = await db.from("integrations").update({ ga_status: String(b.status || "").slice(0, 500), ga_status_at: new Date().toISOString() }).eq("company_id", b.company_id);
       return error ? json({ erro: error.message }, 500) : json({ ok: true });
