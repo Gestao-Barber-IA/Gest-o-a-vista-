@@ -1344,6 +1344,9 @@
     save();
   }
   // ---------- Revelação no celular da equipe ----------
+  // Desligado a pedido do dono: a revelação do pódio não abre no celular da equipe (nem sozinha ao abrir o app, nem ao
+  // vivo durante a apresentação). As colocações aparecem no app depois que o gestor revela na apresentação.
+  const AUTO_REVEAL = false;
   const seenKey = () => 'seenReveal:' + ((currentUser() || {}).id || '');
   const seenReveal = () => readJSON(seenKey(), {});
   function setSeen(ym) { const s = seenReveal(); s[ym] = Date.now(); DB.pref.set(seenKey(), JSON.stringify(s)); }
@@ -1363,6 +1366,7 @@
   // Ao vivo: cada passo do gestor aparece no celular de quem está com o app aberto.
   // A colocação vem dos dados deste aparelho; a mensagem só marca o momento.
   function onRevealMsg(m) {
+    if (!AUTO_REVEAL) return; // a apresentação não abre no celular da equipe (só na tela do gestor/TV)
     const u = currentUser();
     if (!u || isGestor(u) || !m || typeof m.ym !== 'string' || !/^\d{4}-\d{2}$/.test(m.ym) || location.hash === '#apresentacao') return;
     let fx = ui.fx;
@@ -1388,7 +1392,6 @@
   Cloud.onReveal = onRevealMsg;
   // Desligado a pedido do dono: a revelação não abre mais sozinha no celular da equipe ao abrir o app (o pódio fica
   // no app para quem quiser ver; ao vivo, durante a apresentação do gestor, continua acompanhando).
-  const AUTO_REVEAL = false;
   function maybeAutoReveal() {
     if (!AUTO_REVEAL) return;
     const u = currentUser();
