@@ -23,7 +23,7 @@ curl -fsSL "$SITE/integracoes/servidor/whatsapp.mjs" -o "$DIR/whatsapp.mjs"
 curl -fsSL "$SITE/integracoes/servidor/sofia.mjs" -o "$DIR/sofia.mjs"
 cat > "$DIR/package.json" <<'PKG'
 { "name": "gbia-whatsapp", "private": true, "type": "module",
-  "dependencies": { "baileys": "7.0.0-rc14", "pino": "9.6.0", "qrcode-terminal": "0.12.0", "@anthropic-ai/sdk": "1.4.0" } }
+  "dependencies": { "baileys": "7.0.1", "pino": "9.6.0", "qrcode-terminal": "0.12.0", "@anthropic-ai/sdk": "1.4.0" } }
 PKG
 (cd "$DIR" && npm install --omit=dev --no-audit --no-fund --loglevel=error)
 node --check "$DIR/whatsapp.mjs" && node --check "$DIR/sofia.mjs"

@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "15.2";
+const VERSAO = "15.3";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -42,6 +42,23 @@ const log = (m) => console.log(`[${new Date().toLocaleString("pt-BR", { timeZone
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 const so = (t) => String(t || "").replace(/\D/g, "");
 
+// Versão da biblioteca do WhatsApp (Baileys). A 7.0.1 (03/12/2026) confirma as atualizações de Status no formato novo
+// do WhatsApp: sem isso, o WhatsApp para de entregar ao servidor todas as mensagens e recibos que vêm depois de um
+// Status (era o que deixava a Sofia "surda" minutos depois de cada reinício). Atualiza sozinho ao iniciar.
+const BAILEYS_VERSAO = "7.0.1";
+try {
+  const atual = JSON.parse(readFileSync(join(DIR, "node_modules", "baileys", "package.json"), "utf8")).version;
+  if (atual !== BAILEYS_VERSAO) {
+    const LOCK = join(DIR, "npm-baileys.lock"), ocupado = () => { try { return Date.now() - Number(readFileSync(LOCK, "utf8")) < 6 * 60000; } catch { return false; } };
+    if (!ocupado()) {
+      writeFileSync(LOCK, String(Date.now()));
+      console.log(`Atualizando a biblioteca do WhatsApp de ${atual} para ${BAILEYS_VERSAO}…`);
+      const r = spawnSync("npm", ["install", `baileys@${BAILEYS_VERSAO}`, "--omit=dev", "--no-audit", "--no-fund", "--loglevel=error"], { cwd: DIR, stdio: "inherit", timeout: 300000 });
+      rmSync(LOCK, { force: true });
+      console.log(r.status === 0 ? "Biblioteca do WhatsApp atualizada." : "Não consegui atualizar a biblioteca do WhatsApp (segue com a atual).");
+    } else { for (let i = 0; i < 60 && ocupado(); i++) spawnSync("sleep", ["5"]); } // o outro programa está atualizando: espera
+  }
+} catch (e) { console.log("Biblioteca do WhatsApp: " + e.message); }
 const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers, downloadMediaMessage, isJidBroadcast } = await import("baileys");
 const pino = (await import("pino")).default;
 
