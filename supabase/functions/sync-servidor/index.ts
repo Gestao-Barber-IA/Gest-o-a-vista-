@@ -566,7 +566,7 @@ Deno.serve(async (req) => {
       return error ? json({ erro: error.message }, 500) : json({ ok: true });
     }
     if (b.acao === "srv_versao") {
-      const v = `${String(b.versao || "").slice(0, 10)}${b.sofia ? ` · atendente ${String(b.sofia).slice(0, 10)}` : ""}`;
+      const v = `${String(b.versao || "").slice(0, 30)}${b.sofia ? ` · atendente ${String(b.sofia).slice(0, 10)}` : ""}`;
       const { data: at } = await db.from("integrations").select("srv_update_req").eq("company_id", b.company_id).maybeSingle();
       const upd: any = { srv_version: v, srv_version_at: new Date().toISOString(), srv_msg: String(b.msg || "").slice(0, 200) || null };
       if (at && at.srv_update_req) upd.srv_update_done = new Date().toISOString();

@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "15.3";
+const VERSAO = "15.4";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -60,6 +60,8 @@ try {
   }
 } catch (e) { console.log("Biblioteca do WhatsApp: " + e.message); }
 const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers, downloadMediaMessage, isJidBroadcast } = await import("baileys");
+const BAILEYS_ATUAL = (() => { try { return JSON.parse(readFileSync(join(DIR, "node_modules", "baileys", "package.json"), "utf8")).version; } catch { return "?"; } })();
+console.log(`Biblioteca do WhatsApp em uso: ${BAILEYS_ATUAL}`);
 const pino = (await import("pino")).default;
 
 // Sofia, a atendente IA (sofia.mjs, ao lado deste arquivo). Se ainda não estiver no servidor, baixa do site.
@@ -646,7 +648,7 @@ let atualizouEm = 0;
 // Pedido do app (botão "Atualizar servidor agora"): atualiza na hora, sem esperar as 6 horas.
 async function atualizar(forcar = false, empresas = []) {
   if (!forcar && Date.now() - atualizouEm < 6 * 3600000) return; atualizouEm = Date.now();
-  const jaEsta = async (msg) => { if (forcar && CLI) for (const e of empresas) await api("POST", { company_id: e.company_id, acao: "srv_versao", versao: VERSAO, sofia: sofiaVersao(), papel: PAPEL, msg }).catch(() => {}); };
+  const jaEsta = async (msg) => { if (forcar && CLI) for (const e of empresas) await api("POST", { company_id: e.company_id, acao: "srv_versao", versao: `${VERSAO} (wa ${BAILEYS_ATUAL})`, sofia: sofiaVersao(), papel: PAPEL, msg }).catch(() => {}); };
   try {
     const r = await fetch(`${SITE}/integracoes/servidor/whatsapp.mjs?v=${Date.now()}`, { cache: "no-store" }); if (!r.ok) return jaEsta("não consegui baixar a versão nova (o site não respondeu)");
     const novo = await r.text(), v = (novo.match(/const VERSAO = "([^"]+)"/) || [])[1];
@@ -681,7 +683,7 @@ async function ciclo() {
   await atualizar();
   const { empresas = [], hoje } = await api("GET", null, "?acao=lembretes");
   // Versão em uso (aparece no app); e o botão "Atualizar servidor agora" do app.
-  if (CLI && !versaoAvisada && empresas.length) { versaoAvisada = true; for (const e of empresas) await api("POST", { company_id: e.company_id, acao: "srv_versao", versao: VERSAO, sofia: sofiaVersao(), papel: PAPEL }).catch(() => {}); }
+  if (CLI && !versaoAvisada && empresas.length) { versaoAvisada = true; for (const e of empresas) await api("POST", { company_id: e.company_id, acao: "srv_versao", versao: `${VERSAO} (wa ${BAILEYS_ATUAL})`, sofia: sofiaVersao(), papel: PAPEL }).catch(() => {}); }
   const pedidas = empresas.filter((e) => e.atualizar);
   if (pedidas.length) { log("Atualização pedida pelo app."); await atualizar(true, pedidas); }
   // Cada número cuida só das empresas com o seu tipo de lembrete ligado.
