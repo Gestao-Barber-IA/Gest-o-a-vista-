@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "12.7";
+export const SOFIA_VERSAO = "12.8";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -2244,7 +2244,7 @@ export const TEXTOS_CF = [
   "{Saudacao}, {cliente}! 😊\nPassando para confirmar seu horário de *{dia} às {hora}* com {profissional} ({servico}) aqui na {barbearia}.\nVocê confirma sua presença? Se não puder vir, me avise que eu remarco pra você.",
   "{Saudacao}, {cliente}! Tudo bem? 😊\nSeu horário está marcado para *{dia} às {hora}* com {profissional}. Posso confirmar sua presença?\nSe tiver algum imprevisto, me fala que a gente encontra outro horário.",
 ];
-export const TEXTO_CF2 = "{cliente}, seu horário é *hoje às {hora}* com {profissional}. Consegue confirmar pra mim? 😊";
+export const TEXTO_CF2 = "{cliente}, passando para lembrar: seu horário é *hoje às {hora}* com {profissional}. Se ainda não confirmou, consegue confirmar pra mim? 😊 Se já confirmou, pode desconsiderar.";
 export function criarConfirmacao({ dir, log = () => {}, api = async () => ({}), sock = () => null, sofia = () => null, resultados = null, req = null, pode = () => true, esperaEntre = [20000, 45000], relogio = agoraSP }) {
   const EST = join(dir, "confirmacao-estado.json");
   const ler = (f, pad) => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { return pad; } };
@@ -2331,6 +2331,9 @@ export function criarConfirmacao({ dir, log = () => {}, api = async () => ({}), 
         if (b.conf) { v.ok = "confirmado"; continue; }
         if (kb.split(",").some((k) => lerConfirmados(dir)[k])) { v.ok = "confirmou com a atendente"; continue; }
         if (so2 && so2.respondeu && so2.respondeu(v.jid, v.em1)) { v.ok = "respondeu"; continue; }
+        // O WhatsApp do servidor ficou sem receber depois do 1º pedido (o vigia precisou reiniciar): a resposta do
+        // cliente pode ter se perdido. Na dúvida, não manda o 2º aviso (evita cobrar quem já confirmou).
+        try { const vg = JSON.parse(readFileSync(join(dir, "vigia-recebimento.json"), "utf8")); if ((vg.reinicios || []).some((t) => t > v.em1 && t < v.em1 + 16 * 3600000)) { v.ok = "incerto: o servidor ficou sem receber depois do pedido"; continue; } } catch { /* sem vigia */ }
         if (!c.segundo || !s || !pode()) continue;
         const falta = b.min - agora; if (falta > (c.antes || 180) || falta < 30) continue;
         try { await mandar(s, b, texto(c.texto2 || TEXTO_CF2, b, hoje, hoje, agora, e), detalhe(b, hoje), 6, e); v.em2 = Date.now(); log(`Confirmação: 2º aviso (${hhmm(b.min)}).`); } catch (err) { log("Confirmação: 2º aviso não enviado: " + err.message); }
