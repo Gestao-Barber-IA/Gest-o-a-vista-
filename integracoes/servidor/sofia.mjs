@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.1";
+export const SOFIA_VERSAO = "13.2";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -1810,6 +1810,7 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
   // ela responde quem escreveu nos últimos 30 minutos e ainda está sem resposta.
   const PEND_MIN = 30;
   const vistas = new Set(); // ids já tratados: a mesma mensagem nunca é processada duas vezes
+  const feedbackRecente = new Map(); // chave do telefone → pedido de feedback das últimas 24 h
   async function aoReceber(m) {
     try { await aoReceber2(m); } finally { salvarConversas(); }
   }
@@ -1873,10 +1874,15 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
       if (msg.pushName && !c.pushName) c.pushName = msg.pushName;
       // Sem atender agora (desligada, recepção na conversa ou fora do horário): guarda para contexto.
       // Conversa nova só começa dentro do horário; a que a Sofia está atendendo continua até ficar 20 min parada.
-      const continua = (c.ultimaSofia && Date.now() - c.ultimaSofia < 20 * 60000 && c.humanoEm < c.ultimaSofia) || (c.esperaAte && c.esperaAte > Date.now() && c.humanoEm < (c.esperaDe || c.esperaAte - 3600000));
+      let continua = (c.ultimaSofia && Date.now() - c.ultimaSofia < 20 * 60000 && c.humanoEm < c.ultimaSofia) || (c.esperaAte && c.esperaAte > Date.now() && c.humanoEm < (c.esperaDe || c.esperaAte - 3600000));
       const msgCli = t || (md === "áudio" ? { audio: msg } : `[o cliente mandou um(a) ${md}]`);
+      // Resposta ao pedido de feedback (até 24 h): "Show 🙏", "top", "👍" são o feedback, não um simples "ok". A Sofia
+      // responde (agradece/pede a avaliação/parabeniza o profissional), mesmo que a conversa tenha caído em outro endereço.
+      const fbR = c.fone ? feedbackRecente.get(chaveFone(c.fone)) : null, fbAtivo = !!(fbR && Date.now() - fbR.em < 24 * 3600000 && !(c.humanoEm > fbR.em));
+      if (fbAtivo && !(c.contexto || []).some((x) => x.ts >= fbR.em - 60000 && /feedback/i.test(x.linha))) { c.contexto.push({ ts: Date.now(), linha: fbR.linha + (fbR.detalhe ? " " + fbR.detalhe : "") }); }
+      if (fbAtivo) { continua = true; feedbackRecente.delete(chaveFone(c.fone)); if (!c.esperaAte || c.esperaAte < Date.now()) { c.esperaDe = fbR.em; c.esperaAte = fbR.em + 24 * 3600000; } }
       // "👍", "ok", "obrigado" ou figurinha em resposta a um lembrete/mensagem automática: não é conversa, ninguém responde.
-      if (!continua && !c.fila.length && ((t && soConfirmacao(t)) || (!t && /figurinha/.test(md)))) { anotar(c, "Cliente", conteudo); continue; }
+      if (!continua && !fbAtivo && !c.fila.length && ((t && soConfirmacao(t)) || (!t && /figurinha/.test(md)))) { anotar(c, "Cliente", conteudo); continue; }
       // Conversa que ficou com a recepção: se a equipe não fala nela há 2 horas (ou há 30 minutos, quando foi um erro da
       // IA e ninguém da equipe respondeu) e o cliente escreve de novo, ela volta a atender (a conversa não fica sem resposta).
       if (c.recepcao && !((pausas.get(jid) || 0) > Date.now())) {
@@ -1918,6 +1924,8 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
     if (/@s\.whatsapp\.net$/.test(jid) && !c.lid) lidDoPn(jid).then((l) => { if (l) c.lid = l; }).catch(() => {});
     if (resultados && cfg) resultados.evento(cfg.company_id, { tipo: "convite", origem }); if (!c.fone && fone) c.fone = fone; if (!c.pushName && nome) c.pushName = nome;
     anotar(c, `Mensagem automática da barbearia (${tipo})`, `${texto} ${detalhe}`.trim(), 4000); // a instrução traz textos que a Sofia copia inteiros (presente, elogio): não pode cortar
+    // Pedido de feedback: guardado pelo telefone (a resposta pode chegar por outro endereço do mesmo cliente).
+    if (origem === "feedback") { const kf2 = chaveFone(fone || String(jid).split("@")[0]); if (kf2) feedbackRecente.set(kf2, { em: Date.now(), linha: `Mensagem automática da barbearia (${tipo}): ${String(texto).slice(0, 600)}`, detalhe: String(detalhe || "").slice(0, 3000) }); }
     c.ultima = Date.now();
     if (ligada()) { c.esperaDe = Date.now(); c.esperaAte = Date.now() + horas * 3600000; c.recepcao = false; }
   }
