@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.2";
+export const SOFIA_VERSAO = "13.3";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -1186,7 +1186,9 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
   // Áudio não dá para guardar (o arquivo fica no WhatsApp): vira um aviso para a Sofia pedir de novo.
   let avisouSemAudio = false;
   const AUDIO_PERDIDO = "[o cliente mandou um áudio que não deu para ouvir; peça, com gentileza, para ele mandar de novo ou escrever]";
-  const guardavel = (c, j) => Date.now() - (c.ultima || 0) < 6 * 3600000 || (c.noturna && c.fila && c.fila.length && Date.now() - c.noturna < 36 * 3600000);
+  // Conversa com convite/pedido ainda valendo (ex.: pedido de feedback, 24 h) também fica guardada, com o contexto,
+  // para a resposta do cliente no dia seguinte não chegar "solta".
+  const guardavel = (c, j) => Date.now() - (c.ultima || 0) < 6 * 3600000 || (c.noturna && c.fila && c.fila.length && Date.now() - c.noturna < 36 * 3600000) || (c.esperaAte && c.esperaAte > Date.now());
   try {
     for (const [j, x] of Object.entries(JSON.parse(readFileSync(CONV, "utf8")))) {
       if (!guardavel(x)) continue;
@@ -1810,7 +1812,10 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
   // ela responde quem escreveu nos últimos 30 minutos e ainda está sem resposta.
   const PEND_MIN = 30;
   const vistas = new Set(); // ids já tratados: a mesma mensagem nunca é processada duas vezes
-  const feedbackRecente = new Map(); // chave do telefone → pedido de feedback das últimas 24 h
+  // Chave do telefone → pedido de feedback das últimas 24 h (em arquivo: sobrevive a reinícios do servidor).
+  const FBR = join(dir, "feedback-recente.json");
+  const feedbackRecente = new Map(Object.entries((() => { try { return JSON.parse(readFileSync(FBR, "utf8")); } catch { return {}; } })()).filter(([, v]) => v && Date.now() - v.em < 24 * 3600000));
+  const gravarFbr = () => { try { writeFileSync(FBR, JSON.stringify(Object.fromEntries([...feedbackRecente].filter(([, v]) => Date.now() - v.em < 24 * 3600000))), { mode: 0o600 }); } catch { /* tenta na próxima */ } };
   async function aoReceber(m) {
     try { await aoReceber2(m); } finally { salvarConversas(); }
   }
@@ -1880,7 +1885,7 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
       // responde (agradece/pede a avaliação/parabeniza o profissional), mesmo que a conversa tenha caído em outro endereço.
       const fbR = c.fone ? feedbackRecente.get(chaveFone(c.fone)) : null, fbAtivo = !!(fbR && Date.now() - fbR.em < 24 * 3600000 && !(c.humanoEm > fbR.em));
       if (fbAtivo && !(c.contexto || []).some((x) => x.ts >= fbR.em - 60000 && /feedback/i.test(x.linha))) { c.contexto.push({ ts: Date.now(), linha: fbR.linha + (fbR.detalhe ? " " + fbR.detalhe : "") }); }
-      if (fbAtivo) { continua = true; feedbackRecente.delete(chaveFone(c.fone)); if (!c.esperaAte || c.esperaAte < Date.now()) { c.esperaDe = fbR.em; c.esperaAte = fbR.em + 24 * 3600000; } }
+      if (fbAtivo) { continua = true; feedbackRecente.delete(chaveFone(c.fone)); gravarFbr(); if (!c.esperaAte || c.esperaAte < Date.now()) { c.esperaDe = fbR.em; c.esperaAte = fbR.em + 24 * 3600000; } }
       // "👍", "ok", "obrigado" ou figurinha em resposta a um lembrete/mensagem automática: não é conversa, ninguém responde.
       if (!continua && !fbAtivo && !c.fila.length && ((t && soConfirmacao(t)) || (!t && /figurinha/.test(md)))) { anotar(c, "Cliente", conteudo); continue; }
       // Conversa que ficou com a recepção: se a equipe não fala nela há 2 horas (ou há 30 minutos, quando foi um erro da
@@ -1925,7 +1930,7 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
     if (resultados && cfg) resultados.evento(cfg.company_id, { tipo: "convite", origem }); if (!c.fone && fone) c.fone = fone; if (!c.pushName && nome) c.pushName = nome;
     anotar(c, `Mensagem automática da barbearia (${tipo})`, `${texto} ${detalhe}`.trim(), 4000); // a instrução traz textos que a Sofia copia inteiros (presente, elogio): não pode cortar
     // Pedido de feedback: guardado pelo telefone (a resposta pode chegar por outro endereço do mesmo cliente).
-    if (origem === "feedback") { const kf2 = chaveFone(fone || String(jid).split("@")[0]); if (kf2) feedbackRecente.set(kf2, { em: Date.now(), linha: `Mensagem automática da barbearia (${tipo}): ${String(texto).slice(0, 600)}`, detalhe: String(detalhe || "").slice(0, 3000) }); }
+    if (origem === "feedback") { const kf2 = chaveFone(fone || String(jid).split("@")[0]); if (kf2) { feedbackRecente.set(kf2, { em: Date.now(), linha: `Mensagem automática da barbearia (${tipo}): ${String(texto).slice(0, 600)}`, detalhe: String(detalhe || "").slice(0, 3000) }); gravarFbr(); } }
     c.ultima = Date.now();
     if (ligada()) { c.esperaDe = Date.now(); c.esperaAte = Date.now() + horas * 3600000; c.recepcao = false; }
   }
