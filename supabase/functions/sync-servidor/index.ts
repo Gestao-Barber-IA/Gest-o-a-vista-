@@ -442,6 +442,8 @@ Deno.serve(async (req) => {
     // Consultas à AppBarber feitas pelo servidor (cada uma gasta 1 crédito) e aviso de saldo esgotado.
     const usoN = Math.max(0, Math.min(5000, Number(b.creditos) || 0)), zero = b.sem_saldo === true;
     if (usoN || zero) await db.rpc("ab_add_uso", { p_company: b.company_id, p_n: usoN, p_zero: zero });
+    // Por função (para o levantamento do consumo): sem "acao" = status da sincronização (sincronizar.mjs).
+    if (usoN) await db.rpc("ab_uso_fonte", { p_company: b.company_id, p_fonte: String(b.fonte || (b.acao ? "sem_fonte" : "sincronizacao")).slice(0, 40), p_n: usoN });
     if (b.acao === "ab_uso") return json({ ok: true });
     // Lista de serviços da AppBarber (código e nome) para o app sugerir os nomes ao montar as ofertas.
     if (b.acao === "ab_servicos") {

@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.3";
+export const SOFIA_VERSAO = "13.4";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -1085,7 +1085,7 @@ export function resultadosDe(dir, api, log = () => {}, req = null) {
   function configurar(e) {
     if (!e || !e.appbarber) return; e0 = e;
     const k = `${e.appbarber.codigo_estabelecimento}|${e.appbarber.appbarber_api_key}`;
-    if (!ab || abChave !== k) { abChave = k; ab = ferramentasAppBarber({ cfg: e.appbarber, ...(req ? { req } : {}), creditos: (n, zero) => api("POST", { company_id: e.company_id, acao: "ab_uso", creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) }); }
+    if (!ab || abChave !== k) { abChave = k; ab = ferramentasAppBarber({ cfg: e.appbarber, ...(req ? { req } : {}), creditos: (n, zero) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: "resultados", creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) }); }
   }
   // Início da contagem ao vivo: o que veio antes disso é importado uma vez do histórico (importarHistorico).
   const INI = join(dir, "resultados-inicio.json"), HISTF = join(dir, "resultados-historico.json");
@@ -1265,7 +1265,7 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
     aplicarMemoriasDoApp(e.memorias);
     if (abKey !== e.appbarber.appbarber_api_key + e.appbarber.codigo_estabelecimento) {
       abKey = e.appbarber.appbarber_api_key + e.appbarber.codigo_estabelecimento;
-      ab = ferramentasAppBarber({ cfg: e.appbarber, ...(abReq ? { req: abReq } : {}), creditos: (n, zero) => api("POST", { company_id: e.company_id, acao: "ab_uso", creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) });
+      ab = ferramentasAppBarber({ cfg: e.appbarber, ...(abReq ? { req: abReq } : {}), creditos: (n, zero) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: "sofia", creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) });
     }
     if (!process.env.ANTHROPIC_API_KEY) { if (Date.now() - statusEm > 3600000) await status("erro: falta a chave da Anthropic no servidor. No servidor, rode: gbia-sofia-chave"); return; }
     if (!client) {
@@ -2091,7 +2091,7 @@ export function criarRetorno({ dir, log = () => {}, api = async () => ({}), sock
     const c = e.retorno, agora = relogio(), fechados = ((e.horario && e.horario.fechados) || []).map(Number);
     if (fechados.includes(diaDaSemana(hoje)) || agora < 10 * 60 || agora > 19 * 60) return; // envia entre 10h e 19h, em dia aberto
     const k = `${c.codigo_estabelecimento}|${c.appbarber_api_key}`;
-    if (!ab || abChave !== k) { abChave = k; ab = ferramentasAppBarber({ cfg: c, ...(req ? { req } : {}), creditos: (n, zero) => api("POST", { company_id: e.company_id, acao: "ab_uso", creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) }); }
+    if (!ab || abChave !== k) { abChave = k; ab = ferramentasAppBarber({ cfg: c, ...(req ? { req } : {}), creditos: (n, zero) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: "retorno", creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) }); }
     const env = ler(ENV, {});
     const h = await historicoClientes({ ab, dir, cid: e.company_id, hoje, log, aoAtualizar: (h2) => {
       // Quem recebeu o convite e veio depois: "voltou".
@@ -2170,7 +2170,7 @@ export function criarVagas({ dir, log = () => {}, api = async () => ({}), sock =
     if (fechados.includes(diaDaSemana(hoje)) || agora < abre || agora > fecha - 30) return;
     if (Date.now() - conferidoEm < intervaloMin * 60000) return; conferidoEm = Date.now();
     const k = `${c.codigo_estabelecimento}|${c.appbarber_api_key}`;
-    if (!ab || abChave !== k) { abChave = k; ab = ferramentasAppBarber({ cfg: c, ...(req ? { req } : {}), creditos: (n, zero) => api("POST", { company_id: e.company_id, acao: "ab_uso", creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) }); }
+    if (!ab || abChave !== k) { abChave = k; ab = ferramentasAppBarber({ cfg: c, ...(req ? { req } : {}), creditos: (n, zero) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: "vagas", creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) }); }
     const st = ler(EST, {}); if (st.cid !== e.company_id) { st.cid = e.company_id; st.vistos = {}; st.env = {}; }
     st.vistos = st.vistos || {}; st.env = st.env || {};
     if (st.dia !== hoje) { st.dia = hoje; st.hoje = { vagas: 0, convites: 0, semCandidato: 0 }; for (const [x, d] of Object.entries(st.vistos)) if (d < somaDias(hoje, -2)) delete st.vistos[x]; }
@@ -2312,7 +2312,7 @@ export function criarConfirmacao({ dir, log = () => {}, api = async () => ({}), 
     const c = e.confirmacao, agora = relogio(), fechados = ((e.horario && e.horario.fechados) || []).map(Number);
     if (agora < 8 * 60 || agora > 21 * 60) return;
     const k = `${c.codigo_estabelecimento}|${c.appbarber_api_key}`;
-    if (!ab || abChave !== k) { abChave = k; ab = ferramentasAppBarber({ cfg: c, ...(req ? { req } : {}), creditos: (n, zero) => api("POST", { company_id: e.company_id, acao: "ab_uso", creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) }); }
+    if (!ab || abChave !== k) { abChave = k; ab = ferramentasAppBarber({ cfg: c, ...(req ? { req } : {}), creditos: (n, zero) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: "confirmacao", creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) }); }
     const st = ler(EST, {}); if (st.cid !== e.company_id) { st.cid = e.company_id; st.env = {}; }
     st.env = st.env || {}; for (const [x, v] of Object.entries(st.env)) if (v.dia < somaDias(hoje, -2)) delete st.env[x];
     const s = sock(), amanha = somaDias(hoje, 1);
@@ -2430,7 +2430,7 @@ export function criarPlanos({ dir, log = () => {}, api = async () => ({}), sock 
     const c = e.planos, agora = relogio(), fechados = ((e.horario && e.horario.fechados) || []).map(Number);
     if (fechados.includes(diaDaSemana(hoje)) || agora < 10 * 60 || agora > 19 * 60) return;
     const k = `${c.codigo_estabelecimento}|${c.appbarber_api_key}`;
-    if (!ab || abChave !== k) { abChave = k; ab = ferramentasAppBarber({ cfg: c, ...(req ? { req } : {}), creditos: (n, zero) => api("POST", { company_id: e.company_id, acao: "ab_uso", creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) }); }
+    if (!ab || abChave !== k) { abChave = k; ab = ferramentasAppBarber({ cfg: c, ...(req ? { req } : {}), creditos: (n, zero) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: "planos", creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) }); }
     const of = ler(OF, {});
     // Fechamentos: quem recebeu a oferta (até 45 dias) e virou assinante depois dela. Conferido 1 vez por dia.
     if (conferidoEm !== hoje && Object.keys(of).length) {
@@ -2543,7 +2543,7 @@ export function criarAgendaCheia({ dir, log = () => {}, api = async () => ({}), 
     if (fechados.includes(diaDaSemana(hoje)) || agora < 10 * 60 || agora > 19 * 60) return;
     if (Date.now() - rodouEm < intervaloMin * 60000) return; rodouEm = Date.now();
     const k = `${c.codigo_estabelecimento}|${c.appbarber_api_key}`;
-    if (!ab || abChave !== k) { abChave = k; ab = ferramentasAppBarber({ cfg: c, ...(req ? { req } : {}), creditos: (n, zero) => api("POST", { company_id: e.company_id, acao: "ab_uso", creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) }); }
+    if (!ab || abChave !== k) { abChave = k; ab = ferramentasAppBarber({ cfg: c, ...(req ? { req } : {}), creditos: (n, zero) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: "agenda_cheia", creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) }); }
     const st = ler(EST, {}); if (st.cid !== e.company_id) { st.cid = e.company_id; st.env = {}; }
     st.env = st.env || {}; if (st.dia !== hoje) { st.dia = hoje; st.hoje = { convites: 0 }; st.slots = {}; }
     let alvo = somaDias(hoje, 1); for (let i = 0; i < 3 && fechados.includes(diaDaSemana(alvo)); i++) alvo = somaDias(alvo, 1);
@@ -2620,7 +2620,7 @@ export function criarPrevisao({ log = () => {}, api = async () => ({}), req = nu
     ocupado = true; feitoEm = Date.now();
     try {
       const c = e.previsao, k = `${c.codigo_estabelecimento}|${c.appbarber_api_key}`;
-      if (!ab || abChave !== k) { abChave = k; ab = ferramentasAppBarber({ cfg: c, ...(req ? { req } : {}), creditos: (n, zero) => api("POST", { company_id: e.company_id, acao: "ab_uso", creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) }); }
+      if (!ab || abChave !== k) { abChave = k; ab = ferramentasAppBarber({ cfg: c, ...(req ? { req } : {}), creditos: (n, zero) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: "previsao", creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) }); }
       const [y, m] = hoje.split("-").map(Number), fim = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
       const porDia = {};
       for (const a of await ab.agenda(hoje, fim, "1")) {
@@ -2685,7 +2685,7 @@ export function criarIndicacao({ dir, log = () => {}, api = async () => ({}), so
     const c = e.indicacao, agora = relogio(), fechados = ((e.horario && e.horario.fechados) || []).map(Number);
     if (fechados.includes(diaDaSemana(hoje)) || agora < 10 * 60 || agora > 19 * 60) return;
     const k = `${c.codigo_estabelecimento}|${c.appbarber_api_key}`;
-    if (!ab || abChave !== k) { abChave = k; ab = ferramentasAppBarber({ cfg: c, ...(req ? { req } : {}), creditos: (n, zero) => api("POST", { company_id: e.company_id, acao: "ab_uso", creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) }); }
+    if (!ab || abChave !== k) { abChave = k; ab = ferramentasAppBarber({ cfg: c, ...(req ? { req } : {}), creditos: (n, zero) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: "indicacao", creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) }); }
     const s = sock();
     // 1) Amigos indicados: veio? (1 vez por dia, para os horários que já passaram)
     if (feitoEm !== hoje) {
@@ -2775,7 +2775,7 @@ export function criarOtimizar({ dir, log = () => {}, api = async () => ({}), soc
     const c = e.otimizar, agora = relogio(), fechados = ((e.horario && e.horario.fechados) || []).map(Number);
     if (fechados.includes(diaDaSemana(hoje)) || agora < 9 * 60 || agora > 19 * 60 || Date.now() - rodouEm < intervaloMin * 60000) return; rodouEm = Date.now();
     const k = `${c.codigo_estabelecimento}|${c.appbarber_api_key}`;
-    if (!ab || abChave !== k) { abChave = k; ab = ferramentasAppBarber({ cfg: c, ...(req ? { req } : {}), creditos: (n, zero) => api("POST", { company_id: e.company_id, acao: "ab_uso", creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) }); }
+    if (!ab || abChave !== k) { abChave = k; ab = ferramentasAppBarber({ cfg: c, ...(req ? { req } : {}), creditos: (n, zero) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: "otimizar", creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) }); }
     const st = ler(); if (st.dia !== hoje) { st.dia = hoje; st.hoje = 0; } st.feitos = st.feitos || {};
     for (const [kk, d] of Object.entries(st.feitos)) if (d < somaDias(hoje, -3)) delete st.feitos[kk];
     let alvo = somaDias(hoje, 1); for (let i = 0; i < 3 && fechados.includes(diaDaSemana(alvo)); i++) alvo = somaDias(alvo, 1);
@@ -2872,7 +2872,7 @@ let servicosPublicadosEm = 0;
 export async function publicarServicos(e, api, req = null) {
   if (!e || !e.appbarber || Date.now() - servicosPublicadosEm < 6 * 3600000) return;
   servicosPublicadosEm = Date.now();
-  const ab = ferramentasAppBarber({ cfg: e.appbarber, ...(req ? { req } : {}), creditos: (n, zero) => api("POST", { company_id: e.company_id, acao: "ab_uso", creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) });
+  const ab = ferramentasAppBarber({ cfg: e.appbarber, ...(req ? { req } : {}), creditos: (n, zero) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: "servicos", creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) });
   const lista = (await ab.servicos()).map((x) => ({ codigo: x.codigo, nome: x.nome, preco: Number(x.preco) || null, minutos: x.minutos }));
   await api("POST", { company_id: e.company_id, acao: "ab_servicos", lista });
 }
@@ -3035,7 +3035,7 @@ export function criarTotem({ dir, log = () => {}, api = async () => ({}), sock =
     e = emp && emp.totem && emp.appbarber ? emp : null;
     if (!e) return;
     const k = `${e.appbarber.codigo_estabelecimento}|${e.appbarber.appbarber_api_key}`;
-    if (!ab || abChave !== k) { abChave = k; ab = ferramentasAppBarber({ cfg: e.appbarber, ...(req ? { req } : {}), creditos: (n, zero) => api("POST", { company_id: e.company_id, acao: "ab_uso", creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) }); }
+    if (!ab || abChave !== k) { abChave = k; ab = ferramentasAppBarber({ cfg: e.appbarber, ...(req ? { req } : {}), creditos: (n, zero) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: "totem", creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) }); }
     if (!rodando) { laco(); log("Totem da recepção ligado."); }
     status();
   }
