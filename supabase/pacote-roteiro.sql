@@ -1,5 +1,5 @@
 -- Roteiro das sessões: regras.roteiro = [serviço da 1ª sessão, da 2ª, …] (ex.: corte e barba numa semana,
--- barba e pézinho na outra). As trocas de serviço da venda valem também no roteiro. Aplicar depois de pacote-regras.sql.
+-- barba e pézinho na outra). Na venda, agenda.servicos[n] escolhe o serviço de cada sessão entre os que o pacote cobre. As trocas de serviço da venda valem também no roteiro. Aplicar depois de pacote-regras.sql.
 
 create or replace function public.pac_vender(p jsonb) returns jsonb language plpgsql security definer set search_path = public as $$
 declare cid uuid := public.my_company(); pk ag_pacotes; cli ag_clientes; bid text := nullif(p->>'barber_id', ''); vid uuid; mov bigint;
@@ -46,7 +46,9 @@ begin
     select array_agg(x::int) into dias from jsonb_array_elements_text(coalesce(r->'dias', '[]'::jsonb)) x;
     for ini in select (jsonb_array_elements_text(ag->'sessoes'))::timestamptz loop
       n := n + 1;
-      select * into srv from ag_servicos where company_id = cid and id = coalesce(rot[n], nullif(ag->>'servico_id', '')::uuid, sv[1]);
+      -- serviço escolhido na venda para esta sessão (só entre os que o pacote cobre), senão o do roteiro
+      select * into srv from ag_servicos where company_id = cid and id = coalesce(
+        case when nullif(ag->'servicos'->>(n - 1), '')::uuid = any(sv) then (ag->'servicos'->>(n - 1))::uuid end, rot[n], nullif(ag->>'servico_id', '')::uuid, sv[1]);
       if not found then raise exception 'pacote_servico'; end if;
       if ini < now() - interval '1 hour' then raise exception 'pacote_passado: %', n; end if;
       if val is not null and (ini at time zone 'America/Sao_Paulo')::date > val then raise exception 'pacote_prazo: %', n; end if;
