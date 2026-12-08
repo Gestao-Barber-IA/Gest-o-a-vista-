@@ -2,6 +2,14 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-08-cadastro-passos', date: '2026-12-08', title: 'Adicionar profissional em passos', items: [
+    ['novo', 'O cadastro de profissional agora é um passo a passo: Dados, Serviços, Horários e Acesso, uma tela de cada vez.'],
+    ['novo', 'Dados com celular, e-mail e apelido, e as chaves Tornar gestor, Tornar líder e Recepcionista.'],
+    ['novo', 'Serviços no modo Automático (faz todos) ou Manual (você escolhe), com a comissão do profissional no mesmo passo.'],
+    ['novo', 'Horário de trabalho por dia, com + Período para separar o almoço. Vale para a agenda e o app do cliente.'],
+    ['novo', 'Com uma senha no primeiro passo, o acesso ao app já fica pronto; sem senha, o convite vai direto para o WhatsApp dele.'],
+    ['melhoria', 'Editar em passos: muda dados, serviços e horários de quem já está na equipe pelas mesmas telas.'],
+  ] },
   { id: '2026-12-08-comissao-comandas', date: '2026-12-08', title: 'Comissão calculada pelas comandas', items: [
     ['novo', 'Com a agenda própria, a comissão é calculada comanda por comanda: cada serviço com o seu % (dá para ter % diferente por serviço), produtos com % do valor vendido (geral ou por produto) e a gorjeta inteira para o profissional.'],
     ['novo', 'Você escolhe se o desconto é dividido com o profissional ou se a casa assume, e pode descontar a taxa da maquininha no débito e no crédito antes da comissão.'],

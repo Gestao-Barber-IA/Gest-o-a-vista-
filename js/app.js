@@ -1479,11 +1479,12 @@
       'O ranking, o pódio e a Tela da loja se atualizam na hora, em todos os aparelhos.',
     ], tips: ['Lance pelo menos uma vez por semana: o ranking ao vivo é o que motiva a equipe.', 'Ticket médio é calculado sozinho (faturamento ÷ clientes).', 'Com a integração ligada (plano pago), os números chegam sozinhos.'] },
     barbeiros: { t: 'Adicionar profissional', ic: 'users', gestor: 1, steps: [
-      'Em Adicionar profissional, preencha o nome, a função e, se quiser, a foto e a data de nascimento.',
-      'Escolha o nível de acesso: Profissional (vê o próprio desempenho), Líder (ajuda a conferir e lançar) ou Gestor (acesso total).',
-      'Toque em Adicionar. A pessoa entra na Equipe, logo abaixo.',
-      'Para ela entrar no app pelo próprio celular, envie o convite pelo botão WhatsApp, E-mail ou Copiar link.',
-      'Quando ela criar a senha pelo convite, aparece em Aguardando aprovação: toque em Aprovar.',
+      'Toque em Adicionar profissional. O cadastro é feito em passos, um por tela.',
+      'Dados: nome completo, celular e e-mail (obrigatórios), apelido, aniversário e foto. Ligue Tornar gestor, Tornar líder ou Recepcionista, se for o caso.',
+      'Serviços: no Automático ele faz todos; no Manual, toque nos que ele faz. Aqui também vai a comissão dele, se for diferente da casa.',
+      'Horários: marque os dias de trabalho e use + Período para separar o almoço. Recepcionista pula Serviços e Horários.',
+      'Acesso: se você criou uma senha no primeiro passo, o acesso já está pronto. Sem senha, envie o convite pelo WhatsApp dele, por e-mail ou copie o link; quando ele criar a senha, toque em Aprovar em Aguardando aprovação.',
+      'Para mudar algo depois, toque em Editar em passos na Equipe.',
     ], tips: ['Com a data de nascimento, o card de aniversário fica pronto sozinho em Relatórios mensais.', 'Foto de rosto, de frente e com boa luz deixa os cards e a TV muito mais bonitos.', 'Quem saiu da equipe pode ser desligado: some do ranking, mas o histórico continua.'] },
     performance: { t: 'Performance', ic: 'chart', steps: [
       'Para o gestor, é a Performance da empresa: faturamento do mês, quanto falta para a meta e quanto precisa vender por dia.',
@@ -3935,7 +3936,134 @@ ${rows.length ? '' : emptyBarbers()}
   const siteBase = () => { const u = String((window.GB_CONFIG || {}).siteUrl || '').replace(/\/+$/, ''); return /^https:\/\//.test(u) ? u : location.origin; };
   function inviteLink(code) { return siteBase() + '/?marca=' + MARCA + '#convite-' + code; }
 
+  // ---------- Adicionar profissional em passos: Dados › Serviços › Horários › Acesso ----------
+  // Recepcionista e empresa com agenda externa (AppBarber) pulam Serviços e Horários.
+  const NB_DDI = [['55', '🇧🇷', 'Brasil'], ['351', '🇵🇹', 'Portugal'], ['1', '🇺🇸', 'EUA'], ['54', '🇦🇷', 'Argentina'], ['595', '🇵🇾', 'Paraguai'], ['598', '🇺🇾', 'Uruguai']];
+  const NB_ROT = { dados: 'Dados', servicos: 'Serviços', horarios: 'Horários', acesso: 'Acesso' };
+  const nbPassos = n => ['dados', ...(n.d.recep || n.externa ? [] : ['servicos', 'horarios']), 'acesso'];
+  function nbHorPadrao() {
+    const oc = GB.ocupCfgOf(state), fech = Array.isArray(oc.closed) ? oc.closed.map(Number) : [0], h = {};
+    for (const dw of [0, 1, 2, 3, 4, 5, 6]) h[dw] = fech.includes(dw) ? [] : [[oc.open || '09:00', oc.close || '19:00']];
+    return h;
+  }
+  // Sem bid: cadastro novo. Com bid: edita quem já está na equipe (mesmos passos, já preenchidos).
+  function nbAbrir(bid) {
+    const b = bid && barberById(bid), u = b && state.users.find(x => x.barberId === b.id && x.status !== 'recusado');
+    let d = { ddi: '55', start: iso(new Date()) };
+    if (b) {
+      const f = String(b.fone || ''), dd = NB_DDI.map(([c]) => c).sort((x, y) => y.length - x.length).find(c => f.startsWith(c) && f.length > c.length + 5) || '55', lv = accessOf(b.id);
+      d = { name: b.name, ddi: dd, fone: f ? f.slice(dd.length) : '', apelido: b.apelido || '', birth: (state.births || {})[b.id] || '', email: (u && u.email) || b.email || '',
+        gestor: lv === 'gestor', lider: lv === 'lider', recep: isRecep(b.id), role: isRecep(b.id) || b.role === B().role ? '' : b.role || '', start: (state.starts || {})[b.id] || '', unit: b.unit || '' };
+    }
+    const n = ui.nb = { passo: 'dados', id: b ? b.id : null, editar: !!b, d, modo: 'auto', servs: [], horarios: nbHorPadrao(), servicos: null, externa: false, conta: u ? { ja: u.status } : null };
+    if (b) { const c = comCfg(); if (c.pctBy[b.id] > 0) n.pct = c.pctBy[b.id]; }
+    Promise.all([AG().servicos().catch(() => []), AG().externa().catch(() => false), b ? AG().profs().catch(() => []) : Promise.resolve([])]).then(([sv, ex, ps]) => {
+      if (ui.nb !== n) return; n.servicos = (sv || []).filter(s => s.ativo !== false); n.externa = !!ex;
+      const p = (ps || []).find(x => x.barber_id === n.id);
+      if (p) { if (p.horarios && Object.keys(p.horarios).length) for (const dw of [0, 1, 2, 3, 4, 5, 6]) n.horarios[dw] = Array.isArray(p.horarios[dw]) ? p.horarios[dw].map(x => x.slice()) : [];
+        if ((p.servicos || []).length) { n.modo = 'manual'; n.servs = p.servicos.filter(id => n.servicos.some(s => s.id === id)); } }
+      render(); });
+  }
+  const nbPn = t => String(t || '').trim().split(/\s+/)[0];
+  const nbFone = d => { const n = String(d.fone || '').replace(/\D/g, ''); return n ? (d.ddi || '55') + n : ''; };
+  const nbSw = (name, on, t, s) => `<label class="nb-sw"><span><b>${t}</b><small>${s}</small></span><span class="wp-sw"><input type="checkbox" name="${name}" ${on ? 'checked' : ''} data-change="nbTgl" aria-label="${t}"><span aria-hidden="true"></span></span></label>`;
+  function nbTopo(n, titulo) {
+    const ps = nbPassos(n), i = ps.indexOf(n.passo);
+    return `<div class="nb-top"><button class="icon-btn" data-action="nbVoltar" aria-label="${i ? 'Voltar ao passo anterior' : 'Fechar'}">${icon('left')}</button><div><h2>${titulo}</h2><small class="muted">Passo ${i + 1} de ${ps.length}</small></div></div>
+      <ol class="nb-steps">${ps.map((p, k) => `<li class="${k < i ? 'ok' : k === i ? 'on' : ''}"><i>${k < i ? icon('check') : k + 1}</i><span>${NB_ROT[p]}</span></li>`).join('')}</ol>`;
+  }
+  function nbDados(n) {
+    const d = n.d, conta = n.conta;
+    return `${nbTopo(n, n.id ? 'Dados do profissional' : 'Cadastrar profissional')}
+      ${billing() && billing().max_barbers && !n.id ? `<p class="section-note">Seu plano: <b class="num">${activeBarbers()} de ${billing().max_barbers}</b> profissionais ativos. <a href="#assinatura">Trocar de plano</a></p>` : ''}
+      <form class="form nb-form" data-form="nbDados" novalidate>
+        <label class="field"><span>Nome completo *</span><input class="input" name="name" required maxlength="60" autocomplete="off" value="${esc(d.name || '')}"></label>
+        <div class="nb-fone"><label class="field"><span>DDI</span><select class="input" name="ddi" aria-label="Código do país">${NB_DDI.map(([c, f, p]) => `<option value="${c}" ${d.ddi === c ? 'selected' : ''}>${f} +${c}</option>`).join('')}</select></label>
+          <label class="field"><span>Celular *</span><input class="input" name="fone" type="tel" inputmode="tel" maxlength="20" placeholder="(11) 98765-4321" value="${esc(d.fone || '')}"></label></div>
+        <label class="field"><span>Apelido (opcional)</span><input class="input" name="apelido" maxlength="30" placeholder="Como ele é chamado na barbearia" value="${esc(d.apelido || '')}"></label>
+        <label class="field"><span>Aniversário (opcional)</span><input class="input" name="birth" type="date" value="${esc(d.birth || '')}"></label>
+        <label class="field"><span>E-mail *</span><input class="input" name="email" type="email" inputmode="email" maxlength="120" autocomplete="off" value="${esc(d.email || '')}" ${conta ? 'readonly' : ''}></label>
+        ${conta ? `<p class="section-note">${icon('check')} ${conta.ja ? 'Já tem login com este e-mail.' : 'O acesso já foi criado com este e-mail.'}</p>` : `<label class="field"><span>Senha (opcional)</span><input class="input" name="senha" type="password" minlength="6" maxlength="72" autocomplete="new-password" value="${esc(d.senha || '')}">
+          <small class="muted">Com senha, o acesso já fica pronto e ele entra com o e-mail e esta senha. Sem senha, você envia um convite no último passo e ele cria a dele.</small></label>`}
+        <label class="field"><span>Foto (opcional)</span><input class="input" name="photo" type="file" accept="image/*"></label>
+        <div class="nb-sws">
+          ${nbSw('gestor', d.gestor, 'Tornar gestor', 'Lança os resultados e confere o checklist de toda a equipe.')}
+          ${nbSw('lider', d.lider, 'Tornar líder', 'Vê a performance detalhada de toda a equipe e cumpre a rotina do líder.')}
+          ${nbSw('recep', d.recep, 'Recepcionista', 'Cuida da agenda, das comandas e do caixa. Não atende clientes na agenda.')}
+        </div>
+        <details class="nb-mais"><summary>Mais detalhes</summary><div class="grid-2">
+          <label class="field"><span>Função</span><input class="input" name="role" list="role-list" maxlength="60" placeholder="Ex.: Barbeiro, Aprendiz" value="${esc(d.role || '')}"></label>
+          <label class="field"><span>Início na equipe</span><input class="input" name="start" type="date" value="${esc(d.start || '')}"><small class="muted">Quem começa no meio do mês tem a nota proporcional aos dias trabalhados.</small></label>
+          ${unitsList().length ? `<label class="field"><span>Unidade</span><select class="input" name="unit"><option value="">Sem unidade</option>${unitsList().map(x => `<option ${d.unit === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>` : ''}
+        </div></details>${roleList()}
+        <p class="form-msg" data-msg></p>
+        <button class="btn btn-primary nb-go" type="submit">Próximo ${icon('right')}</button>
+      </form>`;
+  }
+  function nbServicos(n) {
+    const sv = n.servicos, man = n.modo === 'manual', sel = new Set(n.servs), c = comCfg();
+    const lista = sv === null ? '<p class="muted">Carregando os serviços…</p>' : !sv.length
+      ? `<div class="pm-note">${icon('help')}<span>Ainda não há serviços na agenda. Quando você cadastrar em Agenda › Configurar, ele faz todos.</span></div>`
+      : `<div class="nb-svs">${sv.map(s => { const on = !man || sel.has(s.id); return `<button type="button" class="nb-sv ${on ? 'on' : ''}" ${man ? `data-action="nbSv" data-id="${esc(s.id)}"` : 'disabled'} aria-pressed="${on}">
+          <span class="nb-sv-ic">${icon('scissors')}</span><span class="nb-sv-t"><b>${esc(s.nome)}</b><span class="num">${money2(Number(s.preco) || 0)}</span></span><span class="nb-ck">${on ? icon('check') : ''}</span></button>`; }).join('')}</div>`;
+    return `${nbTopo(n, 'Associar serviços')}
+      <div class="nb-seg" role="radiogroup" aria-label="Como associar"><button type="button" role="radio" aria-checked="${!man}" class="${man ? '' : 'on'}" data-action="nbModo" data-m="auto">${icon('bolt')} Automático</button><button type="button" role="radio" aria-checked="${man}" class="${man ? 'on' : ''}" data-action="nbModo" data-m="manual">${icon('gear')} Manual</button></div>
+      <div class="nb-info">${man ? `${icon('gear')}<p><b>Modo manual:</b> toque nos serviços que ${esc(nbPn(n.d.name))} faz. Os outros não aparecem para ele na agenda nem no app do cliente.</p>` : `${icon('bolt')}<p><b>Modo automático:</b> todos os serviços ficam com ele, inclusive os que você cadastrar depois. Para escolher um por um, use o modo manual.</p>`}</div>
+      ${lista}
+      <form class="form nb-form" data-form="nbServ" novalidate>
+        <label class="field nb-pct"><span>Comissão nos serviços (%)</span><input class="input num" name="pct" type="number" min="0" max="100" step="0.5" inputmode="decimal" placeholder="${c.pct > 0 ? 'Padrão da casa: ' + nf1.format(c.pct) + '%' : 'Ex.: 40'}" value="${n.pct != null ? esc(String(n.pct)) : ''}">
+          <small class="muted">Vazio = ${c.pct > 0 ? 'o padrão da casa' : 'sem comissão por enquanto'}. Os detalhes ficam em Comissões.</small></label>
+        <p class="form-msg" data-msg></p>
+        <button class="btn btn-primary nb-go" type="submit">Próximo ${icon('right')}</button>
+      </form>`;
+  }
+  function nbHorarios(n) {
+    const h = n.horarios;
+    return `${nbTopo(n, 'Horário de trabalho')}
+      <p class="section-note">Marque os dias que ${esc(nbPn(n.d.name))} trabalha. Use <b>+ Período</b> para o intervalo do almoço (ex.: 09:00 às 12:00 e 13:00 às 19:00).</p>
+      <form class="form nb-form" data-form="nbHor" novalidate><div class="nb-dias">
+        ${[0, 1, 2, 3, 4, 5, 6].map(dw => { const fx = h[dw] || [], on = fx.length > 0;
+          return `<div class="nb-dia ${on ? 'on' : ''}"><label class="check nb-dia-n"><input type="checkbox" name="d${dw}" ${on ? 'checked' : ''} data-action="nbDia" data-d="${dw}"><span>${AG_DIAS[dw]}${dw && dw < 6 ? '-feira' : ''}</span></label>
+            <div class="nb-fx">${on ? fx.map(([a, b], k) => `<div class="nb-per"><input class="input num" type="time" name="a${dw}_${k}" value="${esc(a)}" aria-label="${AG_DIAS[dw]}: início do período ${k + 1}"><span class="muted">até</span><input class="input num" type="time" name="b${dw}_${k}" value="${esc(b)}" aria-label="${AG_DIAS[dw]}: fim do período ${k + 1}">${k ? `<button type="button" class="icon-btn" data-action="nbPerDel" data-d="${dw}" data-k="${k}" aria-label="Tirar este período">${icon('x')}</button>` : ''}</div>`).join('')
+              + (fx.length < 3 ? `<button type="button" class="nb-add" data-action="nbPer" data-d="${dw}">+ Período</button>` : '') : '<span class="muted">Sem jornada</span>'}</div></div>`; }).join('')}
+      </div><p class="form-msg" data-msg></p>
+      <button class="btn btn-primary nb-go" type="submit">Salvar e continuar ${icon('right')}</button></form>`;
+  }
+  // Lê os horários da tela para o rascunho (antes de mudar um dia ou período).
+  function nbLerHor() {
+    const f = document.querySelector('form[data-form="nbHor"]'), n = ui.nb; if (!f || !n) return;
+    for (const dw of [0, 1, 2, 3, 4, 5, 6]) (n.horarios[dw] || []).forEach((p, k) => { const a = f.elements[`a${dw}_${k}`], b = f.elements[`b${dw}_${k}`]; if (a && b) n.horarios[dw][k] = [a.value, b.value]; });
+  }
+  const nbDiasTxt = h => { const on = [1, 2, 3, 4, 5, 6, 0].filter(dw => (h[dw] || []).length); return on.length ? on.map(dw => AG_DIAS[dw].slice(0, 3)).join(', ') : 'nenhum dia'; };
+  function nbAcesso(n) {
+    const b = barberById(n.id), d = n.d, nome = nbPn(d.name), fone = nbFone(d), lv = d.gestor ? 'Gestor' : d.lider ? 'Líder' : 'Profissional';
+    const inv = state.invites.find(i => i.barberId === n.id && !i.used), link = inv ? inviteLink(inv.code) : '';
+    const msgConv = `Olá, ${d.apelido || nome}! Você foi convidado para a equipe da ${state.company.name} no Gestão Barber IA. Faça seu cadastro por este link: ${link}`;
+    const msgAcesso = `Olá, ${d.apelido || nome}! Seu acesso à equipe da ${state.company.name} no Gestão Barber IA está pronto. Entre em ${siteBase()}/?marca=${MARCA} com o e-mail ${d.email} e a senha que combinamos.${n.conta && n.conta.confirmar ? ' Antes, confirme o e-mail pelo link que chegou na sua caixa de entrada.' : ''}`;
+    const wa = t => `https://wa.me/${fone}?text=${encodeURIComponent(t)}`;
+    const resumo = [['Nível de acesso', lv + (d.recep ? ' · Recepcionista' : '')], ...(nbPassos(n).includes('servicos') ? [['Serviços', n.modo === 'manual' ? `${n.servs.length} escolhido${n.servs.length === 1 ? '' : 's'}` : 'Todos (automático)'], ['Dias de trabalho', nbDiasTxt(n.horarios)]] : []), ['Celular', fone ? '+' + fone : '—']];
+    return `${nbTopo(n, n.conta && n.conta.ja ? 'Resumo' : 'Acesso ao app')}
+      <div class="nb-ok">${b ? avatar(b, 56) : ''}<div><b>${esc(d.name || '')}</b><small class="muted">${esc(d.email || '')}</small></div></div>
+      <dl class="nb-res">${resumo.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+      ${n.conta && n.conta.ja ? `<div class="nb-info ok">${icon('check')}<p>${n.conta.ja === 'ativo' ? `<b>${esc(nome)} já tem acesso ao app</b> com o e-mail ${esc(d.email)}.` : `<b>${esc(nome)} já criou a conta</b> e aguarda a sua aprovação no topo de Adicionar profissional.`}</p></div>`
+      : n.conta ? `<div class="nb-info ok">${icon('check')}<p><b>Acesso pronto.</b> ${esc(nome)} entra com o e-mail <b>${esc(d.email)}</b> e a senha que você definiu.${n.conta.confirmar ? ' Antes do primeiro acesso, ele confirma o e-mail pelo link que chegou na caixa de entrada.' : ''}</p></div>
+        <div class="btn-row">${fone ? `<a class="btn" target="_blank" rel="noopener" href="${wa(msgAcesso)}">${icon('chat')} Avisar pelo WhatsApp</a>` : ''}</div>`
+      : Cloud.enabled || inv ? `<div class="nb-info">${icon('link')}<p>Envie o convite para ${esc(nome)}. Ele cria a senha pelo link e você aprova em <b>Aguardando aprovação</b>.</p></div>
+        ${inv ? `<div class="invite-link" id="inv-${esc(n.id)}">${esc(link)}</div>
+        <div class="btn-row">${fone ? `<a class="btn btn-primary" target="_blank" rel="noopener" href="${wa(msgConv)}">${icon('chat')} Enviar pelo WhatsApp</a>` : ''}
+          <button class="btn" data-action="copyInvite" data-id="${esc(n.id)}">${icon('copy')} Copiar link</button>
+          ${d.email ? `<a class="btn" href="mailto:${esc(d.email)}?subject=${encodeURIComponent('Convite: ' + state.company.name)}&body=${encodeURIComponent(msgConv)}">${icon('mail')} E-mail</a>` : ''}</div>` : ''}`
+      : '<p class="section-note">No modo demonstração o convite não é enviado.</p>'}
+      <div class="nb-fim"><button class="btn btn-primary nb-go" data-action="nbFim">${icon('check')} Concluir</button><button class="btn" data-action="nbOutro">${icon('plus')} Cadastrar outro</button></div>`;
+  }
+  function nbTela() {
+    const n = ui.nb;
+    return `<div class="nb-wrap">${n.passo === 'servicos' ? nbServicos(n) : n.passo === 'horarios' ? nbHorarios(n) : n.passo === 'acesso' ? nbAcesso(n) : nbDados(n)}</div>`;
+  }
+  const nbIr = dir => { const n = ui.nb, ps = nbPassos(n), i = ps.indexOf(n.passo); n.passo = ps[Math.max(0, Math.min(ps.length - 1, i + dir))]; render(); window.scrollTo(0, 0); };
+
   function pageBarbeiros() {
+    if (ui.nb) return nbTela();
     const pending = state.users.filter(u => u.role === 'barbeiro' && u.status === 'pendente');
     const pendingHtml = pending.length ? `<section class="section"><h2 class="section-title">Aguardando aprovação</h2><ul class="list">
       ${pending.map(u => { const b = barberById(u.barberId); return `<li class="list-row">${avatar(b || u, 44)}
@@ -3957,7 +4085,7 @@ ${rows.length ? '' : emptyBarbers()}
       const msg = `Olá, ${b.name}! Você foi convidado para a equipe da ${state.company.name} no Gestão Barber IA. Faça seu cadastro por este link: ${link}`;
       return `<li class="list-row" style="${b.active === false ? 'opacity:.6' : ''}">
         ${avatar(b, 48)}
-        <div class="grow"><b>${esc(b.name)}</b>${status} ${b.active === false ? '<span class="chip chip-soft">inativo</span>' : ''}${u ? `<div class="muted" style="font-size:.88rem">${esc(u.email)}</div>` : ''}
+        <div class="grow"><b>${esc(b.name)}</b>${b.apelido ? ` <span class="muted">(${esc(b.apelido)})</span>` : ''}${status} ${b.active === false ? '<span class="chip chip-soft">inativo</span>' : ''}${u ? `<div class="muted" style="font-size:.88rem">${esc(u.email)}</div>` : ''}
           <div class="acc-edit">
             <label class="field"><span>Nome</span><input class="input" name="name" value="${esc(b.name)}" maxlength="60" data-change="barberName" data-id="${esc(b.id)}" aria-label="Nome de ${esc(b.name)}"></label>
             <label class="field"><span>Função</span><input class="input" name="role" list="role-list" value="${esc(b.role || '')}" placeholder="Ex.: Barbeiro" maxlength="60" data-change="barberRole" data-id="${esc(b.id)}"></label>
@@ -3967,6 +4095,7 @@ ${rows.length ? '' : emptyBarbers()}
             <label class="field"><span>Nível de acesso</span><select class="input" data-change="barberAccess" data-id="${esc(b.id)}">${ACCESS.map(([k, l]) => `<option value="${k}" ${accessOf(b.id) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
           </div>${accessOf(b.id) === 'lider' ? leaderExtrasBox(b) : ''}</div>
         <div class="btn-row">
+          <button class="btn btn-sm" data-action="nbEditar" data-id="${esc(b.id)}">${icon('edit')} Editar em passos</button>
           ${!u ? `<button class="btn btn-sm btn-primary" data-action="invite" data-id="${esc(b.id)}">${icon('link')} ${inv ? 'Ver convite' : 'Convidar'}</button>` : ''}
           ${u && u.status === 'ativo' ? `<button class="btn btn-sm" data-action="resetPass" data-id="${esc(u.id)}">${icon('lock')} ${Cloud.enabled ? 'Enviar redefinição de senha' : 'Nova senha'}</button>` : ''}
           <label class="btn btn-sm" style="cursor:pointer">${icon('camera')} Foto<input type="file" accept="image/*" hidden data-change="barberPhoto" data-id="${esc(b.id)}"></label>
@@ -3987,21 +4116,10 @@ ${rows.length ? '' : emptyBarbers()}
     }).join('');
 
     return `${pendingHtml}
-      <section class="section card">
-        <h2 class="section-title">Adicionar profissional ${tip('access_lv')}</h2>
-        ${billing() && billing().max_barbers ? `<p class="section-note">Seu plano: <b class="num">${activeBarbers()} de ${billing().max_barbers}</b> barbeiros ativos. <a href="#assinatura">Trocar de plano</a></p>` : ''}
-        <form class="form" data-form="addBarber" novalidate>
-          <div class="grid-2"><label class="field"><span>Nome *</span><input class="input" id="nb-name" name="name" required></label>
-          <label class="field"><span>Foto</span><input class="input" id="nb-photo" name="photo" type="file" accept="image/*"></label>
-          <label class="field"><span>Função</span><input class="input" id="nb-role" name="role" list="role-list" placeholder="Ex.: Barbeiro, Barbeiro líder, Recepcionista" maxlength="60"></label>
-          <label class="field"><span>Data de nascimento</span><input class="input" id="nb-birth" name="birth" type="date"></label>
-          <label class="field"><span>Data de início na equipe</span><input class="input" id="nb-start" name="start" type="date" value="${iso(new Date())}"><small class="muted">Quem começa no meio do mês tem a nota proporcional aos dias trabalhados.</small></label>
-          <label class="field"><span>Nível de acesso</span><select class="input" id="nb-access" name="access">${ACCESS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label></div>
-          <ul class="acc-help">${ACCESS.map(([, l, d]) => `<li><b>${l}:</b> ${d}</li>`).join('')}</ul>
-          ${roleList()}
-          <p class="form-msg" data-msg></p>
-          <div><button class="btn btn-primary" type="submit">${icon('plus')} Adicionar</button></div>
-        </form>
+      <section class="section card nb-cta">
+        <div><h2 class="section-title">Adicionar profissional ${tip('access_lv')}</h2>
+        <p class="section-note">Passo a passo: dados, serviços, horários de trabalho e acesso ao app.${billing() && billing().max_barbers ? ` Seu plano: <b class="num">${activeBarbers()} de ${billing().max_barbers}</b> ativos.` : ''}</p></div>
+        <button class="btn btn-primary" data-action="nbAbrir">${icon('plus')} Adicionar profissional</button>
       </section>
       ${ui.lastReset ? `<div class="card card-glow"><b>Senha provisória de ${esc(ui.lastReset.name)}:</b> <span class="invite-link" style="display:inline-block">${esc(ui.lastReset.pass)}</span><p class="section-note">Passe essa senha para o barbeiro. Ele pode trocá-la em Meu cadastro.</p></div>` : ''}
       <section class="section"><h2 class="section-title">Equipe (${state.barbers.length})</h2>
@@ -10046,6 +10164,20 @@ Content-Type: application/json</pre>
     tvFull() { const d = document.documentElement; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else if (d.requestFullscreen) d.requestFullscreen().catch(() => toast('Este aparelho não permite tela cheia.')); else toast('Este aparelho não permite tela cheia.'); },
     tvGo(el) { ui.tvIndex = Number(el.dataset.i); renderTV(); },
     exitTV() { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); location.hash = 'inicio'; },
+    nbAbrir() { if (!isGestor(currentUser())) return; nbAbrir(); render(); window.scrollTo(0, 0); },
+    nbEditar(el) { if (!isGestor(currentUser()) || !barberById(el.dataset.id)) return; nbAbrir(el.dataset.id); render(); window.scrollTo(0, 0); },
+    nbVoltar() { if (!ui.nb) return; if (ui.nb.passo === 'dados') { ui.nb = null; render(); } else { if (ui.nb.passo === 'horarios') nbLerHor(); nbIr(-1); } },
+    nbModo(el) { if (!ui.nb) return; ui.nb.modo = el.dataset.m === 'manual' ? 'manual' : 'auto'; if (ui.nb.modo === 'manual' && !ui.nb.servs.length) ui.nb.servs = (ui.nb.servicos || []).map(s => s.id); render(); },
+    nbSv(el) { const n = ui.nb; if (!n) return; const id = el.dataset.id; n.servs = n.servs.includes(id) ? n.servs.filter(x => x !== id) : [...n.servs, id]; render(); },
+    nbDia(el) { const n = ui.nb; if (!n) return; nbLerHor(); const dw = +el.dataset.d, oc = GB.ocupCfgOf(state); n.horarios[dw] = (n.horarios[dw] || []).length ? [] : [[oc.open || '09:00', oc.close || '19:00']]; render(); },
+    // Primeiro + Período divide o dia no almoço (09:00-12:00 e 13:00-19:00); os seguintes começam 1 h depois do último.
+    nbPer(el) { const n = ui.nb; if (!n) return; nbLerHor(); const dw = +el.dataset.d, fx = n.horarios[dw] || [];
+      if (fx.length === 1 && fx[0][0] < '12:00' && fx[0][1] > '13:00') fx.splice(0, 1, [fx[0][0], '12:00'], ['13:00', fx[0][1]]);
+      else { const fim = (fx[fx.length - 1] || [])[1] || '12:00', m = Math.min(1380, hmMin(fim) + 60); fx.push([agHm(m), agHm(Math.min(1439, m + 180))]); }
+      n.horarios[dw] = fx; render(); },
+    nbPerDel(el) { const n = ui.nb; if (!n) return; nbLerHor(); const dw = +el.dataset.d; n.horarios[dw] = (n.horarios[dw] || []).filter((_, k) => k !== +el.dataset.k); render(); },
+    nbFim() { const n = ui.nb; ui.nb = null; if (n) toast(n.conta && n.conta.ja || n.editar ? `Dados de ${nbPn(n.d.name)} salvos.` : `${nbPn(n.d.name)} está na equipe.`); render(); window.scrollTo(0, 0); },
+    nbOutro() { nbAbrir(); render(); window.scrollTo(0, 0); },
     approve(el) { const u = state.users.find(x => x.id === el.dataset.id); if (u) { u.status = 'ativo'; save(); toast(`${U(u.name)} agora tem acesso.`); render(); } },
     reject(el) { const u = state.users.find(x => x.id === el.dataset.id); if (u) { u.status = 'recusado'; save(); toast('Cadastro recusado.'); render(); } },
     invite(el) {
@@ -11281,21 +11413,77 @@ Content-Type: application/json</pre>
       toast('Senha alterada.');
       if (await loadCloud() && location.hash !== '#inicio') location.hash = 'inicio'; else render();
     },
-    async addBarber(f) {
-      const name = val(f, 'name');
-      if (!name) return setMsg(f, 'Digite o nome do profissional.');
-      let photo = null;
-      const file = f.elements.photo.files[0];
+    async nbDados(f) {
+      const n = ui.nb; if (!n || !isGestor(currentUser())) return;
+      const E = f.elements, d = n.d, txt = k => (E[k] ? String(E[k].value || '') : '').replace(/\s+/g, ' ').trim();
+      const name = txt('name').slice(0, 60), ddi = NB_DDI.some(([c]) => c === E.ddi.value) ? E.ddi.value : '55', fone = txt('fone').replace(/\D/g, '');
+      const email = n.conta ? d.email : txt('email').toLowerCase(), senha = E.senha ? String(E.senha.value || '') : '';
+      if (name.length < 2) return setMsg(f, 'Digite o nome completo.');
+      if (ddi === '55' ? !/^\d{10,11}$/.test(fone) : !/^\d{6,15}$/.test(fone)) return setMsg(f, ddi === '55' ? 'Digite o celular com DDD (ex.: 11 98765-4321).' : 'Digite o celular.');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return setMsg(f, 'Digite um e-mail válido.');
+      if (senha && senha.length < 6) return setMsg(f, 'A senha precisa de pelo menos 6 caracteres (ou deixe em branco para enviar convite).');
+      const outro = state.barbers.find(b => b.id !== n.id && b.email && String(b.email).toLowerCase() === email);
+      if (outro) return setMsg(f, `Este e-mail já está no cadastro de ${outro.name}.`);
       const lim = billing() && billing().max_barbers;
-      if (lim && activeBarbers() >= lim) return setMsg(f, `Seu plano permite até ${lim} barbeiros ativos. Troque de plano em Assinatura para cadastrar mais.`);
+      if (!n.id && lim && activeBarbers() >= lim) return setMsg(f, `Seu plano permite até ${lim} profissionais ativos. Troque de plano em Assinatura para cadastrar mais.`);
+      const gestor = !!E.gestor.checked, lider = !gestor && !!E.lider.checked, recep = !!E.recep.checked, roleTx = txt('role').slice(0, 60);
+      const role = recep ? (/recep/i.test(roleTx) ? roleTx : 'Recepcionista') : (roleTx && !/recep/i.test(roleTx) ? roleTx : B().role);
+      Object.assign(d, { name, ddi, fone: txt('fone'), apelido: txt('apelido').slice(0, 30), birth: E.birth.value, email, senha, gestor, lider, recep, role: roleTx, start: E.start.value, unit: E.unit ? E.unit.value : '' });
+      setMsg(f, 'Salvando…', true);
+      let photo = null; const file = E.photo.files[0];
       if (file) { try { photo = await storeImage(await readImage(file, 640), 'foto'); } catch (e) { return setMsg(f, e.message); } }
-      const id = uid('b_'), access = val(f, 'access');
-      state.barbers.push({ id, name, photo, active: true, role: val(f, 'role') || B().role, instagram: '' });
-      const birth = val(f, 'birth'); if (/^\d{4}-\d{2}-\d{2}$/.test(birth)) state.births = { ...(state.births || {}), [id]: birth };
-      const start = val(f, 'start'); if (/^\d{4}-\d{2}-\d{2}$/.test(start)) state.starts = { ...(state.starts || {}), [id]: start };
-      if (access === 'lider' || access === 'gestor') { const o = org(); o.access[id] = access; }
+      let b = n.id && barberById(n.id);
+      if (!b) { b = { id: uid('b_'), name, photo: null, active: true, role, instagram: '' }; state.barbers.push(b); n.id = b.id; }
+      Object.assign(b, { name, role, apelido: d.apelido, fone: nbFone(d), email }); if (photo) b.photo = photo;
+      if (unitsList().length) b.unit = d.unit || null;
+      const id = b.id;
+      state.births = { ...(state.births || {}) }; if (/^\d{4}-\d{2}-\d{2}$/.test(d.birth)) state.births[id] = d.birth; else delete state.births[id];
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d.start)) state.starts = { ...(state.starts || {}), [id]: d.start };
+      const o = org(); if (gestor) o.access[id] = 'gestor'; else if (lider) o.access[id] = 'lider'; else delete o.access[id];
+      if (!n.conta && !state.invites.find(i => i.barberId === id && !i.used)) state.invites.push({ code: hash(id + Date.now() + Math.random()).slice(0, 10), barberId: id, createdAt: iso(new Date()), used: false });
       save();
-      toast(`${U(name)} adicionado. Agora envie o convite.`); render();
+      if (Cloud.enabled) {
+        try { await Cloud.saveNow(state); } catch (e) { return setMsg(f, Cloud.message ? Cloud.message(e) : String(e)); }
+        if (senha && !n.conta) {
+          const inv = state.invites.find(i => i.barberId === id && !i.used);
+          try { n.conta = await Cloud.criarAcesso({ email, senha, code: inv.code, name, phone: nbFone(d), barberId: id }); d.senha = ''; inv.used = true; save(); }
+          catch (e) {
+            const m = String((e && e.message) || e);
+            return setMsg(f, m === 'email_existe' || /already registered|already been registered/i.test(m) ? 'Este e-mail já tem uma conta no sistema. Use outro e-mail ou deixe a senha em branco para enviar um convite.'
+              : /rate limit|seconds/i.test(m) ? 'Muitos cadastros seguidos. Espere 1 minuto e toque em Próximo de novo.' : (Cloud.message ? Cloud.message(e) : m));
+          }
+        }
+      }
+      nbIr(1);
+    },
+    nbServ(f) {
+      const n = ui.nb; if (!n || !isGestor(currentUser())) return;
+      const v = String(f.elements.pct.value || '').replace(',', '.').trim(), pct = v === '' ? null : Number(v);
+      if (pct !== null && !(pct >= 0 && pct <= 100)) return setMsg(f, 'A comissão vai de 0 a 100%.');
+      if (n.modo === 'manual' && (n.servicos || []).length && !n.servs.length) return setMsg(f, 'Escolha pelo menos 1 serviço, ou use o modo automático.');
+      n.pct = pct;
+      const c = { ...(state.comCfg || {}) }; c.pctBy = { ...(c.pctBy || {}) };
+      if (pct > 0) c.pctBy[n.id] = pct; else delete c.pctBy[n.id];
+      state.comCfg = c; save(); nbIr(1);
+    },
+    async nbHor(f) {
+      const n = ui.nb; if (!n || !isGestor(currentUser())) return;
+      nbLerHor();
+      const horarios = {};
+      for (const dw of [0, 1, 2, 3, 4, 5, 6]) {
+        const fx = (n.horarios[dw] || []).map(([a, b]) => [String(a || '').slice(0, 5), String(b || '').slice(0, 5)]).sort((x, y) => (x[0] < y[0] ? -1 : 1));
+        for (let k = 0; k < fx.length; k++) {
+          if (!/^\d{2}:\d{2}$/.test(fx[k][0]) || !/^\d{2}:\d{2}$/.test(fx[k][1]) || fx[k][0] >= fx[k][1]) return setMsg(f, `Confira o horário de ${AG_DIAS[dw]}: o início tem que ser antes do fim.`);
+          if (k && fx[k][0] < fx[k - 1][1]) return setMsg(f, `Os períodos de ${AG_DIAS[dw]} estão se sobrepondo.`);
+        }
+        horarios[dw] = fx;
+      }
+      if (!Object.values(horarios).some(x => x.length)) return setMsg(f, 'Marque pelo menos 1 dia de trabalho.');
+      setMsg(f, 'Salvando…', true);
+      try { await AG().profSave({ barber_id: n.id, ativo: true, online: true, horarios, servicos: n.modo === 'manual' ? n.servs.slice() : [] }); }
+      catch (e) { return setMsg(f, Cloud.message ? Cloud.message(e) : String(e)); }
+      if (ui.ag) { ui.ag.base = null; ui.ag.diaCarregado = null; }
+      nbIr(1);
     },
     terms(f) {
       if (!isGestor(currentUser())) return;
@@ -12222,6 +12410,7 @@ Content-Type: application/json</pre>
       else { const f = k.slice(2); x.fields = el.checked ? [...new Set([...x.fields, f])] : x.fields.filter(v => v !== f); }
       ui.lxOpen = id; save(); toast('Acesso do líder atualizado.'); render();
     },
+    nbTgl(el) { const f = el.form; if (!f || !el.checked) return; if (el.name === 'gestor' && f.elements.lider) f.elements.lider.checked = false; if (el.name === 'lider' && f.elements.gestor) f.elements.gestor.checked = false; },
     barberAccess(el) {
       if (!isGestor(currentUser())) return;
       const o = org(), v = el.value, b = barberById(el.dataset.id);
