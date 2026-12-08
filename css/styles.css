@@ -3964,3 +3964,28 @@ body:has(.cmd-foot) .fab, body:has(.ag-hor) .fab, body:has(.nb-wrap) .fab { disp
 .nb-alm-t svg, .nb-add svg { width: 15px; height: 15px; }
 .nb-add { display: inline-flex; align-items: center; gap: 6px; }
 @media (max-width: 420px) { .nb-docs2 { grid-template-columns: 1fr; } .nb-alm-t { flex: 1 1 100%; justify-content: flex-end; } }
+
+/* Equipe: cadastro incompleto, folgas e férias, saída; vales */
+.eq-inc { margin-bottom: 10px; }
+.eq-falta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 8px 0; padding: 8px 10px; border-radius: 10px; background: rgba(242, 193, 78, .1); color: var(--fg); font-size: .92rem; }
+.eq-falta > svg { width: 16px; height: 16px; color: var(--gold); }
+.eq-falta > span { flex: 1 1 auto; }
+.eq-pan { flex: 1 1 100%; margin-top: 10px; padding: 14px; border: 1px solid var(--line-accent); border-radius: var(--radius-sm); background: var(--surface); }
+.eq-pan-saida { border-color: rgba(255, 107, 107, .4); }
+.eq-pan-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.eq-pan-h b { display: inline-flex; align-items: center; gap: 8px; }
+.eq-pan-h svg { width: 18px; height: 18px; }
+.eq-pend { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.eq-pend li { display: flex; gap: 10px; align-items: flex-start; line-height: 1.4; }
+.eq-pend li > svg { flex: 0 0 auto; width: 18px; height: 18px; color: var(--muted); margin-top: 2px; }
+.eq-fut { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: .9rem; }
+.vl-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.vl-list li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.vl-list li > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.vl-list .neg, .com-row small.neg { color: var(--danger); }
+.vl-tot { margin: 10px 0 0; text-align: right; }
+.com-pagar { color: var(--fg) !important; }
+.com-pagar b { color: var(--money); }
+.nb-pix { grid-template-columns: 150px minmax(0, 1fr); }
+@media (max-width: 420px) { .nb-pix { grid-template-columns: 1fr; } }
+.eq-pan .eq-pend b, .eq-pan p b, .eq-falta b { display: inline; }

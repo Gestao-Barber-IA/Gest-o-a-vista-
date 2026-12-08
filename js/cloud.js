@@ -309,6 +309,8 @@
   // Documentos e endereço do profissional: tabela barber_docs e pasta privada "documentos" (só o dono grava; o profissional lê os dele).
   Cloud.docs = {
     get: async bid => RES(await c.from('barber_docs').select('*').eq('barber_id', bid).maybeSingle()),
+    // Lista leve (dono): quem já tem CPF/endereço e a chave Pix de cada um (cadastro incompleto e pagamento da comissão).
+    lista: async () => RES(await c.from('barber_docs').select('barber_id, cpf, cep, pix_tipo, pix_chave, banco').eq('company_id', Cloud.companyId)) || [],
     save: async row => RES(await c.from('barber_docs').upsert({ ...row, company_id: Cloud.companyId, atualizado: new Date().toISOString() })),
     enviar: async (bid, lado, file) => {
       let blob = file, ext = 'pdf';
@@ -320,6 +322,13 @@
     url: async path => { const { data, error } = await c.storage.from('documentos').createSignedUrl(path, 300); if (error) throw error; return data.signedUrl; },
     apagar: async path => { try { await c.storage.from('documentos').remove([path]); } catch (e) { /* segue */ } },
   };
+  // Vales (adiantamentos) descontados da comissão; podem sair do caixa. Agendamentos futuros de um profissional (folga, férias, saída).
+  Cloud.vales = {
+    lista: async (ini, fim) => RES(await c.from('vales').select('*').eq('company_id', Cloud.companyId).gte('data', ini).lte('data', fim).order('data')) || [],
+    lancar: async p => RPC('vale_lancar', { p }),
+    excluir: async id => RPC('vale_excluir', { p_id: id }),
+  };
+  Cloud.eq = { futuros: async (bid, ini, fim) => (await RPC('eq_futuros', { p_barber: bid, p_ini: ini, p_fim: fim })) || { n: 0, itens: [] } };
   // Comissão pelas comandas: comandas finalizadas do período (dono e nível Gestor: todas; profissional: só as dele).
   Cloud.cm = { comandas: async (ini, fim, bid) => (await RPC('cm_comandas', { p_ini: ini, p_fim: fim, p_barber: bid || null })) || {} };
   // Fluxo de caixa e estoque (dono, nível Gestor e recepção): tudo pelas funções cx_* / est_* do banco.
@@ -388,7 +397,7 @@
       out.tables[t] = map;
     }
     const co = s.company;
-    out.company = JSON.stringify({ name: co.name, cnpj: co.cnpj || '', phone: co.phone || '', email: co.email || '', logo: co.logo || null, settings: { weights: s.weights, goals: s.goals, hidden: s.hidden, org: s.org || null, pop: s.popCfg || null, reveal: s.reveal || null, ocup: s.ocupCfg || null, pops: s.pops || null, precos: Array.isArray(s.precos) && s.precos.length ? s.precos : null, bonusTypes: Array.isArray(s.bonusTypes) && s.bonusTypes.length ? s.bonusTypes : null, bonusTypesAt: s.bonusTypesAt || null, terms: s.terms && s.terms.text ? s.terms : null, brand: s.brand || null, theme: s.theme || null, houseGoals: s.houseGoals || null, houseGoalsM: s.houseGoalsM || null, fcNum: s.fcNum && Object.keys(s.fcNum).length ? s.fcNum : null, music: s.podiumMusic || null, births: s.births || null, starts: s.starts || null, demoKit: s.demoKit || null, com: s.comCfg || null, dreams: s.dreams || null, units: s.units || null, prize: s.prize || null, planos: s.planCatalog || null, customInds: Array.isArray(s.customInds) && s.customInds.length ? s.customInds : null, indMode: s.indMode && (s.indMode.serv === 'valor' || s.indMode.prod === 'valor' || s.indMode.extra === 'valor') ? s.indMode : null, extraInit: s.extraInit || null, retInit: s.retInit || null, extraTrad: Array.isArray(s.extraTrad) && s.extraTrad.length ? s.extraTrad : null, extraCombo: s.extraCombo && Object.keys(s.extraCombo).length ? s.extraCombo : null, notices: s.notices || null, logoColors: s.logoColors === false ? false : null } });
+    out.company = JSON.stringify({ name: co.name, cnpj: co.cnpj || '', phone: co.phone || '', email: co.email || '', logo: co.logo || null, settings: { weights: s.weights, goals: s.goals, hidden: s.hidden, org: s.org || null, pop: s.popCfg || null, reveal: s.reveal || null, ocup: s.ocupCfg || null, pops: s.pops || null, precos: Array.isArray(s.precos) && s.precos.length ? s.precos : null, bonusTypes: Array.isArray(s.bonusTypes) && s.bonusTypes.length ? s.bonusTypes : null, bonusTypesAt: s.bonusTypesAt || null, terms: s.terms && s.terms.text ? s.terms : null, brand: s.brand || null, theme: s.theme || null, houseGoals: s.houseGoals || null, houseGoalsM: s.houseGoalsM || null, fcNum: s.fcNum && Object.keys(s.fcNum).length ? s.fcNum : null, music: s.podiumMusic || null, births: s.births || null, saidas: s.saidas && Object.keys(s.saidas).length ? s.saidas : null, starts: s.starts || null, demoKit: s.demoKit || null, com: s.comCfg || null, dreams: s.dreams || null, units: s.units || null, prize: s.prize || null, planos: s.planCatalog || null, customInds: Array.isArray(s.customInds) && s.customInds.length ? s.customInds : null, indMode: s.indMode && (s.indMode.serv === 'valor' || s.indMode.prod === 'valor' || s.indMode.extra === 'valor') ? s.indMode : null, extraInit: s.extraInit || null, retInit: s.retInit || null, extraTrad: Array.isArray(s.extraTrad) && s.extraTrad.length ? s.extraTrad : null, extraCombo: s.extraCombo && Object.keys(s.extraCombo).length ? s.extraCombo : null, notices: s.notices || null, logoColors: s.logoColors === false ? false : null } });
     for (const u of s.users) out.users[u.id] = JSON.stringify({ name: u.name, phone: u.phone || '', status: u.status });
     return out;
   }
@@ -476,6 +485,7 @@
       fcNum: st.fcNum || null,
       podiumMusic: st.music || null,
       births: st.births || null,
+      saidas: st.saidas || null,
       starts: st.starts || null,
       comCfg: st.com || null,
       demoKit: st.demoKit || null,

@@ -575,7 +575,7 @@
   function renderAuth(mode, code) {
     document.body.classList.remove('has-nav');
     applyBrand(DB.pref.get('brand', '') || 'barber');
-    if (!DB.pref.get('brand', '') && !['aprovacao', 'convite', 'novaSenha', 'recusado', 'semEmpresa', 'confirmar', 'enviado', 'pendente'].includes(mode)) { root.innerHTML = brandChooser(); return; }
+    if (!DB.pref.get('brand', '') && !['aprovacao', 'convite', 'novaSenha', 'recusado', 'desligado', 'semEmpresa', 'confirmar', 'enviado', 'pendente'].includes(mode)) { root.innerHTML = brandChooser(); return; }
     let inner = '';
     if (mode === 'convite' && Cloud.enabled && (!ui.inviteInfo || ui.inviteInfo.code !== code)) {
       root.innerHTML = authShell(`<div class="empty" style="padding:10px 0">${icon('clock')}<h2>Abrindo convite…</h2></div>`);
@@ -623,6 +623,10 @@
       clearInterval(ui.blockPoll);
       ui.blockPoll = setInterval(() => { if (!document.hidden && ui.authMode === 'bloqueado') ACTIONS.recheckAccess(null, null, true); }, 30000);
       return;
+    } else if (mode === 'desligado') {
+      inner = `<div class="empty" style="padding:10px 0">${icon('lock')}<h2>Acesso encerrado</h2>
+        <p>Seu acesso à equipe desta barbearia foi encerrado. Se voltou para a equipe, fale com o gestor para reativar.</p>
+        <button class="btn" data-action="logout">${icon('logout')} Sair</button></div>`;
     } else if (mode === 'recusado' || mode === 'semPerfil') {
       inner = `<div class="empty" style="padding:10px 0">${icon('lock')}<h2>${mode === 'recusado' ? 'Acesso não aprovado' : 'Conta sem barbearia'}</h2>
         <p>${mode === 'recusado' ? 'O gestor não aprovou este cadastro. Fale com a barbearia para receber um novo convite.' : 'Este login não está ligado a nenhuma barbearia. Peça um convite ao gestor ou crie a conta da sua barbearia.'}</p>
@@ -1486,7 +1490,10 @@
       'Horários: marque os dias de trabalho, a entrada e a saída, e toque em Horário de almoço para tirar o intervalo da agenda. Recepcionista pula Serviços e Horários.',
       'Acesso: se você criou uma senha no primeiro passo, o acesso já está pronto. Sem senha, envie o convite pelo WhatsApp dele, por e-mail ou copie o link; quando ele criar a senha, toque em Aprovar em Aguardando aprovação.',
       'Para mudar algo depois, toque em Editar em passos na Equipe.',
-    ], tips: ['Com a data de nascimento, o card de aniversário fica pronto sozinho em Relatórios mensais.', 'Foto de rosto, de frente e com boa luz deixa os cards e a TV muito mais bonitos.', 'Quem saiu da equipe pode ser desligado: some do ranking, mas o histórico continua.'] },
+      'Cadastro incompleto: o aviso na Equipe mostra o que falta (celular, e-mail, CPF, endereço). Toque em Completar cadastro.',
+      'Folgas e férias: escolha o período e ele fica bloqueado na agenda e no app do cliente. Se já tiver cliente marcado, o sistema avisa antes.',
+      'Saída da equipe: mostra o que fica pendente (clientes marcados, comissão e vales), encerra o acesso ao app e guarda o histórico. Reativar devolve o acesso.',
+    ], tips: ['Vales: lance em Comissões (ou no Caixa, categoria Vale de profissional). Saem do total a pagar no fechamento, e a chave Pix do profissional aparece com o botão Copiar Pix.', 'Com a data de nascimento, o card de aniversário fica pronto sozinho em Relatórios mensais.', 'Foto de rosto, de frente e com boa luz deixa os cards e a TV muito mais bonitos.', 'Quem saiu da equipe pode ser desligado: some do ranking, mas o histórico continua.'] },
     performance: { t: 'Performance', ic: 'chart', steps: [
       'Para o gestor, é a Performance da empresa: faturamento do mês, quanto falta para a meta e quanto precisa vender por dia.',
       'Em Metas da empresa, defina as metas do mês (faturamento, clientes, ticket…). A barra mostra o progresso e, ao bater a meta, aparece o card de conquista.',
@@ -1767,7 +1774,7 @@
   function pageComissoes() {
     if (!ui.discData) fbLoad('discData', DISC.list); // penalidades da Fiscalização entram no cálculo
     const c = comCfg(), months = monthsUntil(curYm()).slice().reverse(), ym = months.includes(ui.comYm) ? ui.comYm : months[0];
-    const cmd = cmLoad(ym);
+    const cmd = cmLoad(ym); valesLoad(ym); eqDocsLoad();
     if (!ui.cmCat) { ui.cmCat = { carregando: true }; Promise.all([AG().servicos().catch(() => []), AG().prods().catch(() => [])]).then(([sv, pr]) => { ui.cmCat = { sv: sv || [], pr: pr || [] }; render(); }); }
     const act = state.barbers.filter(b => b.active !== false);
     const lines = act.map(b => ({ b, r: comFor(ym, b.id) })).filter(x => x.r).sort((a, b) => b.r.total - a.r.total);
@@ -1810,12 +1817,14 @@
           <span class="num" data-l="Comissão">${money2(r.base)}<small>${nf1.format(r.pct)}%</small></span>
           <span class="num" data-l="Planos e produtos">${money2(r.vPl + r.vPr)}<small>${r.planos} planos · ${r.prod} produtos</small></span>
           <span class="num" data-l="Prêmios e descontos">${money2(r.bTot)}${r.bonus.length ? `<small>${r.bonus.map(([l, v]) => `<span class="${v < 0 ? 'neg' : ''}">${esc(l)}${v < 0 ? ' −' + money2(-v) : ''}</span>`).join(' · ')}</small>` : ''}</span>
-          <span class="num com-tot" data-l="Total">${money2(r.total)}${r.porCmd ? `<button type="button" class="link-btn cm-exb" data-action="cmExtrato" data-b="${esc(b.id)}">${ui.cmEx === b.id ? 'Fechar extrato' : 'Extrato'}</button>` : ''}</span></div>
+          <span class="num com-tot" data-l="Total">${money2(r.total)}${(() => { const vl = valesSoma(ym, b.id), d = ui.eqDocs && ui.eqDocs.m[b.id];
+            return (vl ? `<small class="neg">Vales −${money2(vl)}</small><small class="com-pagar">A pagar <b>${money2(Math.max(0, r.total - vl))}</b></small>` : '')
+              + (d && d.pix_chave ? `<button type="button" class="link-btn" data-action="pixCopiar" data-b="${esc(b.id)}">${icon('copy')} Copiar Pix</button>` : ''); })()}${r.porCmd ? `<button type="button" class="link-btn cm-exb" data-action="cmExtrato" data-b="${esc(b.id)}">${ui.cmEx === b.id ? 'Fechar extrato' : 'Extrato'}</button>` : ''}</span></div>
           ${r.porCmd && ui.cmEx === b.id ? `<div class="cm-ex-box">${cmExtrato(r.cmd)}</div>` : ''}`).join('')}
-        <div class="com-row com-foot" role="row"><span>Total da equipe</span><span></span><span></span><span></span><span></span><span class="num com-tot">${money2(tot)}</span></div>
+        <div class="com-row com-foot" role="row"><span>Total da equipe</span><span></span><span></span><span></span><span></span><span class="num com-tot">${money2(tot)}${(() => { const vl = lines.reduce((a, x) => a + valesSoma(ym, x.b.id), 0); return vl ? `<small class="neg">Vales −${money2(vl)}</small><small class="com-pagar">A pagar <b>${money2(lines.reduce((a, x) => a + Math.max(0, x.r.total - valesSoma(ym, x.b.id)), 0))}</b></small>` : ''; })()}</span></div>
       </div>
       <div class="btn-row" style="margin-top:12px"><button class="btn btn-sm" data-action="comCsv" data-ym="${ym}">${icon('download')} Baixar planilha</button></div>` : '<p class="muted">Ainda não há resultados lançados neste mês.</p>'}
-    </section>${cmPrevia(ym, cmd, act)}`;
+    </section>${valesCard(ym)}${cmPrevia(ym, cmd, act)}`;
   }
   // Regras que só valem para a comissão pelas comandas.
   function cmRegras(c) {
@@ -3502,7 +3511,10 @@
       c.bonus.forEach(([l, v]) => items.push(line(esc(l), v, v < 0 ? 'neg' : 'pos')));
     }
     if (bSum > 0) items.push(line(`Bônus registrados (${bonusL.length})`, bSum, 'pos'));
-    const total = Math.max(0, (c ? c.total : 0) + bSum);
+    if (own || me) valesLoad(ym);
+    const vls = own || me ? valesDe(ym, bid) : [], vl = vls.reduce((a, v) => a + Number(v.valor), 0);
+    if (vl > 0) items.push(line(`Vales (${vls.length}): ${vls.map(v => dBR(v.data).slice(0, 5)).join(', ')}`, -vl, 'neg'));
+    const total = Math.max(0, (c ? c.total : 0) + bSum - vl);
     const who = me ? 'Seu ganho' : `Ganho de ${first((barberById(bid) || { name: "" }).name)}`;
     return `<section class="section card earn-card">
       <div class="earn-head"><h2 class="section-title">${icon('wallet')} ${who} em ${esc(ymLabel(ym))}</h2><span class="chip chip-soft">${icon('lock')} ${me ? 'só você e a gestão veem' : 'restrito'}</span></div>
@@ -3948,7 +3960,7 @@ ${rows.length ? '' : emptyBarbers()}
     return h;
   }
   // Sem bid: cadastro novo. Com bid: edita quem já está na equipe (mesmos passos, já preenchidos).
-  function nbAbrir(bid) {
+  function nbAbrir(bid, passo) {
     const b = bid && barberById(bid), u = b && state.users.find(x => x.barberId === b.id && x.status !== 'recusado');
     let d = { ddi: '55', start: iso(new Date()) };
     if (b) {
@@ -3958,6 +3970,7 @@ ${rows.length ? '' : emptyBarbers()}
     }
     const n = ui.nb = { passo: 'dados', id: b ? b.id : null, editar: !!b, d, modo: 'auto', servs: [], horarios: nbHorPadrao(), servicos: null, externa: false, conta: u ? { ja: u.status } : null };
     if (b) { const c = comCfg(); if (c.pctBy[b.id] > 0) n.pct = c.pctBy[b.id]; }
+    if (passo && nbPassos(n).includes(passo)) n.passo = passo;
     Promise.all([AG().servicos().catch(() => []), AG().externa().catch(() => false), b ? AG().profs().catch(() => []) : Promise.resolve([]), b ? NBDOC().get(b.id).catch(() => null) : Promise.resolve(null)]).then(([sv, ex, ps, doc]) => {
       if (ui.nb !== n) return; n.servicos = (sv || []).filter(s => s.ativo !== false); n.externa = !!ex; if (doc && !n.doc) n.doc = { ...doc };
       const p = (ps || []).find(x => x.barber_id === n.id);
@@ -4078,6 +4091,11 @@ ${rows.length ? '' : emptyBarbers()}
         <div class="nb-fone nb-num">${f('numero', 'Número *', o.numero, 'maxlength="10"')}${f('complemento', 'Complemento', o.complemento, 'maxlength="60" placeholder="Apto, bloco…"')}</div>
         ${f('bairro', 'Bairro *', o.bairro, 'maxlength="60"')}
         <div class="nb-fone nb-cid">${f('cidade', 'Cidade *', o.cidade, 'maxlength="60"')}<label class="field"><span>UF *</span><select class="input" name="uf"><option value="">—</option>${NB_UF.map(u => `<option ${o.uf === u ? 'selected' : ''}>${u}</option>`).join('')}</select></label></div>
+        <h3 class="nb-sub">${icon('wallet')} Pagamento (opcional)</h3>
+        <p class="section-note">A chave Pix aparece no fechamento da comissão, com botão de copiar.</p>
+        <div class="nb-fone nb-pix"><label class="field"><span>Tipo de chave Pix</span><select class="input" name="pix_tipo">${PIX_T.map(([k, l]) => `<option value="${k}" ${(o.pix_tipo || '') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          ${f('pix_chave', 'Chave Pix', pixFmt(o.pix_tipo, o.pix_chave), 'maxlength="80" autocomplete="off" placeholder="Com CPF: vazio usa o CPF acima"')}</div>
+        ${f('banco', 'Banco (opcional)', o.banco, 'maxlength="60" placeholder="Ex.: Nubank, Itaú"')}
         <h3 class="nb-sub">${icon('idcard')} Documento (opcional)</h3>
         <p class="section-note">RG ou CNH, frente e verso, ou o documento digital em PDF. Fica guardado numa área protegida: só você vê${Cloud.enabled ? ' (e o próprio profissional)' : ''}.</p>
         ${arq('frente', 'Frente ou arquivo digital')}${arq('verso', 'Verso')}
@@ -4088,7 +4106,7 @@ ${rows.length ? '' : emptyBarbers()}
   // Rascunho dos campos de texto (ao voltar um passo sem salvar).
   function nbLerDocs() {
     const f = document.querySelector('form[data-form="nbDocs"]'), n = ui.nb; if (!f || !n) return;
-    n.doc = { ...(n.doc || {}) }; for (const k of ['cpf', 'cnpj', 'cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'uf']) n.doc[k] = String(f.elements[k].value || '').trim();
+    n.doc = { ...(n.doc || {}) }; for (const k of ['cpf', 'cnpj', 'cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'uf', 'pix_tipo', 'pix_chave', 'banco']) n.doc[k] = String(f.elements[k].value || '').trim();
     for (const k of ['cpf', 'cnpj', 'cep']) n.doc[k] = n.doc[k].replace(/\D/g, '');
   }
   // CEP com 8 números: busca o endereço (ViaCEP) e preenche rua, bairro, cidade e UF.
@@ -4119,7 +4137,7 @@ ${rows.length ? '' : emptyBarbers()}
     const msgConv = `Olá, ${d.apelido || nome}! Você foi convidado para a equipe da ${state.company.name} no Gestão Barber IA. Faça seu cadastro por este link: ${link}`;
     const msgAcesso = `Olá, ${d.apelido || nome}! Seu acesso à equipe da ${state.company.name} no Gestão Barber IA está pronto. Entre em ${siteBase()}/?marca=${MARCA} com o e-mail ${d.email} e a senha que combinamos.${n.conta && n.conta.confirmar ? ' Antes, confirme o e-mail pelo link que chegou na sua caixa de entrada.' : ''}`;
     const wa = t => `https://wa.me/${fone}?text=${encodeURIComponent(t)}`;
-    const resumo = [['Nível de acesso', lv + (d.recep ? ' · Recepcionista' : '')], ...(nbPassos(n).includes('servicos') ? [['Serviços', n.modo === 'manual' ? `${n.servs.length} escolhido${n.servs.length === 1 ? '' : 's'}` : 'Todos (automático)'], ['Dias de trabalho', nbDiasTxt(n.horarios)]] : []), ['Celular', fone ? '+' + fone : '—'], ...(n.doc && n.doc.cpf ? [['CPF', '•••.•••.' + cpfFmt(n.doc.cpf).slice(8)], ['Cidade', `${n.doc.cidade} - ${n.doc.uf}`], ['Documento', n.doc.doc_frente || n.doc.doc_verso ? 'Enviado' : 'Não enviado']] : [])];
+    const resumo = [['Nível de acesso', lv + (d.recep ? ' · Recepcionista' : '')], ...(nbPassos(n).includes('servicos') ? [['Serviços', n.modo === 'manual' ? `${n.servs.length} escolhido${n.servs.length === 1 ? '' : 's'}` : 'Todos (automático)'], ['Dias de trabalho', nbDiasTxt(n.horarios)]] : []), ['Celular', fone ? '+' + fone : '—'], ...(n.doc && n.doc.cpf ? [['CPF', '•••.•••.' + cpfFmt(n.doc.cpf).slice(8)], ['Cidade', `${n.doc.cidade} - ${n.doc.uf}`], ['Documento', n.doc.doc_frente || n.doc.doc_verso ? 'Enviado' : 'Não enviado'], ['Pix', n.doc.pix_chave ? (PIX_T.find(t => t[0] === n.doc.pix_tipo) || ['', 'Pix'])[1] : 'Não informado']] : [])];
     return `${nbTopo(n, n.conta && n.conta.ja ? 'Resumo' : 'Acesso ao app')}
       <div class="nb-ok">${b ? avatar(b, 56) : ''}<div><b>${esc(d.name || '')}</b><small class="muted">${esc(d.email || '')}</small></div></div>
       <dl class="nb-res">${resumo.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
@@ -4140,8 +4158,130 @@ ${rows.length ? '' : emptyBarbers()}
   }
   const nbIr = dir => { const n = ui.nb, ps = nbPassos(n), i = ps.indexOf(n.passo); n.passo = ps[Math.max(0, Math.min(ps.length - 1, i + dir))]; render(); window.scrollTo(0, 0); };
 
+  // ---- Pix (passo Documentos e fechamento da comissão) ----
+  const PIX_T = [['', 'Sem Pix por enquanto'], ['cpf', 'CPF'], ['cnpj', 'CNPJ'], ['celular', 'Celular'], ['email', 'E-mail'], ['aleatoria', 'Chave aleatória']];
+  // Confere e padroniza a chave (mesmas regras do banco). '' = sem Pix; null = inválida.
+  function pixNorm(tipo, v) {
+    const t = String(v || '').trim(), d = t.replace(/\D/g, '');
+    if (!tipo) return '';
+    if (tipo === 'cpf') return cpfOk(d) ? d : null;
+    if (tipo === 'cnpj') return cnpjOk(d) ? d : null;
+    if (tipo === 'celular') { const n = d.length === 10 || d.length === 11 ? '55' + d : d; return /^\d{12,15}$/.test(n) ? '+' + n : null; }
+    if (tipo === 'email') return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(t) ? t.toLowerCase() : null;
+    if (tipo === 'aleatoria') return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t) ? t.toLowerCase() : null;
+    return null;
+  }
+  const pixFmt = (tipo, k) => (tipo === 'cpf' ? cpfFmt(k) : tipo === 'cnpj' ? cnpjFmt(k) : k || '');
+  // ---- Cadastro incompleto (dono): celular, e-mail, CPF e endereço ----
+  function eqDocsLoad() {
+    if (ui.eqDocs || !isGestor(currentUser())) return;
+    ui.eqDocs = { carregando: true, m: {} };
+    (Cloud.enabled ? Cloud.docs.lista() : Promise.resolve(Object.values(state.docsLocal || {})))
+      .then(l => { ui.eqDocs = { m: Object.fromEntries((l || []).map(x => [x.barber_id, x])) }; render(); })
+      .catch(() => { ui.eqDocs = { m: {}, erro: true }; });
+  }
+  function nbFalta(b) {
+    const E = ui.eqDocs; if (!E || E.carregando || E.erro || b.active === false) return [];
+    const d = E.m[b.id] || {}, u = state.users.find(x => x.barberId === b.id && x.status !== 'recusado'), f = [];
+    if (!b.fone) f.push('celular');
+    if (!b.email && !(u && u.email)) f.push('e-mail');
+    if (!d.cpf) f.push('CPF');
+    if (!d.cep) f.push('endereço');
+    return f;
+  }
+  // ---- Vales: adiantamentos descontados no fechamento do mês da data do vale ----
+  const VALES = () => (Cloud.enabled ? Cloud.vales : {
+    lista: async (ini, fim) => (state.valesLocal || []).filter(v => v.data >= ini && v.data <= fim),
+    lancar: async p => { state.valesLocal = [...(state.valesLocal || []), { id: uid('v_'), barber_id: p.barber_id, data: p.data || todayIso(), valor: Math.round(Number(p.valor) * 100) / 100, motivo: p.motivo || '', cx_mov_id: p.forma ? 1 : null, por: (currentUser() || {}).name || 'Gestão', criado_em: new Date().toISOString() }]; save(); },
+    excluir: async id => { state.valesLocal = (state.valesLocal || []).filter(v => v.id !== id); save(); },
+  });
+  function valesLoad(ym) {
+    ui.vales = ui.vales || {};
+    if (ui.vales[ym]) return ui.vales[ym];
+    const r = monthRange(ym); ui.vales[ym] = { carregando: true, l: [] };
+    VALES().lista(r.start, r.end).then(l => { ui.vales[ym] = { l: l || [] }; render(); }).catch(() => { ui.vales[ym] = { l: [], erro: true }; });
+    return ui.vales[ym];
+  }
+  const valesDe = (ym, bid) => ((ui.vales && ui.vales[ym] && ui.vales[ym].l) || []).filter(v => v.barber_id === bid);
+  const valesSoma = (ym, bid) => valesDe(ym, bid).reduce((a, v) => a + Number(v.valor), 0);
+  const dBR = d => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '');
+  function valesCard(ym) {
+    const V = valesLoad(ym), act = state.barbers.filter(b => b.active !== false), l = V.l.slice().sort((a, b) => (a.data < b.data ? 1 : -1)), tot = l.reduce((a, v) => a + Number(v.valor), 0);
+    const hoje = todayIso(), dPad = ym === hoje.slice(0, 7) ? hoje : monthRange(ym).end;
+    return `<section class="section card" id="vales"><h2 class="section-title">${icon('wallet')} Vales de ${esc(ymLabel(ym))}</h2>
+      <p class="section-note">Adiantamento para o profissional: sai do <b>total a pagar</b> no fechamento do mês da data do vale. Se o dinheiro saiu da gaveta ou do Pix da barbearia, escolha em <b>Pagamento</b> e ele entra como saída no caixa.</p>
+      <form class="form" data-form="valeLancar" novalidate><div class="grid-2">
+        <label class="field"><span>Profissional</span><select class="input" name="b"><option value="">Escolha</option>${act.map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')}</select></label>
+        <label class="field"><span>Valor (R$)</span><input class="input num" type="number" name="valor" min="0.01" step="0.01" inputmode="decimal"></label>
+        <label class="field"><span>Data</span><input class="input" type="date" name="data" value="${dPad}"></label>
+        <label class="field"><span>Pagamento</span><select class="input" name="forma"><option value="">Pago por fora (não mexe no caixa)</option><option value="dinheiro">Saiu da gaveta (dinheiro)</option><option value="pix">Saiu do Pix da barbearia</option></select></label>
+        <label class="field"><span>Motivo (opcional)</span><input class="input" name="motivo" maxlength="120" placeholder="Ex.: adiantamento da quinzena"></label>
+      </div><p class="form-msg" data-msg></p><div><button class="btn btn-primary btn-sm" type="submit">${icon('plus')} Lançar vale</button></div></form>
+      ${V.carregando ? '<p class="muted">Carregando os vales…</p>' : l.length ? `<ul class="vl-list">${l.map(v => { const b = barberById(v.barber_id);
+        return `<li><div><b>${esc(b ? b.name : 'Profissional')}</b><small class="muted">${dBR(v.data)}${v.motivo ? ' · ' + esc(v.motivo) : ''}${v.por ? ' · por ' + esc(v.por) : ''}${v.cx_mov_id ? ' · saiu do caixa' : ''}</small></div>
+          <b class="num neg">−${money2(Number(v.valor))}</b><button class="icon-btn ${ui.confirm === 'vl' + v.id ? 'btn-danger' : ''}" data-action="valeDel" data-id="${esc(v.id)}" aria-label="${ui.confirm === 'vl' + v.id ? 'Confirmar: excluir vale' : 'Excluir vale'}">${ui.confirm === 'vl' + v.id ? icon('check') : icon('trash')}</button></li>`; }).join('')}</ul>
+        <p class="vl-tot">Total de vales no mês: <b class="num">${money2(tot)}</b></p>` : '<p class="muted">Nenhum vale neste mês.</p>'}
+    </section>`;
+  }
+  // ---- Painéis da Equipe: folgas e férias, saída da equipe ----
+  const EQ_FOLGA = ['Férias', 'Folga', 'Atestado', 'Outro'];
+  const EQ_SAIDA = ['Pediu para sair', 'Dispensado', 'Fim do contrato', 'Outro'];
+  function eqFutLocal(bid, ini, fim) {
+    const l = ((state.agLocal || {}).ags || []).filter(a => a.barber_id === bid && ['agendado', 'confirmado'].includes(a.status) && a.inicio >= ini && a.inicio < fim && new Date(a.inicio) > new Date()).sort((a, b) => (a.inicio < b.inicio ? -1 : 1));
+    return { n: l.length, itens: l.slice(0, 8).map(a => ({ inicio: a.inicio, cliente: a.cliente_nome })) };
+  }
+  const eqFuturos = (bid, ini, fim) => (Cloud.enabled ? Cloud.eq.futuros(bid, ini, fim) : Promise.resolve(eqFutLocal(bid, ini, fim)));
+  const eqFutHtml = f => `<ul class="eq-fut">${f.itens.map(x => { const d = new Date(x.inicio); return `<li>${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · ${esc(String(x.cliente || 'Cliente').split(' ')[0])}</li>`; }).join('')}${f.n > f.itens.length ? `<li class="muted">+ ${f.n - f.itens.length}</li>` : ''}</ul>`;
+  function eqFolgas(b) {
+    const P = ui.eqP, nome = esc(nbPn(b.name)), hoje = todayIso();
+    if (!P.lista && !P.carregando) {
+      P.carregando = true;
+      AG().bloqueios(new Date(Date.now() - 864e5).toISOString(), new Date(Date.now() + 400 * 864e5).toISOString())
+        .then(l => { if (ui.eqP !== P) return; P.lista = (l || []).filter(x => x.barber_id === b.id && new Date(x.fim) - new Date(x.inicio) >= 20 * 36e5); P.carregando = false; render(); })
+        .catch(e => { P.carregando = false; P.lista = []; P.erro = agErro(e); render(); });
+    }
+    const ext = state.integ && state.integ.est_code && state.integ.active !== false, d = P.d || {};
+    const per = x => { const a = new Date(x.inicio), z = new Date(new Date(x.fim) - 1); const f = t => t.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' }); return f(a) === f(z) ? f(a) : `${f(a)} a ${f(z)}`; };
+    return `<div class="eq-pan"><div class="eq-pan-h"><b>${icon('clock')} Folgas e férias de ${nome}</b><button class="icon-btn" data-action="eqFechar" aria-label="Fechar">${icon('x')}</button></div>
+      <p class="section-note">O período fica bloqueado na agenda e no app do cliente${ext ? '. Com a AppBarber conectada, bloqueie também lá' : ''}. O horário de trabalho não muda.</p>
+      ${P.erro ? `<p class="form-msg">${esc(P.erro)}</p>` : ''}
+      ${P.carregando ? '<p class="muted">Carregando…</p>' : (P.lista || []).length ? `<ul class="vl-list">${P.lista.map(x => `<li><div><b>${esc(x.motivo || 'Bloqueio')}</b><small class="muted">${per(x)}</small></div>
+        <button class="btn btn-sm ${ui.confirm === 'eqf' + x.id ? 'btn-danger' : ''}" data-action="eqFolgaDel" data-id="${esc(x.id)}">${ui.confirm === 'eqf' + x.id ? 'Confirmar' : 'Tirar'}</button></li>`).join('')}</ul>` : '<p class="muted">Nenhuma folga ou férias marcada.</p>'}
+      <form class="form" data-form="eqFolga" data-b="${esc(b.id)}" novalidate><div class="grid-2">
+        <label class="field"><span>Tipo</span><select class="input" name="tipo">${EQ_FOLGA.map(t => `<option ${d.tipo === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        <label class="field"><span>Observação (opcional)</span><input class="input" name="obs" maxlength="50" value="${esc(d.obs || '')}"></label>
+        <label class="field"><span>De</span><input class="input" type="date" name="de" min="${hoje}" value="${esc(d.de || hoje)}"></label>
+        <label class="field"><span>Até</span><input class="input" type="date" name="ate" min="${hoje}" value="${esc(d.ate || d.de || hoje)}"></label></div>
+        ${P.aviso ? `<div class="nb-info">${icon('alert')}<div><p><b>${P.aviso.n} cliente${P.aviso.n > 1 ? 's' : ''} já marcado${P.aviso.n > 1 ? 's' : ''} com ${nome} nesse período.</b> Eles continuam na agenda: remarque ou passe para outro profissional.</p>${eqFutHtml(P.aviso)}</div></div>` : ''}
+        <p class="form-msg" data-msg></p><div><button class="btn btn-primary btn-sm" type="submit">${icon('check')} ${P.aviso ? 'Bloquear mesmo assim' : 'Marcar na agenda'}</button></div></form></div>`;
+  }
+  function eqSaida(b) {
+    const P = ui.eqP, nome = esc(nbPn(b.name)), ym = curYm(), u = state.users.find(x => x.barberId === b.id && x.status !== 'recusado');
+    if (!P.fut && !P.carregando) {
+      P.carregando = true;
+      eqFuturos(b.id, new Date().toISOString(), new Date(Date.now() + 400 * 864e5).toISOString()).then(f => { if (ui.eqP !== P) return; P.fut = f; P.carregando = false; render(); })
+        .catch(() => { P.fut = { n: 0, itens: [], erro: true }; P.carregando = false; render(); });
+    }
+    valesLoad(ym);
+    const c = comOn() ? comFor(ym, b.id) : null, vl = valesSoma(ym, b.id), d = P.d || {};
+    const pend = [
+      [icon('clock'), P.carregando ? 'Conferindo a agenda…' : P.fut && P.fut.erro ? 'Não consegui conferir a agenda.' : P.fut && P.fut.n ? `<b>${P.fut.n} cliente${P.fut.n > 1 ? 's' : ''} marcado${P.fut.n > 1 ? 's' : ''}</b> daqui para frente: remarque ou passe para outro profissional.${eqFutHtml(P.fut)}` : 'Nenhum cliente marcado daqui para frente.'],
+      [icon('wallet'), c ? `Comissão de ${esc(ymLabel(ym))} até agora: <b>${money2(c.total)}</b>${vl ? ` · vales <b>−${money2(vl)}</b> · a pagar <b>${money2(Math.max(0, c.total - vl))}</b>` : ''}. Acerte no fechamento.` : vl ? `Vales de ${esc(ymLabel(ym))}: <b>${money2(vl)}</b>.` : 'Sem comissão ou vale no mês.'],
+      [icon('lock'), u && u.status === 'ativo' ? 'O acesso ao app é encerrado na hora.' : u ? 'O cadastro pendente é encerrado.' : 'Não tem acesso ao app.'],
+      [icon('chart'), 'O histórico (números, comissões, checklist) continua guardado. Dá para reativar depois.'],
+    ];
+    return `<div class="eq-pan eq-pan-saida"><div class="eq-pan-h"><b>${icon('logout')} Saída de ${nome} da equipe</b><button class="icon-btn" data-action="eqFechar" aria-label="Fechar">${icon('x')}</button></div>
+      <ul class="eq-pend">${pend.map(([i, t]) => `<li>${i}<span>${t}</span></li>`).join('')}</ul>
+      <form class="form" data-form="eqSaida" data-b="${esc(b.id)}" novalidate><div class="grid-2">
+        <label class="field"><span>Data de saída</span><input class="input" type="date" name="data" value="${esc(d.data || todayIso())}"></label>
+        <label class="field"><span>Motivo</span><select class="input" name="motivo">${EQ_SAIDA.map(t => `<option ${d.motivo === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        <label class="field" style="grid-column:1/-1"><span>Observação (opcional, só a gestão vê)</span><input class="input" name="obs" maxlength="200" value="${esc(d.obs || '')}"></label></div>
+        <p class="form-msg" data-msg></p><div><button class="btn btn-danger btn-sm" type="submit">${icon('logout')} Confirmar saída de ${nome}</button></div></form></div>`;
+  }
+
   function pageBarbeiros() {
     if (ui.nb) return nbTela();
+    eqDocsLoad();
     const pending = state.users.filter(u => u.role === 'barbeiro' && u.status === 'pendente');
     const pendingHtml = pending.length ? `<section class="section"><h2 class="section-title">Aguardando aprovação</h2><ul class="list">
       ${pending.map(u => { const b = barberById(u.barberId); return `<li class="list-row">${avatar(b || u, 44)}
@@ -4156,14 +4296,17 @@ ${rows.length ? '' : emptyBarbers()}
       let status;
       if (u && u.status === 'ativo') status = '<span class="chip chip-ok">com acesso</span>';
       else if (u && u.status === 'pendente') status = '<span class="chip chip-warn">aguardando aprovação</span>';
+      else if (u && u.status === 'desligado') status = '<span class="chip chip-soft">acesso encerrado</span>';
       else if (inv) status = '<span class="chip chip-soft">convite enviado</span>';
       else status = '<span class="chip chip-soft">sem acesso</span>';
       const showInvite = ui.invite === b.id && inv;
       const link = inv ? inviteLink(inv.code) : '';
       const msg = `Olá, ${b.name}! Você foi convidado para a equipe da ${state.company.name} no Gestão Barber IA. Faça seu cadastro por este link: ${link}`;
+      const falta = nbFalta(b), sai = b.active === false && (state.saidas || {})[b.id], painel = ui.eqP && ui.eqP.bid === b.id ? ui.eqP.tipo : '';
       return `<li class="list-row" style="${b.active === false ? 'opacity:.6' : ''}">
         ${avatar(b, 48)}
-        <div class="grow"><b>${esc(b.name)}</b>${b.apelido ? ` <span class="muted">(${esc(b.apelido)})</span>` : ''}${status} ${b.active === false ? '<span class="chip chip-soft">inativo</span>' : ''}${u ? `<div class="muted" style="font-size:.88rem">${esc(u.email)}</div>` : ''}
+        <div class="grow"><b>${esc(b.name)}</b>${b.apelido ? ` <span class="muted">(${esc(b.apelido)})</span>` : ''}${status} ${b.active === false ? `<span class="chip chip-soft">${sai ? `saiu em ${dBR(sai.data)} · ${esc(sai.motivo)}` : 'inativo'}</span>` : ''}${falta.length ? ' <span class="chip chip-warn">cadastro incompleto</span>' : ''}${u ? `<div class="muted" style="font-size:.88rem">${esc(u.email)}</div>` : ''}
+          ${falta.length ? `<div class="eq-falta">${icon('alert')}<span>Falta: <b>${falta.join(', ')}</b></span><button class="btn btn-sm btn-primary" data-action="nbCompletar" data-id="${esc(b.id)}">Completar cadastro</button></div>` : ''}
           <div class="acc-edit">
             <label class="field"><span>Nome</span><input class="input" name="name" value="${esc(b.name)}" maxlength="60" data-change="barberName" data-id="${esc(b.id)}" aria-label="Nome de ${esc(b.name)}"></label>
             <label class="field"><span>Função</span><input class="input" name="role" list="role-list" value="${esc(b.role || '')}" placeholder="Ex.: Barbeiro" maxlength="60" data-change="barberRole" data-id="${esc(b.id)}"></label>
@@ -4174,13 +4317,15 @@ ${rows.length ? '' : emptyBarbers()}
           </div>${accessOf(b.id) === 'lider' ? leaderExtrasBox(b) : ''}</div>
         <div class="btn-row">
           <button class="btn btn-sm" data-action="nbEditar" data-id="${esc(b.id)}">${icon('edit')} Editar em passos</button>
+          ${b.active !== false ? `<button class="btn btn-sm ${painel === 'folgas' ? 'btn-primary' : ''}" data-action="eqPainel" data-t="folgas" data-id="${esc(b.id)}">${icon('clock')} Folgas e férias</button>` : ''}
           ${!u ? `<button class="btn btn-sm btn-primary" data-action="invite" data-id="${esc(b.id)}">${icon('link')} ${inv ? 'Ver convite' : 'Convidar'}</button>` : ''}
           ${u && u.status === 'ativo' ? `<button class="btn btn-sm" data-action="resetPass" data-id="${esc(u.id)}">${icon('lock')} ${Cloud.enabled ? 'Enviar redefinição de senha' : 'Nova senha'}</button>` : ''}
           <label class="btn btn-sm" style="cursor:pointer">${icon('camera')} Foto<input type="file" accept="image/*" hidden data-change="barberPhoto" data-id="${esc(b.id)}"></label>
-          <button class="btn btn-sm" data-action="toggleBarber" data-id="${esc(b.id)}">${b.active === false ? 'Reativar' : 'Desativar'}</button>
+          ${b.active === false ? `<button class="btn btn-sm" data-action="toggleBarber" data-id="${esc(b.id)}">${icon('undo')} Reativar</button>` : `<button class="btn btn-sm ${painel === 'saida' ? 'btn-danger' : ''}" data-action="eqPainel" data-t="saida" data-id="${esc(b.id)}">${icon('logout')} Saída da equipe</button>`}
           <button class="btn btn-sm ${ui.confirm === 'delb' + b.id ? 'btn-danger' : ''}" data-action="delBarber" data-id="${esc(b.id)}">${icon('trash')} ${ui.confirm === 'delb' + b.id ? 'Confirmar: excluir de vez' : 'Excluir'}</button>
         </div>
-        ${ui.confirm === 'delb' + b.id ? `<p class="form-msg" role="alert">Excluir apaga ${first(b.name)} e todos os números, lançamentos e checklist dele. Não dá para desfazer. Se ele só saiu da equipe e você quer guardar o histórico, use <b>Desativar</b>.</p>` : ''}
+        ${painel === 'folgas' ? eqFolgas(b) : painel === 'saida' ? eqSaida(b) : ''}
+        ${ui.confirm === 'delb' + b.id ? `<p class="form-msg" role="alert">Excluir apaga ${first(b.name)} e todos os números, lançamentos e checklist dele. Não dá para desfazer. Se ele só saiu da equipe e você quer guardar o histórico, use <b>Saída da equipe</b>.</p>` : ''}
         ${showInvite ? `<div class="invite-box">
           <span class="muted">Envie este link para ${esc(b.name)}. Ele faz o cadastro e você aprova aqui.</span>
           <div class="invite-link" id="inv-${esc(b.id)}">${esc(link)}</div>
@@ -4201,6 +4346,7 @@ ${rows.length ? '' : emptyBarbers()}
       </section>
       ${ui.lastReset ? `<div class="card card-glow"><b>Senha provisória de ${esc(ui.lastReset.name)}:</b> <span class="invite-link" style="display:inline-block">${esc(ui.lastReset.pass)}</span><p class="section-note">Passe essa senha para o barbeiro. Ele pode trocá-la em Meu cadastro.</p></div>` : ''}
       <section class="section"><h2 class="section-title">Equipe (${state.barbers.length})</h2>
+        ${(() => { const inc = state.barbers.filter(b => nbFalta(b).length); return inc.length ? `<div class="pm-note eq-inc">${icon('alert')}<span><b>${inc.length} cadastro${inc.length > 1 ? 's' : ''} incompleto${inc.length > 1 ? 's' : ''}:</b> ${inc.map(b => esc(nbPn(b.name))).join(', ')}. Toque em <b>Completar cadastro</b> em cada um.</span></div>` : ''; })()}
         ${state.barbers.length ? `<ul class="list">${rows}</ul>` : '<div class="card muted">Ninguém cadastrado ainda.</div>'}</section>`;
   }
 
@@ -8312,8 +8458,9 @@ Content-Type: application/json</pre>
     const tit = { saida: 'Lançar despesa (saída)', entrada: 'Lançar entrada', sangria: 'Sangria: retirar dinheiro da gaveta', suprimento: 'Suprimento: colocar troco na gaveta' }[tipo];
     return `<form class="form cx-form" data-form="cxLancar" data-tipo="${tipo}" novalidate><h3 class="ag-sub">${tit}</h3>
       <div class="grid-2"><label class="field"><span>Valor (R$)</span><input class="input num" type="number" name="valor" min="0.01" step="0.01" required autofocus></label>
-      ${cats.length ? `<label class="field"><span>Categoria</span><select class="input" name="categoria">${cats.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>` : ''}
+      ${cats.length ? `<label class="field"><span>Categoria</span><select class="input" name="categoria" ${tipo === 'saida' ? 'data-change="cxCat"' : ''}>${cats.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>` : ''}
       ${tipo === 'saida' || tipo === 'entrada' ? `<label class="field"><span>Forma</span><select class="input" name="forma">${Object.entries(CX_FORMAS).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>` : ''}
+      ${tipo === 'saida' ? `<label class="field cx-vale" hidden><span>Profissional do vale</span><select class="input" name="vb"><option value="">Escolha</option>${state.barbers.filter(b => b.active !== false).map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')}</select><small class="muted">Sai do total a pagar dele no fechamento.</small></label>` : ''}
       <label class="field"><span>Descrição</span><input class="input" name="descricao" maxlength="200" placeholder="${tipo === 'sangria' ? 'Ex.: depósito no banco' : tipo === 'saida' ? 'Ex.: conta de luz de novembro' : ''}"></label></div>
       <p class="form-msg" data-msg></p><div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">${icon('check')} Lançar</button><button class="btn btn-sm" type="button" data-action="cxForm" data-t="">Cancelar</button></div></form>`;
   }
@@ -10243,6 +10390,18 @@ Content-Type: application/json</pre>
     tvGo(el) { ui.tvIndex = Number(el.dataset.i); renderTV(); },
     exitTV() { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); location.hash = 'inicio'; },
     nbAbrir() { if (!isGestor(currentUser())) return; nbAbrir(); render(); window.scrollTo(0, 0); },
+    nbCompletar(el) { const b = barberById(el.dataset.id); if (!b || !isGestor(currentUser())) return; const f = nbFalta(b); nbAbrir(b.id, f.includes('celular') || f.includes('e-mail') ? 'dados' : 'docs'); render(); window.scrollTo(0, 0); },
+    eqPainel(el) { const id = el.dataset.id, t = el.dataset.t; ui.eqP = ui.eqP && ui.eqP.bid === id && ui.eqP.tipo === t ? null : { bid: id, tipo: t }; render(); },
+    eqFechar() { ui.eqP = null; render(); },
+    eqFolgaDel(el) {
+      const id = el.dataset.id; if (ui.confirm !== 'eqf' + id) { ui.confirm = 'eqf' + id; render(); return; }
+      ui.confirm = null; AG().bloqDel(id).then(() => { toast('Período retirado da agenda.'); if (ui.eqP) ui.eqP = { bid: ui.eqP.bid, tipo: 'folgas' }; if (ui.ag) ui.ag.diaCarregado = null; render(); }).catch(e => toast(agErro(e)));
+    },
+    valeDel(el) {
+      const id = el.dataset.id; if (ui.confirm !== 'vl' + id) { ui.confirm = 'vl' + id; render(); return; }
+      ui.confirm = null; VALES().excluir(id).then(() => { toast('Vale excluído.'); ui.vales = null; if (ui.cx) ui.cx.dados = null; render(); }).catch(e => toast(agErro(e)));
+    },
+    pixCopiar(el) { const d = ui.eqDocs && ui.eqDocs.m[el.dataset.b]; if (d && d.pix_chave) copyText(d.pix_chave, null, `Chave Pix copiada (${(PIX_T.find(t => t[0] === d.pix_tipo) || ['', 'Pix'])[1]}).`); },
     nbEditar(el) { if (!isGestor(currentUser()) || !barberById(el.dataset.id)) return; nbAbrir(el.dataset.id); render(); window.scrollTo(0, 0); },
     nbVoltar() { if (!ui.nb) return; if (ui.nb.passo === 'dados') { ui.nb = null; render(); } else { if (ui.nb.passo === 'horarios') nbLerHor(); if (ui.nb.passo === 'docs') nbLerDocs(); nbIr(-1); } },
     nbModo(el) { if (!ui.nb) return; ui.nb.modo = el.dataset.m === 'manual' ? 'manual' : 'auto'; if (ui.nb.modo === 'manual' && !ui.nb.servs.length) ui.nb.servs = (ui.nb.servicos || []).map(s => s.id); render(); },
@@ -10256,7 +10415,7 @@ Content-Type: application/json</pre>
       render(); },
     nbDocVer(el) { const n = ui.nb, p = n && n.doc && n.doc['doc_' + el.dataset.lado]; if (!p) return;
       const w = window.open('', '_blank'); NBDOC().url(p).then(u => { if (u && w) w.location.href = u; else { if (w) w.close(); toast('Arquivo guardado só no aparelho que enviou.'); } }).catch(e => { if (w) w.close(); toast(Cloud.message ? Cloud.message(e) : String(e)); }); },
-    nbFim() { const n = ui.nb; ui.nb = null; if (n) toast(n.conta && n.conta.ja || n.editar ? `Dados de ${nbPn(n.d.name)} salvos.` : `${nbPn(n.d.name)} está na equipe.`); render(); window.scrollTo(0, 0); },
+    nbFim() { const n = ui.nb; ui.nb = null; ui.eqDocs = null; if (n) toast(n.conta && n.conta.ja || n.editar ? `Dados de ${nbPn(n.d.name)} salvos.` : `${nbPn(n.d.name)} está na equipe.`); render(); window.scrollTo(0, 0); },
     nbOutro() { nbAbrir(); render(); window.scrollTo(0, 0); },
     approve(el) { const u = state.users.find(x => x.id === el.dataset.id); if (u) { u.status = 'ativo'; save(); toast(`${U(u.name)} agora tem acesso.`); render(); } },
     reject(el) { const u = state.users.find(x => x.id === el.dataset.id); if (u) { u.status = 'recusado'; save(); toast('Cadastro recusado.'); render(); } },
@@ -10323,7 +10482,9 @@ Content-Type: application/json</pre>
       const b = barberById(el.dataset.id); if (!b) return;
       const lim = billing() && billing().max_barbers;
       if (b.active === false && lim && activeBarbers() >= lim) { toast(`Seu plano permite até ${lim} barbeiros ativos. Troque de plano em Assinatura.`); return; }
-      b.active = b.active === false; save(); render();
+      b.active = b.active === false;
+      if (b.active) { if (state.saidas && state.saidas[b.id]) { const sd = { ...state.saidas }; delete sd[b.id]; state.saidas = sd; } for (const u of state.users) if (u.barberId === b.id && u.status === 'desligado') { u.status = 'ativo'; toast(`${nbPn(b.name)} voltou para a equipe, com o acesso ao app de volta.`); } }
+      save(); render();
     },
     async resetPass(el) {
       const u = state.users.find(x => x.id === el.dataset.id); if (!u) return;
@@ -11536,6 +11697,47 @@ Content-Type: application/json</pre>
       }
       nbIr(1);
     },
+    valeLancar(f) {
+      const u = currentUser(); if (!isGestor(u) && !cxOk(u)) return;
+      const E = f.elements, bid = E.b.value, v = Number(String(E.valor.value).replace(',', '.')), data = E.data.value, forma = E.forma.value;
+      if (!barberById(bid)) return setMsg(f, 'Escolha o profissional.');
+      if (!(v > 0) || v > 100000) return setMsg(f, 'Digite o valor do vale.');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return setMsg(f, 'Escolha a data.');
+      setMsg(f, 'Lançando…', true);
+      VALES().lancar({ barber_id: bid, valor: Math.round(v * 100) / 100, data, forma: forma || null, motivo: E.motivo.value.trim() })
+        .then(() => { toast(`Vale de ${money2(v)} para ${nbPn((barberById(bid) || {}).name)}.${forma ? ' Saída lançada no caixa.' : ''}`); ui.vales = null; if (ui.cx) ui.cx.dados = null; render(); })
+        .catch(e => setMsg(f, agErro(e)));
+    },
+    async eqFolga(f) {
+      const P = ui.eqP, b = barberById(f.dataset.b); if (!P || !b || !isGestor(currentUser())) return;
+      const E = f.elements, de = E.de.value, ate = E.ate.value, tipo = EQ_FOLGA.includes(E.tipo.value) ? E.tipo.value : 'Folga', obs = E.obs.value.trim().slice(0, 50);
+      P.d = { tipo, obs, de, ate };
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(de) || !/^\d{4}-\d{2}-\d{2}$/.test(ate)) return setMsg(f, 'Escolha as datas.');
+      if (ate < de) return setMsg(f, 'A data final vem depois da inicial.');
+      if (de < todayIso()) return setMsg(f, 'Escolha a partir de hoje.');
+      const ini = new Date(de + 'T00:00:00'), fim = new Date(new Date(ate + 'T00:00:00').getTime() + 864e5);
+      if (fim - ini > 120 * 864e5) return setMsg(f, 'No máximo 120 dias por vez.');
+      const chave = de + '|' + ate;
+      setMsg(f, 'Conferindo a agenda…', true);
+      if (P.okChave !== chave) {
+        try { const fu = await eqFuturos(b.id, ini.toISOString(), fim.toISOString()); if (fu && fu.n) { P.aviso = fu; P.okChave = chave; render(); return; } }
+        catch (e) { return setMsg(f, agErro(e)); }
+      }
+      try { await AG().bloqSave({ barber_id: b.id, inicio: ini.toISOString(), fim: fim.toISOString(), motivo: tipo + (obs ? ': ' + obs : '') }); }
+      catch (e) { return setMsg(f, agErro(e)); }
+      toast(`${tipo} de ${nbPn(b.name)} marcada na agenda.`);
+      ui.eqP = { bid: b.id, tipo: 'folgas' }; if (ui.ag) ui.ag.diaCarregado = null; render();
+    },
+    eqSaida(f) {
+      const b = barberById(f.dataset.b); if (!b || !isGestor(currentUser())) return;
+      const E = f.elements, data = E.data.value, motivo = EQ_SAIDA.includes(E.motivo.value) ? E.motivo.value : 'Outro';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return setMsg(f, 'Escolha a data de saída.');
+      b.active = false;
+      state.saidas = { ...(state.saidas || {}), [b.id]: { data, motivo, obs: E.obs.value.trim().slice(0, 200), em: new Date().toISOString() } };
+      for (const u of state.users) if (u.barberId === b.id && (u.status === 'ativo' || u.status === 'pendente')) u.status = 'desligado';
+      state.invites = state.invites.filter(i => !(i.barberId === b.id && !i.used));
+      ui.eqP = null; save(); toast(`${nbPn(b.name)} saiu da equipe. O histórico continua guardado.`); render();
+    },
     async nbDocs(f) {
       const n = ui.nb; if (!n || !isGestor(currentUser())) return;
       nbLerDocs(); const o = n.doc, E = f.elements;
@@ -11545,6 +11747,9 @@ Content-Type: application/json</pre>
       const falta = [['logradouro', 'a rua'], ['numero', 'o número'], ['bairro', 'o bairro'], ['cidade', 'a cidade']].find(([k]) => !o[k]);
       if (falta) return setMsg(f, `Preencha ${falta[1]}.`);
       if (!NB_UF.includes(o.uf)) return setMsg(f, 'Escolha o estado (UF).');
+      if (!PIX_T.some(([k]) => k === o.pix_tipo)) o.pix_tipo = '';
+      const pix = pixNorm(o.pix_tipo, o.pix_chave || (o.pix_tipo === 'cpf' ? o.cpf : ''));
+      if (pix === null) return setMsg(f, `Confira a chave Pix: não é ${o.pix_tipo === 'email' ? 'um e-mail' : o.pix_tipo === 'aleatoria' ? 'uma chave aleatória' : 'um ' + (PIX_T.find(t => t[0] === o.pix_tipo) || ['', 'número'])[1]} válido.`);
       const arqs = ['frente', 'verso'].map(l => [l, E['doc_' + l].files[0]]).filter(([, x]) => x);
       for (const [, x] of arqs) {
         if (!/^image\//.test(x.type) && x.type !== 'application/pdf') return setMsg(f, 'O documento tem que ser uma foto ou um PDF.');
@@ -11554,7 +11759,8 @@ Content-Type: application/json</pre>
       const velhos = [];
       try {
         for (const [l, x] of arqs) { const path = await NBDOC().enviar(n.id, l, x); if (o['doc_' + l]) velhos.push(o['doc_' + l]); o['doc_' + l] = path; }
-        await NBDOC().save({ barber_id: n.id, cpf: o.cpf, cnpj: o.cnpj || '', cep: o.cep, logradouro: o.logradouro.slice(0, 120), numero: o.numero.slice(0, 10), complemento: (o.complemento || '').slice(0, 60), bairro: o.bairro.slice(0, 60), cidade: o.cidade.slice(0, 60), uf: o.uf, doc_frente: o.doc_frente || null, doc_verso: o.doc_verso || null });
+        await NBDOC().save({ barber_id: n.id, cpf: o.cpf, cnpj: o.cnpj || '', cep: o.cep, logradouro: o.logradouro.slice(0, 120), numero: o.numero.slice(0, 10), complemento: (o.complemento || '').slice(0, 60), bairro: o.bairro.slice(0, 60), cidade: o.cidade.slice(0, 60), uf: o.uf, doc_frente: o.doc_frente || null, doc_verso: o.doc_verso || null, pix_tipo: pix ? o.pix_tipo : '', pix_chave: pix || '', banco: (o.banco || '').slice(0, 60) });
+        o.pix_chave = pix || ''; if (!pix) o.pix_tipo = ''; ui.eqDocs = null;
       } catch (e) {
         const m = String((e && (e.message || e.details)) || e);
         return setMsg(f, /barber_docs_cpf|duplicate/i.test(m) ? 'Este CPF já está no cadastro de outro profissional.' : (Cloud.message ? Cloud.message(e) : m));
@@ -11849,6 +12055,13 @@ Content-Type: application/json</pre>
       const row = { tipo: tipo === 'sangria' ? 'saida' : tipo === 'suprimento' ? 'entrada' : tipo, categoria: f.elements.categoria ? f.elements.categoria.value : tipo,
         forma: f.elements.forma ? f.elements.forma.value : 'dinheiro', valor: Math.round(v * 100) / 100, descricao: f.elements.descricao.value.trim() };
       if (row.categoria === 'outras_entradas') row.categoria = 'outras';
+      if (row.tipo === 'saida' && row.categoria === 'vale') {
+        const vb = f.elements.vb && f.elements.vb.value;
+        if (!barberById(vb)) return setMsg(f, 'Escolha o profissional do vale.');
+        if (!['dinheiro', 'pix'].includes(row.forma)) return setMsg(f, 'Vale sai em dinheiro ou Pix.');
+        setMsg(f, 'Lançando…', true);
+        return VALES().lancar({ barber_id: vb, valor: row.valor, forma: row.forma, motivo: row.descricao }).then(() => { toast(`Vale de ${money2(row.valor)} para ${nbPn(barberById(vb).name)}.`); ui.vales = null; ui.cx.form = null; cxCarregar(true); }).catch(e => setMsg(f, agErro(e)));
+      }
       setMsg(f, 'Lançando…', true);
       Cloud.cx.lancar(row).then(() => { toast(`${CX_CAT[f.elements.categoria ? f.elements.categoria.value : tipo] || 'Lançamento'}: ${money2(row.valor)}.`); ui.cx.form = null; cxCarregar(true); }).catch(e => setMsg(f, agErro(e)));
     },
@@ -12517,6 +12730,7 @@ Content-Type: application/json</pre>
       else { const f = k.slice(2); x.fields = el.checked ? [...new Set([...x.fields, f])] : x.fields.filter(v => v !== f); }
       ui.lxOpen = id; save(); toast('Acesso do líder atualizado.'); render();
     },
+    cxCat(el) { const f = el.form, v = f && f.querySelector('.cx-vale'); if (v) v.hidden = el.value !== 'vale'; },
     nbTgl(el) { const f = el.form; if (!f || !el.checked) return; if (el.name === 'gestor' && f.elements.lider) f.elements.lider.checked = false; if (el.name === 'lider' && f.elements.gestor) f.elements.gestor.checked = false; },
     barberAccess(el) {
       if (!isGestor(currentUser())) return;
@@ -12733,7 +12947,7 @@ Content-Type: application/json</pre>
       if (r.status === 'ativo') { state = r.state; rkCache = {}; Cloud.subscribe(); ui.authMode = 'entrar'; clearInterval(ui.blockPoll); setTimeout(movePhotos, 4000); return true; }
       state = blankState();
       if (r.status === 'bloqueado') ui.blockInfo = r;
-      ui.authMode = r.status === 'aprovacao' ? 'aprovacao' : r.status === 'bloqueado' ? 'bloqueado' : r.status === 'pendente' ? 'pendente' : r.status === 'recusado' ? 'recusado' : r.status === 'sem-perfil' ? 'semPerfil' : 'entrar';
+      ui.authMode = r.status === 'aprovacao' ? 'aprovacao' : r.status === 'bloqueado' ? 'bloqueado' : r.status === 'pendente' ? 'pendente' : r.status === 'recusado' ? 'recusado' : r.status === 'desligado' ? 'desligado' : r.status === 'sem-perfil' ? 'semPerfil' : 'entrar';
     } catch (e) {
       state = blankState();
       ui.authMsg = { text: 'Não foi possível carregar os dados: ' + Cloud.message(e) };

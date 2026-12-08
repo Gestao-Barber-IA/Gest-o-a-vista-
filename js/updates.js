@@ -2,6 +2,13 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-08-equipe-gestao', date: '2026-12-08', title: 'Equipe: cadastro completo, vales, Pix, férias e saída', items: [
+    ['novo', 'Aviso de cadastro incompleto na Equipe: mostra o que falta (celular, e-mail, CPF, endereço) e o botão Completar cadastro abre direto no passo certo.'],
+    ['novo', 'Chave Pix e banco no cadastro do profissional. Em Comissões, o botão Copiar Pix deixa o pagamento pronto.'],
+    ['novo', 'Vales: lance o adiantamento em Comissões ou no Caixa. Ele sai do total a pagar no fechamento e, se saiu da gaveta ou do Pix da loja, entra como saída no caixa. O profissional vê os vales no ganho do mês.'],
+    ['novo', 'Folgas e férias por período: bloqueia a agenda e o app do cliente nesses dias, sem mexer no horário de trabalho. Avisa se já houver cliente marcado.'],
+    ['novo', 'Saída da equipe: mostra o que fica pendente (clientes marcados, comissão e vales), guarda a data e o motivo, encerra o acesso ao app na hora e mantém o histórico. Reativar devolve o acesso.'],
+  ] },
   { id: '2026-12-08-cadastro-docs', date: '2026-12-08', title: 'Cadastro do profissional: documentos e endereço', items: [
     ['novo', 'Novo passo Documentos: CPF obrigatório e CNPJ opcional, os dois conferidos (número inválido não passa).'],
     ['novo', 'Endereço completo pelo CEP: digite o CEP e rua, bairro, cidade e estado aparecem sozinhos; falta só o número.'],
