@@ -7,6 +7,7 @@ window.GB_UPDATES = [
     ['novo', 'Na venda, as sessões são agendadas de uma vez: escolha o profissional, o dia e o horário da 1ª sessão; o sistema monta as outras pelo intervalo e avisa se alguma cai num dia não permitido ou passa do prazo.'],
     ['novo', 'Falta sem aviso (ou desmarcar em cima da hora) conta sozinha como sessão feita, se o pacote tiver essa regra.'],
     ['novo', 'Mensagens automáticas no WhatsApp da empresa: na contratação (com todos os horários e as regras) e depois de cada sessão (quantas restam e os próximos horários). O texto de cada uma é editável no pacote.'],
+    ['novo', 'Roteiro das sessões: cada sessão do pacote pode ter o seu serviço (ex.: corte e barba numa semana, barba e pézinho na outra). A troca de serviço da venda vale também no roteiro.'],
     ['melhoria', 'Na comanda de uma sessão do pacote, o serviço já abre a R$ 0 e os benefícios aparecem (o desconto nos produtos é aplicado sozinho).'],
   ] },
   { id: '2026-12-08-pacote-comanda', date: '2026-12-08', title: 'Pacote direto na comanda', items: [
