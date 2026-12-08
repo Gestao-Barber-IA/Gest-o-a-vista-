@@ -2,6 +2,13 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-08-pacote-regras', date: '2026-12-08', title: 'Pacotes com regras próprias e sessões agendadas', items: [
+    ['novo', 'Cada pacote tem as suas regras, definidas pelo dono: prazo para usar, profissional e horário fixos, dias da semana permitidos, intervalo entre as sessões, faltas, troca de serviço com acréscimo, desconto nos produtos, brinde e regras escritas.'],
+    ['novo', 'Na venda, as sessões são agendadas de uma vez: escolha o profissional, o dia e o horário da 1ª sessão; o sistema monta as outras pelo intervalo e avisa se alguma cai num dia não permitido ou passa do prazo.'],
+    ['novo', 'Falta sem aviso (ou desmarcar em cima da hora) conta sozinha como sessão feita, se o pacote tiver essa regra.'],
+    ['novo', 'Mensagens automáticas no WhatsApp da empresa: na contratação (com todos os horários e as regras) e depois de cada sessão (quantas restam e os próximos horários). O texto de cada uma é editável no pacote.'],
+    ['melhoria', 'Na comanda de uma sessão do pacote, o serviço já abre a R$ 0 e os benefícios aparecem (o desconto nos produtos é aplicado sozinho).'],
+  ] },
   { id: '2026-12-08-pacote-comanda', date: '2026-12-08', title: 'Pacote direto na comanda', items: [
     ['novo', 'Ao abrir a comanda de um cliente com pacote, aparece "Usar sessão no Corte" (ou no serviço que o pacote cobre). Com um toque, a sessão é descontada e o serviço fica a R$ 0, marcado como pago no pacote.'],
     ['novo', 'Comissão da sessão do pacote: o profissional ganha o % dele sobre o valor da sessão (preço do pacote ÷ número de sessões). Ex.: pacote de R$ 160 com 4 cortes = R$ 40 por sessão; com 40%, R$ 16. Aparece no extrato como "(pacote)".'],

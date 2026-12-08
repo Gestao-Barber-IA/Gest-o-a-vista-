@@ -335,7 +335,7 @@
   };
   Cloud.pac = {
     modelos: async () => RES(await c.from('ag_pacotes').select('*').eq('company_id', Cloud.companyId).order('nome')) || [],
-    modeloSave: async row => { const r = { company_id: Cloud.companyId, nome: row.nome, servicos: row.servicos || [], sessoes: row.sessoes, preco: row.preco, validade_dias: row.validade_dias, ativo: row.ativo !== false };
+    modeloSave: async row => { const r = { company_id: Cloud.companyId, nome: row.nome, servicos: row.servicos || [], sessoes: row.sessoes, preco: row.preco, validade_dias: row.validade_dias, ativo: row.ativo !== false, regras: row.regras || {} };
       const q = row.id ? c.from('ag_pacotes').update(r).eq('id', row.id) : c.from('ag_pacotes').insert(r); const { error } = await q; if (error) throw error; },
     vendas: async () => RES(await c.from('ag_pacote_vendas').select('*').eq('company_id', Cloud.companyId).order('vendido_em', { ascending: false }).limit(500)) || [],
     usos: async vid => RES(await c.from('ag_pacote_usos').select('*').eq('venda_id', vid).order('em', { ascending: false })) || [],
@@ -344,6 +344,8 @@
     desfazer: async id => RPC('pac_desfazer', { p_uso: id }),
     cancelar: async id => RPC('pac_cancelar', { p_venda: id }),
     cliente: async (cl, ag) => (await RPC('pac_cliente', { p_cliente: cl, p_ag: ag || null })) || [],
+    agenda: async ids => (await RPC('pac_agenda', { p_vendas: ids })) || [],
+    agendar: async (v, b, ini) => RPC('pac_agendar', { p_venda: v, p_barber: b, p_inicio: ini }),
   };
   Cloud.eq = { futuros: async (bid, ini, fim) => (await RPC('eq_futuros', { p_barber: bid, p_ini: ini, p_fim: fim })) || { n: 0, itens: [] } };
   // Comissão pelas comandas: comandas finalizadas do período (dono e nível Gestor: todas; profissional: só as dele).
