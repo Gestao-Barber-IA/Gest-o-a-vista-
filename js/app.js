@@ -1667,15 +1667,20 @@
   }
 
   // ---------- Comissões e prêmios ----------
-  const COM_DEF = { pct: 0, pctBy: {}, plano: 0, prod: 0, pos: { 1: 0, 2: 0, 3: 0 }, mvp: 0, dest: 0, meta: 0, pen: 10, folgaMin: 13500 };
-  const comCfg = () => { const c = state.comCfg || {}; return { ...COM_DEF, ...c, pctBy: { ...(c.pctBy || {}) }, pos: { ...COM_DEF.pos, ...(c.pos || {}) } }; };
-  const comOn = () => { const c = comCfg(); return c.pct > 0 || Object.values(c.pctBy).some(v => v > 0) || c.plano > 0 || c.prod > 0 || c.mvp > 0 || c.dest > 0 || c.meta > 0 || Object.values(c.pos).some(v => v > 0); };
+  // Comandas: % por serviço (svcPct, vale para todos), % em produto (geral e por produto), desconto proporcional ou da casa
+  // e taxa da maquininha (débito/crédito) descontada antes da comissão. A gorjeta é 100% do profissional.
+  const COM_DEF = { pct: 0, pctBy: {}, plano: 0, prod: 0, pos: { 1: 0, 2: 0, 3: 0 }, mvp: 0, dest: 0, meta: 0, pen: 10, folgaMin: 13500, svcPct: {}, prodPct: 0, prodPctBy: {}, desc: 'proporcional', taxa: { deb: 0, cred: 0 } };
+  const comCfg = () => { const c = state.comCfg || {}; return { ...COM_DEF, ...c, pctBy: { ...(c.pctBy || {}) }, pos: { ...COM_DEF.pos, ...(c.pos || {}) }, svcPct: { ...(c.svcPct || {}) }, prodPctBy: { ...(c.prodPctBy || {}) }, taxa: { ...COM_DEF.taxa, ...(c.taxa || {}) } }; };
+  const comOn = () => { const c = comCfg(); return c.pct > 0 || c.prodPct > 0 || Object.values(c.svcPct).some(v => v > 0) || Object.values(c.pctBy).some(v => v > 0) || c.plano > 0 || c.prod > 0 || c.mvp > 0 || c.dest > 0 || c.meta > 0 || Object.values(c.pos).some(v => v > 0); };
   function comFor(ym, bid) {
     const c = comCfg(), R = monthR(ym), row = R.rows.find(r => r.barber.id === bid);
     if (!row || !hasData(row)) return null;
     const s = row.sums, pct = Number(c.pctBy[bid] > 0 ? c.pctBy[bid] : c.pct) || 0;
-    const base = (s.fat || 0) * pct / 100, vPl = (s.planos || 0) * c.plano, vPr = (s.prod || 0) * c.prod;
+    const cmd = ui.cm && ui.cm[ym + '|'] && ui.cm[ym + '|'].oficial ? cmSoma(ym, bid, ui.cm[ym + '|']) : ui.cm && ui.cm[ym + '|' + bid] && ui.cm[ym + '|' + bid].oficial ? cmSoma(ym, bid, ui.cm[ym + '|' + bid]) : null;
+    const porCmd = !!(cmd && cmd.n);
+    const base = porCmd ? cmd.comSv : (s.fat || 0) * pct / 100, vPl = (s.planos || 0) * c.plano, vPr = porCmd ? cmd.comPr : (s.prod || 0) * c.prod;
     const bonus = [];
+    if (porCmd && cmd.gorj > 0) bonus.push(['Gorjetas', cmd.gorj]);
     if (R.N >= 1 && row.pos <= 3 && c.pos[row.pos] > 0) bonus.push([`${row.pos}º lugar`, Number(c.pos[row.pos])]);
     if (R.title.barberId === bid && R.title.type === 'mvp' && c.mvp > 0) bonus.push(['MVP do mês', Number(c.mvp)]);
     if (R.title.barberId === bid && R.title.type === 'destaque' && c.dest > 0) bonus.push(['Destaque do mês', Number(c.dest)]);
@@ -1690,7 +1695,47 @@
       if (pts > 0 && dayFat > 0) bonus.push([`Penalidade ${p.label}`, -(dayFat * pts / 100)]);
     }
     const bTot = bonus.reduce((a, [, v]) => a + v, 0);
-    return { row, fat: s.fat || 0, pct, base, planos: s.planos || 0, vPl, prod: s.prod || 0, vPr, bonus, bTot, total: Math.max(0, base + vPl + vPr + bTot), days };
+    return { row, fat: s.fat || 0, pct, base, planos: s.planos || 0, vPl, prod: porCmd ? cmd.prodQ : s.prod || 0, vPr, bonus, bTot, total: Math.max(0, base + vPl + vPr + bTot), days, porCmd, cmd };
+  }
+  // ---------- Comissão pelas comandas ----------
+  // Uma comanda: cada serviço e produto com a base (depois do desconto e da taxa do cartão), o % e o valor da comissão.
+  function cmCalc(x, c = comCfg()) {
+    const sv = x.servicos || [], pr = x.produtos || [], pg = x.pagamento || {}, gorj = Number(pg.gorjeta) || 0, valor = Number(x.valor) || 0;
+    const bruto = sv.reduce((t, s) => t + (Number(s.preco) || 0), 0) + pr.reduce((t, p) => t + (Number(p.preco) || 0) * (Number(p.qtd) || 1), 0);
+    const fDesc = c.desc === 'casa' || !(bruto > 0) ? 1 : Math.min(1, Math.max(0, valor / bruto));
+    const taxa = agPartes(pg, valor).reduce((t, pt) => t + (Number(pt.valor) || 0) * (pt.forma === 'debito' ? Number(c.taxa.deb) || 0 : pt.forma === 'credito' ? Number(c.taxa.cred) || 0 : 0) / 100, 0);
+    const fTaxa = valor + gorj > 0 ? Math.max(0, 1 - taxa / (valor + gorj)) : 1, f = fDesc * fTaxa;
+    const pProf = Number(c.pctBy[x.barber_id] > 0 ? c.pctBy[x.barber_id] : c.pct) || 0;
+    const its = [];
+    for (const s of sv) { const pct = c.svcPct[s.id] > 0 ? Number(c.svcPct[s.id]) : pProf, base = (Number(s.preco) || 0) * f; its.push({ t: 'sv', nome: s.nome, preco: Number(s.preco) || 0, base, pct, v: base * pct / 100 }); }
+    for (const p of pr) { const q = Number(p.qtd) || 1, pct = c.prodPctBy[p.id] > 0 ? Number(c.prodPctBy[p.id]) : Number(c.prodPct) || 0, base = (Number(p.preco) || 0) * q * f;
+      its.push({ t: 'pr', nome: (q > 1 ? q + 'x ' : '') + p.nome, q, preco: (Number(p.preco) || 0) * q, base, pct, v: pct > 0 ? base * pct / 100 : q * (Number(c.prod) || 0), fixo: !(pct > 0) && c.prod > 0 }); }
+    const r2 = v => Math.round(v * 100) / 100, comSv = r2(its.filter(i => i.t === 'sv').reduce((t, i) => t + i.v, 0)), comPr = r2(its.filter(i => i.t === 'pr').reduce((t, i) => t + i.v, 0));
+    return { its, comSv, comPr, gorj, total: r2(comSv + comPr + gorj), prodQ: pr.reduce((t, p) => t + (Number(p.qtd) || 1), 0), fDesc, taxa: r2(taxa), valor };
+  }
+  // Comandas do mês (cache por mês e profissional). Sem nuvem (demonstração), usa a agenda salva no aparelho.
+  function cmLoad(ym, bid) {
+    const k = ym + '|' + (bid || ''); ui.cm = ui.cm || {}; if (ui.cm[k]) return ui.cm[k];
+    const r = monthRange(ym), ini = r.start, fim = r.end;
+    if (!Cloud.enabled) { const l = ((state.agLocal || {}).ags || []).filter(x => x.status === 'finalizado' && (!bid || x.barber_id === bid) && iso(new Date(x.inicio)).slice(0, 7) === ym); return (ui.cm[k] = { oficial: false, comandas: l }); }
+    ui.cm[k] = { carregando: true };
+    Cloud.cm.comandas(ini, fim, bid).then(d => { ui.cm[k] = { oficial: !!d.oficial, comandas: d.comandas || [] }; render(); }).catch(() => { ui.cm[k] = { erro: true, comandas: [] }; render(); });
+    return ui.cm[k];
+  }
+  // Totais de um profissional no mês pelas comandas.
+  function cmSoma(ym, bid, d) {
+    d = d || cmLoad(ym); if (!d || !d.comandas) return null;
+    const c = comCfg(), l = d.comandas.filter(x => x.barber_id === bid).map(x => ({ x, r: cmCalc(x, c) }));
+    const t = k => Math.round(l.reduce((a, v) => a + v.r[k], 0) * 100) / 100;
+    return { l, n: l.length, fat: Math.round(l.reduce((a, v) => a + v.r.valor, 0) * 100) / 100, comSv: t('comSv'), comPr: t('comPr'), gorj: t('gorj'), total: t('total'), prodQ: l.reduce((a, v) => a + v.r.prodQ, 0) };
+  }
+  // Extrato: cada comanda com os itens, o % e quanto rendeu de comissão.
+  function cmExtrato(s) {
+    if (!s || !s.n) return '<p class="muted">Nenhuma comanda finalizada neste mês.</p>';
+    const pc = v => nf1.format(v) + '%';
+    return `<ul class="cm-ex">${s.l.slice().reverse().map(({ x, r }) => `<li><div class="cm-ex-h"><b>${new Date(x.inicio).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} · ${esc(x.cliente_nome || 'Cliente')}</b><b class="num">${money2(r.total)}</b></div>
+      <small class="muted">${r.its.map(i => `${esc(i.nome)} ${money2(i.preco)}${i.fixo ? ` → ${money2(i.v)} fixo` : `${Math.abs(i.base - i.preco) > 0.005 ? ` (base ${money2(i.base)})` : ''} × ${pc(i.pct)} = ${money2(i.v)}`}`).join(' · ')}${r.gorj ? ` · gorjeta ${money2(r.gorj)}` : ''}${r.fDesc < 0.999 ? ` · desconto de ${nf0.format((1 - r.fDesc) * 100)}% dividido` : ''}${r.taxa ? ` · taxa do cartão ${money2(r.taxa)}` : ''}</small></li>`).join('')}</ul>
+      <p class="section-note">Total de ${s.n} comanda${s.n === 1 ? '' : 's'}: serviços ${money2(s.comSv)} + produtos ${money2(s.comPr)}${s.gorj ? ` + gorjetas ${money2(s.gorj)}` : ''} = <b>${money2(s.total)}</b>.</p>`;
   }
   // Dias trabalhados no mês (regra da taxa de ocupação, menos as ausências lançadas).
   const workDays = (ym, bid) => { const rec = (state.monthly || []).find(m => m.barberId === bid && m.month === ym); return Math.max(1, (Number(GB.ocupCfgFor(state, bid).days) || 22) - (rec && Number(rec.aus) > 0 ? Number(rec.aus) : 0)); };
@@ -1720,6 +1765,8 @@
   function pageComissoes() {
     if (!ui.discData) fbLoad('discData', DISC.list); // penalidades da Fiscalização entram no cálculo
     const c = comCfg(), months = monthsUntil(curYm()).slice().reverse(), ym = months.includes(ui.comYm) ? ui.comYm : months[0];
+    const cmd = cmLoad(ym);
+    if (!ui.cmCat) { ui.cmCat = { carregando: true }; Promise.all([AG().servicos().catch(() => []), AG().prods().catch(() => [])]).then(([sv, pr]) => { ui.cmCat = { sv: sv || [], pr: pr || [] }; render(); }); }
     const act = state.barbers.filter(b => b.active !== false);
     const lines = act.map(b => ({ b, r: comFor(ym, b.id) })).filter(x => x.r).sort((a, b) => b.r.total - a.r.total);
     const tot = lines.reduce((a, x) => a + x.r.total, 0), inp = (n, v, ph, st = '0.01') => `<input class="input num" type="number" min="0" step="${st}" name="${n}" value="${v > 0 ? v : ''}" placeholder="${ph}">`;
@@ -1746,10 +1793,12 @@
         <p class="form-msg" data-msg></p>
         <div><button class="btn btn-primary" type="submit">${icon('check')} Salvar regras</button></div>
       </form></section>
+    ${cmRegras(c)}
     <section class="section card">
       <div class="com-head"><h2 class="section-title">Comissões de ${esc(ymLabel(ym))}</h2>
         <select class="input input-sm" data-change="comYm" aria-label="Mês">${months.map(m => `<option value="${m}" ${m === ym ? 'selected' : ''}>${esc(ymLabel(m))}</option>`).join('')}</select></div>
       ${ym === curYm() ? '<p class="pm-note">' + icon('clock') + '<span>Mês em andamento: os valores e os prêmios por colocação ainda podem mudar até o fechamento.</span></p>' : ''}
+      ${cmd.oficial && (cmd.comandas || []).length ? `<p class="section-note">${icon('check')} Comissão calculada <b>comanda por comanda</b> (serviços e produtos com o % de cada um, desconto e taxa do cartão), mais as gorjetas. Toque em <b>Extrato</b> para ver cada comanda.</p>` : ''}
       ${(() => { const w = folgaWinner(ym); if (!w) return Number(comCfg().folgaMin) > 0 ? `<p class="muted">Folga remunerada: ninguém com faturamento acima de ${money2(comCfg().folgaMin)} e taxa de ocupação lançada ainda.</p>` : ''; const r = comFor(ym, w.barber.id); const v = r ? (r.base + r.vPl + r.vPr) / r.days : 0;
         return `<div class="folga-card">${avatar(w.barber, 44)}<span><b>Folga remunerada de ${esc(monthRange(ym).label.split(' de ')[0])}: ${esc(w.barber.name)}</b><small>Maior taxa de ocupação (${nf1.format(w.values.ocup)}%) com faturamento de ${money2(w.sums.fat)}. Ganha 1 dia de folga pago por ${money2(v)} (média diária do mês, ${r ? r.days : 0} dias trabalhados).</small></span></div>`; })()}
       ${!comOn() ? '<p class="muted">Preencha as regras acima para ver as comissões.</p>' : lines.length ? `<div class="com-table" role="table">
@@ -1759,11 +1808,41 @@
           <span class="num" data-l="Comissão">${money2(r.base)}<small>${nf1.format(r.pct)}%</small></span>
           <span class="num" data-l="Planos e produtos">${money2(r.vPl + r.vPr)}<small>${r.planos} planos · ${r.prod} produtos</small></span>
           <span class="num" data-l="Prêmios e descontos">${money2(r.bTot)}${r.bonus.length ? `<small>${r.bonus.map(([l, v]) => `<span class="${v < 0 ? 'neg' : ''}">${esc(l)}${v < 0 ? ' −' + money2(-v) : ''}</span>`).join(' · ')}</small>` : ''}</span>
-          <span class="num com-tot" data-l="Total">${money2(r.total)}</span></div>`).join('')}
+          <span class="num com-tot" data-l="Total">${money2(r.total)}${r.porCmd ? `<button type="button" class="link-btn cm-exb" data-action="cmExtrato" data-b="${esc(b.id)}">${ui.cmEx === b.id ? 'Fechar extrato' : 'Extrato'}</button>` : ''}</span></div>
+          ${r.porCmd && ui.cmEx === b.id ? `<div class="cm-ex-box">${cmExtrato(r.cmd)}</div>` : ''}`).join('')}
         <div class="com-row com-foot" role="row"><span>Total da equipe</span><span></span><span></span><span></span><span></span><span class="num com-tot">${money2(tot)}</span></div>
       </div>
       <div class="btn-row" style="margin-top:12px"><button class="btn btn-sm" data-action="comCsv" data-ym="${ym}">${icon('download')} Baixar planilha</button></div>` : '<p class="muted">Ainda não há resultados lançados neste mês.</p>'}
-    </section>`;
+    </section>${cmPrevia(ym, cmd, act)}`;
+  }
+  // Regras que só valem para a comissão pelas comandas.
+  function cmRegras(c) {
+    const cat = ui.cmCat || {}, sv = (cat.sv || []).filter(s => s.ativo !== false), pr = (cat.pr || []).filter(p => p.ativo !== false && p.venda !== false);
+    const inp = (n, v, ph) => `<input class="input num" type="number" min="0" max="100" step="0.1" name="${n}" value="${v > 0 ? v : ''}" placeholder="${ph}">`;
+    return `<section class="section card"><h2 class="section-title">${icon('wallet')} Comissão pelas comandas</h2>
+      <p class="muted">Com a agenda própria, a comissão é calculada em cada comanda finalizada: cada serviço com o seu %, os produtos com o % de produto, já tirando o desconto e a taxa do cartão. A gorjeta vai inteira para o profissional.</p>
+      <form class="form" data-form="comCmd" novalidate>
+        <div class="grid-2">
+          <label class="field"><span>Desconto dado na comanda</span><select class="input" name="desc"><option value="proporcional" ${c.desc !== 'casa' ? 'selected' : ''}>Divide com o profissional</option><option value="casa" ${c.desc === 'casa' ? 'selected' : ''}>A casa assume</option></select><small class="muted">Dividir: comissão sobre o valor cobrado. A casa assume: sobre o preço cheio.</small></label>
+          <label class="field"><span>Comissão em produtos (% do valor vendido)</span>${inp('prodPct', c.prodPct, c.prod > 0 ? `Vazio: ${money2(c.prod)} fixo por produto` : 'Ex.: 10')}</label>
+          <label class="field"><span>Taxa da maquininha no débito (%)</span>${inp('deb', c.taxa.deb, 'Ex.: 1,5')}<small class="muted">Sai da base antes da comissão. Vazio: não desconta.</small></label>
+          <label class="field"><span>Taxa da maquininha no crédito (%)</span>${inp('cred', c.taxa.cred, 'Ex.: 3,5')}</label>
+        </div>
+        <details class="com-by" ${Object.keys(c.svcPct).length ? 'open' : ''}><summary>% diferente por serviço${sv.length ? ` (${sv.length} serviços)` : ''}</summary>
+          ${sv.length ? `<p class="section-note">Vazio: vale o % do profissional (${nf1.format(c.pct || 0)}% ou o dele, se for diferente). Preenchido: vale para todos neste serviço.</p><div class="grid-2">${sv.map(s => `<label class="field"><span>${esc(s.nome)} <small class="muted">${money0(Number(s.preco) || 0)}</small></span>${inp('sv-' + s.id, c.svcPct[s.id], 'Padrão')}</label>`).join('')}</div>` : `<p class="muted">${cat.carregando ? 'Carregando…' : 'Cadastre os serviços em Agenda › Configurar.'}</p>`}</details>
+        ${pr.length ? `<details class="com-by" ${Object.keys(c.prodPctBy).length ? 'open' : ''}><summary>% diferente por produto (${pr.length})</summary><div class="grid-2">${pr.map(p => `<label class="field"><span>${esc(p.nome)} <small class="muted">${money0(Number(p.preco) || 0)}</small></span>${inp('pr-' + p.id, c.prodPctBy[p.id], 'Padrão')}</label>`).join('')}</div></details>` : ''}
+        <p class="form-msg" data-msg></p>
+        <div><button class="btn btn-primary" type="submit">${icon('check')} Salvar regras das comandas</button></div>
+      </form></section>`;
+  }
+  // Com a AppBarber ainda oficial: prévia do que daria pelas comandas da agenda própria (modo teste).
+  function cmPrevia(ym, d, act) {
+    if (d.oficial || d.carregando || !(d.comandas || []).length) return '';
+    const l = act.map(b => ({ b, s: cmSoma(ym, b.id, d) })).filter(x => x.s && x.s.n);
+    return `<section class="section card"><h2 class="section-title">${icon('clock')} Prévia pelas comandas da agenda própria</h2>
+      <p class="section-note">A AppBarber ainda é a agenda oficial, então a tabela acima usa o faturamento lançado. Aqui está o que daria pelas comandas fechadas na agenda própria (modo teste).</p>
+      <ul class="cm-pv">${l.map(({ b, s }) => `<li><div class="cm-pv-h">${avatar(b, 32)}<b>${esc(b.name)}</b><small class="muted">${s.n} comanda${s.n === 1 ? '' : 's'} · ${money2(s.fat)}</small><b class="num">${money2(s.total)}</b>
+        <button type="button" class="link-btn" data-action="cmExtrato" data-b="${esc(b.id)}">${ui.cmEx === b.id ? 'Fechar' : 'Extrato'}</button></div>${ui.cmEx === b.id ? cmExtrato(s) : ''}</li>`).join('')}</ul></section>`;
   }
   function comCsv(ym) {
     const q = v => { const t = String(v ?? ''); return /[;"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; }, n2 = v => nf2.format(v);
@@ -3401,9 +3480,11 @@
 
   // Ganho do profissional no mês (Minha performance): comissão + planos + produtos + prêmios do ranking
   // + bônus financeiros registrados − descontos de penalidade. Só ele, o dono, a gestão e o líder com o acesso "Ver o ganho da equipe".
+  const me0 = (u, bid) => !!u && u.barberId === bid;
   const earnCanSee = (u, bid) => !!u && (isGestor(u) || u.barberId === bid || isAreaMgr(u) || extrasOf(u.barberId).lucro);
   function earnCard(bid, ym, user) {
     if (!earnCanSee(user, bid)) return '';
+    if (comOn() && (isGestor(user) || me0(user, bid))) cmLoad(ym, isGestor(user) ? undefined : bid);
     const own = isGestor(user), me = user.barberId === bid, c = comFor(ym, bid);
     const bonusSeen = me || bonusCanFor(user, bid) || isGestor(user);
     const bonusL = bonusSeen ? bonusAll().filter(v => v.barberId === bid && v.date.slice(0, 7) === ym && !bnOutro(v) && Number(v.valor) > 0) : [];
@@ -3413,9 +3494,9 @@
     const line = (l, v, cls = '') => `<li class="${cls}"><span>${l}</span><b class="num">${v < 0 ? '−' + money2(-v) : money2(v)}</b></li>`;
     const items = [];
     if (c) {
-      if (c.base > 0) items.push(line(`Comissão (${nf1.format(c.pct)}% de ${money0(c.fat)})`, c.base));
+      if (c.base > 0) items.push(line(c.porCmd ? `Comissão dos serviços (${c.cmd.n} comanda${c.cmd.n === 1 ? '' : 's'})` : `Comissão (${nf1.format(c.pct)}% de ${money0(c.fat)})`, c.base));
       if (c.vPl > 0) items.push(line(`Planos vendidos (${nf0.format(c.planos)})`, c.vPl));
-      if (c.vPr > 0) items.push(line(`Produtos vendidos (${nf0.format(c.prod)})`, c.vPr));
+      if (c.vPr > 0) items.push(line(c.porCmd ? `Comissão dos produtos (${nf0.format(c.prod)})` : `Produtos vendidos (${nf0.format(c.prod)})`, c.vPr));
       c.bonus.forEach(([l, v]) => items.push(line(esc(l), v, v < 0 ? 'neg' : 'pos')));
     }
     if (bSum > 0) items.push(line(`Bônus registrados (${bonusL.length})`, bSum, 'pos'));
@@ -3427,6 +3508,7 @@
       ${items.length ? `<ul class="earn-list">${items.join('')}</ul>` : '<p class="muted">Ainda sem valores neste mês.</p>'}
       ${gifts ? `<p class="muted earn-note">${icon('gift')} + ${gifts} bônus que não são em dinheiro (veja em <a href="#bonus">Bônus</a>).</p>` : ''}
       ${!bonusSeen ? '<p class="muted earn-note">Os bônus registrados aparecem com o acesso Bônus.</p>' : ''}
+      ${c && c.porCmd ? `<details class="cm-ex-det"><summary>${icon('file')} Extrato das comandas (${c.cmd.n})</summary>${cmExtrato(c.cmd)}</details>` : ''}
       <p class="muted earn-note">Valor estimado pelos números lançados no sistema; o valor final é o do fechamento do mês.</p>
     </section>`;
   }
@@ -10603,6 +10685,7 @@ Content-Type: application/json</pre>
       const k = 'agc' + el.dataset.id; if (ui.confirm !== k) { ui.confirm = k; return render(); }
       ui.confirm = null; AG().cupDel(el.dataset.id).then(() => { toast('Cupom apagado.'); agCarregar('base'); }).catch(err => toast(Cloud.message ? Cloud.message(err) : String(err)));
     },
+    cmExtrato(el) { ui.cmEx = ui.cmEx === el.dataset.b ? null : el.dataset.b; render(); },
     agCmdTirar(el) { agCmdLer(); const c = ui.ag.cmd; (el.dataset.t === 'sv' ? c.sv : c.pr).splice(Number(el.dataset.i), 1); render(); },
     agCmdAdd(el) {
       agCmdLer(); const a = ui.ag, c = a.cmd, f = document.querySelector('form[data-form="agCmdFechar"]'); if (!f) return;
@@ -11008,8 +11091,16 @@ Content-Type: application/json</pre>
       const n = k => { const v = Number(String(f.elements[k]?.value || '').replace(',', '.')); return Number.isFinite(v) && v > 0 ? v : 0; };
       const pctBy = {}; state.barbers.forEach(b => { const v = n('by-' + b.id); if (v > 0) pctBy[b.id] = v; });
       if (n('pct') > 100 || Object.values(pctBy).some(v => v > 100)) return setMsg(f, 'A comissão em % deve ser de 0 a 100.');
-      state.comCfg = { pct: n('pct'), pctBy, plano: n('plano'), prod: n('prod'), pos: { 1: n('pos1'), 2: n('pos2'), 3: n('pos3') }, mvp: n('mvp'), dest: n('dest'), meta: n('meta'), pen: n('pen'), folgaMin: n('folgaMin') };
+      state.comCfg = { ...(state.comCfg || {}), pct: n('pct'), pctBy, plano: n('plano'), prod: n('prod'), pos: { 1: n('pos1'), 2: n('pos2'), 3: n('pos3') }, mvp: n('mvp'), dest: n('dest'), meta: n('meta'), pen: n('pen'), folgaMin: n('folgaMin') };
       save(); toast('Regras salvas. As comissões foram recalculadas.'); render();
+    },
+    comCmd(f) {
+      const n = k => { const v = Number(String(f.elements[k]?.value || '').replace(',', '.')); return Number.isFinite(v) && v > 0 ? Math.min(100, v) : 0; };
+      const svcPct = {}, prodPctBy = {};
+      for (const el of f.querySelectorAll('[name^="sv-"]')) { const v = n(el.name); if (v > 0) svcPct[el.name.slice(3)] = v; }
+      for (const el of f.querySelectorAll('[name^="pr-"]')) { const v = n(el.name); if (v > 0) prodPctBy[el.name.slice(3)] = v; }
+      state.comCfg = { ...(state.comCfg || {}), desc: f.elements.desc.value === 'casa' ? 'casa' : 'proporcional', prodPct: n('prodPct'), taxa: { deb: n('deb'), cred: n('cred') }, svcPct, prodPctBy };
+      save(); toast('Regras das comandas salvas. As comissões foram recalculadas.'); render();
     },
     dream(f) {
       const b = barberById(currentUser()?.barberId); if (!b) return;
