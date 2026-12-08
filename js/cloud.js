@@ -306,6 +306,8 @@
     pinDefinir: async pin => RPC('perm_pin_definir', { p_pin: String(pin || '') }),
     log: async () => RES(await c.from('ag_log').select('*').eq('company_id', Cloud.companyId).order('em', { ascending: false }).limit(200)) || [],
   };
+  // Comissão pelas comandas: comandas finalizadas do período (dono e nível Gestor: todas; profissional: só as dele).
+  Cloud.cm = { comandas: async (ini, fim, bid) => (await RPC('cm_comandas', { p_ini: ini, p_fim: fim, p_barber: bid || null })) || {} };
   // Fluxo de caixa e estoque (dono, nível Gestor e recepção): tudo pelas funções cx_* / est_* do banco.
   Cloud.cx = {
     periodo: async (ini, fim) => (await RPC('cx_periodo', { p_ini: ini, p_fim: fim })) || {},

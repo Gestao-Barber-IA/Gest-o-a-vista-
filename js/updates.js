@@ -2,6 +2,12 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-08-comissao-comandas', date: '2026-12-08', title: 'Comissão calculada pelas comandas', items: [
+    ['novo', 'Com a agenda própria, a comissão é calculada comanda por comanda: cada serviço com o seu % (dá para ter % diferente por serviço), produtos com % do valor vendido (geral ou por produto) e a gorjeta inteira para o profissional.'],
+    ['novo', 'Você escolhe se o desconto é dividido com o profissional ou se a casa assume, e pode descontar a taxa da maquininha no débito e no crédito antes da comissão.'],
+    ['novo', 'Extrato: em Comissões e prêmios, toque em Extrato para ver cada comanda com a base, o % e quanto rendeu. O profissional vê o extrato dele em Minha performance › Ganho do mês.'],
+    ['melhoria', 'Enquanto a AppBarber for a agenda oficial, aparece uma prévia do que daria pelas comandas da agenda própria.'],
+  ] },
   { id: '2026-12-08-comanda-nova', date: '2026-12-08', title: 'Agenda no celular e comanda nova', items: [
     ['novo', 'Agenda: faixa da semana e as fotos dos profissionais no topo. No celular aparece uma pessoa por vez (o barbeiro já abre na própria agenda); "Todos" mostra lado a lado.'],
     ['novo', 'O horário abre em tela própria, com o essencial e o próximo passo em botões grandes: Confirmar, Cliente chegou e Abrir comanda. Lembrete no WhatsApp para quem vê o telefone.'],
