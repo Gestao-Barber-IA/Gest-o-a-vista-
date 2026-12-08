@@ -3989,3 +3989,51 @@ body:has(.cmd-foot) .fab, body:has(.ag-hor) .fab, body:has(.nb-wrap) .fab { disp
 .nb-pix { grid-template-columns: 150px minmax(0, 1fr); }
 @media (max-width: 420px) { .nb-pix { grid-template-columns: 1fr; } }
 .eq-pan .eq-pend b, .eq-pan p b, .eq-falta b { display: inline; }
+
+/* Cadastros */
+.cad-hub { display: flex; flex-direction: column; gap: 10px; }
+.cad-item { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--fg); text-decoration: none; }
+.cad-item:hover { border-color: var(--line-accent); }
+.cad-ic { flex: none; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; color: #fff; }
+.cad-ic svg { width: 24px; height: 24px; }
+.cad-c1 { background: #3b82f6; } .cad-c2 { background: #22a06b; } .cad-c3 { background: #84b818; } .cad-c4 { background: #e0a21b; } .cad-c5 { background: #e2558f; }
+.cad-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cad-tx b { font-size: 1.02rem; }
+.cad-tx small { color: var(--muted); line-height: 1.35; }
+.cad-go { color: var(--muted); flex: none; }
+.cad-n { font-size: .75rem; font-weight: 600; color: var(--muted); background: var(--surface-2); border-radius: 999px; padding: 1px 8px; margin-left: 4px; vertical-align: middle; }
+.cad-volta { margin: 0 0 12px; display: inline-flex; }
+.cad-cli-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.cad-cli-top .section-title { margin: 0; }
+.cad-novo { width: 100%; }
+.cad-novo > summary { list-style: none; display: inline-flex; cursor: pointer; }
+.cad-novo > summary::-webkit-details-marker { display: none; }
+.cad-novo[open] > summary { margin-bottom: 10px; }
+.cad-clis { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.cad-cli { border: 1px solid var(--line); border-radius: 12px; }
+.cad-cli.on { border-color: var(--line-accent); }
+.cad-cli-h { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: none; border: 0; color: inherit; text-align: left; cursor: pointer; font: inherit; }
+.cad-cli-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cad-cli-f { padding: 0 12px 12px; }
+.cad-est { list-style: none; margin: 8px 0 0; padding: 0; }
+.cad-est li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.cad-est li span:first-child { flex: 1; min-width: 0; }
+.cad-off { opacity: .6; }
+.vl-list li.cad-ed { display: block; }
+.cad-venda { border: 1px solid var(--line-accent); border-radius: 14px; padding: 12px; margin: 0 0 14px; }
+.cad-esc { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cad-res { list-style: none; margin: 6px 0; padding: 0; }
+.cad-res button { width: 100%; text-align: left; padding: 8px 10px; background: var(--surface-2); border: 0; border-radius: 10px; color: inherit; margin-bottom: 4px; cursor: pointer; font: inherit; }
+.cad-filtro { margin: 0 0 12px; flex-wrap: wrap; }
+.pac-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.pac-v { border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.pac-v-h { display: flex; gap: 10px; align-items: flex-start; }
+.pac-v-h > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pac-cancelado, .pac-vencido, .pac-esgotado { opacity: .75; }
+.pac-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pac-bar .ag-barra { flex: 1 1 140px; }
+.pac-hist ul { list-style: none; margin: 0; padding: 0; }
+.pac-hist li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); font-size: .9rem; }
+.ag-pac { border: 1px solid var(--line-accent); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+.ag-pac-i { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ag-pac-i > div { flex: 1; min-width: 140px; display: flex; flex-direction: column; }
