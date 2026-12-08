@@ -6,6 +6,8 @@ window.GB_UPDATES = [
     ['novo', 'Nas regras do pacote, marque "Pode ser dividido com outra pessoa" (ex.: pai e filho, 2 cortes para cada).'],
     ['novo', 'Na venda, escreva o nome da segunda pessoa e escolha para quem é cada sessão. Na agenda, o horário aparece com o nome de quem vai ser atendido.'],
     ['melhoria', 'O pacote, o pagamento e as mensagens do WhatsApp ficam com o responsável; a lista de horários da mensagem mostra o nome de quem vai em cada sessão.'],
+    ['novo', 'Idade máxima da outra pessoa (ex.: filho até 12 anos): na venda, a idade é obrigatória e o sistema não deixa passar do limite.'],
+    ['melhoria', 'Só o responsável e a pessoa informada na venda podem usar as sessões do pacote.'],
   ] },
   { id: '2026-12-08-aba-totem', date: '2026-12-08', title: 'Nova aba Totem', items: [
     ['novo', 'Totem no menu principal: status (funcionando, desligado ou aguardando o servidor), o link do tablet com Copiar e Abrir, as configurações e as ofertas do totem num lugar só.'],
