@@ -255,6 +255,7 @@
   };
   // Relatório mensal com análise e plano de ação (gerado pelo servidor com IA).
   // Agenda própria (tabelas ag_*). A trava ag_sem_conflito no banco impede dois clientes no mesmo horário do profissional.
+  const RPC = async (fn, args) => { const { data, error } = await c.rpc(fn, args || {}); if (error) throw error; return data; };
   Cloud.ag = {
     cfg: async () => RES(await c.from('ag_config').select('*').eq('company_id', Cloud.companyId).maybeSingle()) || { ativo: false, passo: 20, antecedencia: 60, dias_max: 30, cancelar_horas: 2, buraco_min: 40, aviso: '' },
     cfgSave: async row => RES(await c.from('ag_config').upsert({ ...row, company_id: Cloud.companyId, atualizado: new Date().toISOString() }).select().single()),
@@ -263,15 +264,12 @@
     servDel: async id => RES(await c.from('ag_servicos').delete().eq('id', id).eq('company_id', Cloud.companyId)),
     profs: async () => RES(await c.from('ag_profissionais').select('*').eq('company_id', Cloud.companyId)) || [],
     profSave: async row => RES(await c.from('ag_profissionais').upsert({ ...row, company_id: Cloud.companyId, atualizado: new Date().toISOString() })),
-    dia: async (ini, fim) => {
-      const [x, y] = await Promise.all([
-        c.from('ag_agendamentos').select('*').eq('company_id', Cloud.companyId).lt('inicio', fim).gt('fim', ini).order('inicio').limit(1000),
-        c.from('ag_bloqueios').select('*').eq('company_id', Cloud.companyId).lt('inicio', fim).gt('fim', ini).limit(500)]);
-      return { ags: RES(x) || [], bloqs: RES(y) || [] };
-    },
-    agSave: async row => RES(row.id ? await c.from('ag_agendamentos').update({ ...row, atualizado_em: new Date().toISOString() }).eq('id', row.id).eq('company_id', Cloud.companyId) : await c.from('ag_agendamentos').insert({ ...row, company_id: Cloud.companyId, origem: 'equipe' })),
-    bloqSave: async row => RES(await c.from('ag_bloqueios').insert({ ...row, company_id: Cloud.companyId })),
-    bloqueios: async (ini, fim) => RES(await c.from('ag_bloqueios').select('*').eq('company_id', Cloud.companyId).lt('inicio', fim).gt('fim', ini).order('inicio').limit(300)) || [],
+    // Agendamentos, bloqueios e clientes passam pelas funções do banco, que conferem os Parâmetros de cada profissional
+    // (o que pode ver e fazer) e escondem o telefone de quem não pode ver.
+    dia: async (ini, fim) => { const r = await RPC('ag_dia', { p_ini: ini, p_fim: fim }); return { ags: r.ags || [], bloqs: r.bloqs || [], pedidos: r.pedidos || [] }; },
+    agSave: async row => RPC('ag_salvar', { p: row }),
+    bloqSave: async row => RPC('ag_bloq_salvar', { p: row }),
+    bloqueios: async (ini, fim) => (await RPC('ag_bloq_lista', { p_ini: ini, p_fim: fim })) || [],
     avaliacoes: async () => RES(await c.from('ag_avaliacoes').select('*').eq('company_id', Cloud.companyId).order('criado_em', { ascending: false }).limit(200)) || [],
     avOcultar: async (id, oculto) => RES(await c.from('ag_avaliacoes').update({ oculto }).eq('id', id).eq('company_id', Cloud.companyId)),
     prods: async () => RES(await c.from('ag_produtos').select('*').eq('company_id', Cloud.companyId).order('ordem').order('criado_em')) || [],
@@ -285,30 +283,26 @@
     existe: async () => { const { count, error } = await c.from('ag_config').select('company_id', { count: 'exact', head: true }).eq('company_id', Cloud.companyId); if (error) throw error; return (count || 0) > 0; },
     slugLivre: async slug => { const { data, error } = await c.rpc('ag_slug_livre', { p_slug: slug }); if (error) throw error; return !!data; },
     externa: async () => { const { data, error } = await c.rpc('ag_externa'); if (error) throw error; return !!data; },
-    // Clientes: busca por nome (todas as palavras) ou pelos números do telefone.
-    clientesBuscar: async q => {
-      const sem = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''), ws = sem(q).replace(/[%_(),.*]/g, ' ').split(/\s+/).filter(Boolean), dg = String(q).replace(/\D/g, '');
-      let r = c.from('ag_clientes').select('id, nome, sobrenome, fone').eq('company_id', Cloud.companyId);
-      r = dg.length >= 3 ? r.ilike('fone', `%${dg}%`) : r.or(`nome.ilike.%${ws[0] || ''}%,sobrenome.ilike.%${ws[0] || ''}%`);
-      const l = RES(await r.order('nome').limit(60)) || [];
-      return (dg.length >= 3 ? l : l.filter(x => ws.every(w => sem(x.nome + ' ' + x.sobrenome).includes(w)))).slice(0, 8);
-    },
-    clienteNovo: async row => {
-      const { data, error } = await c.from('ag_clientes').insert({ ...row, company_id: Cloud.companyId }).select('id, nome, sobrenome, fone').single();
-      if (!error) return data;
-      if (/duplicate|unique/i.test(error.message)) return RES(await c.from('ag_clientes').select('id, nome, sobrenome, fone').eq('company_id', Cloud.companyId).eq('fone', row.fone).single());
-      throw error;
-    },
-    historico: async (cid, fone) => RES(await c.from('ag_agendamentos').select('id, barber_id, inicio, fim, servicos, valor, status').eq('company_id', Cloud.companyId).or(`cliente_id.eq.${cid}${/^\d{10,11}$/.test(fone || '') ? `,cliente_fone.eq.${fone}` : ''}`).order('inicio', { ascending: false }).limit(40)) || [],
-    buscar: async q => {
-      const dg = String(q).replace(/\D/g, ''), t = String(q).replace(/[%_(),.*]/g, ' ').trim().split(/\s+/)[0] || '';
-      let r = c.from('ag_agendamentos').select('id, barber_id, inicio, cliente_nome, cliente_fone, status').eq('company_id', Cloud.companyId).gte('inicio', new Date(Date.now() - 30 * 86400000).toISOString());
-      r = dg.length >= 3 ? r.ilike('cliente_fone', `%${dg}%`) : r.ilike('cliente_nome', `%${t}%`);
-      const sem = x => String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''), ws = sem(q).split(/\s+/).filter(Boolean);
-      const l = RES(await r.order('inicio').limit(80)) || [];
-      return (dg.length >= 3 ? l : l.filter(x => ws.every(w => sem(x.cliente_nome).includes(w)))).slice(0, 20);
-    },
-    bloqDel: async id => RES(await c.from('ag_bloqueios').delete().eq('id', id).eq('company_id', Cloud.companyId)),
+    // Clientes: busca por nome (todas as palavras) ou pelos números do telefone (quem não vê telefone: só pelo final).
+    clientesBuscar: async q => (await RPC('ag_clientes_buscar', { p_q: String(q || '') })) || [],
+    clienteNovo: async row => RPC('ag_cliente_novo', { p_nome: row.nome, p_sobrenome: row.sobrenome || '', p_fone: row.fone }),
+    historico: async (cid, agId) => (await RPC('ag_historico', { p_cliente: cid || null, p_ag: agId || null })) || [],
+    buscar: async q => (await RPC('ag_buscar', { p_q: String(q || '') })) || [],
+    bloqDel: async id => RPC('ag_bloq_tirar', { p_id: id }),
+    pedidos: async () => (await RPC('ag_bloq_pedidos_lista')) || [],
+    pedidoDecidir: async (id, ok) => RPC('ag_bloq_decidir', { p_id: id, p_ok: !!ok }),
+    descontoPin: async (agId, desconto, pin) => !!(await RPC('ag_desconto_pin', { p_ag: agId, p_desconto: desconto, p_pin: String(pin || '') })),
+    meuHorario: async row => RPC('ag_meu_horario', { p: row }),
+  };
+  // Parâmetros: permissões de quem está logado, perfis prontos e o que o dono ajustou para cada profissional.
+  Cloud.perm = {
+    minhas: async () => (await RPC('perm_minhas')) || {},
+    presets: async () => (await RPC('perm_presets')) || {},
+    lista: async () => RES(await c.from('perm_profissionais').select('*').eq('company_id', Cloud.companyId)) || [],
+    salvar: async row => RES(await c.from('perm_profissionais').upsert({ ...row, company_id: Cloud.companyId, atualizado: new Date().toISOString() })),
+    pinExiste: async () => !!(await RPC('perm_pin_existe')),
+    pinDefinir: async pin => RPC('perm_pin_definir', { p_pin: String(pin || '') }),
+    log: async () => RES(await c.from('ag_log').select('*').eq('company_id', Cloud.companyId).order('em', { ascending: false }).limit(200)) || [],
   };
   Cloud.iaRelatorio = async ym => RES(await c.from('ia_relatorios').select('ym, analise, dados, criado_em').eq('company_id', Cloud.companyId).eq('ym', ym).maybeSingle());
   // Memória dos clientes (atendente IA): o gestor vê, corrige e apaga (o servidor aplica a correção).
