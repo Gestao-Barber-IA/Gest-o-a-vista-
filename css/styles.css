@@ -4067,3 +4067,19 @@ body:has(.cmd-foot) .fab, body:has(.ag-hor) .fab, body:has(.nb-wrap) .fab { disp
 .cmd-benef > div { display: flex; flex-direction: column; }
 .pac-rot { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
 .pac-datas li .pac-dsv { grid-column: 2 / -1; }
+
+/* Aba Totem */
+.tt-topo-h { display: flex; gap: 12px; align-items: flex-start; }
+.tt-topo-h > svg { width: 34px; height: 34px; flex: none; color: var(--accent); margin-top: 2px; }
+.tt-topo-h > div { flex: 1; min-width: 0; }
+.tt-topo-h h2 { margin: 0 0 2px; font-size: 1.15rem; }
+.tt-topo-h p { margin: 0; }
+.tt-topo .ag-link { margin: 14px 0 6px; }
+.tt-passos { list-style: none; margin: 8px 0 12px; padding: 0; display: flex; flex-direction: column; gap: 10px; counter-reset: tt; }
+.tt-passos li { display: flex; gap: 10px; align-items: flex-start; counter-increment: tt; }
+.tt-passos li > div { display: flex; flex-direction: column; gap: 2px; }
+.tt-passos li small { color: var(--muted); line-height: 1.4; }
+.tt-n { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); font-weight: 700; color: var(--accent); }
+.tt-n:empty::before { content: counter(tt); }
+.tt-passos li.ok .tt-n { background: rgba(82, 211, 126, 0.16); color: var(--money); }
+.tt-n svg { width: 16px; height: 16px; }
