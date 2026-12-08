@@ -2,6 +2,12 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-08-parametros', date: '2026-12-08', title: 'Parâmetros: o que cada profissional pode fazer', items: [
+    ['novo', 'Nova aba Parâmetros no menu principal (só o dono): escolha o perfil de cada pessoa (Barbeiro, Barbeiro sênior, Líder, Recepção ou Gestor) e ligue ou desligue o que ela pode fazer na agenda, nos clientes e na comanda.'],
+    ['novo', 'Na Agenda, cada profissional vê só a própria agenda. O dono, o nível Gestor, o líder e a recepção veem a de todos (dá para mudar em Parâmetros).'],
+    ['novo', 'O telefone completo e os dados do cliente ficam só com o dono, o nível Gestor e a recepção; os outros veem o final do número. Reabrir ou cancelar comanda finalizada, mudar preço e editar serviços ficam só com o dono.'],
+    ['novo', 'Desconto acima do limite de cada um só com a senha do gestor. Bloqueio do dia inteiro pode pedir a aprovação do gestor. Cada ação fica no Registro de ações.'],
+  ] },
   { id: '2026-11-29-heroi-dono', date: '2026-11-29', title: 'Lendas da Navalha: herói do dono', items: [
     ['novo', 'O gestor também tem o próprio herói (Game › Avatares › Enviar sua foto): cria a ilustração e o vídeo, compra itens e joga as fases para testar. Ele evolui com a média da equipe e não entra no ranking.'],
   ] },
