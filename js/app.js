@@ -3843,7 +3843,7 @@ ${rows.length ? '' : emptyBarbers()}
   }
 
   function pagePerformance(user) {
-    if (isGestor(user)) return pagePerfCasa();
+    if (isGestor(user)) return pagePerfCasa() + (user.barberId && barberById(user.barberId) ? `<h2 class="section-title">${icon('scissors')} Meus números como profissional</h2>${perfFor(user.barberId, user)}` : '');
     if (hasGrants(user)) return pagePerfCasa(new Set([...areaIds(user, ['gestor', 'membro']), user.barberId].filter(Boolean)));
     return user.barberId ? perfFor(user.barberId, user) : `<div class="card muted">Seu cadastro ainda não está ligado a um barbeiro. Fale com o gestor.</div>`;
   }
@@ -5388,6 +5388,19 @@ Content-Type: application/json</pre>
         <label class="field"><span>E-mail *</span><input class="input" id="pr-email" name="email" type="email" required value="${esc(user.email)}"></label>
         ${passField('pr-pass', 'pass', 'Nova senha', { required: false, min: 6, hint: 'Deixe em branco para manter a atual.' })}
         ${passField('pr-pass2', 'pass2', 'Confirmar nova senha', { required: false, min: 6 })}
+        <p class="form-msg" data-msg></p>
+        <div><button class="btn btn-primary" type="submit">${icon('check')} Salvar</button></div>
+      </form></section>${isGestor(user) ? donoProfCard(user) : ''}`;
+  }
+  // Dono que também atende: a mesma conta fica ligada a um profissional da equipe (agenda própria, ranking, comissão,
+  // game e relatórios dele), sem perder nada de dono. Só aparecem profissionais que ainda não têm login.
+  function donoProfCard(user) {
+    const livres = state.barbers.filter(b => b.active !== false && (b.id === user.barberId || !(state.users || []).some(u => u.id !== user.id && u.barberId === b.id)));
+    return `<section class="section card"><h2 class="section-title">${icon('scissors')} Também atendo como profissional</h2>
+      <p class="section-note">Se você é dono e também atende clientes, ligue esta conta ao seu cadastro de profissional. Você continua com tudo de dono e passa a ter a sua coluna na agenda, os seus números no ranking, a sua comissão e o seu herói no game, sem criar outra conta. ${livres.length ? '' : 'Primeiro cadastre você mesmo em <a href="#barbeiros">Adicionar profissional</a> (sem mandar convite).'}</p>
+      <form class="form" data-form="donoProf" novalidate>
+        <label class="field"><span>Meu cadastro de profissional</span><select class="input" name="barber"><option value="">Não atendo (só gestão)</option>${livres.map(b => `<option value="${esc(b.id)}" ${b.id === user.barberId ? 'selected' : ''}>${esc(b.name)}${b.role ? ' · ' + esc(b.role) : ''}</option>`).join('')}</select>
+          <small class="muted">Não achou seu nome? Cadastre você em <a href="#barbeiros">Adicionar profissional</a> e volte aqui (não precisa mandar convite).</small></label>
         <p class="form-msg" data-msg></p>
         <div><button class="btn btn-primary" type="submit">${icon('check')} Salvar</button></div>
       </form></section>`;
@@ -11547,6 +11560,13 @@ Content-Type: application/json</pre>
       const nb = val(f, 'brand');
       if (BRANDS[nb] && nb !== (state.brand || 'barber')) { state.brand = nb; DB.pref.set('brand', nb); }
       save(); applyBrand(state.brand); toast('Dados da barbearia salvos.'); render();
+    },
+    donoProf(f) {
+      const u = currentUser(); if (!isGestor(u)) return;
+      const bid = f.elements.barber.value || null;
+      if (bid && (state.users || []).some(x => x.id !== u.id && x.barberId === bid)) return setMsg(f, 'Esse profissional já tem login próprio. Escolha o seu cadastro.');
+      u.barberId = bid; save(); ui.ag = null;
+      toast(bid ? `Pronto: você também atende como ${(barberById(bid) || {}).name || 'profissional'}.` : 'Conta ligada só à gestão.'); render();
     },
     async profile(f) {
       const u = currentUser();
