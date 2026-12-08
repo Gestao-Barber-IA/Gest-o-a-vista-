@@ -284,6 +284,12 @@ begin
       if s = 'cancelado' then perform public.perm_exigir(m, 'cancelar', 'cancelar horário');
       elsif s = 'faltou' then perform public.perm_exigir(m, 'falta', 'marcar falta');
       elsif s = 'finalizado' then perform public.perm_exigir(m, 'cm_finalizar', 'finalizar a comanda (receber o pagamento)');
+        -- Quem não é da recepção nem do nível Gestor: só a própria comanda e só com a recepção ausente
+        -- (folga, almoço, bloqueio) ou fora do horário oficial da barbearia (hora extra). Regra em fluxo-caixa.sql.
+        if coalesce(m->>'tipo', '') not in ('recepcao', 'gestor') then
+          if n.barber_id is distinct from bid then raise exception 'perm_negada: finalizar a comanda de outro profissional' using errcode = '42501'; end if;
+          if not public.cx_recepcao_ausente(cid) then raise exception 'perm_recepcao' using errcode = '42501'; end if;
+        end if;
       elsif s = 'agendado' and o.status in ('cancelado', 'faltou') then perform public.perm_exigir(m, 'cancelar', 'reativar horário');
       end if;
     end if;

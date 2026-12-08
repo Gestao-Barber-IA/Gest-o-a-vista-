@@ -763,6 +763,7 @@
     { items: [
       { r: 'inicio', t: 'Início', i: 'grid' },
       { r: 'agenda', t: 'Agenda', i: 'clock' },
+      { r: 'caixa', t: 'Fluxo de caixa', i: 'wallet', cx: 1 },
       { r: 'parametros', t: 'Parâmetros', i: 'lock', g: 1 },
       { r: 'performance', t: 'Minha performance', i: 'chart' },
       { r: 'lancamentos', t: 'Lançamentos', i: 'wallet', g: 1, a: 1 },
@@ -831,7 +832,7 @@
     const groups = navFor(user).filter(gr => !gr.g || g || isAreaMgr(user) || (gr.items.some(it => it.r === 'fiscalizacao') && discOk(user))).map(gr => {
       const am = isAreaMgr(user), hg = hasGrants(user);
       const lf = lanAny();
-      const items = gr.items.filter(it => (!it.g || g || (it.a && am) || (it.r === 'lancamentos' && lf) || (it.r === 'fiscalizacao' && discOk(user))) && (!it.rt || rtAuds(user).length) && (!it.cloud || billing()) && (!it.admin || (billing() && billing().admin))).map(it => `
+      const items = gr.items.filter(it => (!it.cx || cxOk(user)) && (!it.g || g || (it.a && am) || (it.r === 'lancamentos' && lf) || (it.r === 'fiscalizacao' && discOk(user))) && (!it.rt || rtAuds(user).length) && (!it.cloud || billing()) && (!it.admin || (billing() && billing().admin))).map(it => `
         <a class="nav-item" href="#${it.r}" ${it.r === route ? 'aria-current="page"' : ''}>${icon(it.i)}<span>${esc(it.r === 'resultado-ia' ? 'Resultado da ' + iaNomeTxt() : it.r === 'performance' && (g || hg) ? (g || accessOf(user.barberId) !== 'profissional' ? 'Performance da empresa' : 'Performance da área') : it.t)}</span>${it.soon ? '<span class="nav-soon">em breve</span>' : ''}${it.r === 'avisos' && avUnseen() ? `<span class="nav-new" aria-label="${avUnseen()} avisos novos">${avUnseen()}</span>` : ''}${it.r === 'bonus' && bonusUnseen() ? `<span class="nav-new" aria-label="${bonusUnseen()} bônus novos">${bonusUnseen()}</span>` : ''}${it.r === 'atualizacoes' && updUnseen() ? `<span class="nav-new" aria-label="${updUnseen()} novidades">${updUnseen()}</span>` : ''}</a>`).join('');
       if (!gr.group || !items.trim()) return gr.group ? '' : items;
       // Conjunto que pode ser minimizado (fica lembrado neste aparelho); o conjunto da tela aberta aparece sempre.
@@ -7514,6 +7515,10 @@ Content-Type: application/json</pre>
   const agP = k => { const m = agPerm(); return !!(m.dono || m[k]); };
   const agPv = (k, d) => { const m = agPerm(); return m.dono ? (k === 'cm_desc' ? 100 : k === 'bl_antec' ? 0 : k === 'bl_dia' ? 'sim' : d) : m[k] !== undefined ? m[k] : d; };
   const agDono = () => !!agPerm().dono;
+  // Finalizar: recepção, nível Gestor e dono sempre. O profissional com a permissão só finaliza a própria comanda e só
+  // quando a recepção não está (folga, almoço ou fora do horário oficial da casa: hora extra). O banco confere de novo.
+  const agRecepFin = () => agDono() || ['recepcao', 'gestor'].includes(agPerm().tipo);
+  const agFin = e => agP('cm_finalizar') && (agRecepFin() || (!!e && e.barber_id === agMeu() && !!agPerm().recepcao_ausente));
   const agMeu = () => agPerm().barber || (currentUser() || {}).barberId || null;
   const agPodeEm = bid => (bid && bid === agMeu() ? agP('criar') : agP('criar_outros'));
   const agPodeBloq = bid => (bid && bid === agMeu() ? agP('bl_proprio') : agP('bl_outros'));
@@ -7529,6 +7534,8 @@ Content-Type: application/json</pre>
     if (/pin_bloqueado/.test(m)) return 'Muitas tentativas com a senha errada. Tente de novo em 15 minutos.';
     if (/forma_pagamento/.test(m)) return 'Escolha a forma de pagamento.';
     if (/fone_invalido/.test(m)) return 'Confira o WhatsApp com DDD (10 ou 11 números).';
+    if (/perm_recepcao/.test(m)) return 'A recepção está trabalhando agora: salve a comanda e a recepção finaliza. Você só finaliza a sua quando a recepção está de folga, no almoço ou fora do horário da casa.';
+    if (/caixa_nao_aberto|caixa_fechado/.test(m)) return 'O caixa não está aberto. Abra em Fluxo de caixa.';
     return Cloud.message ? Cloud.message(err) : m;
   }
   const agFone = t => { let d = String(t || '').replace(/\D/g, ''); if (d.length > 11 && d.startsWith('55')) d = d.slice(2); return d; };
@@ -7598,7 +7605,7 @@ Content-Type: application/json</pre>
     const a = ui.ag;
     if (!a.base || force === 'base') {
       a.base = a.base === 'ok' ? 'ok' : 'carregando';
-      Promise.all([AG().cfg(), AG().servicos(), AG().profs(), AG().externa().catch(() => false), AG().prods().catch(() => []), AG().cups().catch(() => []), Cloud.enabled ? Cloud.perm.minhas() : Promise.resolve({ dono: true })]).then(([cfg, servicos, profs, externa, prods, cups, perm]) => { a.cfg = cfg || {}; a.servicos = servicos || []; a.profs = profs || []; a.externa = !!externa; a.prods = prods || []; a.cups = cups || []; a.perm = perm || {}; a.base = 'ok'; render(); })
+      Promise.all([AG().cfg(), AG().servicos(), AG().profs(), AG().externa().catch(() => false), AG().prods().catch(() => []), AG().cups().catch(() => []), Cloud.enabled ? Cloud.perm.agora() : Promise.resolve({ dono: true })]).then(([cfg, servicos, profs, externa, prods, cups, perm]) => { a.cfg = cfg || {}; a.servicos = servicos || []; a.profs = profs || []; a.externa = !!externa; a.prods = prods || []; a.cups = cups || []; a.perm = perm || {}; a.base = 'ok'; render(); })
         .catch(e => { a.base = 'erro'; a.erro = Cloud.message ? Cloud.message(e) : String(e); render(); });
     }
     if (a.diaCarregado !== a.dia || force === 'dia') {
@@ -7622,7 +7629,7 @@ Content-Type: application/json</pre>
     const a = ui.ag = ui.ag || { dia: iso(new Date()), tab: 'dia' };
     agCarregar();
     const meu = !agDono() && !!agMeu() && (agP('meu_horario') || agP('meus_servicos'));
-    const tabs = [['dia', 'Agenda do dia'], ...(agP('caixa') ? [['caixa', 'Caixa']] : []), ...(meu ? [['meu', 'Meu horário']] : []), ...(agDono() ? [['config', 'Configurar']] : [])];
+    const tabs = [['dia', 'Agenda do dia'], ...(agP('caixa') ? [['caixa', 'Resumo do dia']] : []), ...(meu ? [['meu', 'Meu horário']] : []), ...(agDono() ? [['config', 'Configurar']] : [])];
     const topo = `<div class="res-top"><div class="seg" role="group" aria-label="Agenda">${tabs.map(([k, t]) => `<button type="button" class="${a.tab === k ? 'on' : ''}" data-action="agTab" data-t="${k}">${t}</button>`).join('')}</div>${Cloud.enabled ? '' : '<span class="chip">Sem nuvem · salvo neste aparelho</span>'}</div>`;
     if (a.base === 'erro') return topo + `<section class="section card"><p class="form-msg err">Não consegui abrir a agenda (${esc(String(a.erro || '').slice(0, 140))}). Tente de novo em instantes.</p></section>`;
     if (a.base !== 'ok') return topo + '<section class="section card"><p class="muted">Carregando…</p></section>';
@@ -7760,7 +7767,7 @@ Content-Type: application/json</pre>
     const opts = id => `<option value="">Selecione um serviço</option>${servs.map(s => `<option value="${esc(s.id)}" ${s.id === id ? 'selected' : ''}>${esc(s.nome)} · ${s.duracao} min · ${money0(Number(s.preco) || 0)}</option>`).join('')}`;
     return `<section class="section card ag-form"><h2 class="section-title">${icon(novo ? 'plus' : 'edit')} ${novo ? 'Novo agendamento' : 'Horário de ' + esc(e.cliente_nome || 'cliente')}</h2>
       ${!novo ? `<p class="section-note"><span class="chip ag-chip-${esc(e.status)}">${AG_ST[e.status] || e.status}</span> ${AG_OR[e.origem] ? 'Marcado por: ' + AG_OR[e.origem] : ''}${e.status === 'finalizado' && (e.pagamento || {}).forma ? ` · <b>Pago: ${AG_FORMAS[e.pagamento.forma]} ${money2(Number(e.valor) || 0)}</b>` : ''}${fone4 ? ` · WhatsApp final ${esc(fone4)}` : ''}</p>
-      ${lock ? `<p class="section-note">${icon('lock')} Comanda finalizada. Só o dono pode reabrir ou cancelar.</p>` : `<div class="btn-row ag-sts">${['confirmado', 'chegou', 'finalizado', 'faltou'].filter(s => s !== 'faltou' || agP('falta')).filter(s => s !== 'finalizado' || agP('cm_lancar') || agP('cm_finalizar')).map(s => `<button type="button" class="btn btn-sm ${e.status === s ? 'btn-primary' : ''}" data-action="agStatus" data-s="${s}">${s === 'finalizado' && !agP('cm_finalizar') ? 'Comanda' : AG_ST[s]}</button>`).join('')}
+      ${lock ? `<p class="section-note">${icon('lock')} Comanda finalizada. Só o dono pode reabrir ou cancelar.</p>` : `<div class="btn-row ag-sts">${['confirmado', 'chegou', 'finalizado', 'faltou'].filter(s => s !== 'faltou' || agP('falta')).filter(s => s !== 'finalizado' || agP('cm_lancar') || agP('cm_finalizar')).map(s => `<button type="button" class="btn btn-sm ${e.status === s ? 'btn-primary' : ''}" data-action="agStatus" data-s="${s}">${s === 'finalizado' && !agFin(e) ? 'Comanda' : AG_ST[s]}</button>`).join('')}
         ${agP('cancelar') ? `<button type="button" class="btn btn-sm ${ui.confirm === 'agc' ? 'btn-danger' : ''}" data-action="agStatus" data-s="${e.status === 'cancelado' ? 'agendado' : 'cancelado'}">${e.status === 'cancelado' ? 'Reativar' : ui.confirm === 'agc' ? 'Confirmar cancelamento' : 'Cancelar horário'}</button>` : ''}</div>`}` : ''}
       ${!novo ? agVendasDoHorario(e) : ''}
       <form class="form" data-form="agSalvar" novalidate><fieldset class="ag-lock" ${lock ? 'disabled' : ''}>
@@ -7863,6 +7870,207 @@ Content-Type: application/json</pre>
         </form></details>`; }).join('')}</section>`;
     return web + agVitrine() + sv + agVendas() + pr + agAvalSec();
   }
+  // ---------- Fluxo de caixa e estoque (dono, nível Gestor e recepção) ----------
+  // Caixa do dia (abrir com o troco, entradas, despesas e sangrias, fechar contando a gaveta), fluxo por período,
+  // estoque (entrada de compra, uso interno, perda, contagem) e alertas na tela: produto acabando, comanda que passou
+  // do horário sem ser finalizada e caixa sem abrir. As comandas finalizadas na agenda entram sozinhas.
+  const cxOk = u => !!u && (isGestor(u) || (Cloud.enabled && !!u.barberId && (isRecep(u.barberId) || accessOf(u.barberId) === 'gestor')));
+  const CX_FORMAS = { dinheiro: 'Dinheiro', pix: 'Pix', debito: 'Débito', credito: 'Crédito' };
+  const CX_SAIDA = [['fornecedor', 'Fornecedor / compra de produtos'], ['aluguel', 'Aluguel'], ['contas', 'Contas (luz, água, internet)'], ['salarios', 'Salários e comissões'], ['vale', 'Vale de profissional'],
+    ['limpeza', 'Limpeza e manutenção'], ['marketing', 'Marketing'], ['impostos', 'Impostos e taxas'], ['outras', 'Outras despesas']];
+  const CX_ENTRADA = [['venda_avulsa', 'Venda avulsa (fora da agenda)'], ['outras_entradas', 'Outras entradas']];
+  const CX_CAT = Object.fromEntries([...CX_SAIDA, ...CX_ENTRADA, ['sangria', 'Sangria (retirada da gaveta)'], ['suprimento', 'Suprimento (reforço de troco)']]);
+  const EST_TIPO = { entrada: 'Entrada (compra)', venda: 'Venda na comanda', estorno: 'Comanda reaberta', uso: 'Uso interno', perda: 'Perda / vencido', ajuste: 'Ajuste da contagem' };
+  const cxDiaSP = (d = new Date()) => iso(d);
+  const cxNum = v => Math.round((Number(v) || 0) * 1000) / 1000;
+  const cxQtd = v => nf0.format(cxNum(v)) === String(cxNum(v)) ? nf0.format(cxNum(v)) : String(cxNum(v)).replace('.', ',');
+
+  // Alertas: atualiza a cada 3 minutos e avisa na tela quando aparece algo novo.
+  function cxAlertasCarregar(force) {
+    const u = currentUser(); if (!Cloud.enabled || !cxOk(u)) return;
+    const al = ui.cxAl; if (!force && al && (al.carregando || Date.now() - al.em < 180000)) return;
+    ui.cxAl = { ...(al || {}), carregando: true };
+    Cloud.cx.alertas().then(d => {
+      const antes = al && al.d ? al.d : null, novo = { carregando: false, em: Date.now(), d: d || {} };
+      ui.cxAl = novo;
+      const k = x => x ? `${(x.estoque || []).length}|${(x.comandas || []).length}|${x.caixa_sem_abrir}|${x.caixa_antigo}` : '';
+      if (antes && k(antes) !== k(d)) {
+        const ne = (d.estoque || []).length - (antes.estoque || []).length, nc = (d.comandas || []).length - (antes.comandas || []).length;
+        if (nc > 0) toast(`${nc} comanda${nc === 1 ? '' : 's'} passou do horário sem ser finalizada. Veja em Fluxo de caixa.`, 6000, 'alert');
+        else if (ne > 0) toast(`${ne} produto${ne === 1 ? '' : 's'} chegou ao estoque mínimo. Veja em Fluxo de caixa › Estoque.`, 6000, 'alert');
+      }
+      const el = document.getElementById('cx-barra'); if (el) el.outerHTML = cxBarra(u, (location.hash || '#inicio').slice(1));
+      else if (!antes || k(antes) !== k(d)) { if (!document.activeElement || !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) render(); }
+    }).catch(() => { ui.cxAl = { ...(al || {}), carregando: false, em: Date.now() }; });
+  }
+  setInterval(() => { if (!document.hidden) cxAlertasCarregar(true); }, 180000);
+  function cxBarra(user, route) {
+    if (!Cloud.enabled || !cxOk(user) || route === 'apresentacao') return '';
+    cxAlertasCarregar();
+    const d = (ui.cxAl || {}).d; if (!d) return '<div id="cx-barra" hidden></div>';
+    const it = [];
+    if (d.caixa_antigo) it.push(['alert', 'O caixa de um dia anterior ainda está aberto: feche antes de começar o dia', 'hoje']);
+    if (d.caixa_sem_abrir) it.push(['wallet', 'Caixa ainda não foi aberto hoje', 'hoje']);
+    if ((d.comandas || []).length) it.push(['clock', `${d.comandas.length} comanda${d.comandas.length === 1 ? '' : 's'} passou do horário sem finalizar nem marcar falta`, 'alertas']);
+    if ((d.estoque || []).length) it.push(['gift', `${d.estoque.length} produto${d.estoque.length === 1 ? '' : 's'} acabando no estoque`, 'estoque']);
+    if (!it.length) return '<div id="cx-barra" hidden></div>';
+    return `<div id="cx-barra" class="cx-barra" role="status">${it.map(([ic, t, tab]) => `<a class="cx-al" href="#caixa" data-action="cxIr" data-t="${tab}">${icon(ic)}<span>${esc(t)}</span></a>`).join('')}</div>`;
+  }
+
+  function cxCarregar(force) {
+    const c = ui.cx; if (!force && c.dados && c.chave === c.per + c.ini + c.fim) return;
+    c.chave = c.per + c.ini + c.fim; c.carregando = true;
+    const [ini, fim] = cxIntervalo();
+    const tarefas = [Cloud.cx.periodo(ini, fim), Cloud.ag.prods().catch(() => []), Cloud.cx.alertas().catch(() => ({}))];
+    if (c.tab === 'estoque' || c.estMovs) tarefas.push(Cloud.est.movs().catch(() => []));
+    Promise.all(tarefas).then(async ([dados, prods, al, movs]) => {
+      // Caixa aberto num dia anterior: traz os lançamentos desde a abertura.
+      const ab = dados.aberto, d0 = ab ? iso(new Date(ab.aberto_em)) : null;
+      if (c.per === 'hoje' && d0 && d0 < ini) dados = await Cloud.cx.periodo(d0, fim).catch(() => dados);
+      Object.assign(c, { dados, prods: prods || [], carregando: false, erro: '' }); if (movs) c.estMovs = movs;
+      ui.cxAl = { carregando: false, em: Date.now(), d: al || {} }; render();
+    }).catch(e => { c.carregando = false; c.erro = Cloud.message(e); render(); });
+  }
+  function cxIntervalo() {
+    const c = ui.cx, h = new Date(), d = n => { const x = new Date(); x.setDate(x.getDate() - n); return iso(x); };
+    if (c.per === '7d') return [d(6), iso(h)];
+    if (c.per === 'mes') return [iso(h).slice(0, 8) + '01', iso(h)];
+    if (c.per === 'mesant') { const x = new Date(h.getFullYear(), h.getMonth() - 1, 1), y = new Date(h.getFullYear(), h.getMonth(), 0); return [iso(x), iso(y)]; }
+    if (c.per === 'outro') return [c.ini || iso(h), c.fim || iso(h)];
+    return [iso(h), iso(h)];
+  }
+  function pageCaixa(user) {
+    if (!cxOk(user)) return '<section class="section card"><p class="muted">O fluxo de caixa é da recepção, do nível Gestor e do dono.</p></section>';
+    if (!Cloud.enabled) return '<section class="section card"><h2 class="section-title">Fluxo de caixa</h2><p class="section-note">O fluxo de caixa e o estoque funcionam com a nuvem ligada.</p></section>';
+    const c = ui.cx = ui.cx || { tab: 'hoje', per: 'hoje' };
+    if (c.tab === 'hoje') c.per = 'hoje'; else if (c.tab === 'fluxo' && c.per === 'hoje') c.per = '7d';
+    cxCarregar();
+    const tabs = [['hoje', 'Caixa do dia'], ['fluxo', 'Fluxo'], ['estoque', 'Estoque'], ['alertas', 'Alertas']], al = (ui.cxAl || {}).d || {};
+    const nAl = (al.comandas || []).length + (al.estoque || []).length + (al.caixa_sem_abrir ? 1 : 0) + (al.caixa_antigo ? 1 : 0);
+    const topo = `<div class="res-top"><div class="seg" role="group" aria-label="Fluxo de caixa">${tabs.map(([k, t]) => `<button type="button" class="${c.tab === k ? 'on' : ''}" data-action="cxTab" data-t="${k}">${t}${k === 'alertas' && nAl ? ` <span class="cx-n">${nAl}</span>` : ''}</button>`).join('')}</div>
+      <button class="btn btn-sm" type="button" data-action="cxRecarregar">${icon('undo')} Atualizar</button></div>`;
+    const ext = state.integ && state.integ.est_code && state.integ.active !== false;
+    const aviso = ext ? `<section class="section card ag-teste"><p>${icon('alert')} A AppBarber está conectada: as comandas pagas lá não entram aqui. Este caixa soma as comandas da agenda própria e os lançamentos feitos nesta tela.</p></section>` : '';
+    if (c.erro) return topo + `<section class="section card"><p class="form-msg err">Não consegui abrir o caixa (${esc(c.erro)}).</p></section>`;
+    if (!c.dados) return topo + '<section class="section card"><p class="muted">Carregando…</p></section>';
+    return topo + aviso + (c.tab === 'fluxo' ? cxFluxo() : c.tab === 'estoque' ? cxEstoque() : c.tab === 'alertas' ? cxAlertasPg() : cxHoje());
+  }
+  const cxKpi = (t, v, sub = '', cls = '') => `<div class="cx-kpi ${cls}"><small>${t}</small><b class="num">${v}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
+  function cxForm(tipo) {
+    const cats = tipo === 'saida' ? CX_SAIDA : tipo === 'entrada' ? CX_ENTRADA : [];
+    const tit = { saida: 'Lançar despesa (saída)', entrada: 'Lançar entrada', sangria: 'Sangria: retirar dinheiro da gaveta', suprimento: 'Suprimento: colocar troco na gaveta' }[tipo];
+    return `<form class="form cx-form" data-form="cxLancar" data-tipo="${tipo}" novalidate><h3 class="ag-sub">${tit}</h3>
+      <div class="grid-2"><label class="field"><span>Valor (R$)</span><input class="input num" type="number" name="valor" min="0.01" step="0.01" required autofocus></label>
+      ${cats.length ? `<label class="field"><span>Categoria</span><select class="input" name="categoria">${cats.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>` : ''}
+      ${tipo === 'saida' || tipo === 'entrada' ? `<label class="field"><span>Forma</span><select class="input" name="forma">${Object.entries(CX_FORMAS).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>` : ''}
+      <label class="field"><span>Descrição</span><input class="input" name="descricao" maxlength="200" placeholder="${tipo === 'sangria' ? 'Ex.: depósito no banco' : tipo === 'saida' ? 'Ex.: conta de luz de novembro' : ''}"></label></div>
+      <p class="form-msg" data-msg></p><div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">${icon('check')} Lançar</button><button class="btn btn-sm" type="button" data-action="cxForm" data-t="">Cancelar</button></div></form>`;
+  }
+  function cxHoje() {
+    const c = ui.cx, D = c.dados, ab = D.aberto, t = (ab && ab.totais) || {}, nome = id => esc(((barberById(id) || {}).name || '').split(' ')[0]);
+    if (!ab) {
+      const ult = (D.caixas || []).filter(x => x.status === 'fechado').slice(-1)[0];
+      return `<section class="section card"><h2 class="section-title">${icon('wallet')} Abrir o caixa</h2>
+        <p class="section-note">Conte o dinheiro que está na gaveta para o troco e abra o caixa. As comandas finalizadas na agenda entram sozinhas; despesas e sangrias você lança aqui.</p>
+        <form class="form cx-abrir" data-form="cxAbrir" novalidate><label class="field"><span>Troco na gaveta (R$)</span><input class="input num" type="number" name="inicial" min="0" step="0.01" value="${ult && ult.contado != null ? Math.max(0, Number(ult.contado) || 0) : ''}"></label>
+          <label class="field"><span>Observação</span><input class="input" name="obs" maxlength="200"></label>
+          <p class="form-msg" data-msg></p><div><button class="btn btn-primary" type="submit">${icon('check')} Abrir caixa</button></div></form>
+        ${ult ? `<p class="section-note">Último fechamento: ${new Date(ult.fechado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} por ${esc(ult.fechado_por || '')} · contado ${money2(Number(ult.contado) || 0)}${Number(ult.diferenca) ? ` · <b class="${Number(ult.diferenca) < 0 ? 'cx-neg' : ''}">${Number(ult.diferenca) < 0 ? 'faltou ' + money2(-ult.diferenca) : 'sobrou ' + money2(ult.diferenca)}</b>` : ' · bateu certinho'}</p>` : ''}</section>`;
+    }
+    const gaveta = (Number(ab.valor_inicial) || 0) + (Number(t.dinheiro) || 0), desde = new Date(ab.aberto_em);
+    const comandas = (D.comandas || []).filter(x => new Date(x.em) >= desde), movs = (D.movs || []).filter(x => new Date(x.em) >= desde);
+    const linhas = [...comandas.map(x => ({ em: x.em, html: `<li><span>${icon('check')} <b>${esc(x.cliente_nome || 'Cliente')}</b> <small class="muted">comanda${nome(x.barber_id) ? ' · ' + nome(x.barber_id) : ''} · ${CX_FORMAS[x.forma] || 'sem forma'}</small></span><b class="num">+ ${money2(Number(x.valor) || 0)}</b></li>` })),
+      ...movs.map(x => ({ em: x.em, html: `<li class="${x.excluido ? 'cx-exc' : ''}"><span>${icon(x.tipo === 'entrada' ? 'plus' : 'dash')} <b>${esc(CX_CAT[x.categoria] || x.categoria)}</b> <small class="muted">${esc(x.descricao || '')}${x.descricao ? ' · ' : ''}${CX_FORMAS[x.forma] || ''} · ${esc(x.por || '')}${x.excluido ? ' · excluído por ' + esc(x.excluido_por || '') : ''}</small></span><b class="num ${x.tipo === 'saida' ? 'cx-neg' : ''}">${x.tipo === 'saida' ? '− ' : '+ '}${money2(Number(x.valor) || 0)}</b>${!x.excluido && (isGestor(currentUser()) || x.meu) ? `<button type="button" class="link-btn" data-action="cxExcluir" data-id="${x.id}">${ui.confirm === 'cxe' + x.id ? 'Confirmar' : 'Excluir'}</button>` : ''}</li>` }))]
+      .sort((a, b) => (a.em < b.em ? 1 : -1)).map(x => x.html).join('');
+    return `<section class="section card cx-dia">
+      <div class="cx-head"><div><h2 class="section-title">${icon('wallet')} Caixa aberto</h2><p class="section-note">Desde ${desde.toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} por ${esc(ab.aberto_por || '')} · troco inicial ${money2(Number(ab.valor_inicial) || 0)}</p></div></div>
+      <div class="cx-kpis">${cxKpi('Na gaveta (dinheiro)', money2(gaveta), 'troco + dinheiro − saídas', 'cx-destaque')}${cxKpi('Pix', money2(Number(t.pix) || 0))}${cxKpi('Débito', money2(Number(t.debito) || 0))}${cxKpi('Crédito', money2(Number(t.credito) || 0))}
+        ${cxKpi('Comandas', money2(Number(t.comandas) || 0), `${t.n_comandas || 0} atendimento${t.n_comandas === 1 ? '' : 's'}${t.n_comandas ? ' · ticket ' + money2(t.comandas / t.n_comandas) : ''}`)}${cxKpi('Saídas', money2(Number(t.saidas) || 0), '', 'cx-saida')}</div>
+      <div class="btn-row cx-acoes"><button class="btn btn-sm" type="button" data-action="cxForm" data-t="entrada">${icon('plus')} Entrada</button><button class="btn btn-sm" type="button" data-action="cxForm" data-t="saida">${icon('dash')} Despesa</button>
+        <button class="btn btn-sm" type="button" data-action="cxForm" data-t="sangria">${icon('download')} Sangria</button><button class="btn btn-sm" type="button" data-action="cxForm" data-t="suprimento">${icon('upload')} Suprimento</button>
+        <button class="btn btn-sm btn-primary" type="button" data-action="cxForm" data-t="fechar">${icon('lock')} Fechar caixa</button></div>
+      ${c.form === 'fechar' ? `<form class="form cx-form" data-form="cxFechar" novalidate><h3 class="ag-sub">Fechar o caixa</h3>
+        <p class="section-note">Conte o dinheiro da gaveta e digite abaixo. O sistema esperava <b>${money2(gaveta)}</b>. Pix e cartão entram pelo que foi lançado nas comandas.</p>
+        <div class="grid-2"><label class="field"><span>Dinheiro contado (R$)</span><input class="input num" type="number" name="contado" min="0" step="0.01" required autofocus></label><label class="field"><span>Observação</span><input class="input" name="obs" maxlength="200"></label></div>
+        <p class="form-msg" data-msg></p><div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">${icon('lock')} Fechar caixa</button><button class="btn btn-sm" type="button" data-action="cxForm" data-t="">Cancelar</button></div></form>` : c.form ? cxForm(c.form) : ''}
+      <h3 class="ag-sub">Movimentos do caixa</h3><ul class="ag-cmdl cx-movs">${linhas || '<li class="muted">Nada ainda. As comandas finalizadas aparecem aqui sozinhas.</li>'}</ul></section>`;
+  }
+  function cxFluxo() {
+    const c = ui.cx, D = c.dados, [ini, fim] = cxIntervalo();
+    const pers = [['7d', 'Últimos 7 dias'], ['mes', 'Este mês'], ['mesant', 'Mês passado'], ['outro', 'Escolher']];
+    const movs = (D.movs || []).filter(x => !x.excluido && !['sangria', 'suprimento'].includes(x.categoria)), cmd = D.comandas || [];
+    const ent = cmd.reduce((t, x) => t + (Number(x.valor) || 0), 0) + movs.filter(x => x.tipo === 'entrada').reduce((t, x) => t + Number(x.valor), 0);
+    const sai = movs.filter(x => x.tipo === 'saida').reduce((t, x) => t + Number(x.valor), 0), desc = cmd.reduce((t, x) => t + (Number(x.desconto) || 0), 0);
+    const porF = {}; for (const x of cmd) porF[x.forma || 'sem'] = (porF[x.forma || 'sem'] || 0) + (Number(x.valor) || 0);
+    const porC = {}; for (const x of movs.filter(m => m.tipo === 'saida')) porC[x.categoria] = (porC[x.categoria] || 0) + Number(x.valor);
+    const dias = {}; for (let d = fromIso(ini); iso(d) <= fim; d.setDate(d.getDate() + 1)) dias[iso(d)] = { e: 0, s: 0 };
+    for (const x of cmd) { const k = iso(new Date(x.em)); if (dias[k]) dias[k].e += Number(x.valor) || 0; }
+    for (const x of movs) { const k = iso(new Date(x.em)); if (dias[k]) dias[k][x.tipo === 'entrada' ? 'e' : 's'] += Number(x.valor); }
+    const maxD = Math.max(1, ...Object.values(dias).map(v => Math.max(v.e, v.s))), maxF = Math.max(1, ...Object.values(porF)), maxC = Math.max(1, ...Object.values(porC));
+    const barra = (v, m, cls = '') => `<span class="cx-bar ${cls}"><i style="width:${Math.round(v / m * 100)}%"></i></span>`;
+    return `<section class="section card"><div class="seg cx-per" role="group" aria-label="Período">${pers.map(([k, t]) => `<button type="button" class="${c.per === k ? 'on' : ''}" data-action="cxPer" data-p="${k}">${t}</button>`).join('')}</div>
+      ${c.per === 'outro' ? `<form class="form cx-datas" data-form="cxDatas" novalidate><label class="field"><span>De</span><input class="input" type="date" name="ini" value="${ini}"></label><label class="field"><span>Até</span><input class="input" type="date" name="fim" value="${fim}"></label><div><button class="btn btn-sm btn-primary" type="submit">Ver</button></div></form>` : ''}
+      <div class="cx-kpis">${cxKpi('Entradas', money2(ent), `${cmd.length} comanda${cmd.length === 1 ? '' : 's'}${cmd.length ? ' · ticket ' + money2(cmd.reduce((t, x) => t + (Number(x.valor) || 0), 0) / cmd.length) : ''}`)}${cxKpi('Saídas', money2(sai), 'despesas lançadas', 'cx-saida')}
+        ${cxKpi('Saldo do período', money2(ent - sai), ent - sai >= 0 ? 'entrou mais do que saiu' : 'saiu mais do que entrou', ent - sai >= 0 ? 'cx-destaque' : 'cx-saida')}${cxKpi('Descontos dados', money2(desc), 'cupom, cashback e na hora')}</div></section>
+      <section class="section card"><h2 class="section-title">${icon('chart')} Dia a dia</h2>
+        <ul class="cx-dias">${Object.entries(dias).reverse().map(([d, v]) => `<li><span class="cx-dia-n">${fromIso(d).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })}</span><span class="cx-dia-b">${barra(v.e, maxD)}${barra(v.s, maxD, 'cx-bar-s')}</span><span class="num">${money0(v.e)}${v.s ? ` <small class="cx-neg">− ${money0(v.s)}</small>` : ''}</span></li>`).join('')}</ul>
+        <p class="section-note"><span class="cx-leg"></span> entradas · <span class="cx-leg cx-leg-s"></span> saídas. Sangria e suprimento não entram (é dinheiro mudando de lugar, não receita nem despesa).</p></section>
+      <div class="cx-2"><section class="section card"><h2 class="section-title">${icon('card')} Recebido por forma</h2><ul class="cx-cats">${Object.entries(porF).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<li><span>${CX_FORMAS[k] || 'Sem forma'}</span>${barra(v, maxF)}<b class="num">${money2(v)}</b></li>`).join('') || '<li class="muted">Nenhuma comanda no período.</li>'}</ul></section>
+      <section class="section card"><h2 class="section-title">${icon('dash')} Despesas por categoria</h2><ul class="cx-cats">${Object.entries(porC).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<li><span>${esc(CX_CAT[k] || k)}</span>${barra(v, maxC, 'cx-bar-s')}<b class="num">${money2(v)}</b></li>`).join('') || '<li class="muted">Nenhuma despesa no período.</li>'}</ul></section></div>
+      <section class="section card"><h2 class="section-title">${icon('lock')} Fechamentos de caixa</h2><ul class="ag-cmdl">${(D.caixas || []).filter(x => x.status === 'fechado').reverse().map(x => `<li><span><b>${new Date(x.aberto_em).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })}</b> <small class="muted">aberto por ${esc(x.aberto_por || '')}, fechado por ${esc(x.fechado_por || '')}</small></span><span class="num">contado ${money2(Number(x.contado) || 0)} ${Number(x.diferenca) ? `<b class="${Number(x.diferenca) < 0 ? 'cx-neg' : ''}">${Number(x.diferenca) < 0 ? 'faltou ' + money2(-x.diferenca) : 'sobrou ' + money2(x.diferenca)}</b>` : '<span class="chip chip-ok">bateu</span>'}</span></li>`).join('') || '<li class="muted">Nenhum caixa fechado no período.</li>'}</ul></section>`;
+  }
+  function cxEstoque() {
+    const c = ui.cx, todos = (c.prods || []).filter(p => p.ativo !== false), f = c.estFiltro || 'todos';
+    const st = p => !p.controla ? 'off' : Number(p.estoque) <= 0 ? 'zero' : Number(p.estoque_min) > 0 && Number(p.estoque) <= Number(p.estoque_min) ? 'baixo' : 'ok';
+    const ST = { zero: ['Zerado', 'cx-st-zero'], baixo: ['Acabando', 'cx-st-baixo'], ok: ['OK', 'cx-st-ok'], off: ['Sem controle', ''] };
+    const lista = todos.filter(p => f === 'todos' || (f === 'acabando' ? ['zero', 'baixo'].includes(st(p)) : f === 'interno' ? p.venda === false : p.venda !== false)).sort((a, b) => ['zero', 'baixo', 'ok', 'off'].indexOf(st(a)) - ['zero', 'baixo', 'ok', 'off'].indexOf(st(b)) || a.nome.localeCompare(b.nome));
+    const valor = todos.filter(p => p.controla).reduce((t, p) => t + Math.max(0, Number(p.estoque) || 0) * (Number(p.custo) || 0), 0), nBaixo = todos.filter(p => ['zero', 'baixo'].includes(st(p))).length;
+    const linha = p => { const [tx, cls] = ST[st(p)], ab = c.estAb === p.id;
+      return `<li class="cx-prod"><div class="cx-prod-l"><b>${esc(p.nome)}</b><small class="muted">${p.venda === false ? 'uso interno' : 'venda ' + money2(Number(p.preco) || 0)}${Number(p.custo) ? ' · custo ' + money2(Number(p.custo)) : ''} · mínimo ${cxQtd(p.estoque_min)}</small></div>
+        ${c.contagem ? `<label class="ag-mini"><span>contei</span><input class="input num" type="number" min="0" step="1" name="ct_${esc(p.id)}" placeholder="${cxQtd(p.estoque)}"></label>` : `<b class="num cx-qtd">${cxQtd(p.estoque)}</b><span class="chip ${cls}">${tx}</span>
+        <span class="btn-row"><button type="button" class="btn btn-sm" data-action="estAbrir" data-id="${esc(p.id)}" data-m="entrada">${icon('plus')} Entrada</button><button type="button" class="btn btn-sm" data-action="estAbrir" data-id="${esc(p.id)}" data-m="baixa">${icon('dash')} Baixa</button><button type="button" class="icon-btn" data-action="estAbrir" data-id="${esc(p.id)}" data-m="config" aria-label="Mínimo e controle de ${esc(p.nome)}">${icon('gear')}</button></span>`}
+        ${ab && !c.contagem ? estForm(p, c.estModo) : ''}</li>`; };
+    const lst = `<ul class="cx-prods">${lista.map(linha).join('') || '<li class="muted">Nenhum produto neste filtro.</li>'}</ul>`;
+    return `<section class="section card"><h2 class="section-title">${icon('gift')} Estoque</h2>
+      <div class="cx-kpis">${cxKpi('Produtos', String(todos.length))}${cxKpi('Acabando ou zerados', String(nBaixo), nBaixo ? 'veja no filtro "Acabando"' : 'tudo em ordem', nBaixo ? 'cx-saida' : '')}${cxKpi('Valor em estoque', money2(valor), 'pelo custo da última compra')}</div>
+      <div class="cx-est-bar"><div class="seg" role="group" aria-label="Filtro">${[['todos', 'Todos'], ['acabando', 'Acabando'], ['venda', 'Para venda'], ['interno', 'Uso interno']].map(([k, t]) => `<button type="button" class="${f === k ? 'on' : ''}" data-action="estFiltro" data-f="${k}">${t}</button>`).join('')}</div>
+        <span class="btn-row">${c.contagem ? '' : `<button class="btn btn-sm" type="button" data-action="estContar">${icon('checksq')} Fazer contagem</button><button class="btn btn-sm" type="button" data-action="estNovo">${icon('plus')} Produto de uso interno</button>`}</span></div>
+      ${c.estNovo ? `<form class="form cx-form" data-form="estNovo" novalidate><h3 class="ag-sub">Produto de uso interno</h3><p class="section-note">Ex.: lâmina, shampoo, álcool, toalha descartável. Produto para vender (com preço) o dono cadastra em Agenda › Configurar.</p>
+        <div class="grid-2"><label class="field"><span>Nome</span><input class="input" name="nome" maxlength="80" required autofocus></label><label class="field"><span>Estoque mínimo (avisa quando chegar nele)</span><input class="input num" type="number" name="min" min="0" step="1" value="2"></label></div>
+        <p class="form-msg" data-msg></p><div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">${icon('check')} Cadastrar</button><button class="btn btn-sm" type="button" data-action="estNovo">Cancelar</button></div></form>` : ''}
+      ${c.contagem ? `<form class="form" data-form="estContagem" novalidate><p class="section-note">Conte o que tem na prateleira e digite. Deixe em branco o que não contou. O sistema ajusta a diferença e registra quem contou.</p>${lst}
+        <p class="form-msg" data-msg></p><div class="btn-row"><button class="btn btn-primary" type="submit">${icon('check')} Salvar contagem</button><button class="btn" type="button" data-action="estContar">Cancelar</button></div></form>` : lst}
+      ${todos.length ? '' : '<p class="section-note">Nenhum produto ainda. O dono cadastra os produtos de venda em Agenda › Configurar; os de uso interno, aqui.</p>'}</section>
+      <section class="section card"><h2 class="section-title">${icon('file')} Últimos movimentos do estoque</h2>
+        ${c.estMovs ? `<ul class="ag-cmdl">${c.estMovs.slice(0, 60).map(m => { const p = todos.find(x => x.id === m.produto_id) || (c.prods || []).find(x => x.id === m.produto_id) || {};
+          return `<li><span><b>${esc(p.nome || 'Produto')}</b> <small class="muted">${EST_TIPO[m.tipo] || m.tipo} · ${esc(m.por || '')}${m.obs ? ' · ' + esc(m.obs) : ''} · ${new Date(m.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small></span><b class="num ${Number(m.qtd) < 0 ? 'cx-neg' : ''}">${Number(m.qtd) > 0 ? '+' : ''}${cxQtd(m.qtd)}</b><small class="muted num">fica ${cxQtd(m.saldo)}</small></li>`; }).join('') || '<li class="muted">Nenhum movimento ainda.</li>'}</ul>`
+          : '<p class="muted">Carregando…</p>'}</section>`;
+  }
+  function estForm(p, modo) {
+    if (modo === 'config') return `<form class="form cx-form" data-form="estConfig" data-id="${esc(p.id)}" novalidate><div class="grid-2"><label class="field"><span>Estoque mínimo</span><input class="input num" type="number" name="min" min="0" step="1" value="${cxQtd(p.estoque_min)}"><small class="muted">Quando chegar nesse número, a recepção recebe o aviso.</small></label>
+      <label class="check"><input type="checkbox" name="controla" ${p.controla !== false ? 'checked' : ''}><span>Controlar o estoque deste produto</span></label></div>
+      <p class="form-msg" data-msg></p><div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">${icon('check')} Salvar</button><button class="btn btn-sm" type="button" data-action="estAbrir" data-id="">Cancelar</button></div></form>`;
+    const ent = modo === 'entrada';
+    return `<form class="form cx-form" data-form="estMov" data-id="${esc(p.id)}" data-m="${modo}" novalidate><div class="grid-2">
+      <label class="field"><span>Quantidade</span><input class="input num" type="number" name="qtd" min="1" step="1" value="1" required autofocus></label>
+      ${ent ? `<label class="field"><span>Custo de cada (R$)</span><input class="input num" type="number" name="custo" min="0" step="0.01" value="${Number(p.custo) || ''}"></label>
+        <label class="field"><span>Pagamento ao fornecedor</span><select class="input" name="pagar"><option value="">Não lançar no caixa</option>${Object.entries(CX_FORMAS).map(([k, n]) => `<option value="${k}">Saída no caixa: ${n}</option>`).join('')}</select></label>`
+        : `<label class="field"><span>Motivo</span><select class="input" name="tipo"><option value="uso">Uso interno (no atendimento)</option><option value="perda">Perda, quebra ou vencido</option></select></label>`}
+      <label class="field"><span>Observação</span><input class="input" name="obs" maxlength="200" placeholder="${ent ? 'Ex.: nota 123, fornecedor X' : ''}"></label></div>
+      <p class="form-msg" data-msg></p><div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">${icon('check')} ${ent ? 'Dar entrada' : 'Dar baixa'}</button><button class="btn btn-sm" type="button" data-action="estAbrir" data-id="">Cancelar</button></div></form>`;
+  }
+  function cxAlertasPg() {
+    const d = (ui.cxAl || {}).d || {}, nome = id => esc((barberById(id) || {}).name || '');
+    const cmd = d.comandas || [], est = d.estoque || [];
+    return `<section class="section card"><h2 class="section-title">${icon('alert')} Alertas</h2>
+      ${d.caixa_antigo ? `<p class="cx-alerta">${icon('alert')} O caixa de um dia anterior ainda está aberto. <button type="button" class="link-btn" data-action="cxTab" data-t="hoje">Fechar agora</button></p>` : ''}
+      ${d.caixa_sem_abrir ? `<p class="cx-alerta">${icon('wallet')} O caixa ainda não foi aberto hoje. <button type="button" class="link-btn" data-action="cxTab" data-t="hoje">Abrir</button></p>` : ''}
+      <h3 class="ag-sub">Comandas esquecidas (${cmd.length})</h3>
+      <p class="section-note">Horários que terminaram há mais de 30 minutos (últimos 7 dias) e não foram finalizados nem marcados como falta. Toque para abrir na agenda.</p>
+      <ul class="ag-cmdl">${cmd.map(x => `<li><button type="button" class="link-btn" data-action="agIr" data-id="${esc(x.id)}" data-d="${iso(new Date(x.inicio))}" data-go="agenda"><b>${esc(x.cliente_nome || 'Cliente')}</b></button><small class="muted">${new Date(x.inicio).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${nome(x.barber_id)} · ${AG_ST[x.status] || x.status}</small></li>`).join('') || '<li class="muted">Nenhuma. Tudo finalizado.</li>'}</ul>
+      <h3 class="ag-sub">Estoque acabando (${est.length})</h3>
+      <ul class="ag-cmdl">${est.map(x => `<li><span><b>${esc(x.nome)}</b> <small class="muted">mínimo ${cxQtd(x.min)}</small></span><b class="num ${Number(x.estoque) <= 0 ? 'cx-neg' : ''}">${cxQtd(x.estoque)}</b><button type="button" class="btn btn-sm" data-action="estAbrir" data-id="${esc(x.id)}" data-m="entrada" data-go="1">${icon('plus')} Entrada</button></li>`).join('') || '<li class="muted">Nenhum produto abaixo do mínimo.</li>'}</ul></section>`;
+  }
   // ---------- Parâmetros (só o dono): o que cada profissional pode fazer na agenda, nos clientes e na comanda ----------
   // Cada pessoa segue um perfil pronto (ou o automático, pelo nível de acesso e pela função) e o dono ajusta o que quiser.
   // As regras valem no banco (funções ag_*); aqui só se escolhe. O que é arriscado nem aparece: fica sempre bloqueado.
@@ -7875,7 +8083,7 @@ Content-Type: application/json</pre>
       ['bl_dia', 'Bloquear o dia inteiro ou vários dias (mais de 4 horas)', 'sel'], ['bl_antec', 'Antecedência mínima para bloquear (horas)', 'num', 0, 168]]],
     ['Clientes', 'users', [['cl_cadastrar', 'Cadastrar cliente novo'], ['cl_historico', 'Ver o histórico completo do cliente (desligado: só os atendimentos que ele mesmo fez)'], ['cl_obs', 'Ver e escrever as observações do horário']]],
     ['Comanda', 'wallet', [['cm_lancar', 'Abrir a comanda e lançar serviços e produtos'], ['cm_remover', 'Tirar itens da comanda depois que o cliente chegou'],
-      ['cm_desc', 'Desconto máximo sem a senha do gestor (% da comanda)', 'num', 0, 100], ['cm_finalizar', 'Finalizar a comanda (receber o pagamento)']]],
+      ['cm_desc', 'Desconto máximo sem a senha do gestor (% da comanda)', 'num', 0, 100], ['cm_finalizar', 'Finalizar a comanda (receber o pagamento). Para quem não é da recepção: só a própria comanda e só quando a recepção está de folga, no almoço ou fora do horário da casa (hora extra)']]],
     ['Cadastro na agenda', 'idcard', [['meu_horario', 'Editar o próprio horário de trabalho'], ['meus_servicos', 'Editar os próprios serviços (quais faz)']]],
   ];
   const PAR_BLDIA = [['nao', 'Não pode'], ['aprovar', 'Com aprovação do gestor'], ['sim', 'Pode']];
@@ -8081,9 +8289,9 @@ Content-Type: application/json</pre>
   }
   function agComanda(e) {
     const a = ui.ag, c = a.cmd, t = agCmdTotal(c, e), troco = c.forma === 'dinheiro' && Number(c.recebido) > 0 ? agR2(Number(c.recebido) - t.total) : null;
-    const servs = a.servicos.filter(s => s.ativo !== false), prods = (a.prods || []).filter(p => p.ativo !== false);
+    const servs = a.servicos.filter(s => s.ativo !== false), prods = (a.prods || []).filter(p => p.ativo !== false && p.venda !== false);
     // Preço: só o dono muda. Tirar item: com permissão, ou o que foi lançado agora (antes de salvar).
-    const preco = agDono(), tira = x => agP('cm_remover') || !!x.novo, fin = agP('cm_finalizar');
+    const preco = agDono(), tira = x => agP('cm_remover') || !!x.novo, fin = agFin(e), espera = agP('cm_finalizar') && !fin;
     return `<section class="section card ag-form ag-cmd"><h2 class="section-title">${icon('wallet')} ${fin ? 'Fechar comanda' : 'Comanda'} · ${esc(e.cliente_nome || 'Cliente')}</h2>
       <form class="form" data-form="agCmdFechar" novalidate>
         <b class="ag-ficha-t">Serviços</b>
@@ -8091,7 +8299,7 @@ Content-Type: application/json</pre>
         ${servs.length && agP('cm_lancar') ? `<div class="ag-cmdadd"><select class="input" name="addsv" aria-label="Adicionar serviço"><option value="">+ Adicionar serviço…</option>${servs.map(s => `<option value="${esc(s.id)}">${esc(s.nome)} · ${money2(Number(s.preco) || 0)}</option>`).join('')}</select><button type="button" class="btn btn-sm" data-action="agCmdAdd" data-t="sv">Adicionar</button></div>` : ''}
         <b class="ag-ficha-t">Produtos</b>
         <ul class="ag-cmdl">${c.pr.map((p, i) => `<li><span>${esc(p.nome)}</span><label class="ag-mini"><span>qtd</span><input class="input num" type="number" name="prq_${i}" min="${tira(p) ? 1 : p.qtd0 || 1}" max="99" value="${p.qtd}"></label><label class="ag-mini"><span>R$</span><input class="input num" type="number" name="prp_${i}" min="0" step="0.01" value="${p.preco}" ${preco ? '' : 'readonly'}></label>${tira(p) ? `<button type="button" class="icon-btn" data-action="agCmdTirar" data-t="pr" data-i="${i}" aria-label="Tirar ${esc(p.nome)}">${icon('x')}</button>` : ''}</li>`).join('') || '<li class="muted">Nenhum produto.</li>'}</ul>
-        ${prods.length && agP('cm_lancar') ? `<div class="ag-cmdadd"><select class="input" name="addpr" aria-label="Adicionar produto"><option value="">+ Produto vendido no balcão…</option>${prods.map(p => `<option value="${esc(p.id)}">${esc(p.nome)} · ${money2(Number(p.preco) || 0)}</option>`).join('')}</select><button type="button" class="btn btn-sm" data-action="agCmdAdd" data-t="pr">Adicionar</button></div>` : agDono() ? '<p class="section-note">Cadastre produtos em Agenda › Configurar › Vendas no agendamento para vender no balcão.</p>' : ''}
+        ${prods.length && agP('cm_lancar') ? `<div class="ag-cmdadd"><select class="input" name="addpr" aria-label="Adicionar produto"><option value="">+ Produto vendido no balcão…</option>${prods.map(p => `<option value="${esc(p.id)}">${esc(p.nome)} · ${money2(Number(p.preco) || 0)}${p.controla !== false && p.estoque != null ? ` · ${Number(p.estoque) > 0 ? cxQtd(p.estoque) + ' em estoque' : 'sem estoque'}` : ''}</option>`).join('')}</select><button type="button" class="btn btn-sm" data-action="agCmdAdd" data-t="pr">Adicionar</button></div>` : agDono() ? '<p class="section-note">Cadastre produtos em Agenda › Configurar › Vendas no agendamento para vender no balcão.</p>' : ''}
         <ul class="ag-cmdl ag-cmdt">
           <li><span>Subtotal</span><b class="num">${money2(t.sub)}</b></li>
           ${Number(e.desconto) ? `<li><span>Cupom ${esc(e.cupom || '')}</span><b class="num ag-neg">− ${money2(Number(e.desconto))}</b></li>` : ''}
@@ -8100,7 +8308,7 @@ Content-Type: application/json</pre>
           <li class="ag-tot"><b>Total a cobrar</b><b class="num">${money2(t.total)}</b></li></ul>
         ${c.pin ? `<div class="grid-2 ag-pin"><label class="field"><span>Senha do gestor</span><input class="input num" type="password" name="pin" inputmode="numeric" autocomplete="off" maxlength="8"><small class="muted">O gestor digita para liberar este desconto.</small></label></div>` : ''}
         ${fin ? `<fieldset class="field"><legend>Forma de pagamento</legend><div class="seg ag-formas" role="group">${Object.entries(AG_FORMAS).map(([k, n]) => `<button type="button" class="${c.forma === k ? 'on' : ''}" data-action="agCmdForma" data-f="${k}" aria-pressed="${c.forma === k}">${n}</button>`).join('')}</div></fieldset>
-        ${c.forma === 'dinheiro' ? `<div class="grid-2"><label class="field"><span>Valor recebido (R$)</span><input class="input num" type="number" name="recebido" min="0" step="0.01" value="${esc(c.recebido)}"></label><div class="field"><span>Troco</span><b class="ag-troco num">${troco === null ? '—' : troco < 0 ? 'Falta ' + money2(-troco) : money2(troco)}</b></div></div>` : ''}` : '<p class="section-note">Lance os serviços e produtos e salve. A recepção recebe o pagamento e finaliza a comanda.</p>'}
+        ${c.forma === 'dinheiro' ? `<div class="grid-2"><label class="field"><span>Valor recebido (R$)</span><input class="input num" type="number" name="recebido" min="0" step="0.01" value="${esc(c.recebido)}"></label><div class="field"><span>Troco</span><b class="ag-troco num">${troco === null ? '—' : troco < 0 ? 'Falta ' + money2(-troco) : money2(troco)}</b></div></div>` : ''}` : espera ? `<p class="section-note">${icon('lock')} A recepção está trabalhando agora: lance os serviços e produtos e salve, e a recepção recebe o pagamento. Você só finaliza a <b>sua</b> comanda quando a recepção está de folga, no almoço ou fora do horário da casa (hora extra).</p>` : '<p class="section-note">Lance os serviços e produtos e salve. A recepção recebe o pagamento e finaliza a comanda.</p>'}
         <p class="form-msg" data-msg>${esc(c.msg || '')}</p>
         <div class="btn-row"><button class="btn btn-primary" type="submit">${icon('check')} ${fin ? 'Finalizar e fechar comanda' : 'Salvar comanda'}</button><button class="btn" type="button" data-action="agCmdSair">Voltar</button></div>
       </form></section>`;
@@ -8527,6 +8735,7 @@ Content-Type: application/json</pre>
     fiscalizacao: { t: 'Fiscalização', r: pageFiscalizacao, g: 1, a: 1 },
     agenda: { t: 'Agenda', r: pageAgenda },
     parametros: { t: 'Parâmetros', r: pageParametros, g: 1 },
+    caixa: { t: 'Fluxo de caixa', r: pageCaixa },
     'resultado-ia': { t: 'Resultado da Sofia', r: pageResultadoIa, g: 1 },
     trafego: { t: 'Tráfego Google Ads', r: pageTrafego, g: 1 },
     bonus: { t: 'Bônus', r: pageBonus },
@@ -9577,7 +9786,7 @@ Content-Type: application/json</pre>
       </header>
       ${demoBar(user)}
       ${trialBanner(user)}
-      <main class="main" id="main">${route === 'ajuda' ? '' : helpBtn(route, user)}${page.r(user)}</main>
+      <main class="main" id="main">${route === 'ajuda' ? '' : helpBtn(route, user)}${cxBarra(user, route)}${page.r(user)}</main>
       ${helpSheet()}
       <button class="fab" data-action="openDrawer" aria-label="Abrir menu">${icon('menu')}</button>
       ${drawer(user, route)}
@@ -10208,7 +10417,27 @@ Content-Type: application/json</pre>
       a.bloq = null; a.edit = agEditDe(x); ui.confirm = null; agHist(a.edit.cli);
       render(); window.scrollTo({ top: 0, behavior: 'smooth' });
     },
-    agIr(el) { const a = ui.ag; a.tab = 'dia'; a.bloq = null; a.edit = null; a.dia = el.dataset.d; a.abrirId = el.dataset.id; a.diaCarregado = null; a.buscaQ = ''; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
+    // ---------- Fluxo de caixa ----------
+    cxTab(el) { const c = ui.cx = ui.cx || { tab: 'hoje', per: 'hoje' }; c.tab = el.dataset.t; c.form = null; c.estAb = null; c.contagem = false; if (c.tab === 'estoque' && !c.estMovs) c.dados = null; render(); },
+    cxIr(el) { const c = ui.cx = ui.cx || { tab: 'hoje', per: 'hoje' }; c.tab = el.dataset.t; c.form = null; if (location.hash === '#caixa') render(); },
+    cxRecarregar() { if (ui.cx) { ui.cx.dados = null; ui.cx.estMovs = ui.cx.estMovs && null; cxCarregar(true); } render(); },
+    cxPer(el) { const c = ui.cx; c.per = el.dataset.p; c.dados = null; render(); },
+    cxForm(el) { const c = ui.cx; c.form = c.form === el.dataset.t ? null : el.dataset.t || null; render(); document.querySelector('.cx-form [autofocus]')?.focus(); },
+    cxExcluir(el) {
+      const k = 'cxe' + el.dataset.id; if (ui.confirm !== k) { ui.confirm = k; return render(); }
+      ui.confirm = null;
+      Cloud.cx.excluir(Number(el.dataset.id)).then(() => { toast('Lançamento excluído (fica registrado quem excluiu).'); cxCarregar(true); }).catch(e => toast(agErro(e)));
+    },
+    estFiltro(el) { ui.cx.estFiltro = el.dataset.f; render(); },
+    estAbrir(el) {
+      const c = ui.cx = ui.cx || { tab: 'estoque', per: 'hoje' };
+      if (el.dataset.go) { c.tab = 'estoque'; c.estFiltro = 'acabando'; if (!c.estMovs) c.dados = null; }
+      c.estAb = el.dataset.id && !(c.estAb === el.dataset.id && c.estModo === el.dataset.m) ? el.dataset.id : null; c.estModo = el.dataset.m;
+      render(); document.querySelector('.cx-prod .cx-form [autofocus]')?.focus();
+    },
+    estContar() { const c = ui.cx; c.contagem = !c.contagem; c.estAb = null; render(); },
+    estNovo() { const c = ui.cx; c.estNovo = !c.estNovo; render(); document.querySelector('[data-form="estNovo"] [autofocus]')?.focus(); },
+    agIr(el) { if (el.dataset.go && location.hash !== '#agenda') location.hash = '#agenda'; const a = ui.ag = ui.ag || { dia: iso(new Date()), tab: 'dia' }; a.tab = 'dia'; a.bloq = null; a.edit = null; a.dia = el.dataset.d; a.abrirId = el.dataset.id; a.diaCarregado = null; a.buscaQ = ''; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
     agCliNovo() { agLerForm(); const e = ui.ag.edit, q = String(e.q || '').trim(), dg = agFone(q); e.novoCli = true; e.cli = null; if (dg.length >= 8) e.fone = dg; else if (q) { const [n, ...r] = q.split(/\s+/); e.nome = n; e.sobrenome = r.join(' '); } render(); document.querySelector('.ag-form [name="nome"]')?.focus(); },
     agCliBuscar() { agLerForm(); const e = ui.ag.edit; e.novoCli = false; e.cli = null; render(); document.querySelector('.ag-form [data-ag-cli-q]')?.focus(); },
     agCliTrocar() { agLerForm(); const e = ui.ag.edit; e.cli = null; e.novoCli = false; e.q = ''; render(); document.querySelector('.ag-form [data-ag-cli-q]')?.focus(); },
@@ -10222,7 +10451,11 @@ Content-Type: application/json</pre>
     agStatus(el) {
       const a = ui.ag, e = a.edit, s = el.dataset.s; if (!e || !e.id) return;
       if (s === 'cancelado' && ui.confirm !== 'agc') { ui.confirm = 'agc'; return render(); }
-      if (s === 'finalizado') { a.cmd = agCmdDe(e); ui.confirm = null; return render(); } // fecha a comanda (itens, desconto e pagamento)
+      if (s === 'finalizado') { // fecha a comanda (itens, desconto e pagamento); confere de novo se a recepção está agora
+        a.cmd = agCmdDe(e); ui.confirm = null;
+        if (Cloud.enabled && !agRecepFin() && agP('cm_finalizar')) Cloud.perm.agora().then(p => { if (p) { a.perm = p; render(); } }).catch(() => {});
+        return render();
+      }
       ui.confirm = null;
       AG().agSave({ id: e.id, status: s, ...(s === 'cancelado' && !Cloud.enabled ? { obs: (e.obs ? e.obs + ' · ' : '') + 'Cancelado pela equipe' } : {}) })
         .then(() => { toast(s === 'cancelado' ? 'Horário cancelado.' : 'Status: ' + AG_ST[s] + '.'); a.edit = s === 'cancelado' ? null : { ...e, status: s }; if (e.cli && a.hist) delete a.hist[e.cli.id]; agCarregar('dia'); render(); })
@@ -11104,10 +11337,60 @@ Content-Type: application/json</pre>
       Cloud.integ.save(row).then(r => { ui.integ = r || { ...cur, ...row }; toast(row.bd_on ? 'Parabéns automático ligado.' : 'Parabéns automático desligado.'); render(); })
         .catch(e => { const m = Cloud.message(e); setMsg(f, /bd_|column|schema cache/i.test(m) ? 'O parabéns automático ainda está sendo ativado no servidor.' : m); });
     },
+    cxAbrir(f) {
+      const v = Number(f.elements.inicial.value) || 0; if (v < 0) return setMsg(f, 'O troco não pode ser negativo.');
+      setMsg(f, 'Abrindo…', true);
+      Cloud.cx.abrir(v, f.elements.obs.value.trim()).then(() => { toast(`Caixa aberto com ${money2(v)} de troco.`); ui.cx.form = null; cxCarregar(true); cxAlertasCarregar(true); })
+        .catch(e => setMsg(f, /ja_aberto|duplicate|unique/i.test(String(e && e.message)) ? 'Já tem um caixa aberto. Atualize a tela.' : agErro(e)));
+    },
+    cxLancar(f) {
+      const tipo = f.dataset.tipo, v = Number(f.elements.valor.value);
+      if (!(v > 0)) return setMsg(f, 'Digite o valor.');
+      const row = { tipo: tipo === 'sangria' ? 'saida' : tipo === 'suprimento' ? 'entrada' : tipo, categoria: f.elements.categoria ? f.elements.categoria.value : tipo,
+        forma: f.elements.forma ? f.elements.forma.value : 'dinheiro', valor: Math.round(v * 100) / 100, descricao: f.elements.descricao.value.trim() };
+      if (row.categoria === 'outras_entradas') row.categoria = 'outras';
+      setMsg(f, 'Lançando…', true);
+      Cloud.cx.lancar(row).then(() => { toast(`${CX_CAT[f.elements.categoria ? f.elements.categoria.value : tipo] || 'Lançamento'}: ${money2(row.valor)}.`); ui.cx.form = null; cxCarregar(true); }).catch(e => setMsg(f, agErro(e)));
+    },
+    cxFechar(f) {
+      const raw = f.elements.contado.value; if (raw === '') return setMsg(f, 'Digite quanto dinheiro tem na gaveta.');
+      const v = Number(raw); setMsg(f, 'Fechando…', true);
+      Cloud.cx.fechar(v, f.elements.obs.value.trim()).then(r => {
+        const d = Number(r && r.diferenca) || 0;
+        toast(d ? (d < 0 ? `Caixa fechado. Faltou ${money2(-d)} na gaveta.` : `Caixa fechado. Sobrou ${money2(d)} na gaveta.`) : 'Caixa fechado. Bateu certinho.', 6000, d ? 'alert' : 'check');
+        ui.cx.form = null; cxCarregar(true); cxAlertasCarregar(true);
+      }).catch(e => setMsg(f, agErro(e)));
+    },
+    cxDatas(f) { const c = ui.cx, a = f.elements.ini.value, b = f.elements.fim.value; if (!a || !b) return; c.ini = a <= b ? a : b; c.fim = a <= b ? b : a; c.dados = null; render(); },
+    estMov(f) {
+      const id = f.dataset.id, ent = f.dataset.m === 'entrada', q = Math.round(Number(f.elements.qtd.value));
+      if (!(q > 0)) return setMsg(f, 'Digite a quantidade.');
+      const row = { produto_id: id, tipo: ent ? 'entrada' : f.elements.tipo.value, qtd: q, obs: f.elements.obs.value.trim() };
+      if (ent) { const cu = Number(f.elements.custo.value); if (cu > 0) row.custo = Math.round(cu * 100) / 100; if (f.elements.pagar.value) { if (!row.custo) return setMsg(f, 'Para lançar no caixa, digite o custo.'); row.pagar_forma = f.elements.pagar.value; } }
+      setMsg(f, 'Salvando…', true);
+      Cloud.est.mov(row).then(() => { const p = (ui.cx.prods || []).find(x => x.id === id) || {}; toast(`${p.nome || 'Produto'}: ${ent ? '+' : '−'}${q} no estoque${row.pagar_forma ? ` e ${money2(q * row.custo)} de saída no caixa` : ''}.`); ui.cx.estAb = null; ui.cx.estMovs = null; cxCarregar(true); cxAlertasCarregar(true); })
+        .catch(e => setMsg(f, agErro(e)));
+    },
+    estConfig(f) {
+      const min = Math.max(0, Math.round(Number(f.elements.min.value) || 0));
+      setMsg(f, 'Salvando…', true);
+      Cloud.est.produto({ id: f.dataset.id, estoque_min: min, controla: f.elements.controla.checked }).then(() => { toast('Produto atualizado.'); ui.cx.estAb = null; cxCarregar(true); cxAlertasCarregar(true); }).catch(e => setMsg(f, agErro(e)));
+    },
+    estNovo(f) {
+      const nome = f.elements.nome.value.trim(); if (!nome) return setMsg(f, 'Digite o nome do produto.');
+      setMsg(f, 'Cadastrando…', true);
+      Cloud.est.produto({ nome, estoque_min: Math.max(0, Math.round(Number(f.elements.min.value) || 0)) }).then(() => { toast(`${nome} cadastrado. Agora dê entrada na quantidade que tem.`); ui.cx.estNovo = false; ui.cx.estFiltro = 'interno'; cxCarregar(true); }).catch(e => setMsg(f, agErro(e)));
+    },
+    estContagem(f) {
+      const l = (ui.cx.prods || []).map(p => ({ produto_id: p.id, el: f.elements['ct_' + p.id] })).filter(x => x.el && x.el.value !== '').map(x => ({ produto_id: x.produto_id, contado: Math.max(0, Math.round(Number(x.el.value))) }));
+      if (!l.length) return setMsg(f, 'Digite pelo menos um produto contado.');
+      setMsg(f, 'Salvando a contagem…', true);
+      Cloud.est.contagem(l).then(r => { toast(`Contagem salva: ${l.length} produto${l.length === 1 ? '' : 's'}${r && r.ajustados != null ? `, ${r.ajustados} com diferença ajustada` : ''}.`); ui.cx.contagem = false; ui.cx.estMovs = null; cxCarregar(true); cxAlertasCarregar(true); }).catch(e => setMsg(f, agErro(e)));
+    },
     async agCmdFechar(f) {
       agCmdLer();
       const a = ui.ag, e = a.edit, c = a.cmd; if (!e || !c) return;
-      const fin = agP('cm_finalizar'), limpa = l => l.map(({ novo, qtd0, ...x }) => x);
+      const fin = agFin(e), limpa = l => l.map(({ novo, qtd0, ...x }) => x);
       if (!c.sv.length && !c.pr.length) return setMsg(f, 'A comanda precisa de pelo menos um serviço ou produto.');
       if (fin && !c.forma) return setMsg(f, 'Escolha a forma de pagamento.');
       const t = agCmdTotal(c, e), rec = fin && c.forma === 'dinheiro' && Number(c.recebido) > 0 ? agR2(c.recebido) : 0;
