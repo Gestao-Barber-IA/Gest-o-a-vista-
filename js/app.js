@@ -1497,7 +1497,7 @@
       'Pacotes › Pacotes à venda: crie o pacote (ex.: Premium, 4 cortes por R$ 160, usar em 28 dias) e abra Regras do pacote: agenda fixa, dias permitidos, faltas, trocas de serviço, benefícios e as mensagens do WhatsApp.',
       'Pacotes › Vendidos: toque em Vender pacote, escolha o cliente, o pacote, as trocas e a forma de pagamento. Com agenda fixa, escolha o profissional, o dia e o horário da 1ª sessão: as outras são montadas pelo intervalo e dá para ajustar cada uma.',
       'A cada visita, abra a comanda do cliente e toque em Usar sessão no serviço: ele fica a R$ 0 (pago no pacote). Também dá para usar em Pacotes › Usar sessão. O histórico mostra cada sessão e permite desfazer.',
-    ], tips: ['Comissão da sessão: o % do profissional sobre o valor da sessão (preço do pacote ÷ sessões).', 'Profissionais, Serviços e Produtos são do dono; Clientes e Pacotes também ficam com a recepção.', 'Pai e filho: marque nas regras "Pode ser dividido com outra pessoa". Na venda, escreva o nome do filho e escolha para quem é cada sessão; o pacote e as mensagens ficam com o pai.'] },
+    ], tips: ['Comissão da sessão: o % do profissional sobre o valor da sessão (preço do pacote ÷ sessões).', 'Profissionais, Serviços e Produtos são do dono; Clientes e Pacotes também ficam com a recepção.', 'Pai e filho: marque nas regras "Pode ser dividido com outra pessoa". Se quiser, defina a idade máxima (ex.: 12). Na venda, escreva o nome e a idade do filho e escolha para quem é cada sessão; o pacote e as mensagens ficam com o pai.'] },
     barbeiros: { t: 'Profissionais', ic: 'users', gestor: 1, steps: [
       'Abra Cadastros › Profissionais e toque em Adicionar profissional. O cadastro é feito em passos, um por tela.',
       'Dados: nome completo, celular e e-mail (obrigatórios), apelido, aniversário e foto. Ligue Tornar gestor, Tornar líder ou Recepcionista, se for o caso.',
@@ -8007,6 +8007,8 @@ Content-Type: application/json</pre>
     if (/pacote_ja_usado/.test(m)) return 'Já foi usada uma sessão deste pacote neste horário.';
     if (/pacote_invalido/.test(m)) return 'Pacote não encontrado ou fora de venda.';
     x = m.match(/pacote_conflito:\s*(\d+)/); if (x) return `A ${x[1]}ª sessão bate com outro cliente desse profissional. Troque o dia ou o horário dela.`;
+    x = m.match(/pacote_idade:\s*(\d+)/); if (x) return `Este pacote só pode ser dividido com quem tem até ${x[1]} anos.`;
+    if (/pacote_pessoa/.test(m)) return 'Esta sessão só pode ser do responsável ou da pessoa informada na venda.';
     x = m.match(/pacote_dia:\s*(\d+)/); if (x) return `A ${x[1]}ª sessão cai num dia da semana que este pacote não permite.`;
     x = m.match(/pacote_prazo:\s*(\d+)/); if (x) return `A ${x[1]}ª sessão passa do prazo do pacote.`;
     x = m.match(/pacote_bloqueio:\s*(\d+)/); if (x) return `Na ${x[1]}ª sessão o profissional está de folga ou com o horário bloqueado.`;
@@ -8929,19 +8931,20 @@ Content-Type: application/json</pre>
         let sv = (m.servicos || []).slice(), preco = Number(m.preco) || 0, rot = (r.roteiro || []).slice();
         for (const i of p.trocas || []) { const t = (r.trocas || [])[i]; if (!t) continue; sv = sv.map(x => x === t.de ? t.para : x); rot = rot.map(x => x === t.de ? t.para : x); if (!sv.includes(t.para)) sv.push(t.para); preco += Number(t.acrescimo) || 0; }
         const sdo = k => (state.agLocal.servicos || []).find(x => x.id === ((p.agenda && (p.agenda.servicos || [])[k] && sv.includes(p.agenda.servicos[k])) ? p.agenda.servicos[k] : rot[k]));
-        const v = { id: nid(), pacote_id: m.id, nome: m.nome, servicos: sv, cliente_id: c.id, cliente_nome: `${c.nome} ${c.sobrenome || ''}`.trim(), sessoes: m.sessoes, usadas: 0, preco, forma: p.forma, barber_id: p.barber_id, vendido_em: new Date().toISOString(), validade: val, status: 'ativo', obs: p.obs || '', por: (currentUser() || {}).name || '', regras: r };
+        const v = { id: nid(), pacote_id: m.id, nome: m.nome, servicos: sv, cliente_id: c.id, cliente_nome: `${c.nome} ${c.sobrenome || ''}`.trim(), sessoes: m.sessoes, usadas: 0, preco, forma: p.forma, barber_id: p.barber_id, vendido_em: new Date().toISOString(), validade: val, status: 'ativo', obs: p.obs || '', por: (currentUser() || {}).name || '', regras: r.compartilhar && p.pessoa2 && p.pessoa2.nome ? { ...r, pessoa2: p.pessoa2 } : r };
+        if (r.compartilhar && p.pessoa2 && r.comp_idade != null && !(p.pessoa2.idade >= 0 && p.pessoa2.idade <= r.comp_idade)) throw new Error('pacote_idade: ' + r.comp_idade);
         const ags = (state.agLocal = state.agLocal || {}).ags = state.agLocal.ags || [], srv = ((state.agLocal.servicos || []).find(x => x.id === (p.agenda && p.agenda.servico_id) || x.id === sv[0])) || (state.agLocal.servicos || [])[0];
         if (p.agenda && p.agenda.sessoes.length) { if (!srv) throw new Error('pacote_servico');
           p.agenda.sessoes.forEach((ini, k) => { const f = new Date(new Date(ini).getTime() + (Number(srv.duracao) || 30) * 6e4).toISOString();
             if (ags.some(a => a.barber_id === p.agenda.barber_id && !['cancelado', 'faltou'].includes(a.status) && a.inicio < f && a.fim > ini)) throw new Error('pacote_conflito: ' + (k + 1)); });
-          p.agenda.sessoes.forEach((ini, k) => { const S = sdo(k) || srv, quem = r.compartilhar && (p.agenda.nomes || [])[k] ? p.agenda.nomes[k] : ''; ags.push({ id: nid(), barber_id: p.agenda.barber_id, cliente_id: c.id, cliente_nome: quem || v.cliente_nome, cliente_fone: c.fone, inicio: ini, fim: new Date(new Date(ini).getTime() + (Number(S.duracao) || 30) * 6e4).toISOString(),
+          p.agenda.sessoes.forEach((ini, k) => { const S = sdo(k) || srv, quem = r.compartilhar && p.pessoa2 && (p.agenda.nomes || [])[k] ? p.pessoa2.nome : ''; ags.push({ id: nid(), barber_id: p.agenda.barber_id, cliente_id: c.id, cliente_nome: quem || v.cliente_nome, cliente_fone: c.fone, inicio: ini, fim: new Date(new Date(ini).getTime() + (Number(S.duracao) || 30) * 6e4).toISOString(),
             servicos: [{ id: S.id, nome: S.nome, preco: Number(S.preco) || 0, duracao: S.duracao }], produtos: [], status: 'agendado', valor: Number(S.preco) || 0, subtotal: Number(S.preco) || 0, obs: `Pacote ${m.nome} · sessão ${k + 1} de ${m.sessoes}`, pacote_venda_id: v.id, pacote_sessao: k + 1 }); }); }
         L().vendas.push(v); save(); return { id: v.id, agendadas: (p.agenda && p.agenda.sessoes.length) || 0 }; },
       agenda: async ids => ((state.agLocal || {}).ags || []).filter(a => ids.includes(a.pacote_venda_id)).map(a => ({ id: a.id, venda: a.pacote_venda_id, n: a.pacote_sessao, inicio: a.inicio, barber_id: a.barber_id, status: a.status, nome: a.cliente_nome, usada: L().usos.some(u => u.agendamento_id === a.id) })).sort((x, y) => (x.inicio < y.inicio ? -1 : 1)),
       agendar: async (vid, bid, ini, quem) => { const v = L().vendas.find(x => x.id === vid), ags = state.agLocal.ags, srv = (state.agLocal.servicos || []).find(x => x.id === (v.servicos || [])[0]) || (state.agLocal.servicos || [])[0];
         const n = Math.min(v.sessoes, Math.max(0, ...ags.filter(a => a.pacote_venda_id === vid).map(a => a.pacote_sessao || 0)) + 1), f = new Date(new Date(ini).getTime() + (Number(srv.duracao) || 30) * 6e4).toISOString();
         if (ags.some(a => a.barber_id === bid && !['cancelado', 'faltou'].includes(a.status) && a.inicio < f && a.fim > ini)) throw new Error('pacote_conflito: 1');
-        ags.push({ id: nid(), barber_id: bid, cliente_id: v.cliente_id, cliente_nome: ((v.regras || {}).compartilhar && quem) || v.cliente_nome, inicio: ini, fim: f, servicos: [{ id: srv.id, nome: srv.nome, preco: Number(srv.preco) || 0, duracao: srv.duracao }], produtos: [], status: 'agendado', valor: Number(srv.preco) || 0, obs: `Pacote ${v.nome} · sessão ${n} de ${v.sessoes}`, pacote_venda_id: vid, pacote_sessao: n }); save(); },
+        ags.push({ id: nid(), barber_id: bid, cliente_id: v.cliente_id, cliente_nome: (quem && ((v.regras || {}).pessoa2 || {}).nome === quem && quem) || v.cliente_nome, inicio: ini, fim: f, servicos: [{ id: srv.id, nome: srv.nome, preco: Number(srv.preco) || 0, duracao: srv.duracao }], produtos: [], status: 'agendado', valor: Number(srv.preco) || 0, obs: `Pacote ${v.nome} · sessão ${n} de ${v.sessoes}`, pacote_venda_id: vid, pacote_sessao: n }); save(); },
       usar: async (vid, bid, ag) => { const v = L().vendas.find(x => x.id === vid); if (!v || v.usadas >= v.sessoes) throw new Error('Pacote sem sessões.'); if (ag && L().usos.some(u => u.venda_id === vid && u.agendamento_id === ag)) throw new Error('pacote_ja_usado'); v.usadas++; L().usos.push({ id: nid(), venda_id: vid, em: new Date().toISOString(), barber_id: bid, agendamento_id: ag, por: (currentUser() || {}).name || '' }); save(); },
       desfazer: async id => { const u = L().usos.find(x => x.id === id); if (!u) return; L().usos = L().usos.filter(x => x.id !== id); const v = L().vendas.find(x => x.id === u.venda_id); if (v) v.usadas = Math.max(0, v.usadas - 1); save(); },
       cancelar: async vid => { const v = L().vendas.find(x => x.id === vid); if (v) { v.status = 'cancelado'; save(); } },
@@ -8998,6 +9001,7 @@ Content-Type: application/json</pre>
           ${m.sessoes ? `<fieldset class="field"><legend>Roteiro: o serviço de cada sessão (em branco = o 1º serviço marcado)</legend><div class="pac-rot">${Array.from({ length: m.sessoes }, (_, i) => `<label class="field"><span>${ordN(i + 1)} sessão</span><select class="input" name="r_rot_${i}">${optS((r.roteiro || [])[i])}</select></label>`).join('')}</div></fieldset>` : '<p class="section-note">Depois de criar o pacote, toque em Editar para definir o serviço de cada sessão (roteiro).</p>'}
           <fieldset class="field"><legend>Dias da semana permitidos (nenhum marcado = todos)</legend><div class="ag-servs">${[1, 2, 3, 4, 5, 6, 0].map(d => `<label class="check ag-serv"><input type="checkbox" name="r_dias" value="${d}" ${dias.includes(d) ? 'checked' : ''}><span>${PAC_DIAS[d]}</span></label>`).join('')}</div></fieldset>
           <label class="check"><input type="checkbox" name="r_comp" ${r.compartilhar ? 'checked' : ''}><span><b>Pode ser dividido com outra pessoa (ex.: pai e filho)</b><small>Na venda, informe o nome da segunda pessoa e escolha para quem é cada sessão. O pacote e as mensagens ficam com o responsável.</small></span></label>
+          <label class="field"><span>Idade máxima da outra pessoa (anos)</span><input class="input num" type="number" name="r_comp_idade" min="0" max="120" value="${esc(r.comp_idade ?? '')}" placeholder="Sem limite"><small class="muted">Ex.: 12 para filho de até 12 anos. Deixe vazio para não pedir a idade.</small></label>
           <h4 class="ag-sub">Faltas e reagendamentos</h4>
           <label class="check"><input type="checkbox" name="r_falta" ${r.falta_conta ? 'checked' : ''}><span><b>Falta sem aviso conta como sessão feita</b><small>Também vale para quem desmarca em cima da hora.</small></span></label>
           <div class="grid-2"><label class="field"><span>Aviso mínimo para desmarcar (horas)</span><input class="input num" type="number" name="r_aviso" min="0" max="168" value="${r.aviso_horas ?? 24}"><small class="muted">24 = 1 dia de antecedência.</small></label></div>
@@ -9025,7 +9029,7 @@ Content-Type: application/json</pre>
       if (Array.isArray(r.dias) && r.dias.length) x.push(r.dias.map(d => PAC_DIAS[d]).join('/'));
       if (r.falta_conta) x.push(`falta sem aviso (${r.aviso_horas ?? 24} h) conta`);
       if ((r.roteiro || []).some(Boolean)) { const nm = id => ((((ui.ag || {}).servicos || []).find(s => s.id === id)) || {}).nome || '?'; x.push('roteiro: ' + r.roteiro.map(nm).map(esc).join(' → ')); }
-      if (r.compartilhar) x.push('pode dividir (pai e filho)');
+      if (r.compartilhar) x.push(r.comp_idade != null ? `pode dividir (pai e filho até ${r.comp_idade} anos)` : 'pode dividir (pai e filho)');
       if (r.desc_produtos) x.push(`${r.desc_produtos}% nos produtos`);
       if (r.brinde) x.push(esc(r.brinde));
       return x.length ? `<small class="pac-tags">${x.join(' · ')}</small>` : ''; };
@@ -9055,6 +9059,7 @@ Content-Type: application/json</pre>
       V.svs = (V.datas || []).map((x, k) => (E['ds_' + k] ? E['ds_' + k].value : (V.svs || [])[k] || ''));
       V.pess = (V.datas || []).map((x, k) => (E['dp_' + k] ? E['dp_' + k].value : (V.pess || [])[k] || ''));
       if (E.p2) V.p2 = E.p2.value.trim().slice(0, 60);
+      if (E.p2i) V.p2i = E.p2i.value === '' ? null : Number(E.p2i.value);
       (V.datas || []).forEach((x, k) => { const d = E['dd_' + k], h = E['dh_' + k]; if (d && h && (d.value !== x.d || h.value !== x.h)) { x.d = d.value; x.h = h.value; x.manual = true; } });
       if (E.d1) V.d1 = E.d1.value; if (E.hora) V.hora = E.hora.value;
       if (mudouBase) { V.datas = (V.datas || []).map(x => ({ ...x, manual: false })); V.intervaloUsado = V.intervalo; }
@@ -9084,13 +9089,15 @@ Content-Type: application/json</pre>
         <label class="field"><span>Pacote *</span><select class="input" name="pacote" data-change="pacV"><option value="">Escolha</option>${ativos.map(x => `<option value="${esc(x.id)}" ${x.id === V.pid ? 'selected' : ''}>${esc(x.nome)} · ${x.sessoes} sessões · ${money2(Number(x.preco) || 0)}</option>`).join('')}</select></label>
         ${m && trs.length ? `<fieldset class="field"><legend>Trocas de serviço</legend>${trs.map((t, i) => `<label class="check"><input type="checkbox" name="troca" value="${i}" data-change="pacV" ${(V.trocas || []).includes(i) ? 'checked' : ''}><span><b>${esc(sN(t.de) || 'Serviço')} → ${esc(sN(t.para) || 'serviço')}</b><small>+ ${money2(Number(t.acrescimo) || 0)} no pacote</small></span></label>`).join('')}</fieldset>` : ''}
         ${m && r.texto ? `<p class="section-note pac-txt">${icon('alert')} ${esc(r.texto)}</p>` : ''}
+        ${m && r.compartilhar ? `<div class="grid-2"><label class="field"><span>Dividir com (opcional)</span><input class="input" name="p2" maxlength="60" value="${esc(V.p2 || '')}" placeholder="Ex.: Pedro (filho)" data-change="pacV"></label>
+          ${r.comp_idade != null ? `<label class="field"><span>Idade${V.p2 ? ' *' : ''}</span><input class="input num" type="number" name="p2i" min="0" max="${esc(r.comp_idade)}" value="${esc(V.p2i ?? '')}" data-change="pacV"></label>` : ''}</div>
+          <p class="section-note">Nome de quem também vai usar o pacote${r.comp_idade != null ? ` (até ${esc(r.comp_idade)} anos)` : ''}. Só o responsável e essa pessoa podem usar as sessões.</p>` : ''}
         ${m ? `<label class="check"><input type="checkbox" name="agendar" data-change="pacV" ${ag ? 'checked' : ''}><span><b>Agendar as ${m.sessoes} sessões agora</b><small>${r.agendar ? 'Este pacote pede profissional, dia e horário fixos.' : 'Opcional neste pacote.'}</small></span></label>` : ''}
         ${ag ? `<div class="grid-2"><label class="field"><span>Profissional *</span><select class="input" name="ab" data-change="pacV"><option value="">Escolha</option>${profs.map(b => `<option value="${esc(b.id)}" ${b.id === V.ab ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
           <label class="field"><span>Intervalo (dias)</span><input class="input num" type="number" name="intervalo" min="1" max="60" value="${esc(V.intervalo || r.intervalo || 7)}" data-change="pacV"></label>
           <label class="field"><span>1ª sessão *</span><input class="input" type="date" name="d1" min="${todayIso()}" value="${esc(V.d1 || '')}" data-change="pacV"></label>
           <label class="field"><span>Horário *</span><input class="input" type="time" name="hora" step="300" value="${esc(V.hora || '')}" data-change="pacV"></label></div>
           ${dias.length ? `<p class="section-note">Dias permitidos: ${dias.map(d => PAC_DIAS[d]).join(', ')}.</p>` : ''}
-          ${r.compartilhar ? `<label class="field"><span>Dividir com (opcional)</span><input class="input" name="p2" maxlength="60" value="${esc(V.p2 || '')}" placeholder="Ex.: Pedro (filho)" data-change="pacV"><small class="muted">Nome de quem também vai usar o pacote (ex.: o filho). Depois escolha para quem é cada sessão.</small></label>` : ''}
           ${(V.datas || []).length ? `<ol class="pac-datas">${V.datas.map((x, k) => { const w = aviso(x); return `<li class="${w ? 'pac-dw' : ''}"><span class="pac-dn">${ordN(k + 1)}</span><input class="input" type="date" name="dd_${k}" value="${esc(x.d)}" data-change="pacV"><input class="input" type="time" step="300" name="dh_${k}" value="${esc(x.h)}" data-change="pacV">${r.compartilhar && V.p2 ? `<select class="input pac-dsv" name="dp_${k}" data-change="pacV" aria-label="Para quem é a ${ordN(k + 1)} sessão"><option value="">${esc(V.cli ? nbPn(V.cli.nome) : 'Titular')}</option><option value="p2" ${(V.pess || [])[k] === 'p2' ? 'selected' : ''}>${esc(V.p2)}</option></select>` : ''}${cobre.length > 1 ? `<select class="input pac-dsv" name="ds_${k}" data-change="pacV" aria-label="Serviço da ${ordN(k + 1)} sessão">${cobre.map(id => `<option value="${esc(id)}" ${id === svId(k) ? 'selected' : ''}>${esc(sN(id))}</option>`).join('')}</select>` : ''}<small>${PAC_DIAS[fromIso(x.d).getDay()]}${cobre.length > 1 ? '' : svDe(k) ? ' · ' + esc(svDe(k)) : ''}${w ? ' · ' + w : ''}</small></li>`; }).join('')}</ol>` : ''}` : ''}
         <div class="grid-2"><label class="field"><span>Pagamento</span><select class="input" name="forma">${PAC_FORMA.map(([k, t]) => `<option value="${k}" ${V.forma === k ? 'selected' : ''}>${t}</option>`).join('')}</select><small class="muted">Com a forma, o valor entra no caixa do dia.</small></label>
           <label class="field"><span>Vendido por (opcional)</span><select class="input" name="barber"><option value="">—</option>${state.barbers.filter(b => b.active !== false).map(b => `<option value="${esc(b.id)}" ${b.id === V.vb ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
@@ -9114,7 +9121,7 @@ Content-Type: application/json</pre>
           ${dono && v.status !== 'cancelado' ? `<button class="btn btn-sm ${ui.confirm === 'pc' + v.id ? 'btn-danger' : ''}" data-action="pacCancelar" data-id="${esc(v.id)}">${ui.confirm === 'pc' + v.id ? 'Confirmar cancelamento' : 'Cancelar venda'}</button>` : ''}</div>
         ${A ? `<form class="form pac-usar" data-form="pacAgendar" data-id="${esc(v.id)}" novalidate><div class="grid-2"><label class="field"><span>Profissional</span><select class="input" name="b">${profs.map(b => `<option value="${esc(b.id)}" ${b.id === (pend[0] || la[la.length - 1] || {}).barber_id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
           <label class="field"><span>Dia</span><input class="input" type="date" name="d" min="${todayIso()}" ${v.validade ? `max="${v.validade}"` : ''}></label><label class="field"><span>Horário</span><input class="input" type="time" name="h" step="300"></label>
-          ${pacR(v).compartilhar ? `<label class="field"><span>Para quem (opcional)</span><input class="input" name="quem" maxlength="60" placeholder="${esc(nbPn(v.cliente_nome || ''))}" list="pac-quem-${esc(v.id)}"><datalist id="pac-quem-${esc(v.id)}">${[...new Set(la.map(a => a.nome).filter(n => n && n !== v.cliente_nome))].map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>` : ''}</div>
+          ${pacR(v).pessoa2 ? `<label class="field"><span>Para quem</span><select class="input" name="quem"><option value="">${esc(v.cliente_nome || 'Responsável')}</option><option value="${esc(pacR(v).pessoa2.nome)}">${esc(pacR(v).pessoa2.nome)}</option></select></label>` : ''}</div>
           <p class="form-msg" data-msg></p><div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">${icon('check')} Agendar</button></div></form>` : ''}
         ${u ? `<form class="form pac-usar" data-form="pacUsar" data-id="${esc(v.id)}" novalidate><label class="field"><span>Quem atendeu</span><select class="input" name="barber">${profs.map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')}</select></label>
           <p class="form-msg" data-msg></p><div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">${icon('check')} Confirmar sessão ${v.usadas + 1} de ${v.sessoes}</button></div></form>` : ''}
@@ -12191,7 +12198,7 @@ Content-Type: application/json</pre>
       for (let i = 0; i < nt; i++) { const de = E['r_tde_' + i].value, para = E['r_tpara_' + i].value, ac = Number(E['r_tac_' + i].value) || 0; if (de || para) { if (!de || !para || de === para) return setMsg(f, 'Na troca de serviço, escolha os dois serviços (diferentes).'); trocas.push({ de, para, acrescimo: Math.max(0, ac) }); } }
       const regras = { agendar: E.r_agendar.checked, intervalo: Math.min(60, Math.max(1, parseInt(E.r_intervalo.value, 10) || 7)), dias: [...f.querySelectorAll('[name=r_dias]:checked')].map(x => Number(x.value)),
         falta_conta: E.r_falta.checked, aviso_horas: Math.min(168, Math.max(0, parseInt(E.r_aviso.value, 10) || 0)), trocas, desc_produtos: Math.min(50, Math.max(0, Number(E.r_desc.value) || 0)),
-        roteiro: [...f.querySelectorAll('[name^=r_rot_]')].map(x => x.value).slice(0, sessoes), compartilhar: E.r_comp.checked,
+        roteiro: [...f.querySelectorAll('[name^=r_rot_]')].map(x => x.value).slice(0, sessoes), compartilhar: E.r_comp.checked, comp_idade: E.r_comp.checked && E.r_comp_idade.value !== '' ? Math.max(0, Math.round(Number(E.r_comp_idade.value) || 0)) : null,
         brinde: E.r_brinde.value.trim(), texto: E.r_texto.value.trim(), msg_venda_on: E.r_mv_on.checked, msg_venda: E.r_mv.value.trim(), msg_sessao_on: E.r_ms_on.checked, msg_sessao: E.r_ms.value.trim(), msg_fim: E.r_mf.value.trim() };
       if (nome.length < 2) return setMsg(f, 'Dê um nome ao pacote.');
       if (!(sessoes >= 1 && sessoes <= 100)) return setMsg(f, 'Sessões: de 1 a 100.');
@@ -12208,7 +12215,12 @@ Content-Type: application/json</pre>
       pacVLer(f); const V = ui.pac.venda || {}, E = f.elements, m = ui.pac.modelos.find(x => x.id === V.pid);
       if (!V.cli) return setMsg(f, 'Escolha o cliente.');
       if (!m) return setMsg(f, 'Escolha o pacote.');
-      const ag = V.agendar ?? !!pacR(m).agendar; let agenda = null;
+      const ag = V.agendar ?? !!pacR(m).agendar, rm = pacR(m); let agenda = null, pessoa2 = null;
+      if (rm.compartilhar && V.p2) {
+        if (rm.comp_idade != null && (V.p2i == null || !Number.isFinite(V.p2i) || V.p2i < 0)) return setMsg(f, `Informe a idade de ${V.p2}.`);
+        if (rm.comp_idade != null && V.p2i > rm.comp_idade) return setMsg(f, `Este pacote só pode ser dividido com quem tem até ${rm.comp_idade} anos.`);
+        pessoa2 = { nome: V.p2, idade: V.p2i ?? null };
+      }
       if (ag) {
         if (!V.ab) return setMsg(f, 'Escolha o profissional das sessões.');
         if (!V.d1 || !V.hora || !(V.datas || []).length) return setMsg(f, 'Escolha o dia e o horário da 1ª sessão.');
@@ -12217,7 +12229,7 @@ Content-Type: application/json</pre>
         agenda = { barber_id: V.ab, servicos: V.datas.map((x, k) => (V.svs || [])[k] || ''), nomes: V.datas.map((x, k) => (V.p2 && (V.pess || [])[k] === 'p2' ? V.p2 : '')), sessoes: V.datas.map(x => { const [hh, mm] = x.h.split(':').map(Number); return agAt(x.d, hh * 60 + mm); }) };
       }
       setMsg(f, ag ? 'Vendendo e agendando…' : 'Vendendo…', true);
-      let r; try { r = await PAC().vender({ pacote_id: m.id, cliente_id: V.cli.id, barber_id: E.barber.value || null, forma: E.forma.value || null, obs: E.obs.value.trim(), trocas: V.trocas || [], agenda }); } catch (e) { return setMsg(f, agErro(e)); }
+      let r; try { r = await PAC().vender({ pacote_id: m.id, cliente_id: V.cli.id, barber_id: E.barber.value || null, forma: E.forma.value || null, obs: E.obs.value.trim(), trocas: V.trocas || [], agenda, pessoa2 }); } catch (e) { return setMsg(f, agErro(e)); }
       ui.pac.venda = null; ui.pac.filtro = 'ativo'; if (ui.ag) ui.ag.diaCarregado = null;
       toast(`Pacote vendido${E.forma.value ? ' e lançado no caixa' : ''}${r && r.agendadas ? ` · ${r.agendadas} sessões na agenda` : ''}.`); pacCarregar();
     },
