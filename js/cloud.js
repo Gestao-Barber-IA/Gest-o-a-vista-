@@ -345,7 +345,7 @@
     cancelar: async id => RPC('pac_cancelar', { p_venda: id }),
     cliente: async (cl, ag) => (await RPC('pac_cliente', { p_cliente: cl, p_ag: ag || null })) || [],
     agenda: async ids => (await RPC('pac_agenda', { p_vendas: ids })) || [],
-    agendar: async (v, b, ini) => RPC('pac_agendar', { p_venda: v, p_barber: b, p_inicio: ini }),
+    agendar: async (v, b, ini, nome) => RPC('pac_agendar', { p_venda: v, p_barber: b, p_inicio: ini, p_nome: nome || null }),
   };
   Cloud.eq = { futuros: async (bid, ini, fim) => (await RPC('eq_futuros', { p_barber: bid, p_ini: ini, p_fim: fim })) || { n: 0, itens: [] } };
   // Comissão pelas comandas: comandas finalizadas do período (dono e nível Gestor: todas; profissional: só as dele).

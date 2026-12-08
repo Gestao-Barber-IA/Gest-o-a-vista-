@@ -2,6 +2,11 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-08-pai-filho', date: '2026-12-08', title: 'Pacote dividido: pai e filho', items: [
+    ['novo', 'Nas regras do pacote, marque "Pode ser dividido com outra pessoa" (ex.: pai e filho, 2 cortes para cada).'],
+    ['novo', 'Na venda, escreva o nome da segunda pessoa e escolha para quem é cada sessão. Na agenda, o horário aparece com o nome de quem vai ser atendido.'],
+    ['melhoria', 'O pacote, o pagamento e as mensagens do WhatsApp ficam com o responsável; a lista de horários da mensagem mostra o nome de quem vai em cada sessão.'],
+  ] },
   { id: '2026-12-08-aba-totem', date: '2026-12-08', title: 'Nova aba Totem', items: [
     ['novo', 'Totem no menu principal: status (funcionando, desligado ou aguardando o servidor), o link do tablet com Copiar e Abrir, as configurações e as ofertas do totem num lugar só.'],
     ['novo', 'Passo a passo para instalar no tablet: tela cheia, adicionar à tela inicial e prender o app na tela.'],
