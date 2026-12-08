@@ -12,6 +12,9 @@ alter table public.ag_produtos add column if not exists custo numeric not null d
 alter table public.ag_produtos add column if not exists controla boolean not null default true;  -- controla estoque deste produto
 alter table public.ag_produtos add column if not exists venda boolean not null default true;     -- false = uso interno (não aparece para vender)
 
+-- Comanda enviada pelo profissional para a recepção receber (fila Aguardando pagamento).
+alter table public.ag_agendamentos add column if not exists cmd_enviada timestamptz;
+
 create table if not exists public.est_movimentos (
   id bigint generated always as identity primary key,
   company_id uuid not null references public.companies(id) on delete cascade,
@@ -226,11 +229,13 @@ end $$;
 
 -- Totais de um intervalo: comandas pagas (por forma), entradas e saídas manuais.
 create or replace function public.cx_totais(p_company uuid, p_ini timestamptz, p_fim timestamptz) returns jsonb language sql stable security definer set search_path = public as $$
-  with c as (select coalesce(pagamento->>'forma', 'sem') forma, valor from ag_agendamentos
+  with a as (select pagamento, valor from ag_agendamentos
              where company_id = p_company and status = 'finalizado' and coalesce(pago_em, fim) >= p_ini and coalesce(pago_em, fim) < p_fim),
+       c as (select coalesce(nullif(x->>'forma', ''), 'sem') forma, coalesce((x->>'valor')::numeric, 0) valor from a cross join lateral jsonb_array_elements(public.ag_pag_partes(a.pagamento, a.valor)) x),
        m as (select tipo, forma, valor from cx_movimentos where company_id = p_company and not excluido and em >= p_ini and em < p_fim)
   select jsonb_build_object(
-    'comandas', coalesce((select sum(valor) from c), 0), 'n_comandas', (select count(*) from c),
+    'comandas', coalesce((select sum(valor) from a), 0), 'n_comandas', (select count(*) from a),
+    'gorjetas', coalesce((select sum(coalesce((pagamento->>'gorjeta')::numeric, 0)) from a), 0),
     'entradas', coalesce((select sum(valor) from m where tipo = 'entrada'), 0), 'saidas', coalesce((select sum(valor) from m where tipo = 'saida'), 0),
     'dinheiro', coalesce((select sum(valor) from c where forma = 'dinheiro'), 0) + coalesce((select sum(case when tipo = 'entrada' then valor else -valor end) from m where forma = 'dinheiro'), 0),
     'pix', coalesce((select sum(valor) from c where forma = 'pix'), 0) + coalesce((select sum(case when tipo = 'entrada' then valor else -valor end) from m where forma = 'pix'), 0),
@@ -261,7 +266,7 @@ declare cid uuid := public.my_company(); a timestamptz := (p_ini::timestamp at t
 begin
   if not public.cx_pode() then raise exception 'perm_negada: ver o fluxo de caixa' using errcode = '42501'; end if;
   return jsonb_build_object(
-    'comandas', coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'barber_id', x.barber_id, 'cliente_nome', x.cliente_nome, 'valor', x.valor, 'forma', x.pagamento->>'forma',
+    'comandas', coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'barber_id', x.barber_id, 'cliente_nome', x.cliente_nome, 'valor', x.valor, 'forma', x.pagamento->>'forma', 'partes', public.ag_pag_partes(x.pagamento, x.valor), 'gorjeta', coalesce((x.pagamento->>'gorjeta')::numeric, 0),
         'em', coalesce(x.pago_em, x.fim), 'desconto', coalesce(x.desconto, 0) + coalesce(x.credito_usado, 0) + coalesce(x.desconto_manual, 0), 'produtos', x.produtos) order by coalesce(x.pago_em, x.fim))
       from ag_agendamentos x where x.company_id = cid and x.status = 'finalizado' and coalesce(x.pago_em, x.fim) >= a and coalesce(x.pago_em, x.fim) < b), '[]'::jsonb),
     'movs', coalesce((select jsonb_agg(to_jsonb(m) - 'user_id' || jsonb_build_object('meu', m.user_id = auth.uid()) order by m.em) from cx_movimentos m where m.company_id = cid and m.em >= a and m.em < b), '[]'::jsonb),
@@ -314,11 +319,25 @@ begin
     'estoque', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'nome', p.nome, 'estoque', p.estoque, 'min', p.estoque_min) order by p.estoque - p.estoque_min, p.nome)
       from ag_produtos p where p.company_id = cid and p.ativo and p.controla and p.estoque_min > 0 and p.estoque <= p.estoque_min), '[]'::jsonb),
     'comandas', coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'inicio', a.inicio, 'barber_id', a.barber_id, 'cliente_nome', a.cliente_nome, 'status', a.status) order by a.inicio)
-      from ag_agendamentos a where a.company_id = cid and a.status in ('agendado', 'confirmado', 'chegou') and a.fim < now() - interval '30 minutes' and a.inicio > now() - interval '7 days'), '[]'::jsonb),
+      from ag_agendamentos a where a.company_id = cid and a.status in ('agendado', 'confirmado', 'chegou') and a.cmd_enviada is null and a.fim < now() - interval '30 minutes' and a.inicio > now() - interval '7 days'), '[]'::jsonb),
+    -- Fila da recepção: comandas que o profissional lançou e enviou para receber o pagamento.
+    'aguardando', coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'inicio', a.inicio, 'barber_id', a.barber_id, 'cliente_nome', a.cliente_nome, 'valor', a.valor, 'enviada', a.cmd_enviada) order by a.cmd_enviada)
+      from ag_agendamentos a where a.company_id = cid and a.status in ('agendado', 'confirmado', 'chegou') and a.cmd_enviada is not null and a.inicio > now() - interval '3 days'), '[]'::jsonb),
     'caixa_aberto', v.id is not null,
     'caixa_antigo', v.id is not null and (v.aberto_em at time zone 'America/Sao_Paulo')::date < agora::date,
     'caixa_sem_abrir', v.id is null and aberto_hoje);
 end $$;
+
+-- Gorjetas do próprio profissional (hoje e no mês, no horário de Brasília), para a tela dele.
+create or replace function public.ag_minhas_gorjetas() returns jsonb language sql stable security definer set search_path = public as $$
+  with x as (select (coalesce(pago_em, fim) at time zone 'America/Sao_Paulo') em, coalesce((pagamento->>'gorjeta')::numeric, 0) g from ag_agendamentos
+             where company_id = public.my_company() and barber_id = public.my_barber() and status = 'finalizado'
+               and coalesce(pago_em, fim) >= date_trunc('month', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo')
+  select jsonb_build_object('hoje', coalesce((select sum(g) from x where em::date = (now() at time zone 'America/Sao_Paulo')::date), 0), 'mes', coalesce((select sum(g) from x), 0),
+    'n_mes', (select count(*) from x where g > 0));
+$$;
+revoke all on function public.ag_minhas_gorjetas() from public, anon;
+grant execute on function public.ag_minhas_gorjetas() to authenticated;
 
 do $$ declare f text; begin
   foreach f in array array['est_mov(jsonb)', 'est_contagem(jsonb)', 'est_produto(jsonb)', 'cx_abrir(numeric, text)', 'cx_lancar(jsonb)', 'cx_excluir(bigint)',

@@ -201,6 +201,37 @@ $$;
 revoke all on function public.ag_precos_ok(jsonb, jsonb, uuid, text) from public, anon, authenticated;
 
 -- Marcar, remarcar, mudar status, fechar ou salvar a comanda.
+-- Pagamento da comanda: uma ou mais partes (ex.: parte no Pix e parte no dinheiro) e a gorjeta do profissional.
+-- {"forma": "pix|dinheiro|debito|credito|misto", "partes": [{"forma", "valor", "parcelas"}], "gorjeta": 0, "recebido": 0, "troco": 0}
+-- A soma das partes = total da comanda + gorjeta. A gorjeta é do profissional: não entra no valor (faturamento nem meta).
+create or replace function public.ag_pag_partes(pag jsonb, total numeric) returns jsonb language sql immutable set search_path = public as $$
+  select case when jsonb_typeof(pag->'partes') = 'array' and jsonb_array_length(pag->'partes') > 0 then pag->'partes'
+              when coalesce(pag->>'forma', '') <> '' then jsonb_build_array(jsonb_build_object('forma', pag->>'forma', 'valor', coalesce(total, 0) + coalesce((pag->>'gorjeta')::numeric, 0)))
+              else '[]'::jsonb end;
+$$;
+create or replace function public.ag_pag_norm(pag jsonb, total numeric) returns jsonb language plpgsql immutable set search_path = public as $$
+declare v_gor numeric := round(greatest(0, coalesce(nullif(pag->>'gorjeta', '')::numeric, 0)), 2); v_partes jsonb := '[]'; x jsonb; v_soma numeric := 0; v_val numeric; v_f text; v_parc int;
+begin
+  if v_gor > 5000 then raise exception 'gorjeta_invalida'; end if;
+  for x in select * from jsonb_array_elements(public.ag_pag_partes(coalesce(pag, '{}') || jsonb_build_object('gorjeta', v_gor), total)) loop
+    v_f := coalesce(x->>'forma', ''); v_val := round(coalesce(nullif(x->>'valor', '')::numeric, 0), 2);
+    if v_f not in ('pix', 'dinheiro', 'debito', 'credito') then raise exception 'forma_pagamento'; end if;
+    if v_val <= 0 then continue; end if;
+    v_parc := case when v_f = 'credito' then least(12, greatest(1, coalesce(nullif(x->>'parcelas', '')::int, 1))) else 1 end;
+    v_partes := v_partes || jsonb_build_array(jsonb_build_object('forma', v_f, 'valor', v_val) || case when v_parc > 1 then jsonb_build_object('parcelas', v_parc) else '{}' end);
+    v_soma := v_soma + v_val;
+  end loop;
+  if jsonb_array_length(v_partes) = 0 then
+    if coalesce(total, 0) + v_gor = 0 and coalesce(pag->>'forma', '') in ('pix', 'dinheiro', 'debito', 'credito') then
+      return jsonb_build_object('forma', pag->>'forma', 'partes', '[]'::jsonb, 'gorjeta', 0);
+    end if;
+    raise exception 'forma_pagamento';
+  end if;
+  if abs(v_soma - (coalesce(total, 0) + v_gor)) > 0.05 then raise exception 'pagamento_soma: %', coalesce(total, 0) + v_gor; end if;
+  return jsonb_strip_nulls(jsonb_build_object('forma', case when jsonb_array_length(v_partes) > 1 then 'misto' else v_partes->0->>'forma' end, 'partes', v_partes, 'gorjeta', v_gor,
+    'recebido', nullif(round(coalesce(nullif(pag->>'recebido', '')::numeric, 0), 2), 0), 'troco', nullif(round(coalesce(nullif(pag->>'troco', '')::numeric, 0), 2), 0)));
+end $$;
+
 create or replace function public.ag_salvar(p jsonb) returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   m jsonb := public.perm_minhas(); cid uuid := public.my_company(); bid text := public.my_barber(); dono boolean;
@@ -295,12 +326,16 @@ begin
     end if;
     if s = 'cancelado' then n.obs := concat_ws(' · ', nullif(n.obs, ''), 'Cancelado pela equipe'); end if;
     if s = 'finalizado' then
-      if coalesce(p->'pagamento'->>'forma', '') not in ('pix', 'dinheiro', 'debito', 'credito') then raise exception 'forma_pagamento'; end if;
-      n.pagamento := p->'pagamento'; n.pago_em := now();
+      n.pagamento := public.ag_pag_norm(p->'pagamento', n.valor); n.pago_em := now();
     end if;
     det := det || ' · status ' || coalesce(o.status, '') || ' → ' || s;
   end if;
   n.status := s; n.atualizado_em := now();
+  -- Profissional que não finaliza: "Enviar para a recepção" põe a comanda na fila Aguardando pagamento.
+  if coalesce((p->>'enviar')::boolean, false) and s in ('agendado', 'confirmado', 'chegou') then
+    n.cmd_enviada := now(); if n.status in ('agendado', 'confirmado') then n.status := 'chegou'; end if;
+    det := det || ' · enviou para a recepção';
+  end if;
 
   if novo then
     insert into ag_agendamentos (id, company_id, barber_id, cliente_id, cliente_nome, cliente_fone, inicio, fim, servicos, produtos, subtotal, valor, desconto_manual, status, origem, obs)
@@ -309,7 +344,7 @@ begin
   else
     update ag_agendamentos set barber_id = n.barber_id, cliente_id = n.cliente_id, cliente_nome = n.cliente_nome, cliente_fone = n.cliente_fone,
       inicio = n.inicio, fim = n.fim, servicos = n.servicos, produtos = n.produtos, subtotal = n.subtotal, valor = n.valor,
-      desconto_manual = n.desconto_manual, status = n.status, obs = n.obs, pagamento = n.pagamento, pago_em = n.pago_em, atualizado_em = now()
+      desconto_manual = n.desconto_manual, status = n.status, obs = n.obs, pagamento = n.pagamento, pago_em = n.pago_em, cmd_enviada = n.cmd_enviada, atualizado_em = now()
     where id = n.id;
     if (n.inicio, n.barber_id) is distinct from (o.inicio, o.barber_id) then
       det := ' · ' || to_char(o.inicio at time zone 'America/Sao_Paulo', 'DD/MM HH24:MI') || ' → ' || to_char(n.inicio at time zone 'America/Sao_Paulo', 'DD/MM HH24:MI')
