@@ -351,7 +351,7 @@
   const pick = (o, keys) => { const r = {}; for (const k of keys) if (o[k] !== null && o[k] !== undefined && o[k] !== '') r[k] = Number(o[k]); return r; };
 
   const TABLES = {
-    barbers: { key: b => b.id, row: (b, cid) => ({ id: b.id, company_id: cid, name: b.name, photo: b.photo || null, active: b.active !== false, role: b.role || 'Barbeiro', instagram: b.instagram || '', dream: b.dream || null, unit: b.unit || null }), list: s => s.barbers, pk: r => ({ id: r.id }) },
+    barbers: { key: b => b.id, row: (b, cid) => ({ id: b.id, company_id: cid, name: b.name, photo: b.photo || null, active: b.active !== false, role: b.role || 'Barbeiro', instagram: b.instagram || '', dream: b.dream || null, unit: b.unit || null, apelido: b.apelido || '', fone: b.fone || '', email: b.email || '' }), list: s => s.barbers, pk: r => ({ id: r.id }) },
     invites: { key: i => i.code, row: (i, cid) => ({ code: i.code, company_id: cid, barber_id: i.barberId, used: !!i.used }), list: s => s.invites, pk: r => ({ code: r.code }) },
     entries: { key: e => e.id, row: (e, cid) => ({ id: e.id, company_id: cid, barber_id: e.barberId, date: e.date, data: { ...pick(e, ENTRY_KEYS), ...(e.svc && typeof e.svc === 'object' ? { svc: e.svc } : {}) }, source: e.source || 'api' }), list: s => s.entries, pk: r => ({ id: r.id }) },
     pop: { key: r => r.barberId + '|' + r.day, row: (r, cid) => ({ id: r.barberId + '|' + r.day, company_id: cid, barber_id: r.barberId, day: r.day, data: { ev: r.ev || {}, notes: r.notes || {}, msg: r.msg || {}, res: r.res || null, by: r.by || null, at: r.at || null, ...(r.folga ? { folga: true } : {}), ...(Number(r.adj) > 0 ? { adj: Number(r.adj), adjNote: r.adjNote || '', ...(Number(r.adjDays) > 0 ? { adjDays: Number(r.adjDays) } : {}) } : {}) } }), list: s => s.pop || [], pk: r => ({ id: r.id }) },
@@ -440,7 +440,7 @@
       version: 2, demo: false, cloud: true,
       company: { name: co.name, cnpj: co.cnpj, phone: co.phone, email: co.email, logo: co.logo },
       users: profs.map(p => ({ id: p.id, name: p.name, email: p.email, phone: p.phone, role: p.role, status: p.status, barberId: p.barber_id })),
-      barbers: barbers.map(b => ({ id: b.id, name: b.name, photo: b.photo, active: b.active, role: b.role, instagram: b.instagram, dream: b.dream || null, unit: b.unit || null })),
+      barbers: barbers.map(b => ({ id: b.id, name: b.name, photo: b.photo, active: b.active, role: b.role, instagram: b.instagram, dream: b.dream || null, unit: b.unit || null, apelido: b.apelido || '', fone: b.fone || '', email: b.email || '' })),
       entries: entries.map(e => ({ id: e.id, barberId: e.barber_id, date: e.date, source: e.source, ...e.data })),
       monthly: monthly.map(m => ({ barberId: m.barber_id, month: m.month, ...m.data })),
       invites: invites.map(i => ({ code: i.code, barberId: i.barber_id, used: i.used, createdAt: String(i.created_at).slice(0, 10) })),
@@ -498,6 +498,25 @@
     timer = setTimeout(() => run(state), 500);
   };
   Cloud.busy = () => running || !!timer;
+  // Grava agora (sem esperar os 500 ms) e espera terminar: usado quando o passo seguinte precisa da linha no banco.
+  Cloud.saveNow = async function (state) {
+    if (!Cloud.companyId || !Cloud.last) return;
+    clearTimeout(timer); timer = null;
+    for (let i = 0; running && i < 100; i++) await new Promise(r => setTimeout(r, 100));
+    await run(state);
+    if (Cloud.error) throw new Error(Cloud.error);
+  };
+  // Cria o login do profissional com a senha que o dono escolheu: usa o convite (fica ligado ao cadastro dele) num
+  // cliente separado, para não trocar a sessão do dono, e já aprova o acesso.
+  Cloud.criarAcesso = async ({ email, senha, code, name, phone, barberId }) => {
+    const c2 = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'gb-nb-' + Date.now() } });
+    const { data, error } = await c2.auth.signUp({ email, password: senha, options: { data: { invite_code: code, name, phone }, emailRedirectTo: Cloud.base() } });
+    if (error) throw error;
+    if (!data || !data.user || (Array.isArray(data.user.identities) && !data.user.identities.length)) throw new Error('email_existe');
+    const { error: e2 } = await c.from('profiles').update({ status: 'ativo' }).eq('company_id', Cloud.companyId).eq('barber_id', barberId).eq('status', 'pendente');
+    if (e2) throw e2;
+    return { confirmar: !data.session };
+  };
 
   async function run(state) {
     timer = null;
