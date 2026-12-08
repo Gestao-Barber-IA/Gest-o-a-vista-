@@ -158,6 +158,7 @@ begin
   return coalesce((select jsonb_agg(jsonb_build_object('id', v.id, 'nome', v.nome, 'sessoes', v.sessoes, 'usadas', v.usadas, 'validade', v.validade, 'servicos', v.servicos,
       'preco', v.preco, 'valor_sessao', round(v.preco / v.sessoes, 2),
       'uso_id', (select u.id from ag_pacote_usos u where p_ag is not null and u.venda_id = v.id and u.agendamento_id = p_ag limit 1),
+      'sessao_n', (select (select count(*) from ag_pacote_usos u2 where u2.venda_id = v.id and u2.em <= u.em) from ag_pacote_usos u where p_ag is not null and u.venda_id = v.id and u.agendamento_id = p_ag limit 1),
       'usado_neste', p_ag is not null and exists (select 1 from ag_pacote_usos u where u.venda_id = v.id and u.agendamento_id = p_ag)) order by v.vendido_em)
     from ag_pacote_vendas v where v.company_id = cid and v.cliente_id = p_cliente and v.status = 'ativo'
       and ((v.usadas < v.sessoes and (v.validade is null or v.validade >= (now() at time zone 'America/Sao_Paulo')::date))

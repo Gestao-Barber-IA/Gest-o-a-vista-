@@ -8889,7 +8889,7 @@ Content-Type: application/json</pre>
       desfazer: async id => { const u = L().usos.find(x => x.id === id); if (!u) return; L().usos = L().usos.filter(x => x.id !== id); const v = L().vendas.find(x => x.id === u.venda_id); if (v) v.usadas = Math.max(0, v.usadas - 1); save(); },
       cancelar: async vid => { const v = L().vendas.find(x => x.id === vid); if (v) { v.status = 'cancelado'; save(); } },
       cliente: async (cid, ag) => L().vendas.filter(v => v.cliente_id === cid && v.status === 'ativo').map(v => { const u = ag ? L().usos.find(x => x.venda_id === v.id && x.agendamento_id === ag) : null;
-        return { ...v, valor_sessao: Math.round((Number(v.preco) || 0) / v.sessoes * 100) / 100, uso_id: u ? u.id : null, usado_neste: !!u }; }).filter(v => v.usado_neste || (v.usadas < v.sessoes && (!v.validade || v.validade >= todayIso()))),
+        return { ...v, valor_sessao: Math.round((Number(v.preco) || 0) / v.sessoes * 100) / 100, uso_id: u ? u.id : null, usado_neste: !!u, sessao_n: u ? L().usos.filter(x => x.venda_id === v.id && x.em <= u.em).length : null }; }).filter(v => v.usado_neste || (v.usadas < v.sessoes && (!v.validade || v.validade >= todayIso()))),
     };
   })());
   const PAC_FORMA = [['', 'Não lançar no caixa'], ['dinheiro', 'Dinheiro'], ['pix', 'Pix'], ['debito', 'Débito'], ['credito', 'Crédito']];
@@ -8983,7 +8983,7 @@ Content-Type: application/json</pre>
   function agPacHor(e) {
     const l = agPacLista(e); if (!l || !l.length) return '';
     return `<div class="ag-pac">${l.map(v => `<div class="ag-pac-i">${icon('diamond')}<div><b>Pacote ${esc(v.nome)}</b><small class="muted">${v.usadas} de ${v.sessoes} sessões usadas${v.validade ? ' · vale até ' + dBR(v.validade) : ''}</small></div>
-      ${v.usado_neste ? `<span class="chip chip-ok">${icon('check')} Sessão usada neste horário</span>` : ['agendado', 'confirmado', 'chegou', 'finalizado'].includes(e.status) ? `<button class="btn btn-sm btn-primary" data-action="pacUsarHor" data-id="${esc(v.id)}" data-b="${esc(e.barber_id || '')}" data-ag="${esc(e.id)}">${icon('check')} Usar 1 sessão</button>` : ''}</div>`).join('')}
+      ${v.usado_neste ? `<span class="chip chip-ok">${icon('check')} Sessão ${Number(v.sessao_n) || v.usadas}/${v.sessoes} usada neste horário</span>` : ['agendado', 'confirmado', 'chegou', 'finalizado'].includes(e.status) ? `<button class="btn btn-sm btn-primary" data-action="pacUsarHor" data-id="${esc(v.id)}" data-b="${esc(e.barber_id || '')}" data-ag="${esc(e.id)}">${icon('check')} Usar 1 sessão</button>` : ''}</div>`).join('')}
       <p class="section-note">A sessão já foi paga no pacote: na comanda, o serviço dela fica a R$ 0 (pago no pacote) e a comissão do profissional sai do valor da sessão.</p></div>`;
   }
   // Vendas do app num horário: extras, produtos, cupom, crédito e cashback (para a recepção cobrar certo).
@@ -9034,8 +9034,9 @@ Content-Type: application/json</pre>
     const preco = agDono(), tira = x => agP('cm_remover') || !!x.novo, fin = agFin(e), espera = agP('cm_finalizar') && !fin, lanca = agP('cm_lancar');
     const bn = (barberById(e.barber_id) || {}).name || '', partes = agCmdPartes(c, t.total), din = partes.findIndex(x => x.forma === 'dinheiro');
     const troco = din >= 0 && Number(c.recebido) > 0 ? agR2(Number(c.recebido) - partes[din].valor) : null;
-    const pacN = id => (pacs.find(v => v.id === id) || {}).nome || '';
-    const it = (nome, sub, i, tp, x) => x.pacote ? `<li class="cmd-it cmd-pac"><div class="cmd-it-l"><b>${esc(nome)}</b><small class="muted">${sub} · ${icon('diamond')} pago no pacote ${esc(pacN(x.pacote))}</small></div>
+    const pacN = id => { const v = pacs.find(x => x.id === id); if (!v) return ''; const n = Number(v.sessao_n) || v.usadas, r = v.sessoes - v.usadas;
+      return `${esc(v.nome)}</small><small class="cmd-pac-n"><b>Sessão ${n}/${v.sessoes}</b> · ${r ? `restam ${r}` : 'última sessão do pacote'}`; };
+    const it = (nome, sub, i, tp, x) => x.pacote ? `<li class="cmd-it cmd-pac"><div class="cmd-it-l"><b>${esc(nome)}</b><small class="muted">${sub} · ${icon('diamond')} pago no pacote ${pacN(x.pacote)}</small></div>
       <span class="cmd-pac-v num">R$ 0,00</span><button type="button" class="link-btn" data-action="pacCmdTirar" data-id="${esc(x.pacote)}">Desfazer</button></li>`
       : `<li class="cmd-it"><div class="cmd-it-l"><b>${esc(nome)}</b><small class="muted">${sub}</small></div>
       ${tp === 'pr' ? `<label class="ag-mini"><span>qtd</span><input class="input num" type="number" name="prq_${i}" min="${tira(x) ? 1 : x.qtd0 || 1}" max="99" value="${x.qtd}"></label>` : ''}
