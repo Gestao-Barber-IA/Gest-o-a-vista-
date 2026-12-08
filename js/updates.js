@@ -5,6 +5,7 @@ window.GB_UPDATES = [
   { id: '2026-12-08-pacote-comanda', date: '2026-12-08', title: 'Pacote direto na comanda', items: [
     ['novo', 'Ao abrir a comanda de um cliente com pacote, aparece "Usar sessão no Corte" (ou no serviço que o pacote cobre). Com um toque, a sessão é descontada e o serviço fica a R$ 0, marcado como pago no pacote.'],
     ['novo', 'Comissão da sessão do pacote: o profissional ganha o % dele sobre o valor da sessão (preço do pacote ÷ número de sessões). Ex.: pacote de R$ 160 com 4 cortes = R$ 40 por sessão; com 40%, R$ 16. Aparece no extrato como "(pacote)".'],
+    ['melhoria', 'Na comanda, a linha do serviço mostra qual sessão é (ex.: Sessão 1/4 · restam 3) e avisa quando é a última sessão do pacote.'],
     ['melhoria', 'Comanda sem nada a cobrar fecha sem pedir forma de pagamento. Se usou a sessão por engano, toque em Desfazer na linha do serviço: a sessão volta ao pacote e o preço normal volta.'],
   ] },
   { id: '2026-12-08-cadastros', date: '2026-12-08', title: 'Nova aba Cadastros', items: [
