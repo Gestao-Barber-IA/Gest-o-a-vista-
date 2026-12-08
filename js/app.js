@@ -1481,8 +1481,9 @@
     barbeiros: { t: 'Adicionar profissional', ic: 'users', gestor: 1, steps: [
       'Toque em Adicionar profissional. O cadastro é feito em passos, um por tela.',
       'Dados: nome completo, celular e e-mail (obrigatórios), apelido, aniversário e foto. Ligue Tornar gestor, Tornar líder ou Recepcionista, se for o caso.',
+      'Documentos: CPF (obrigatório e válido), CNPJ se tiver, e o CEP: o endereço aparece sozinho, falta só o número. A foto do documento (frente e verso) ou o PDF é opcional e fica numa área protegida.',
       'Serviços: no Automático ele faz todos; no Manual, toque nos que ele faz. Aqui também vai a comissão dele, se for diferente da casa.',
-      'Horários: marque os dias de trabalho e use + Período para separar o almoço. Recepcionista pula Serviços e Horários.',
+      'Horários: marque os dias de trabalho, a entrada e a saída, e toque em Horário de almoço para tirar o intervalo da agenda. Recepcionista pula Serviços e Horários.',
       'Acesso: se você criou uma senha no primeiro passo, o acesso já está pronto. Sem senha, envie o convite pelo WhatsApp dele, por e-mail ou copie o link; quando ele criar a senha, toque em Aprovar em Aguardando aprovação.',
       'Para mudar algo depois, toque em Editar em passos na Equipe.',
     ], tips: ['Com a data de nascimento, o card de aniversário fica pronto sozinho em Relatórios mensais.', 'Foto de rosto, de frente e com boa luz deixa os cards e a TV muito mais bonitos.', 'Quem saiu da equipe pode ser desligado: some do ranking, mas o histórico continua.'] },
@@ -3939,8 +3940,8 @@ ${rows.length ? '' : emptyBarbers()}
   // ---------- Adicionar profissional em passos: Dados › Serviços › Horários › Acesso ----------
   // Recepcionista e empresa com agenda externa (AppBarber) pulam Serviços e Horários.
   const NB_DDI = [['55', '🇧🇷', 'Brasil'], ['351', '🇵🇹', 'Portugal'], ['1', '🇺🇸', 'EUA'], ['54', '🇦🇷', 'Argentina'], ['595', '🇵🇾', 'Paraguai'], ['598', '🇺🇾', 'Uruguai']];
-  const NB_ROT = { dados: 'Dados', servicos: 'Serviços', horarios: 'Horários', acesso: 'Acesso' };
-  const nbPassos = n => ['dados', ...(n.d.recep || n.externa ? [] : ['servicos', 'horarios']), 'acesso'];
+  const NB_ROT = { dados: 'Dados', docs: 'Documentos', servicos: 'Serviços', horarios: 'Horários', acesso: 'Acesso' };
+  const nbPassos = n => ['dados', 'docs', ...(n.d.recep || n.externa ? [] : ['servicos', 'horarios']), 'acesso'];
   function nbHorPadrao() {
     const oc = GB.ocupCfgOf(state), fech = Array.isArray(oc.closed) ? oc.closed.map(Number) : [0], h = {};
     for (const dw of [0, 1, 2, 3, 4, 5, 6]) h[dw] = fech.includes(dw) ? [] : [[oc.open || '09:00', oc.close || '19:00']];
@@ -3957,10 +3958,10 @@ ${rows.length ? '' : emptyBarbers()}
     }
     const n = ui.nb = { passo: 'dados', id: b ? b.id : null, editar: !!b, d, modo: 'auto', servs: [], horarios: nbHorPadrao(), servicos: null, externa: false, conta: u ? { ja: u.status } : null };
     if (b) { const c = comCfg(); if (c.pctBy[b.id] > 0) n.pct = c.pctBy[b.id]; }
-    Promise.all([AG().servicos().catch(() => []), AG().externa().catch(() => false), b ? AG().profs().catch(() => []) : Promise.resolve([])]).then(([sv, ex, ps]) => {
-      if (ui.nb !== n) return; n.servicos = (sv || []).filter(s => s.ativo !== false); n.externa = !!ex;
+    Promise.all([AG().servicos().catch(() => []), AG().externa().catch(() => false), b ? AG().profs().catch(() => []) : Promise.resolve([]), b ? NBDOC().get(b.id).catch(() => null) : Promise.resolve(null)]).then(([sv, ex, ps, doc]) => {
+      if (ui.nb !== n) return; n.servicos = (sv || []).filter(s => s.ativo !== false); n.externa = !!ex; if (doc && !n.doc) n.doc = { ...doc };
       const p = (ps || []).find(x => x.barber_id === n.id);
-      if (p) { if (p.horarios && Object.keys(p.horarios).length) for (const dw of [0, 1, 2, 3, 4, 5, 6]) n.horarios[dw] = Array.isArray(p.horarios[dw]) ? p.horarios[dw].map(x => x.slice()) : [];
+      if (p) { if (p.horarios && Object.keys(p.horarios).length) for (const dw of [0, 1, 2, 3, 4, 5, 6]) n.horarios[dw] = Array.isArray(p.horarios[dw]) ? nbHorNorm(p.horarios[dw].map(x => x.slice())) : [];
         if ((p.servicos || []).length) { n.modo = 'manual'; n.servs = p.servicos.filter(id => n.servicos.some(s => s.id === id)); } }
       render(); });
   }
@@ -4017,22 +4018,99 @@ ${rows.length ? '' : emptyBarbers()}
         <button class="btn btn-primary nb-go" type="submit">Próximo ${icon('right')}</button>
       </form>`;
   }
+  // Cada dia: entrada e saída e, se quiser, o horário de almoço (vira dois períodos na agenda: entrada-almoço e volta-saída).
   function nbHorarios(n) {
-    const h = n.horarios;
+    const h = n.horarios, t = (nm, v, l) => `<input class="input num" type="time" name="${nm}" value="${esc(v)}" aria-label="${l}">`;
     return `${nbTopo(n, 'Horário de trabalho')}
-      <p class="section-note">Marque os dias que ${esc(nbPn(n.d.name))} trabalha. Use <b>+ Período</b> para o intervalo do almoço (ex.: 09:00 às 12:00 e 13:00 às 19:00).</p>
+      <p class="section-note">Marque os dias que ${esc(nbPn(n.d.name))} trabalha e o horário de entrada e saída. Toque em <b>Horário de almoço</b> para tirar o intervalo da agenda.</p>
       <form class="form nb-form" data-form="nbHor" novalidate><div class="nb-dias">
-        ${[0, 1, 2, 3, 4, 5, 6].map(dw => { const fx = h[dw] || [], on = fx.length > 0;
-          return `<div class="nb-dia ${on ? 'on' : ''}"><label class="check nb-dia-n"><input type="checkbox" name="d${dw}" ${on ? 'checked' : ''} data-action="nbDia" data-d="${dw}"><span>${AG_DIAS[dw]}${dw && dw < 6 ? '-feira' : ''}</span></label>
-            <div class="nb-fx">${on ? fx.map(([a, b], k) => `<div class="nb-per"><input class="input num" type="time" name="a${dw}_${k}" value="${esc(a)}" aria-label="${AG_DIAS[dw]}: início do período ${k + 1}"><span class="muted">até</span><input class="input num" type="time" name="b${dw}_${k}" value="${esc(b)}" aria-label="${AG_DIAS[dw]}: fim do período ${k + 1}">${k ? `<button type="button" class="icon-btn" data-action="nbPerDel" data-d="${dw}" data-k="${k}" aria-label="Tirar este período">${icon('x')}</button>` : ''}</div>`).join('')
-              + (fx.length < 3 ? `<button type="button" class="nb-add" data-action="nbPer" data-d="${dw}">+ Período</button>` : '') : '<span class="muted">Sem jornada</span>'}</div></div>`; }).join('')}
+        ${[0, 1, 2, 3, 4, 5, 6].map(dw => { const fx = h[dw] || [], on = fx.length > 0, alm = fx.length > 1, dia = AG_DIAS[dw];
+          const ent = on ? fx[0][0] : '', sai = on ? fx[fx.length - 1][1] : '';
+          return `<div class="nb-dia ${on ? 'on' : ''}"><label class="check nb-dia-n"><input type="checkbox" name="d${dw}" ${on ? 'checked' : ''} data-action="nbDia" data-d="${dw}"><span>${dia}${dw && dw < 6 ? '-feira' : ''}</span></label>
+            <div class="nb-fx">${on ? `<div class="nb-per">${t('e' + dw, ent, dia + ': entrada')}<span class="muted">até</span>${t('s' + dw, sai, dia + ': saída')}</div>
+              ${alm ? `<div class="nb-per nb-alm"><span class="nb-alm-t">${icon('clock')} Almoço</span>${t('la' + dw, fx[0][1], dia + ': saída para o almoço')}<span class="muted">até</span>${t('lb' + dw, fx[1][0], dia + ': volta do almoço')}<button type="button" class="icon-btn" data-action="nbAlmoco" data-d="${dw}" aria-label="Tirar o horário de almoço de ${dia}">${icon('x')}</button></div>`
+                : `<button type="button" class="nb-add" data-action="nbAlmoco" data-d="${dw}">${icon('clock')} Horário de almoço</button>`}` : '<span class="muted">Sem jornada</span>'}</div></div>`; }).join('')}
       </div><p class="form-msg" data-msg></p>
       <button class="btn btn-primary nb-go" type="submit">Salvar e continuar ${icon('right')}</button></form>`;
   }
-  // Lê os horários da tela para o rascunho (antes de mudar um dia ou período).
+  // Lê os horários da tela para o rascunho (antes de mudar um dia ou o almoço).
   function nbLerHor() {
     const f = document.querySelector('form[data-form="nbHor"]'), n = ui.nb; if (!f || !n) return;
-    for (const dw of [0, 1, 2, 3, 4, 5, 6]) (n.horarios[dw] || []).forEach((p, k) => { const a = f.elements[`a${dw}_${k}`], b = f.elements[`b${dw}_${k}`]; if (a && b) n.horarios[dw][k] = [a.value, b.value]; });
+    const v = k => (f.elements[k] ? f.elements[k].value : null);
+    for (const dw of [0, 1, 2, 3, 4, 5, 6]) {
+      if (!(n.horarios[dw] || []).length || v('e' + dw) === null) continue;
+      n.horarios[dw] = v('la' + dw) !== null ? [[v('e' + dw), v('la' + dw)], [v('lb' + dw), v('s' + dw)]] : [[v('e' + dw), v('s' + dw)]];
+    }
+  }
+  // Agenda antiga com mais de 2 períodos no dia: fica entrada, saída e o primeiro intervalo como almoço.
+  const nbHorNorm = fx => (fx.length > 2 ? [[fx[0][0], fx[0][1]], [fx[1][0], fx[fx.length - 1][1]]] : fx);
+  // ---- Documentos e endereço ----
+  const NB_UF = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
+  function cpfOk(v) {
+    const d = String(v || '').replace(/\D/g, ''); if (d.length !== 11 || /^(\d)\1+$/.test(d)) return false;
+    const dv = n => { let s = 0; for (let i = 0; i < n; i++) s += Number(d[i]) * (n + 1 - i); const r = (s * 10) % 11; return r === 10 ? 0 : r; };
+    return dv(9) === Number(d[9]) && dv(10) === Number(d[10]);
+  }
+  const cpfFmt = v => String(v || '').replace(/\D/g, '').slice(0, 11).replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1-$2');
+  const cepFmt = v => String(v || '').replace(/\D/g, '').slice(0, 8).replace(/^(\d{5})(\d)/, '$1-$2');
+  // Guarda: na nuvem, tabela barber_docs e pasta privada "documentos"; no modo demonstração, só neste aparelho.
+  GB.readImageForDoc = f => readImage(f, 1600, 0.85); // foto do documento: lado maior 1600 px, JPEG
+  const NBDOC = () => (Cloud.enabled ? Cloud.docs : {
+    get: async bid => ((state.docsLocal || {})[bid] || null),
+    save: async row => { state.docsLocal = { ...(state.docsLocal || {}), [row.barber_id]: row }; save(); },
+    enviar: async (bid, lado, file) => (file.type === 'application/pdf' ? 'local:' + file.name : await readImage(file, 1600, 0.85)),
+    url: async p => (String(p).startsWith('data:') ? p : ''),
+    apagar: async () => {},
+  });
+  function nbDocs(n) {
+    const o = n.doc || {}, f = (nm, l, v, x = '') => `<label class="field"><span>${l}</span><input class="input" name="${nm}" value="${esc(v || '')}" ${x}></label>`;
+    const arq = (lado, l) => { const tem = o['doc_' + lado];
+      return `<div class="nb-arq"><b>${l}</b>${tem ? `<span class="chip chip-ok">${icon('check')} Enviado</span><button type="button" class="btn btn-sm" data-action="nbDocVer" data-lado="${lado}">${icon('eye')} Ver</button>` : ''}
+        <label class="btn btn-sm nb-arq-in">${icon('upload')} ${tem ? 'Trocar' : 'Escolher foto ou PDF'}<input type="file" name="doc_${lado}" accept="image/*,application/pdf" hidden data-nb-arq></label><small class="muted" data-arq-nome="${lado}"></small></div>`; };
+    return `${nbTopo(n, 'Documentos e endereço')}
+      <form class="form nb-form" data-form="nbDocs" novalidate>
+        <div class="nb-fone nb-docs2">${f('cpf', 'CPF *', cpfFmt(o.cpf), 'inputmode="numeric" maxlength="14" placeholder="000.000.000-00" data-nb-mask="cpf" autocomplete="off"')}
+          ${f('cnpj', 'CNPJ (opcional)', o.cnpj ? cnpjFmt(o.cnpj) : '', 'inputmode="numeric" maxlength="18" placeholder="00.000.000/0000-00" data-nb-mask="cnpj" autocomplete="off"')}</div>
+        <h3 class="nb-sub">${icon('building')} Endereço</h3>
+        <label class="field"><span>CEP *</span><input class="input" name="cep" value="${esc(cepFmt(o.cep))}" inputmode="numeric" maxlength="9" placeholder="00000-000" data-nb-mask="cep" autocomplete="postal-code">
+          <small class="muted" data-cep-st>Digite o CEP e o endereço aparece sozinho.</small></label>
+        ${f('logradouro', 'Rua *', o.logradouro, 'maxlength="120" autocomplete="address-line1"')}
+        <div class="nb-fone nb-num">${f('numero', 'Número *', o.numero, 'maxlength="10"')}${f('complemento', 'Complemento', o.complemento, 'maxlength="60" placeholder="Apto, bloco…"')}</div>
+        ${f('bairro', 'Bairro *', o.bairro, 'maxlength="60"')}
+        <div class="nb-fone nb-cid">${f('cidade', 'Cidade *', o.cidade, 'maxlength="60"')}<label class="field"><span>UF *</span><select class="input" name="uf"><option value="">—</option>${NB_UF.map(u => `<option ${o.uf === u ? 'selected' : ''}>${u}</option>`).join('')}</select></label></div>
+        <h3 class="nb-sub">${icon('idcard')} Documento (opcional)</h3>
+        <p class="section-note">RG ou CNH, frente e verso, ou o documento digital em PDF. Fica guardado numa área protegida: só você vê${Cloud.enabled ? ' (e o próprio profissional)' : ''}.</p>
+        ${arq('frente', 'Frente ou arquivo digital')}${arq('verso', 'Verso')}
+        <p class="form-msg" data-msg></p>
+        <button class="btn btn-primary nb-go" type="submit">Próximo ${icon('right')}</button>
+      </form>`;
+  }
+  // Rascunho dos campos de texto (ao voltar um passo sem salvar).
+  function nbLerDocs() {
+    const f = document.querySelector('form[data-form="nbDocs"]'), n = ui.nb; if (!f || !n) return;
+    n.doc = { ...(n.doc || {}) }; for (const k of ['cpf', 'cnpj', 'cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'uf']) n.doc[k] = String(f.elements[k].value || '').trim();
+    for (const k of ['cpf', 'cnpj', 'cep']) n.doc[k] = n.doc[k].replace(/\D/g, '');
+  }
+  // CEP com 8 números: busca o endereço (ViaCEP) e preenche rua, bairro, cidade e UF.
+  let nbCepUlt = '';
+  function nbCep(el) {
+    const d = el.value.replace(/\D/g, ''), f = el.form, st = f && f.querySelector('[data-cep-st]'); if (!f || d.length !== 8 || d === nbCepUlt) return;
+    nbCepUlt = d; if (st) st.textContent = 'Buscando o endereço…';
+    fetch(`https://viacep.com.br/ws/${d}/json/`).then(r => r.json()).then(j => {
+      if (!document.body.contains(f) || f.elements.cep.value.replace(/\D/g, '') !== d) return;
+      if (!j || j.erro) { if (st) st.textContent = 'CEP não encontrado. Confira ou preencha o endereço.'; return; }
+      const put = (k, v) => { if (v && f.elements[k]) f.elements[k].value = v; };
+      put('logradouro', j.logradouro); put('bairro', j.bairro); put('cidade', j.localidade); put('uf', j.uf);
+      if (st) st.textContent = `${j.localidade || ''}${j.uf ? ' - ' + j.uf : ''}: endereço preenchido. Falta o número.`;
+      if (f.elements.numero && !f.elements.numero.value) f.elements.numero.focus();
+    }).catch(() => { nbCepUlt = ''; if (st) st.textContent = 'Não consegui buscar o CEP agora. Preencha o endereço.'; });
+  }
+  function nbMask(el) {
+    const k = el.dataset.nbMask, v = k === 'cpf' ? cpfFmt(el.value) : k === 'cnpj' ? cnpjFmt(el.value) : cepFmt(el.value);
+    if (v !== el.value) el.value = v;
+    const d = el.value.replace(/\D/g, ''), cheio = (k === 'cpf' && d.length === 11) || (k === 'cnpj' && d.length === 14);
+    el.classList.toggle('input-bad', cheio && !(k === 'cpf' ? cpfOk(d) : cnpjOk(d)));
+    if (k === 'cep') nbCep(el);
   }
   const nbDiasTxt = h => { const on = [1, 2, 3, 4, 5, 6, 0].filter(dw => (h[dw] || []).length); return on.length ? on.map(dw => AG_DIAS[dw].slice(0, 3)).join(', ') : 'nenhum dia'; };
   function nbAcesso(n) {
@@ -4041,7 +4119,7 @@ ${rows.length ? '' : emptyBarbers()}
     const msgConv = `Olá, ${d.apelido || nome}! Você foi convidado para a equipe da ${state.company.name} no Gestão Barber IA. Faça seu cadastro por este link: ${link}`;
     const msgAcesso = `Olá, ${d.apelido || nome}! Seu acesso à equipe da ${state.company.name} no Gestão Barber IA está pronto. Entre em ${siteBase()}/?marca=${MARCA} com o e-mail ${d.email} e a senha que combinamos.${n.conta && n.conta.confirmar ? ' Antes, confirme o e-mail pelo link que chegou na sua caixa de entrada.' : ''}`;
     const wa = t => `https://wa.me/${fone}?text=${encodeURIComponent(t)}`;
-    const resumo = [['Nível de acesso', lv + (d.recep ? ' · Recepcionista' : '')], ...(nbPassos(n).includes('servicos') ? [['Serviços', n.modo === 'manual' ? `${n.servs.length} escolhido${n.servs.length === 1 ? '' : 's'}` : 'Todos (automático)'], ['Dias de trabalho', nbDiasTxt(n.horarios)]] : []), ['Celular', fone ? '+' + fone : '—']];
+    const resumo = [['Nível de acesso', lv + (d.recep ? ' · Recepcionista' : '')], ...(nbPassos(n).includes('servicos') ? [['Serviços', n.modo === 'manual' ? `${n.servs.length} escolhido${n.servs.length === 1 ? '' : 's'}` : 'Todos (automático)'], ['Dias de trabalho', nbDiasTxt(n.horarios)]] : []), ['Celular', fone ? '+' + fone : '—'], ...(n.doc && n.doc.cpf ? [['CPF', '•••.•••.' + cpfFmt(n.doc.cpf).slice(8)], ['Cidade', `${n.doc.cidade} - ${n.doc.uf}`], ['Documento', n.doc.doc_frente || n.doc.doc_verso ? 'Enviado' : 'Não enviado']] : [])];
     return `${nbTopo(n, n.conta && n.conta.ja ? 'Resumo' : 'Acesso ao app')}
       <div class="nb-ok">${b ? avatar(b, 56) : ''}<div><b>${esc(d.name || '')}</b><small class="muted">${esc(d.email || '')}</small></div></div>
       <dl class="nb-res">${resumo.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
@@ -4058,7 +4136,7 @@ ${rows.length ? '' : emptyBarbers()}
   }
   function nbTela() {
     const n = ui.nb;
-    return `<div class="nb-wrap">${n.passo === 'servicos' ? nbServicos(n) : n.passo === 'horarios' ? nbHorarios(n) : n.passo === 'acesso' ? nbAcesso(n) : nbDados(n)}</div>`;
+    return `<div class="nb-wrap">${n.passo === 'docs' ? nbDocs(n) : n.passo === 'servicos' ? nbServicos(n) : n.passo === 'horarios' ? nbHorarios(n) : n.passo === 'acesso' ? nbAcesso(n) : nbDados(n)}</div>`;
   }
   const nbIr = dir => { const n = ui.nb, ps = nbPassos(n), i = ps.indexOf(n.passo); n.passo = ps[Math.max(0, Math.min(ps.length - 1, i + dir))]; render(); window.scrollTo(0, 0); };
 
@@ -10166,16 +10244,18 @@ Content-Type: application/json</pre>
     exitTV() { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); location.hash = 'inicio'; },
     nbAbrir() { if (!isGestor(currentUser())) return; nbAbrir(); render(); window.scrollTo(0, 0); },
     nbEditar(el) { if (!isGestor(currentUser()) || !barberById(el.dataset.id)) return; nbAbrir(el.dataset.id); render(); window.scrollTo(0, 0); },
-    nbVoltar() { if (!ui.nb) return; if (ui.nb.passo === 'dados') { ui.nb = null; render(); } else { if (ui.nb.passo === 'horarios') nbLerHor(); nbIr(-1); } },
+    nbVoltar() { if (!ui.nb) return; if (ui.nb.passo === 'dados') { ui.nb = null; render(); } else { if (ui.nb.passo === 'horarios') nbLerHor(); if (ui.nb.passo === 'docs') nbLerDocs(); nbIr(-1); } },
     nbModo(el) { if (!ui.nb) return; ui.nb.modo = el.dataset.m === 'manual' ? 'manual' : 'auto'; if (ui.nb.modo === 'manual' && !ui.nb.servs.length) ui.nb.servs = (ui.nb.servicos || []).map(s => s.id); render(); },
     nbSv(el) { const n = ui.nb; if (!n) return; const id = el.dataset.id; n.servs = n.servs.includes(id) ? n.servs.filter(x => x !== id) : [...n.servs, id]; render(); },
     nbDia(el) { const n = ui.nb; if (!n) return; nbLerHor(); const dw = +el.dataset.d, oc = GB.ocupCfgOf(state); n.horarios[dw] = (n.horarios[dw] || []).length ? [] : [[oc.open || '09:00', oc.close || '19:00']]; render(); },
-    // Primeiro + Período divide o dia no almoço (09:00-12:00 e 13:00-19:00); os seguintes começam 1 h depois do último.
-    nbPer(el) { const n = ui.nb; if (!n) return; nbLerHor(); const dw = +el.dataset.d, fx = n.horarios[dw] || [];
-      if (fx.length === 1 && fx[0][0] < '12:00' && fx[0][1] > '13:00') fx.splice(0, 1, [fx[0][0], '12:00'], ['13:00', fx[0][1]]);
-      else { const fim = (fx[fx.length - 1] || [])[1] || '12:00', m = Math.min(1380, hmMin(fim) + 60); fx.push([agHm(m), agHm(Math.min(1439, m + 180))]); }
-      n.horarios[dw] = fx; render(); },
-    nbPerDel(el) { const n = ui.nb; if (!n) return; nbLerHor(); const dw = +el.dataset.d; n.horarios[dw] = (n.horarios[dw] || []).filter((_, k) => k !== +el.dataset.k); render(); },
+    // Horário de almoço: liga com 12:00-13:00 (ou o meio do expediente) e desliga juntando de novo entrada e saída.
+    nbAlmoco(el) { const n = ui.nb; if (!n) return; nbLerHor(); const dw = +el.dataset.d, fx = n.horarios[dw] || []; if (!fx.length) return;
+      if (fx.length > 1) n.horarios[dw] = [[fx[0][0], fx[fx.length - 1][1]]];
+      else { const [a, b] = fx[0], ia = hmMin(a), ib = hmMin(b); let l1 = 720, l2 = 780; if (!(ia < l1 && l2 < ib)) { l1 = Math.round((ia + ib) / 2 / 5) * 5 - 30; l2 = l1 + 60; }
+        if (ia < l1 && l2 < ib) n.horarios[dw] = [[a, agHm(l1)], [agHm(l2), b]]; else return toast('O expediente desse dia é curto demais para um almoço.'); }
+      render(); },
+    nbDocVer(el) { const n = ui.nb, p = n && n.doc && n.doc['doc_' + el.dataset.lado]; if (!p) return;
+      const w = window.open('', '_blank'); NBDOC().url(p).then(u => { if (u && w) w.location.href = u; else { if (w) w.close(); toast('Arquivo guardado só no aparelho que enviou.'); } }).catch(e => { if (w) w.close(); toast(Cloud.message ? Cloud.message(e) : String(e)); }); },
     nbFim() { const n = ui.nb; ui.nb = null; if (n) toast(n.conta && n.conta.ja || n.editar ? `Dados de ${nbPn(n.d.name)} salvos.` : `${nbPn(n.d.name)} está na equipe.`); render(); window.scrollTo(0, 0); },
     nbOutro() { nbAbrir(); render(); window.scrollTo(0, 0); },
     approve(el) { const u = state.users.find(x => x.id === el.dataset.id); if (u) { u.status = 'ativo'; save(); toast(`${U(u.name)} agora tem acesso.`); render(); } },
@@ -11456,6 +11536,32 @@ Content-Type: application/json</pre>
       }
       nbIr(1);
     },
+    async nbDocs(f) {
+      const n = ui.nb; if (!n || !isGestor(currentUser())) return;
+      nbLerDocs(); const o = n.doc, E = f.elements;
+      if (!cpfOk(o.cpf)) return setMsg(f, o.cpf.length === 11 ? 'Este CPF não é válido. Confira os números.' : 'Digite o CPF (11 números).');
+      if (o.cnpj && !cnpjOk(o.cnpj)) return setMsg(f, 'Este CNPJ não é válido. Confira os números, ou deixe em branco.');
+      if (o.cep.length !== 8) return setMsg(f, 'Digite o CEP (8 números).');
+      const falta = [['logradouro', 'a rua'], ['numero', 'o número'], ['bairro', 'o bairro'], ['cidade', 'a cidade']].find(([k]) => !o[k]);
+      if (falta) return setMsg(f, `Preencha ${falta[1]}.`);
+      if (!NB_UF.includes(o.uf)) return setMsg(f, 'Escolha o estado (UF).');
+      const arqs = ['frente', 'verso'].map(l => [l, E['doc_' + l].files[0]]).filter(([, x]) => x);
+      for (const [, x] of arqs) {
+        if (!/^image\//.test(x.type) && x.type !== 'application/pdf') return setMsg(f, 'O documento tem que ser uma foto ou um PDF.');
+        if (x.type === 'application/pdf' && x.size > 5 * 1024 * 1024) return setMsg(f, 'O PDF passa de 5 MB. Envie um arquivo menor ou uma foto.');
+      }
+      setMsg(f, arqs.length ? 'Enviando o documento…' : 'Salvando…', true);
+      const velhos = [];
+      try {
+        for (const [l, x] of arqs) { const path = await NBDOC().enviar(n.id, l, x); if (o['doc_' + l]) velhos.push(o['doc_' + l]); o['doc_' + l] = path; }
+        await NBDOC().save({ barber_id: n.id, cpf: o.cpf, cnpj: o.cnpj || '', cep: o.cep, logradouro: o.logradouro.slice(0, 120), numero: o.numero.slice(0, 10), complemento: (o.complemento || '').slice(0, 60), bairro: o.bairro.slice(0, 60), cidade: o.cidade.slice(0, 60), uf: o.uf, doc_frente: o.doc_frente || null, doc_verso: o.doc_verso || null });
+      } catch (e) {
+        const m = String((e && (e.message || e.details)) || e);
+        return setMsg(f, /barber_docs_cpf|duplicate/i.test(m) ? 'Este CPF já está no cadastro de outro profissional.' : (Cloud.message ? Cloud.message(e) : m));
+      }
+      for (const v of velhos) NBDOC().apagar(v);
+      nbIr(1);
+    },
     nbServ(f) {
       const n = ui.nb; if (!n || !isGestor(currentUser())) return;
       const v = String(f.elements.pct.value || '').replace(',', '.').trim(), pct = v === '' ? null : Number(v);
@@ -11469,12 +11575,13 @@ Content-Type: application/json</pre>
     async nbHor(f) {
       const n = ui.nb; if (!n || !isGestor(currentUser())) return;
       nbLerHor();
-      const horarios = {};
+      const horarios = {}, hm = x => /^\d{2}:\d{2}$/.test(x);
       for (const dw of [0, 1, 2, 3, 4, 5, 6]) {
-        const fx = (n.horarios[dw] || []).map(([a, b]) => [String(a || '').slice(0, 5), String(b || '').slice(0, 5)]).sort((x, y) => (x[0] < y[0] ? -1 : 1));
-        for (let k = 0; k < fx.length; k++) {
-          if (!/^\d{2}:\d{2}$/.test(fx[k][0]) || !/^\d{2}:\d{2}$/.test(fx[k][1]) || fx[k][0] >= fx[k][1]) return setMsg(f, `Confira o horário de ${AG_DIAS[dw]}: o início tem que ser antes do fim.`);
-          if (k && fx[k][0] < fx[k - 1][1]) return setMsg(f, `Os períodos de ${AG_DIAS[dw]} estão se sobrepondo.`);
+        const fx = (n.horarios[dw] || []).map(([a, b]) => [String(a || '').slice(0, 5), String(b || '').slice(0, 5)]);
+        if (fx.length) {
+          const ent = fx[0][0], sai = fx[fx.length - 1][1];
+          if (!hm(ent) || !hm(sai) || ent >= sai) return setMsg(f, `Confira ${AG_DIAS[dw]}: a entrada tem que ser antes da saída.`);
+          if (fx.length > 1 && !(hm(fx[0][1]) && hm(fx[1][0]) && ent < fx[0][1] && fx[0][1] < fx[1][0] && fx[1][0] < sai)) return setMsg(f, `Confira o almoço de ${AG_DIAS[dw]}: ele tem que começar depois da entrada, terminar antes da saída, e a volta vem depois da saída para o almoço.`);
         }
         horarios[dw] = fx;
       }
@@ -12535,6 +12642,7 @@ Content-Type: application/json</pre>
     FORMS[f.dataset.form]?.(f);
   });
   root.addEventListener('input', e => {
+    if (e.target.matches && e.target.matches('[data-nb-mask]')) return nbMask(e.target);
     if (e.target.matches && e.target.matches('[data-ag-cli-q]')) return agBuscar(e.target, 'cli');
     if (e.target.matches && e.target.matches('[data-ag-busca]')) return agBuscar(e.target, 'ag');
     if (e.target.id === 'help-q') {
@@ -12564,6 +12672,7 @@ Content-Type: application/json</pre>
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('article[data-action]')) { e.preventDefault(); ACTIONS[e.target.dataset.action](e.target, e); }
   });
   root.addEventListener('change', e => {
+    if (e.target.matches && e.target.matches('[data-nb-arq]')) { const fl = e.target.files[0], t = e.target.closest('.nb-arq').querySelector('[data-arq-nome]'); if (t) t.textContent = fl ? fl.name : ''; return; }
     if (e.target.matches && e.target.matches('[data-ag-img]')) { agImg(e.target); return; }
     if (e.target.matches && e.target.matches('[data-ag-pfoto]')) { agProdFoto(e.target); return; }
     if (e.target.matches && e.target.matches('[data-par-perfil]')) { const bid = e.target.dataset.parPerfil; ui.par.draft = { ...(ui.par.draft || {}), [bid]: { perfil: e.target.value, p: {} } }; ui.par.aberto = bid; render(); return; }
