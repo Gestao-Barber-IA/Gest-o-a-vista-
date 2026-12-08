@@ -99,7 +99,7 @@ async function dadosDaSemana(db: any, cid: string, ate: string) {
     db.from("barbers").select("id, name, active, role").eq("company_id", cid),
     db.from("profiles").select("barber_id, phone, status").eq("company_id", cid),
     db.from("entries").select("barber_id, date, data").eq("company_id", cid).gte("date", ini).lte("date", ate).limit(20000),
-    db.from("ia_eventos").select("em, tipo, dados").eq("company_id", cid).in("tipo", ["elogio", "critica"]).gte("em", de + "T00:00:00-03:00").lte("em", ate + "T23:59:59-03:00").limit(500),
+    db.from("ia_eventos").select("em, tipo, dados").eq("company_id", cid).in("tipo", ["elogio", "critica", "critica_desfeita"]).gte("em", de + "T00:00:00-03:00").lte("em", ate + "T23:59:59-03:00").limit(500),
     db.from("integrations").select("rs_sem, rs_com").eq("company_id", cid).maybeSingle(),
   ]);
   const st: any = co?.settings || {}, goals = st.goals || {}, sem = new Set((Array.isArray(it?.rs_sem) ? it.rs_sem : []).map(String));
@@ -132,7 +132,7 @@ async function dadosDaSemana(db: any, cid: string, ate: string) {
     return { id, nome: b.name, fone: fone.get(id) || "", recebe: !sem.has(id), semana, semana_anterior: soma(id, deAnt, ateAnt), mes: mesS,
       meta_mes: { faturamento: Number(g.fat) || null, clientes: Number(g.cli) || null, produtos: Number(g.prod) || null, ticket: Number(g.ticket) || null },
       elogios: evs.filter((x: any) => x.tipo === "elogio").map((x: any) => String(x.dados?.elogio || "").slice(0, 160)),
-      criticas: evs.filter((x: any) => x.tipo === "critica").length };
+      criticas: Math.max(0, evs.filter((x: any) => x.tipo === "critica").length - evs.filter((x: any) => x.tipo === "critica_desfeita").length) };
   });
   // Posição na equipe (1 = melhor) em faturamento, ticket e produtos, só entre quem trabalhou na semana.
   const comMov = lista.filter((x: any) => x.semana.faturamento > 0);

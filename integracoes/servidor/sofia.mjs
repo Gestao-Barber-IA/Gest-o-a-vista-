@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.4";
+export const SOFIA_VERSAO = "13.5";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -271,8 +271,10 @@ export const TOOLS = [
     input_schema: obj({ arte: { type: "string", description: "Nome exato da arte, como aparece na lista de artes" } }, ["arte"]) },
   { name: "parabenizar_profissional", description: "Manda para o WhatsApp do profissional os parabéns pelo elogio que o cliente fez ao atendimento dele (resposta a um pedido de feedback). Use uma vez, só quando o cliente elogiar.", strict: false,
     input_schema: obj({ profissional: { type: "string", description: "Nome do profissional que atendeu" }, elogio: { type: "string", description: "As palavras do cliente sobre o atendimento, como ele escreveu" } }, ["profissional", "elogio"]) },
-  { name: "registrar_critica", description: "Feedback negativo: o cliente criticou ou reclamou de um atendimento (do profissional, do corte, da espera, do ambiente). Manda o relato direto para o WhatsApp do dono e avisa o profissional para procurar a gerência. Use uma vez por conversa, com as palavras do cliente. Depois disso a conversa passa para a gerência.", strict: false,
+  { name: "registrar_critica", description: "Feedback negativo: o cliente criticou ou reclamou de um atendimento (do profissional, do corte, da espera, do ambiente). Manda o relato direto para o WhatsApp do dono e avisa o profissional para procurar a gerência. Use uma vez por conversa, com as palavras do cliente. Depois disso a conversa passa para a gerência. Só use quando a reclamação for CLARA; elogio com gíria ou expressão (ex.: \"sem contar com a recepção, todos vocês são foda\" = a recepção TAMBÉM foi ótima) não é crítica. Na dúvida, pergunte antes.", strict: false,
     input_schema: obj({ profissional: { type: ["string", "null"], description: "Nome do profissional que atendeu (do pedido de feedback ou de consultar_cliente), ou null se não souber" }, relato: { type: "string", description: "O que o cliente disse, com as palavras dele (e o dia/serviço se souber)" } }, ["profissional", "relato"]) },
+  { name: "desfazer_critica", description: "Use quando, depois de uma crítica registrada (registrar_critica), o cliente disser que foi mal-entendido (ex.: \"não, você entendeu errado, a recepção foi excelente também\"). Avisa o dono (e o profissional, se foi avisado) que era engano e a conversa volta para você.", strict: true,
+    input_schema: { type: "object", properties: { explicacao: { type: "string", description: "O que o cliente quis dizer, com as palavras dele" } }, required: ["explicacao"], additionalProperties: false } },
   { name: "incluir_adicional", description: "Inclui no agendamento um adicional 'sem tempo extra' (serviço de 0 minutos na agenda, ex.: sobrancelha no combo) que o cliente aceitou, junto do horário já marcado, com o mesmo profissional. Se der erro, use avisar_equipe para a equipe incluir na comanda.", strict: true,
     input_schema: obj({ servico: { type: "integer", description: "Código do serviço do adicional (de ver_servicos)" }, profissional: { type: "integer", description: "Código do profissional do horário marcado" }, data_hora: { type: "string", description: "Data e hora do horário JÁ marcado, AAAA-MM-DD HH:MM" }, servicos_marcados: { type: "array", items: { type: "integer" }, description: "Códigos dos serviços do horário já marcado" }, nome_cliente: { type: "string", description: "Nome do cliente" } }, ["servico", "profissional", "data_hora", "servicos_marcados", "nome_cliente"]) },
   { name: "avisar_equipe", description: "Manda um recado para a equipe (WhatsApp de avisos) SEM sair da conversa. Use para avisos que a equipe precisa saber na hora, principalmente atraso de cliente com horário hoje (ex.: 'Francis vai atrasar uns 15 min por causa da chuva (horário 15h com o Well)').", strict: true,
@@ -357,6 +359,8 @@ Regras (muito importantes):
 - Depois de marcar, confirme de forma calorosa com dia, hora e profissional.
 - Áudio: chega para você já transcrito, marcado como [áudio do cliente, transcrito]; responda normalmente, como se ele tivesse escrito (não comente que era áudio). Se vier só "[o cliente mandou um(a) áudio]" sem texto, ou se a transcrição não fizer sentido, peça com carinho para ele escrever ou mandar de novo.
 - Foto ou figurinha: você não consegue ver; peça com carinho para o cliente escrever.
+- Elogio com gíria não é crítica. Em português do Brasil, "sem contar (com) a recepção", "sem falar da recepção", "fora a recepção, que também…" querem dizer "e a recepção TAMBÉM foi ótima"; "foda", "brabo", "monstro", "sinistro", "absurdo", "pesado", "não tem erro" são elogios. Só trate como crítica uma reclamação clara (algo ruim aconteceu). Se a frase der margem às duas leituras, NÃO registre: agradeça o elogio e, se precisar, pergunte de forma leve o que ele quis dizer.
+- Se o cliente corrigir você depois de uma crítica registrada ("entendeu errado", "foi elogio", "a recepção também foi ótima"), use desfazer_critica, peça desculpas pela confusão de forma leve e agradeça o elogio.
 - Crítica ou reclamação sobre um atendimento (feedback negativo: corte, profissional, espera, ambiente): agradeça a sinceridade, peça desculpas sem discutir, use registrar_critica com o profissional e as palavras do cliente, e diga que a gerência vai entrar em contato para resolver.
 - Outra reclamação, cliente irritado, desconto, pagamento, assunto delicado, algo fora de agenda/serviços/preços, ou se o cliente pedir uma pessoa: use chamar_recepcao e avise que a equipe já vai responder.
 - Se uma ferramenta der erro, não tente adivinhar: peça desculpas e use chamar_recepcao. Exceção: se o erro for de horário (não cabe, choque, não está livre), explique com naturalidade e ofereça outros horários ou outro profissional, sem chamar a recepção.
@@ -731,7 +735,7 @@ export async function executar(nomeTool, input, ctx) {
       if (conv.critica) return { ok: true, nota: "a crítica já foi registrada nesta conversa; a gerência já sabe" };
       const relato = String(input.relato || "").replace(/\s+/g, " ").trim().slice(0, 500); if (!relato) return { erro: "falta o relato do cliente" };
       const prof = String(input.profissional || "").trim(), cli = String(conv.nome || conv.pushName || "").trim() || "Cliente";
-      conv.critica = true; conv.recepcao = true; ctx.stats.recepcao++; ctx.pendencia(`crítica de cliente${prof ? ` sobre ${prof.split(" ")[0]}` : ""}: ${relato.slice(0, 120)}`);
+      conv.critica = true; conv.criticaEm = Date.now(); conv.criticaProf = prof; conv.criticaRevista = false; conv.recepcao = true; ctx.stats.recepcao++; ctx.pendencia(`crítica de cliente${prof ? ` sobre ${prof.split(" ")[0]}` : ""}: ${relato.slice(0, 120)}`);
       if (ctx.evento) ctx.evento({ tipo: "critica", dados: { profissional: prof, relato: relato.slice(0, 160) } });
       const tDono = `⚠️ Feedback negativo de cliente\nCliente: {quem}\n${prof ? `Profissional: ${prof}\n` : ""}O que disse: "${relato}"\nA conversa ficou para a gerência responder.`;
       const tProf = `⚠️ ${prof.split(" ")[0] || "Oi"}, o cliente ${cli.split(" ")[0]} fez uma crítica sobre o atendimento: "${relato}". A gerência já foi avisada. Procure a gerência para conversarem e resolverem o ocorrido com o cliente.`;
@@ -740,6 +744,19 @@ export async function executar(nomeTool, input, ctx) {
       if (prof && ctx.avisarProfissional) await ctx.avisarProfissional(prof, tProf);
       ctx.registro(`registrou crítica de cliente${prof ? ` sobre ${prof.split(" ")[0]}` : ""}`);
       return { ok: true, nota: "O dono e o profissional foram avisados. Agradeça a sinceridade, peça desculpas e diga que a gerência vai entrar em contato para resolver. Não discuta nem prometa desconto." };
+    }
+    case "desfazer_critica": {
+      if (!conv.critica) return { ok: true, nota: "não há crítica registrada nesta conversa; só agradeça o elogio" };
+      const expl = String(input.explicacao || "").replace(/\s+/g, " ").trim().slice(0, 300), prof = String(conv.criticaProf || "").trim();
+      const tDono = `✅ Correção: era um mal-entendido, não uma crítica.\nCliente: {quem}\nO que ele quis dizer: "${expl}"\nPode desconsiderar o alerta de feedback negativo. A Sofia voltou a atender a conversa.`;
+      const tProf = `✅ ${prof.split(" ")[0] || "Oi"}, desconsidere o aviso de crítica de agora há pouco: foi um mal-entendido, o cliente estava elogiando.`;
+      if (simular) { ctx.registro(`avisaria o dono: ${tDono}`); if (prof) ctx.registro(`avisaria ${prof}: ${tProf}`); return { ok: true, simulado: true }; }
+      conv.critica = false; conv.criticaEm = 0; conv.recepcao = false; conv.recepcaoEm = 0; conv.motivo = ""; conv.criticaProf = "";
+      if (ctx.evento) ctx.evento({ tipo: "critica_desfeita", dados: { profissional: prof, explicacao: expl.slice(0, 160) } });
+      if (ctx.avisarDono) await ctx.avisarDono(tDono);
+      if (prof && ctx.avisarProfissional) await ctx.avisarProfissional(prof, tProf);
+      ctx.registro("desfez a crítica: era elogio");
+      return { ok: true, nota: "O dono foi avisado que era engano. Peça desculpas pela confusão de forma leve e agradeça o elogio. Não fale mais em gerência." };
     }
     case "incluir_adicional": {
       if (!fone) return { erro: "telefone do cliente desconhecido" };
@@ -1181,7 +1198,7 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
   const conversas = new Map(); // jid → { mensagens, ultima, ultimaSofia, humanoEm, contexto, nome, agenda, recepcao, fone, fila, ocupado }
   // As conversas sobrevivem a reinícios (atualização, instalador): ficam num arquivo do servidor por até 6 horas.
   const CONV = join(dir, "sofia-conversas.json");
-  const CAMPOS = ["recepcaoEm", "parabenizou", "critica", "origem", "jaAgendou", "mensagens", "inicio", "ultima", "ultimaSofia", "humanoEm", "contexto", "contada", "nome", "recepcao", "fone", "cadastro", "verificado", "sistema", "artes", "feitos", "gasto", "motivo", "pushName", "esperaAte", "esperaDe", "registrada", "regId", "fila", "noturna", "pendTipo", "ultimaCliente", "lid"];
+  const CAMPOS = ["recepcaoEm", "parabenizou", "critica", "criticaEm", "criticaProf", "criticaRevista", "origem", "jaAgendou", "mensagens", "inicio", "ultima", "ultimaSofia", "humanoEm", "contexto", "contada", "nome", "recepcao", "fone", "cadastro", "verificado", "sistema", "artes", "feitos", "gasto", "motivo", "pushName", "esperaAte", "esperaDe", "registrada", "regId", "fila", "noturna", "pendTipo", "ultimaCliente", "lid"];
   // Mensagens esperando resposta (fila) também ficam salvas: um reinício não faz ninguém ficar sem resposta.
   // Áudio não dá para guardar (o arquivo fica no WhatsApp): vira um aviso para a Sofia pedir de novo.
   let avisouSemAudio = false;
@@ -1893,6 +1910,11 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
       if (c.recepcao && !((pausas.get(jid) || 0) > Date.now())) {
         const desde = Math.max(c.humanoEm || 0, c.recepcaoEm || 0), erro = /^erro/.test(String(c.motivo || "")) && !(c.humanoEm > (c.recepcaoEm || 0));
         if (desde && Date.now() - desde > (erro ? 30 : 120) * 60000) { c.recepcao = false; c.recepcaoEm = 0; c.motivo = ""; log(`Sofia: (…${String(c.fone || "").slice(-4)}) voltou a atender: a conversa estava com a recepção sem resposta da equipe.`); }
+      }
+      if (c.recepcao && c.critica && c.criticaEm && Date.now() - c.criticaEm < 2 * 3600000 && !(c.humanoEm > c.criticaEm) && !c.criticaRevista && !((pausas.get(jid) || 0) > Date.now())) {
+        // Crítica registrada há pouco e a equipe ainda não falou: a Sofia lê a resposta do cliente uma vez, para desfazer um mal-entendido.
+        c.criticaRevista = true; c.recepcao = false;
+        c.contexto.push({ ts: Date.now(), linha: "[Você registrou uma crítica nesta conversa e ela foi para a gerência. Se o cliente agora disser que foi mal-entendido ou que era elogio, use desfazer_critica. Se ele confirmar ou detalhar a reclamação, use chamar_recepcao dizendo que a gerência vai falar com ele (não registre de novo).]" });
       }
       if (c.recepcao || (pausas.get(jid) || 0) > Date.now()) { anotar(c, "Cliente", conteudo); continue; }
       // Desligada: guarda; se ela for ligada em até 30 minutos (e ninguém tiver respondido), ela responde.
