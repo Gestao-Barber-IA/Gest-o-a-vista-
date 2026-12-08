@@ -4043,3 +4043,25 @@ body:has(.cmd-foot) .fab, body:has(.ag-hor) .fab, body:has(.nb-wrap) .fab { disp
 .cmd-pacote > div { flex: 1; min-width: 140px; display: flex; flex-direction: column; }
 .cmd-pac-n { color: var(--money); }
 .cmd-pac-n b { color: var(--money); font-weight: 700; }
+.pac-regras { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 6px 0; }
+.pac-regras > summary { cursor: pointer; }
+.pac-regras textarea { margin-bottom: 8px; font-size: .9rem; }
+.pac-troca { display: grid; grid-template-columns: 1fr 1fr 110px; gap: 8px; }
+@media (max-width: 480px) { .pac-troca { grid-template-columns: 1fr 1fr; } .pac-troca .field:last-child { grid-column: 1 / -1; } }
+.pac-tags { color: var(--gold); margin-top: 2px; }
+.pac-txt { background: var(--surface-2); border-radius: 10px; padding: 8px 10px; }
+.pac-datas { list-style: none; margin: 6px 0 10px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pac-datas li { display: grid; grid-template-columns: 34px minmax(0, 1fr) 96px; gap: 6px; align-items: center; }
+.pac-datas li small { grid-column: 2 / -1; color: var(--muted); margin-top: -2px; }
+.pac-datas li.pac-dw small { color: var(--danger); font-weight: 600; }
+.pac-dn { font-weight: 700; color: var(--accent); text-align: center; }
+.pac-total { margin: 6px 0; }
+.pac-ags { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.pac-ags li { font-size: .82rem; border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; display: inline-flex; gap: 5px; align-items: center; }
+.pac-ags li span { font-weight: 700; color: var(--accent); }
+.pac-ags li.ok { border-color: rgba(82, 211, 126, .5); }
+.pac-ags li.ok small { color: var(--money); }
+.pac-ags li.off { opacity: .6; text-decoration: line-through; }
+.pac-ags li.off small { text-decoration: none; }
+.cmd-benef { display: flex; gap: 10px; align-items: flex-start; border: 1px dashed var(--line-accent); border-radius: 12px; padding: 8px 12px; margin: 10px 0; }
+.cmd-benef > div { display: flex; flex-direction: column; }

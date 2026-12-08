@@ -1486,8 +1486,8 @@
       'Abra Cadastros no menu principal. Lá ficam Clientes, Profissionais, Serviços, Produtos e Pacotes.',
       'Clientes: busque por nome ou pelo final do telefone, cadastre um cliente novo e toque no nome para editar e-mail, aniversário e observações. O link do agendamento online fica no topo, com Copiar e WhatsApp.',
       'Serviços e Produtos: as mesmas listas da Agenda › Configurar (preço, duração, No app, Ativo). Em Produtos você vê o estoque e abre as entradas e a contagem.',
-      'Pacotes › Pacotes à venda: crie o pacote (ex.: 4 cortes por R$ 160, vale 90 dias) e, se quiser, marque os serviços que ele cobre.',
-      'Pacotes › Vendidos: toque em Vender pacote, escolha o cliente, o pacote e a forma de pagamento (o valor entra no caixa do dia).',
+      'Pacotes › Pacotes à venda: crie o pacote (ex.: Premium, 4 cortes por R$ 160, usar em 28 dias) e abra Regras do pacote: agenda fixa, dias permitidos, faltas, trocas de serviço, benefícios e as mensagens do WhatsApp.',
+      'Pacotes › Vendidos: toque em Vender pacote, escolha o cliente, o pacote, as trocas e a forma de pagamento. Com agenda fixa, escolha o profissional, o dia e o horário da 1ª sessão: as outras são montadas pelo intervalo e dá para ajustar cada uma.',
       'A cada visita, abra a comanda do cliente e toque em Usar sessão no serviço: ele fica a R$ 0 (pago no pacote). Também dá para usar em Pacotes › Usar sessão. O histórico mostra cada sessão e permite desfazer.',
     ], tips: ['Comissão da sessão: o % do profissional sobre o valor da sessão (preço do pacote ÷ sessões).', 'Profissionais, Serviços e Produtos são do dono; Clientes e Pacotes também ficam com a recepção.'] },
     barbeiros: { t: 'Profissionais', ic: 'users', gestor: 1, steps: [
@@ -7971,6 +7971,13 @@ Content-Type: application/json</pre>
     if (/pacote_esgotado/.test(m)) return 'Esse pacote não tem mais sessões.';
     if (/pacote_ja_usado/.test(m)) return 'Já foi usada uma sessão deste pacote neste horário.';
     if (/pacote_invalido/.test(m)) return 'Pacote não encontrado ou fora de venda.';
+    x = m.match(/pacote_conflito:\s*(\d+)/); if (x) return `A ${x[1]}ª sessão bate com outro cliente desse profissional. Troque o dia ou o horário dela.`;
+    x = m.match(/pacote_dia:\s*(\d+)/); if (x) return `A ${x[1]}ª sessão cai num dia da semana que este pacote não permite.`;
+    x = m.match(/pacote_prazo:\s*(\d+)/); if (x) return `A ${x[1]}ª sessão passa do prazo do pacote.`;
+    x = m.match(/pacote_bloqueio:\s*(\d+)/); if (x) return `Na ${x[1]}ª sessão o profissional está de folga ou com o horário bloqueado.`;
+    x = m.match(/pacote_passado:\s*(\d+)/); if (x) return `A ${x[1]}ª sessão está numa data que já passou.`;
+    if (/pacote_servico/.test(m)) return 'Marque no pacote o serviço que ele cobre (para saber a duração na agenda).';
+    if (/troca_invalida/.test(m)) return 'Essa troca de serviço não existe mais no pacote.';
     if (/cliente_invalido/.test(m)) return 'Escolha o cliente.';
     if (/perm_recepcao/.test(m)) return 'A recepção está trabalhando agora: salve a comanda e a recepção finaliza. Você só finaliza a sua quando a recepção está de folga, no almoço ou fora do horário da casa.';
     if (/caixa_nao_aberto|caixa_fechado/.test(m)) return 'O caixa não está aberto. Abra em Fluxo de caixa.';
@@ -8883,20 +8890,39 @@ Content-Type: application/json</pre>
       vendas: async () => L().vendas.slice().sort((x, y) => (x.vendido_em < y.vendido_em ? 1 : -1)),
       usos: async vid => L().usos.filter(u => u.venda_id === vid).sort((x, y) => (x.em < y.em ? 1 : -1)),
       vender: async p => { const m = L().modelos.find(x => x.id === p.pacote_id), c = ((state.agLocal || {}).clientes || []).find(x => x.id === p.cliente_id); if (!m || !c) throw new Error('Escolha o cliente e o pacote.');
-        const val = m.validade_dias > 0 ? iso(new Date(Date.now() + m.validade_dias * 864e5)) : null;
-        L().vendas.push({ id: nid(), pacote_id: m.id, nome: m.nome, servicos: m.servicos || [], cliente_id: c.id, cliente_nome: `${c.nome} ${c.sobrenome || ''}`.trim(), sessoes: m.sessoes, usadas: 0, preco: m.preco, forma: p.forma, barber_id: p.barber_id, vendido_em: new Date().toISOString(), validade: val, status: 'ativo', obs: p.obs || '', por: (currentUser() || {}).name || '' }); save(); },
+        const val = m.validade_dias > 0 ? iso(new Date(Date.now() + m.validade_dias * 864e5)) : null, r = m.regras || {};
+        let sv = (m.servicos || []).slice(), preco = Number(m.preco) || 0;
+        for (const i of p.trocas || []) { const t = (r.trocas || [])[i]; if (!t) continue; sv = sv.map(x => x === t.de ? t.para : x); if (!sv.includes(t.para)) sv.push(t.para); preco += Number(t.acrescimo) || 0; }
+        const v = { id: nid(), pacote_id: m.id, nome: m.nome, servicos: sv, cliente_id: c.id, cliente_nome: `${c.nome} ${c.sobrenome || ''}`.trim(), sessoes: m.sessoes, usadas: 0, preco, forma: p.forma, barber_id: p.barber_id, vendido_em: new Date().toISOString(), validade: val, status: 'ativo', obs: p.obs || '', por: (currentUser() || {}).name || '', regras: r };
+        const ags = (state.agLocal = state.agLocal || {}).ags = state.agLocal.ags || [], srv = ((state.agLocal.servicos || []).find(x => x.id === (p.agenda && p.agenda.servico_id) || x.id === sv[0])) || (state.agLocal.servicos || [])[0];
+        if (p.agenda && p.agenda.sessoes.length) { if (!srv) throw new Error('pacote_servico');
+          p.agenda.sessoes.forEach((ini, k) => { const f = new Date(new Date(ini).getTime() + (Number(srv.duracao) || 30) * 6e4).toISOString();
+            if (ags.some(a => a.barber_id === p.agenda.barber_id && !['cancelado', 'faltou'].includes(a.status) && a.inicio < f && a.fim > ini)) throw new Error('pacote_conflito: ' + (k + 1)); });
+          p.agenda.sessoes.forEach((ini, k) => ags.push({ id: nid(), barber_id: p.agenda.barber_id, cliente_id: c.id, cliente_nome: v.cliente_nome, cliente_fone: c.fone, inicio: ini, fim: new Date(new Date(ini).getTime() + (Number(srv.duracao) || 30) * 6e4).toISOString(),
+            servicos: [{ id: srv.id, nome: srv.nome, preco: Number(srv.preco) || 0, duracao: srv.duracao }], produtos: [], status: 'agendado', valor: Number(srv.preco) || 0, subtotal: Number(srv.preco) || 0, obs: `Pacote ${m.nome} · sessão ${k + 1} de ${m.sessoes}`, pacote_venda_id: v.id, pacote_sessao: k + 1 })); }
+        L().vendas.push(v); save(); return { id: v.id, agendadas: (p.agenda && p.agenda.sessoes.length) || 0 }; },
+      agenda: async ids => ((state.agLocal || {}).ags || []).filter(a => ids.includes(a.pacote_venda_id)).map(a => ({ id: a.id, venda: a.pacote_venda_id, n: a.pacote_sessao, inicio: a.inicio, barber_id: a.barber_id, status: a.status, usada: L().usos.some(u => u.agendamento_id === a.id) })).sort((x, y) => (x.inicio < y.inicio ? -1 : 1)),
+      agendar: async (vid, bid, ini) => { const v = L().vendas.find(x => x.id === vid), ags = state.agLocal.ags, srv = (state.agLocal.servicos || []).find(x => x.id === (v.servicos || [])[0]) || (state.agLocal.servicos || [])[0];
+        const n = Math.min(v.sessoes, Math.max(0, ...ags.filter(a => a.pacote_venda_id === vid).map(a => a.pacote_sessao || 0)) + 1), f = new Date(new Date(ini).getTime() + (Number(srv.duracao) || 30) * 6e4).toISOString();
+        if (ags.some(a => a.barber_id === bid && !['cancelado', 'faltou'].includes(a.status) && a.inicio < f && a.fim > ini)) throw new Error('pacote_conflito: 1');
+        ags.push({ id: nid(), barber_id: bid, cliente_id: v.cliente_id, cliente_nome: v.cliente_nome, inicio: ini, fim: f, servicos: [{ id: srv.id, nome: srv.nome, preco: Number(srv.preco) || 0, duracao: srv.duracao }], produtos: [], status: 'agendado', valor: Number(srv.preco) || 0, obs: `Pacote ${v.nome} · sessão ${n} de ${v.sessoes}`, pacote_venda_id: vid, pacote_sessao: n }); save(); },
       usar: async (vid, bid, ag) => { const v = L().vendas.find(x => x.id === vid); if (!v || v.usadas >= v.sessoes) throw new Error('Pacote sem sessões.'); if (ag && L().usos.some(u => u.venda_id === vid && u.agendamento_id === ag)) throw new Error('pacote_ja_usado'); v.usadas++; L().usos.push({ id: nid(), venda_id: vid, em: new Date().toISOString(), barber_id: bid, agendamento_id: ag, por: (currentUser() || {}).name || '' }); save(); },
       desfazer: async id => { const u = L().usos.find(x => x.id === id); if (!u) return; L().usos = L().usos.filter(x => x.id !== id); const v = L().vendas.find(x => x.id === u.venda_id); if (v) v.usadas = Math.max(0, v.usadas - 1); save(); },
       cancelar: async vid => { const v = L().vendas.find(x => x.id === vid); if (v) { v.status = 'cancelado'; save(); } },
-      cliente: async (cid, ag) => L().vendas.filter(v => v.cliente_id === cid && v.status === 'ativo').map(v => { const u = ag ? L().usos.find(x => x.venda_id === v.id && x.agendamento_id === ag) : null;
-        return { ...v, valor_sessao: Math.round((Number(v.preco) || 0) / v.sessoes * 100) / 100, uso_id: u ? u.id : null, usado_neste: !!u, sessao_n: u ? L().usos.filter(x => x.venda_id === v.id && x.em <= u.em).length : null }; }).filter(v => v.usado_neste || (v.usadas < v.sessoes && (!v.validade || v.validade >= todayIso()))),
+      cliente: async (cid, ag) => { const A = ag ? ((state.agLocal || {}).ags || []).find(x => x.id === ag) : null;
+        return L().vendas.filter(v => v.cliente_id === cid && v.status === 'ativo').map(v => { const u = ag ? L().usos.find(x => x.venda_id === v.id && x.agendamento_id === ag) : null, an = !!A && A.pacote_venda_id === v.id;
+          return { ...v, valor_sessao: Math.round((Number(v.preco) || 0) / v.sessoes * 100) / 100, uso_id: u ? u.id : null, agendado_neste: an, usado_neste: !!u || an, sessao_n: u ? L().usos.filter(x => x.venda_id === v.id && x.em <= u.em).length : an ? A.pacote_sessao : null }; })
+          .filter(v => v.usado_neste || (v.usadas < v.sessoes && (!v.validade || v.validade >= todayIso()))); },
     };
   })());
   const PAC_FORMA = [['', 'Não lançar no caixa'], ['dinheiro', 'Dinheiro'], ['pix', 'Pix'], ['debito', 'Débito'], ['credito', 'Crédito']];
   const pacSit = v => v.status === 'cancelado' ? 'cancelado' : v.usadas >= v.sessoes ? 'esgotado' : v.validade && v.validade < todayIso() ? 'vencido' : 'ativo';
   function pacCarregar() {
     const P = ui.pac; P.carregando = true;
-    Promise.all([PAC().modelos(), PAC().vendas()]).then(([m, v]) => { if (ui.pac !== P) return; P.modelos = m || []; P.vendas = v || []; P.carregando = false; P.ok = true; render(); })
+    Promise.all([PAC().modelos(), PAC().vendas()]).then(async ([m, v]) => { if (ui.pac !== P) return; P.modelos = m || []; P.vendas = v || [];
+      const ids = P.vendas.filter(x => x.status !== 'cancelado').map(x => x.id).slice(0, 300), ags = {};
+      try { for (const a of (ids.length ? await PAC().agenda(ids) : []) || []) (ags[a.venda] = ags[a.venda] || []).push(a); } catch (e) { /* segue sem a agenda */ }
+      P.ags = ags; P.carregando = false; P.ok = true; render(); })
       .catch(e => { P.carregando = false; P.erro = agErro(e); render(); });
   }
   function pageCadPacotes(user) {
@@ -8909,48 +8935,142 @@ Content-Type: application/json</pre>
     if (!P.ok) return cadVolta() + topo + '<section class="section card"><p class="muted">Carregando…</p></section>';
     return cadVolta() + topo + (P.tab === 'modelos' ? pacModelos(dono) : pacVendas(dono));
   }
+  // Regras do pacote (cada empresa define as suas) e mensagens no WhatsApp da empresa.
+  const PAC_MSG = {
+    venda: 'Olá, {nome}! 🎉 Seu pacote *{pacote}* na {empresa} está confirmado.\n\n📅 *Seus horários:*\n{horarios}\n\n{regras}\nQualquer dúvida, é só responder esta mensagem. 💈',
+    sessao: 'Olá, {nome}! ✂️ Obrigado pela visita hoje na {empresa}.\n\n📦 *Seu pacote {pacote}*\n✅ Sessão de hoje: *{sessao} de {total}*\n🔁 Restam: *{restam}*{validade}\n\n{proximos}Se precisar remarcar, é só responder esta mensagem. Até lá! 💈',
+    fim: 'Olá, {nome}! ✂️ Obrigado pela visita hoje na {empresa}.\n\n🎉 Hoje foi a *última sessão* do seu pacote *{pacote}* ({total} de {total}).\nQuer renovar e já deixar os próximos horários garantidos? Responda esta mensagem ou fale com a recepção. 💈',
+  };
+  const PAC_DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+  const pacR = m => (m && m.regras) || {};
+  const ordN = n => n + 'ª';
   function pacModelos(dono) {
     const P = ui.pac, servs = ((ui.ag || {}).servicos || []).filter(s => s.ativo !== false), ed = P.edit ? P.modelos.find(m => m.id === P.edit) || {} : null;
     const nomeS = ids => (ids || []).map(id => (servs.find(s => s.id === id) || {}).nome).filter(Boolean).join(', ');
-    const form = m => `<form class="form" data-form="pacModelo" ${m.id ? `data-id="${esc(m.id)}"` : ''} novalidate><div class="grid-2">
-        <label class="field"><span>Nome do pacote *</span><input class="input" name="nome" maxlength="60" value="${esc(m.nome || '')}" placeholder="Ex.: 4 cortes"></label>
+    const optS = sel => `<option value="">—</option>${servs.map(s => `<option value="${esc(s.id)}" ${s.id === sel ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}`;
+    const form = m => { const r = pacR(m), dias = Array.isArray(r.dias) ? r.dias.map(Number) : [], tr = [...(Array.isArray(r.trocas) ? r.trocas : []), {}];
+      return `<form class="form" data-form="pacModelo" ${m.id ? `data-id="${esc(m.id)}"` : ''} novalidate><div class="grid-2">
+        <label class="field"><span>Nome do pacote *</span><input class="input" name="nome" maxlength="60" value="${esc(m.nome || '')}" placeholder="Ex.: Premium"></label>
         <label class="field"><span>Sessões *</span><input class="input num" type="number" name="sessoes" min="1" max="100" value="${m.sessoes || ''}" placeholder="Ex.: 4"></label>
         <label class="field"><span>Preço (R$)</span><input class="input num" type="number" name="preco" min="0" step="0.01" value="${m.preco ?? ''}" placeholder="Ex.: 160"></label>
-        <label class="field"><span>Validade (dias)</span><input class="input num" type="number" name="validade" min="0" max="730" value="${m.validade_dias ?? 90}"><small class="muted">Conta da venda. 0 = não vence.</small></label></div>
+        <label class="field"><span>Prazo para usar (dias)</span><input class="input num" type="number" name="validade" min="0" max="730" value="${m.validade_dias ?? 28}"><small class="muted">Conta da contratação. 28 = 4 semanas. 0 = não vence.</small></label></div>
         ${servs.length ? `<fieldset class="field"><legend>Serviços que a sessão cobre (nenhum marcado = qualquer serviço)</legend><div class="ag-servs">${servs.map(s => `<label class="check ag-serv"><input type="checkbox" name="sv" value="${esc(s.id)}" ${(m.servicos || []).includes(s.id) ? 'checked' : ''}><span>${esc(s.nome)}</span></label>`).join('')}</div></fieldset>` : ''}
+        <details class="pac-regras" ${m.id ? '' : 'open'}><summary><b>Regras do pacote</b> <small class="muted">agenda, faltas, trocas, benefícios e mensagens</small></summary>
+          <h4 class="ag-sub">Profissional e horário fixos</h4>
+          <label class="check"><input type="checkbox" name="r_agendar" ${r.agendar ? 'checked' : ''}><span><b>Agendar todas as sessões na contratação</b><small>Na venda, escolhe-se o profissional, o dia e o horário; as sessões entram na agenda de uma vez.</small></span></label>
+          <div class="grid-2"><label class="field"><span>Intervalo entre as sessões (dias)</span><input class="input num" type="number" name="r_intervalo" min="1" max="60" value="${r.intervalo || 7}"><small class="muted">7 = toda semana no mesmo dia e horário.</small></label></div>
+          <fieldset class="field"><legend>Dias da semana permitidos (nenhum marcado = todos)</legend><div class="ag-servs">${[1, 2, 3, 4, 5, 6, 0].map(d => `<label class="check ag-serv"><input type="checkbox" name="r_dias" value="${d}" ${dias.includes(d) ? 'checked' : ''}><span>${PAC_DIAS[d]}</span></label>`).join('')}</div></fieldset>
+          <h4 class="ag-sub">Faltas e reagendamentos</h4>
+          <label class="check"><input type="checkbox" name="r_falta" ${r.falta_conta ? 'checked' : ''}><span><b>Falta sem aviso conta como sessão feita</b><small>Também vale para quem desmarca em cima da hora.</small></span></label>
+          <div class="grid-2"><label class="field"><span>Aviso mínimo para desmarcar (horas)</span><input class="input num" type="number" name="r_aviso" min="0" max="168" value="${r.aviso_horas ?? 24}"><small class="muted">24 = 1 dia de antecedência.</small></label></div>
+          <h4 class="ag-sub">Troca de serviço na contratação</h4><p class="section-note">Ex.: trocar Corte tradicional por Corte navalhado com acréscimo de R$ 18,00 no pacote.</p>
+          ${tr.map((t, i) => `<div class="pac-troca"><label class="field"><span>Trocar</span><select class="input" name="r_tde_${i}">${optS(t.de)}</select></label>
+            <label class="field"><span>por</span><select class="input" name="r_tpara_${i}">${optS(t.para)}</select></label>
+            <label class="field"><span>Acréscimo (R$)</span><input class="input num" type="number" name="r_tac_${i}" min="0" step="0.01" value="${t.acrescimo ?? ''}"></label></div>`).join('')}
+          <input type="hidden" name="r_nt" value="${tr.length}">
+          <h4 class="ag-sub">Benefícios</h4>
+          <div class="grid-2"><label class="field"><span>Desconto nos produtos (%)</span><input class="input num" type="number" name="r_desc" min="0" max="50" step="0.5" value="${r.desc_produtos || ''}" placeholder="Ex.: 5"><small class="muted">Aplicado sozinho na comanda enquanto o pacote estiver ativo.</small></label>
+            <label class="field"><span>Brinde (aparece na comanda)</span><input class="input" name="r_brinde" maxlength="120" value="${esc(r.brinde || '')}" placeholder="Ex.: 1 consumo da geladeira"></label></div>
+          <label class="field"><span>Regras escritas (vão na mensagem de boas-vindas)</span><textarea class="input" name="r_texto" rows="3" maxlength="1000" placeholder="Ex.: Em caso de falta, avise com 1 dia de antecedência.">${esc(r.texto || '')}</textarea></label>
+          <h4 class="ag-sub">Mensagens no WhatsApp da empresa</h4>
+          <p class="section-note">Saem sozinhas pelo número do servidor do WhatsApp dos clientes. Use: {nome} {empresa} {pacote} {sessao} {total} {restam} {validade} {horarios} {proximos} {regras} {link}</p>
+          <label class="check"><input type="checkbox" name="r_mv_on" ${r.msg_venda_on !== false ? 'checked' : ''}><span><b>Na contratação</b><small>Confirma o pacote, os horários marcados e as regras.</small></span></label>
+          <textarea class="input" name="r_mv" rows="6" maxlength="1500">${esc(r.msg_venda || PAC_MSG.venda)}</textarea>
+          <label class="check"><input type="checkbox" name="r_ms_on" ${r.msg_sessao_on !== false ? 'checked' : ''}><span><b>Depois de cada sessão</b><small>Quando a comanda é finalizada: a sessão de hoje, quantas restam e os próximos horários.</small></span></label>
+          <textarea class="input" name="r_ms" rows="7" maxlength="1500">${esc(r.msg_sessao || PAC_MSG.sessao)}</textarea>
+          <label class="field"><span>Na última sessão</span><textarea class="input" name="r_mf" rows="4" maxlength="1500">${esc(r.msg_fim || PAC_MSG.fim)}</textarea></label>
+        </details>
         ${m.id ? `<label class="check"><input type="checkbox" name="ativo" ${m.ativo !== false ? 'checked' : ''}><span><b>À venda</b><small>Desmarque para parar de vender. Quem já comprou continua usando.</small></span></label>` : ''}
-        <p class="form-msg" data-msg></p><div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">${icon('check')} ${m.id ? 'Salvar' : 'Criar pacote'}</button>${m.id ? '<button class="btn btn-sm" type="button" data-action="pacModeloEditar" data-id="">Cancelar</button>' : ''}</div></form>`;
+        <p class="form-msg" data-msg></p><div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">${icon('check')} ${m.id ? 'Salvar' : 'Criar pacote'}</button>${m.id ? '<button class="btn btn-sm" type="button" data-action="pacModeloEditar" data-id="">Cancelar</button>' : ''}</div></form>`; };
+    const resumo = m => { const r = pacR(m), x = [];
+      if (r.agendar) x.push(`agenda fixa${r.intervalo ? ' a cada ' + r.intervalo + ' dias' : ''}`);
+      if (Array.isArray(r.dias) && r.dias.length) x.push(r.dias.map(d => PAC_DIAS[d]).join('/'));
+      if (r.falta_conta) x.push(`falta sem aviso (${r.aviso_horas ?? 24} h) conta`);
+      if (r.desc_produtos) x.push(`${r.desc_produtos}% nos produtos`);
+      if (r.brinde) x.push(esc(r.brinde));
+      return x.length ? `<small class="pac-tags">${x.join(' · ')}</small>` : ''; };
     return `<section class="section card"><h2 class="section-title">${icon('diamond')} Pacotes à venda</h2>
-      <p class="section-note">Ex.: "4 cortes" por R$ 160, válido por 90 dias. Na venda, o cliente leva as sessões e cada visita desconta uma.</p>
-      ${P.modelos.length ? `<ul class="vl-list">${P.modelos.map(m => `<li class="${m.ativo === false ? 'cad-off' : ''}"><div><b>${esc(m.nome)}</b><small class="muted">${m.sessoes} sessões · ${money2(Number(m.preco) || 0)} · ${Number(m.validade_dias) ? `vale ${m.validade_dias} dias` : 'não vence'}${nomeS(m.servicos) ? ' · ' + esc(nomeS(m.servicos)) : ' · qualquer serviço'}${m.ativo === false ? ' · fora de venda' : ''}</small></div>
+      <p class="section-note">Cada pacote tem as suas regras: sessões, prazo, agenda fixa, faltas, trocas, benefícios e as mensagens para o cliente.</p>
+      ${P.modelos.length ? `<ul class="vl-list">${P.modelos.map(m => `<li class="${m.ativo === false ? 'cad-off' : ''}"><div><b>${esc(m.nome)}</b><small class="muted">${m.sessoes} sessões · ${money2(Number(m.preco) || 0)} · ${Number(m.validade_dias) ? `usar em ${m.validade_dias} dias` : 'não vence'}${nomeS(m.servicos) ? ' · ' + esc(nomeS(m.servicos)) : ' · qualquer serviço'}${m.ativo === false ? ' · fora de venda' : ''}</small>${resumo(m)}</div>
         ${dono ? `<button class="btn btn-sm" data-action="pacModeloEditar" data-id="${esc(m.id)}">${icon('edit')} Editar</button>` : ''}</li>${dono && P.edit === m.id ? `<li class="cad-ed">${form(m)}</li>` : ''}`).join('')}</ul>` : '<p class="muted">Nenhum pacote criado ainda.</p>'}
       ${dono ? (ed && ed.id ? '' : `<h3 class="ag-sub">Novo pacote</h3>${form({})}`) : '<p class="section-note">Só o dono cria e altera os pacotes.</p>'}</section>`;
+  }
+  // Venda: sessões montadas a partir da 1ª data e do intervalo; cada uma pode ser ajustada antes de confirmar.
+  function pacVDatas(V, m) {
+    const r = pacR(m), n = m.sessoes, it = Math.max(1, Number(V.intervalo) || Number(r.intervalo) || 7);
+    if (!V.d1 || !V.hora) { V.datas = []; return; }
+    const ant = V.datas || [];
+    V.datas = Array.from({ length: n }, (_, k) => { const d = fromIso(V.d1); d.setDate(d.getDate() + k * it); const auto = iso(d);
+      const a = ant[k]; return a && a.manual ? a : { d: auto, h: V.hora }; });
+  }
+  function pacVLer(f) {
+    const V = ui.pac && ui.pac.venda; if (!V || !f) return; const E = f.elements, antes = V.pid;
+    V.pid = E.pacote ? E.pacote.value : V.pid; const m = ui.pac.modelos.find(x => x.id === V.pid);
+    if (V.pid !== antes) { V.trocas = []; V.agendar = undefined; V.intervalo = m ? pacR(m).intervalo || 7 : 7; V.datas = []; }
+    else {
+      V.trocas = [...f.querySelectorAll('[name=troca]:checked')].map(x => Number(x.value));
+      if (E.agendar) V.agendar = E.agendar.checked;
+      if (E.ab) V.ab = E.ab.value; if (E.intervalo) V.intervalo = E.intervalo.value;
+      const mudouBase = (E.d1 && E.d1.value !== (V.d1 || '')) || (E.hora && E.hora.value !== (V.hora || '')) || (E.intervalo && String(E.intervalo.value) !== String(V.intervaloUsado || ''));
+      (V.datas || []).forEach((x, k) => { const d = E['dd_' + k], h = E['dh_' + k]; if (d && h && (d.value !== x.d || h.value !== x.h)) { x.d = d.value; x.h = h.value; x.manual = true; } });
+      if (E.d1) V.d1 = E.d1.value; if (E.hora) V.hora = E.hora.value;
+      if (mudouBase) { V.datas = (V.datas || []).map(x => ({ ...x, manual: false })); V.intervaloUsado = V.intervalo; }
+    }
+    if (E.forma) V.forma = E.forma.value; if (E.barber) V.vb = E.barber.value; if (E.obs) V.obs = E.obs.value;
+    if (m) pacVDatas(V, m);
   }
   function pacVendas(dono) {
     const P = ui.pac, f = P.filtro, ativos = P.modelos.filter(m => m.ativo !== false);
     const lista = P.vendas.filter(v => f === 'todos' || (f === 'ativo' ? pacSit(v) === 'ativo' : f === 'fim' ? ['esgotado', 'vencido'].includes(pacSit(v)) : pacSit(v) === 'cancelado'));
     const cnt = k => P.vendas.filter(v => k === 'ativo' ? pacSit(v) === 'ativo' : k === 'fim' ? ['esgotado', 'vencido'].includes(pacSit(v)) : pacSit(v) === 'cancelado').length;
-    const V = P.venda;
-    const vender = V ? `<form class="form cad-venda" data-form="pacVender" novalidate><h3 class="ag-sub">Vender pacote</h3>
+    const V = P.venda, servs = (ui.ag || {}).servicos || [], sN = id => (servs.find(s => s.id === id) || {}).nome || '';
+    const profs = state.barbers.filter(b => b.active !== false && !isRecep(b.id));
+    let vender = '';
+    if (V) {
+      const m = ativos.find(x => x.id === V.pid), r = pacR(m), trs = Array.isArray(r.trocas) ? r.trocas : [], ag = m && (V.agendar ?? !!r.agendar);
+      const preco = m ? (Number(m.preco) || 0) + trs.reduce((t, x, i) => t + ((V.trocas || []).includes(i) ? Number(x.acrescimo) || 0 : 0), 0) : 0;
+      const dias = Array.isArray(r.dias) ? r.dias.map(Number) : [], val = m && Number(m.validade_dias) > 0 ? (() => { const d = new Date(); d.setDate(d.getDate() + Number(m.validade_dias)); return iso(d); })() : null;
+      const aviso = x => { const dw = fromIso(x.d).getDay(); return dias.length && !dias.includes(dw) ? 'dia não permitido' : val && x.d > val ? 'passa do prazo' : x.d < todayIso() ? 'data passada' : ''; };
+      vender = `<form class="form cad-venda" data-form="pacVender" novalidate><h3 class="ag-sub">Vender pacote</h3>
         <label class="field"><span>Cliente *</span>${V.cli ? `<div class="cad-esc"><b>${esc(V.cli.nome)} ${esc(V.cli.sobrenome || '')}</b><small class="muted">final ${esc(String(V.cli.fone4 || V.cli.fone || V.cli.final || '').slice(-4))}</small><button type="button" class="btn btn-sm" data-action="pacCliTrocar">Trocar</button></div>`
           : `<input class="input" type="search" data-pac-cli-q placeholder="Nome ou final do telefone" autocomplete="off"><ul class="cad-res" id="pac-cli-res"></ul>
             <small class="muted">Cliente novo? Cadastre em <a href="#cad-clientes">Clientes</a>.</small>`}</label>
-        <div class="grid-2"><label class="field"><span>Pacote *</span><select class="input" name="pacote"><option value="">Escolha</option>${ativos.map(m => `<option value="${esc(m.id)}">${esc(m.nome)} · ${m.sessoes} sessões · ${money2(Number(m.preco) || 0)}</option>`).join('')}</select></label>
-          <label class="field"><span>Pagamento</span><select class="input" name="forma">${PAC_FORMA.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select><small class="muted">Com a forma, o valor entra no caixa do dia.</small></label>
-          <label class="field"><span>Vendido por (opcional)</span><select class="input" name="barber"><option value="">—</option>${state.barbers.filter(b => b.active !== false).map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')}</select></label>
-          <label class="field"><span>Observação</span><input class="input" name="obs" maxlength="200"></label></div>
+        <label class="field"><span>Pacote *</span><select class="input" name="pacote" data-change="pacV"><option value="">Escolha</option>${ativos.map(x => `<option value="${esc(x.id)}" ${x.id === V.pid ? 'selected' : ''}>${esc(x.nome)} · ${x.sessoes} sessões · ${money2(Number(x.preco) || 0)}</option>`).join('')}</select></label>
+        ${m && trs.length ? `<fieldset class="field"><legend>Trocas de serviço</legend>${trs.map((t, i) => `<label class="check"><input type="checkbox" name="troca" value="${i}" data-change="pacV" ${(V.trocas || []).includes(i) ? 'checked' : ''}><span><b>${esc(sN(t.de) || 'Serviço')} → ${esc(sN(t.para) || 'serviço')}</b><small>+ ${money2(Number(t.acrescimo) || 0)} no pacote</small></span></label>`).join('')}</fieldset>` : ''}
+        ${m && r.texto ? `<p class="section-note pac-txt">${icon('alert')} ${esc(r.texto)}</p>` : ''}
+        ${m ? `<label class="check"><input type="checkbox" name="agendar" data-change="pacV" ${ag ? 'checked' : ''}><span><b>Agendar as ${m.sessoes} sessões agora</b><small>${r.agendar ? 'Este pacote pede profissional, dia e horário fixos.' : 'Opcional neste pacote.'}</small></span></label>` : ''}
+        ${ag ? `<div class="grid-2"><label class="field"><span>Profissional *</span><select class="input" name="ab" data-change="pacV"><option value="">Escolha</option>${profs.map(b => `<option value="${esc(b.id)}" ${b.id === V.ab ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
+          <label class="field"><span>Intervalo (dias)</span><input class="input num" type="number" name="intervalo" min="1" max="60" value="${esc(V.intervalo || r.intervalo || 7)}" data-change="pacV"></label>
+          <label class="field"><span>1ª sessão *</span><input class="input" type="date" name="d1" min="${todayIso()}" value="${esc(V.d1 || '')}" data-change="pacV"></label>
+          <label class="field"><span>Horário *</span><input class="input" type="time" name="hora" step="300" value="${esc(V.hora || '')}" data-change="pacV"></label></div>
+          ${dias.length ? `<p class="section-note">Dias permitidos: ${dias.map(d => PAC_DIAS[d]).join(', ')}.</p>` : ''}
+          ${(V.datas || []).length ? `<ol class="pac-datas">${V.datas.map((x, k) => { const w = aviso(x); return `<li class="${w ? 'pac-dw' : ''}"><span class="pac-dn">${ordN(k + 1)}</span><input class="input" type="date" name="dd_${k}" value="${esc(x.d)}" data-change="pacV"><input class="input" type="time" step="300" name="dh_${k}" value="${esc(x.h)}" data-change="pacV"><small>${PAC_DIAS[fromIso(x.d).getDay()]}${w ? ' · ' + w : ''}</small></li>`; }).join('')}</ol>` : ''}` : ''}
+        <div class="grid-2"><label class="field"><span>Pagamento</span><select class="input" name="forma">${PAC_FORMA.map(([k, t]) => `<option value="${k}" ${V.forma === k ? 'selected' : ''}>${t}</option>`).join('')}</select><small class="muted">Com a forma, o valor entra no caixa do dia.</small></label>
+          <label class="field"><span>Vendido por (opcional)</span><select class="input" name="barber"><option value="">—</option>${state.barbers.filter(b => b.active !== false).map(b => `<option value="${esc(b.id)}" ${b.id === V.vb ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
+          <label class="field" style="grid-column:1/-1"><span>Observação</span><input class="input" name="obs" maxlength="200" value="${esc(V.obs || '')}"></label></div>
+        ${m ? `<p class="pac-total">Total do pacote: <b class="num">${money2(preco)}</b>${m.sessoes ? ` <small class="muted">(${money2(Math.round(preco / m.sessoes * 100) / 100)} por sessão)</small>` : ''}</p>` : ''}
         ${ativos.length ? '' : '<p class="section-note">Crie um pacote em "Pacotes à venda" antes de vender.</p>'}
-        <p class="form-msg" data-msg></p><div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">${icon('check')} Vender</button><button class="btn btn-sm" type="button" data-action="pacNovaVenda">Cancelar</button></div></form>` : '';
-    const card = v => { const s = pacSit(v), pct = Math.round(v.usadas / v.sessoes * 100), h = P.hist === v.id, u = P.usar === v.id;
-      return `<li class="pac-v pac-${s}"><div class="pac-v-h"><div><b>${esc(v.cliente_nome || 'Cliente')}</b><small class="muted">${esc(v.nome)} · vendido em ${dBR(v.vendido_em)}${Number(v.preco) ? ' · ' + money2(Number(v.preco)) : ''}${v.validade ? ` · ${s === 'vencido' ? 'venceu' : 'vale até'} ${dBR(v.validade)}` : ''}</small></div>
+        <p class="form-msg" data-msg></p><div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">${icon('check')} Vender${ag ? ' e agendar' : ''}</button><button class="btn btn-sm" type="button" data-action="pacNovaVenda">Cancelar</button></div></form>`;
+    }
+    const agsDe = v => ((P.ags || {})[v.id] || []);
+    const card = v => { const s = pacSit(v), pct = Math.round(v.usadas / v.sessoes * 100), h = P.hist === v.id, u = P.usar === v.id, la = agsDe(v);
+      const pend = la.filter(a => ['agendado', 'confirmado', 'chegou'].includes(a.status) && !a.usada), sem = Math.max(0, v.sessoes - v.usadas - pend.length), A = P.agendar === v.id;
+      const stA = a => a.usada ? (a.status === 'finalizado' ? '✓' : a.status === 'faltou' ? 'falta (contou)' : 'contou') : a.status === 'faltou' ? 'falta' : a.status === 'cancelado' ? 'desmarcou' : '';
+      return `<li class="pac-v pac-${s}"><div class="pac-v-h"><div><b>${esc(v.cliente_nome || 'Cliente')}</b><small class="muted">${esc(v.nome)} · vendido em ${dBR(v.vendido_em)}${Number(v.preco) ? ' · ' + money2(Number(v.preco)) : ''}${v.validade ? ` · ${s === 'vencido' ? 'venceu' : 'usar até'} ${dBR(v.validade)}` : ''}</small></div>
           <span class="chip ${s === 'ativo' ? 'chip-ok' : s === 'cancelado' ? '' : 'chip-warn'}">${{ ativo: 'Ativo', esgotado: 'Usado', vencido: 'Vencido', cancelado: 'Cancelado' }[s]}</span></div>
         <div class="pac-bar"><span class="ag-barra${pct >= 100 ? ' ok' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="${v.sessoes}" aria-valuenow="${v.usadas}"><i style="width:${pct}%"></i></span><b class="num">${v.usadas} de ${v.sessoes}</b><small class="muted">${v.sessoes - v.usadas} restante${v.sessoes - v.usadas === 1 ? '' : 's'}</small></div>
-        <div class="btn-row">${s === 'ativo' ? `<button class="btn btn-sm ${u ? '' : 'btn-primary'}" data-action="pacUsarAbrir" data-id="${esc(v.id)}">${icon('check')} Usar sessão</button>` : ''}
+        ${la.length ? `<ul class="pac-ags">${la.map(a => `<li class="${a.usada ? 'ok' : ['faltou', 'cancelado'].includes(a.status) ? 'off' : ''}"><span>${a.n ? ordN(a.n) : '·'}</span>${new Date(a.inicio).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })} ${new Date(a.inicio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · ${esc(((barberById(a.barber_id) || {}).name || '').split(' ')[0])}${stA(a) ? ` <small>${stA(a)}</small>` : ''}</li>`).join('')}</ul>` : ''}
+        ${s === 'ativo' && sem > 0 && la.length ? `<p class="section-note">${icon('alert')} ${sem} sessão${sem > 1 ? 'ões' : ''} sem horário marcado.</p>` : ''}
+        <div class="btn-row">${s === 'ativo' && sem > 0 ? `<button class="btn btn-sm" data-action="pacAgendarAbrir" data-id="${esc(v.id)}">${icon('clock')} Agendar sessão</button>` : ''}
+          ${s === 'ativo' && !pend.length ? `<button class="btn btn-sm ${u ? '' : 'btn-primary'}" data-action="pacUsarAbrir" data-id="${esc(v.id)}">${icon('check')} Usar sessão</button>` : ''}
           <button class="btn btn-sm" data-action="pacHist" data-id="${esc(v.id)}">${icon('clock')} ${h ? 'Fechar histórico' : 'Histórico'}</button>
           ${dono && v.status !== 'cancelado' ? `<button class="btn btn-sm ${ui.confirm === 'pc' + v.id ? 'btn-danger' : ''}" data-action="pacCancelar" data-id="${esc(v.id)}">${ui.confirm === 'pc' + v.id ? 'Confirmar cancelamento' : 'Cancelar venda'}</button>` : ''}</div>
-        ${u ? `<form class="form pac-usar" data-form="pacUsar" data-id="${esc(v.id)}" novalidate><label class="field"><span>Quem atendeu</span><select class="input" name="barber">${state.barbers.filter(b => b.active !== false && !isRecep(b.id)).map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')}</select></label>
+        ${A ? `<form class="form pac-usar" data-form="pacAgendar" data-id="${esc(v.id)}" novalidate><div class="grid-2"><label class="field"><span>Profissional</span><select class="input" name="b">${profs.map(b => `<option value="${esc(b.id)}" ${b.id === (pend[0] || la[la.length - 1] || {}).barber_id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
+          <label class="field"><span>Dia</span><input class="input" type="date" name="d" min="${todayIso()}" ${v.validade ? `max="${v.validade}"` : ''}></label><label class="field"><span>Horário</span><input class="input" type="time" name="h" step="300"></label></div>
+          <p class="form-msg" data-msg></p><div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">${icon('check')} Agendar</button></div></form>` : ''}
+        ${u ? `<form class="form pac-usar" data-form="pacUsar" data-id="${esc(v.id)}" novalidate><label class="field"><span>Quem atendeu</span><select class="input" name="barber">${profs.map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')}</select></label>
           <p class="form-msg" data-msg></p><div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">${icon('check')} Confirmar sessão ${v.usadas + 1} de ${v.sessoes}</button></div></form>` : ''}
-        ${h ? `<div class="pac-hist">${!P.usos || P.usos.vid !== v.id ? '<p class="muted">Carregando…</p>' : P.usos.l.length ? `<ul>${P.usos.l.map(x => `<li><span>${new Date(x.em).toLocaleDateString('pt-BR')} ${new Date(x.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · ${esc((barberById(x.barber_id) || {}).name || '—')}${x.agendamento_id ? ' · na agenda' : ''}${x.por ? ' · por ' + esc(x.por) : ''}</span>
+        ${h ? `<div class="pac-hist">${!P.usos || P.usos.vid !== v.id ? '<p class="muted">Carregando…</p>' : P.usos.l.length ? `<ul>${P.usos.l.map(x => `<li><span>${new Date(x.em).toLocaleDateString('pt-BR')} ${new Date(x.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · ${esc((barberById(x.barber_id) || {}).name || '—')}${x.agendamento_id ? ' · na agenda' : ''}${x.por ? ' · ' + esc(x.por) : ''}</span>
             <button class="link-btn ${ui.confirm === 'pu' + x.id ? 'neg' : ''}" data-action="pacDesfazer" data-id="${esc(x.id)}">${ui.confirm === 'pu' + x.id ? 'Confirmar' : 'Desfazer'}</button></li>`).join('')}</ul>` : '<p class="muted">Nenhuma sessão usada ainda.</p>'}</div>` : ''}</li>`; };
     return `<section class="section card"><div class="cad-cli-top"><h2 class="section-title">${icon('diamond')} Pacotes vendidos</h2>${V ? '' : `<button class="btn btn-sm btn-primary" data-action="pacNovaVenda">${icon('plus')} Vender pacote</button>`}</div>
       ${vender}
@@ -8975,15 +9095,21 @@ Content-Type: application/json</pre>
       s.preco = s.preco0 != null ? s.preco0 : Number(cat) || 0; delete s.pacote; delete s.pac_valor; delete s.preco0;
     }
     for (const v of usados) if (!c.sv.some(s => s.pacote === v.id)) {
-      const s = c.sv.find(x => pacCobre(v, x)); if (!s) continue;
+      const s = c.sv.find(x => pacCobre(v, x)) || (v.agendado_neste ? c.sv.find(x => !x.pacote) : null); if (!s) continue;
       s.preco0 = s.preco; s.preco = 0; s.pacote = v.id; s.pac_valor = Number(v.valor_sessao) || 0;
+    }
+    const d = Math.max(0, ...l.map(v => Number(pacR(v).desc_produtos) || 0));
+    for (const p of c.pr) {
+      const cat = Number(((ui.ag.prods || []).find(x => x.id === p.id) || {}).preco);
+      if (d > 0 && !p.pac_desc && agR2(p.preco) === agR2(cat)) { p.preco0 = p.preco; p.preco = agR2(cat * (1 - d / 100)); p.pac_desc = d; }
+      else if (p.pac_desc && Number(p.pac_desc) !== d) { p.preco = p.preco0 != null ? p.preco0 : cat || p.preco; delete p.pac_desc; delete p.preco0; if (d > 0 && agR2(p.preco) === agR2(cat)) { p.preco0 = p.preco; p.preco = agR2(cat * (1 - d / 100)); p.pac_desc = d; } }
     }
     return l;
   }
   function agPacHor(e) {
     const l = agPacLista(e); if (!l || !l.length) return '';
     return `<div class="ag-pac">${l.map(v => `<div class="ag-pac-i">${icon('diamond')}<div><b>Pacote ${esc(v.nome)}</b><small class="muted">${v.usadas} de ${v.sessoes} sessões usadas${v.validade ? ' · vale até ' + dBR(v.validade) : ''}</small></div>
-      ${v.usado_neste ? `<span class="chip chip-ok">${icon('check')} Sessão ${Number(v.sessao_n) || v.usadas}/${v.sessoes} usada neste horário</span>` : ['agendado', 'confirmado', 'chegou', 'finalizado'].includes(e.status) ? `<button class="btn btn-sm btn-primary" data-action="pacUsarHor" data-id="${esc(v.id)}" data-b="${esc(e.barber_id || '')}" data-ag="${esc(e.id)}">${icon('check')} Usar 1 sessão</button>` : ''}</div>`).join('')}
+      ${v.usado_neste ? `<span class="chip chip-ok">${icon('check')} Sessão ${Number(v.sessao_n) || v.usadas}/${v.sessoes} ${v.uso_id ? 'usada neste horário' : 'do pacote'}</span>` : ['agendado', 'confirmado', 'chegou', 'finalizado'].includes(e.status) ? `<button class="btn btn-sm btn-primary" data-action="pacUsarHor" data-id="${esc(v.id)}" data-b="${esc(e.barber_id || '')}" data-ag="${esc(e.id)}">${icon('check')} Usar 1 sessão</button>` : ''}</div>`).join('')}
       <p class="section-note">A sessão já foi paga no pacote: na comanda, o serviço dela fica a R$ 0 (pago no pacote) e a comissão do profissional sai do valor da sessão.</p></div>`;
   }
   // Vendas do app num horário: extras, produtos, cupom, crédito e cashback (para a recepção cobrar certo).
@@ -9034,10 +9160,10 @@ Content-Type: application/json</pre>
     const preco = agDono(), tira = x => agP('cm_remover') || !!x.novo, fin = agFin(e), espera = agP('cm_finalizar') && !fin, lanca = agP('cm_lancar');
     const bn = (barberById(e.barber_id) || {}).name || '', partes = agCmdPartes(c, t.total), din = partes.findIndex(x => x.forma === 'dinheiro');
     const troco = din >= 0 && Number(c.recebido) > 0 ? agR2(Number(c.recebido) - partes[din].valor) : null;
-    const pacN = id => { const v = pacs.find(x => x.id === id); if (!v) return ''; const n = Number(v.sessao_n) || v.usadas, r = v.sessoes - v.usadas;
+    const pacN = id => { const v = pacs.find(x => x.id === id); if (!v) return ''; const n = Number(v.sessao_n) || v.usadas, r = v.sessoes - Math.max(v.usadas, n);
       return `${esc(v.nome)}</small><small class="cmd-pac-n"><b>Sessão ${n}/${v.sessoes}</b> · ${r ? `restam ${r}` : 'última sessão do pacote'}`; };
     const it = (nome, sub, i, tp, x) => x.pacote ? `<li class="cmd-it cmd-pac"><div class="cmd-it-l"><b>${esc(nome)}</b><small class="muted">${sub} · ${icon('diamond')} pago no pacote ${pacN(x.pacote)}</small></div>
-      <span class="cmd-pac-v num">R$ 0,00</span><button type="button" class="link-btn" data-action="pacCmdTirar" data-id="${esc(x.pacote)}">Desfazer</button></li>`
+      <span class="cmd-pac-v num">R$ 0,00</span>${(pacs.find(v => v.id === x.pacote) || {}).uso_id ? `<button type="button" class="link-btn" data-action="pacCmdTirar" data-id="${esc(x.pacote)}">Desfazer</button>` : '<span class="cmd-sp"></span>'}</li>`
       : `<li class="cmd-it"><div class="cmd-it-l"><b>${esc(nome)}</b><small class="muted">${sub}</small></div>
       ${tp === 'pr' ? `<label class="ag-mini"><span>qtd</span><input class="input num" type="number" name="prq_${i}" min="${tira(x) ? 1 : x.qtd0 || 1}" max="99" value="${x.qtd}"></label>` : ''}
       <label class="ag-mini cmd-pr"><span class="sr-only">Preço</span><input class="input num" type="number" name="${tp}p_${i}" min="0" step="0.01" value="${x.preco}" ${preco ? '' : 'readonly'}></label>
@@ -9058,6 +9184,8 @@ Content-Type: application/json</pre>
         ${!c.sv.length && !c.pr.length ? '<li class="muted cmd-vazio">Nenhum item. Use + serviço ou + produto.</li>' : ''}
         ${Number(e.desconto) ? `<li class="cmd-ab"><span>Cupom ${esc(e.cupom || '')}</span><b class="num cx-neg">− ${money2(Number(e.desconto))}</b></li>` : ''}
         ${Number(e.credito_usado) ? `<li class="cmd-ab"><span>Crédito de cashback</span><b class="num cx-neg">− ${money2(Number(e.credito_usado))}</b></li>` : ''}</ul>
+      ${(() => { const d = Math.max(0, ...pacs.map(v => Number(pacR(v).desc_produtos) || 0)), br = [...new Set(pacs.map(v => pacR(v).brinde).filter(Boolean))];
+        return d || br.length ? `<div class="cmd-benef">${icon('gift')}<div><b>Benefícios do pacote</b>${d ? `<small>${nf0.format(d)}% de desconto nos produtos (já aplicado)</small>` : ''}${br.map(b => `<small>${esc(b)}</small>`).join('')}</div></div>` : ''; })()}
       ${pacs.filter(v => !v.usado_neste).map(v => { const s = c.sv.find(x => pacCobre(v, x));
         return `<div class="cmd-pacote">${icon('diamond')}<div><b>Pacote ${esc(v.nome)}</b><small class="muted">${v.usadas} de ${v.sessoes} sessões usadas${v.validade ? ' · vale até ' + dBR(v.validade) : ''}</small></div>
           ${s ? `<button type="button" class="btn btn-sm btn-primary" data-action="pacCmdUsar" data-id="${esc(v.id)}">${icon('check')} Usar sessão no ${esc(s.nome)}</button>` : '<small class="muted">Nenhum serviço da comanda é coberto por este pacote.</small>'}</div>`; }).join('')}
@@ -11356,8 +11484,9 @@ Content-Type: application/json</pre>
     pacTab(el) { ui.pac.tab = el.dataset.t; ui.pac.edit = null; render(); },
     pacFiltro(el) { ui.pac.filtro = el.dataset.f; render(); },
     pacModeloEditar(el) { ui.pac.edit = el.dataset.id || null; render(); },
-    pacNovaVenda() { ui.pac.venda = ui.pac.venda ? null : { res: [] }; render(); },
-    pacCliTrocar() { ui.pac.venda = { res: [] }; render(); },
+    pacNovaVenda() { ui.pac.venda = ui.pac.venda ? null : { res: [], trocas: [] }; render(); },
+    pacCliTrocar() { if (ui.pac.venda) { ui.pac.venda.cli = null; ui.pac.venda.res = []; } render(); },
+    pacAgendarAbrir(el) { ui.pac.agendar = ui.pac.agendar === el.dataset.id ? null : el.dataset.id; render(); },
     pacCliEscolher(el) { const V = ui.pac.venda; if (!V) return; V.cli = (V.res || [])[Number(el.dataset.i)]; V.res = []; render(); },
     pacUsarAbrir(el) { ui.pac.usar = ui.pac.usar === el.dataset.id ? null : el.dataset.id; render(); },
     pacHist(el) {
@@ -12008,22 +12137,46 @@ Content-Type: application/json</pre>
     },
     async pacModelo(f) {
       const E = f.elements, nome = E.nome.value.trim(), sessoes = parseInt(E.sessoes.value, 10), preco = Number(String(E.preco.value || 0).replace(',', '.')), val = parseInt(E.validade.value || '0', 10);
+      const nt = Number(E.r_nt.value) || 0, trocas = [];
+      for (let i = 0; i < nt; i++) { const de = E['r_tde_' + i].value, para = E['r_tpara_' + i].value, ac = Number(E['r_tac_' + i].value) || 0; if (de || para) { if (!de || !para || de === para) return setMsg(f, 'Na troca de serviço, escolha os dois serviços (diferentes).'); trocas.push({ de, para, acrescimo: Math.max(0, ac) }); } }
+      const regras = { agendar: E.r_agendar.checked, intervalo: Math.min(60, Math.max(1, parseInt(E.r_intervalo.value, 10) || 7)), dias: [...f.querySelectorAll('[name=r_dias]:checked')].map(x => Number(x.value)),
+        falta_conta: E.r_falta.checked, aviso_horas: Math.min(168, Math.max(0, parseInt(E.r_aviso.value, 10) || 0)), trocas, desc_produtos: Math.min(50, Math.max(0, Number(E.r_desc.value) || 0)),
+        brinde: E.r_brinde.value.trim(), texto: E.r_texto.value.trim(), msg_venda_on: E.r_mv_on.checked, msg_venda: E.r_mv.value.trim(), msg_sessao_on: E.r_ms_on.checked, msg_sessao: E.r_ms.value.trim(), msg_fim: E.r_mf.value.trim() };
       if (nome.length < 2) return setMsg(f, 'Dê um nome ao pacote.');
       if (!(sessoes >= 1 && sessoes <= 100)) return setMsg(f, 'Sessões: de 1 a 100.');
       if (!(preco >= 0)) return setMsg(f, 'Confira o preço.');
       if (!(val >= 0 && val <= 730)) return setMsg(f, 'Validade: de 0 a 730 dias.');
-      const row = { id: f.dataset.id || null, nome, sessoes, preco, validade_dias: val, servicos: [...f.querySelectorAll('[name=sv]:checked')].map(x => x.value), ativo: E.ativo ? E.ativo.checked : true };
+      const row = { id: f.dataset.id || null, nome, sessoes, preco, validade_dias: val, servicos: [...f.querySelectorAll('[name=sv]:checked')].map(x => x.value), ativo: E.ativo ? E.ativo.checked : true, regras };
+      if (regras.agendar && !row.servicos.length && !trocas.length) return setMsg(f, 'Para agendar as sessões, marque o serviço que o pacote cobre.');
       setMsg(f, 'Salvando…', true);
       try { await PAC().modeloSave(row); } catch (e) { return setMsg(f, agErro(e)); }
       ui.pac.edit = null; toast(row.id ? 'Pacote salvo.' : 'Pacote criado.'); pacCarregar();
     },
     async pacVender(f) {
-      const V = ui.pac.venda || {}, E = f.elements;
+      pacVLer(f); const V = ui.pac.venda || {}, E = f.elements, m = ui.pac.modelos.find(x => x.id === V.pid);
       if (!V.cli) return setMsg(f, 'Escolha o cliente.');
-      if (!E.pacote.value) return setMsg(f, 'Escolha o pacote.');
-      setMsg(f, 'Vendendo…', true);
-      try { await PAC().vender({ pacote_id: E.pacote.value, cliente_id: V.cli.id, barber_id: E.barber.value || null, forma: E.forma.value || null, obs: E.obs.value.trim() }); } catch (e) { return setMsg(f, agErro(e)); }
-      ui.pac.venda = null; ui.pac.filtro = 'ativo'; toast(E.forma.value ? 'Pacote vendido e lançado no caixa.' : 'Pacote vendido.'); pacCarregar();
+      if (!m) return setMsg(f, 'Escolha o pacote.');
+      const ag = V.agendar ?? !!pacR(m).agendar; let agenda = null;
+      if (ag) {
+        if (!V.ab) return setMsg(f, 'Escolha o profissional das sessões.');
+        if (!V.d1 || !V.hora || !(V.datas || []).length) return setMsg(f, 'Escolha o dia e o horário da 1ª sessão.');
+        if (V.datas.some(x => !/^\d{4}-\d{2}-\d{2}$/.test(x.d) || !/^\d{2}:\d{2}$/.test(x.h))) return setMsg(f, 'Confira o dia e o horário de cada sessão.');
+        const ord = V.datas.map(x => x.d + x.h); if (new Set(ord).size !== ord.length) return setMsg(f, 'Há duas sessões no mesmo dia e horário.');
+        agenda = { barber_id: V.ab, sessoes: V.datas.map(x => { const [hh, mm] = x.h.split(':').map(Number); return agAt(x.d, hh * 60 + mm); }) };
+      }
+      setMsg(f, ag ? 'Vendendo e agendando…' : 'Vendendo…', true);
+      let r; try { r = await PAC().vender({ pacote_id: m.id, cliente_id: V.cli.id, barber_id: E.barber.value || null, forma: E.forma.value || null, obs: E.obs.value.trim(), trocas: V.trocas || [], agenda }); } catch (e) { return setMsg(f, agErro(e)); }
+      ui.pac.venda = null; ui.pac.filtro = 'ativo'; if (ui.ag) ui.ag.diaCarregado = null;
+      toast(`Pacote vendido${E.forma.value ? ' e lançado no caixa' : ''}${r && r.agendadas ? ` · ${r.agendadas} sessões na agenda` : ''}.`); pacCarregar();
+    },
+    async pacAgendar(f) {
+      const E = f.elements, id = f.dataset.id;
+      if (!E.b.value) return setMsg(f, 'Escolha o profissional.');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(E.d.value) || !/^\d{2}:\d{2}$/.test(E.h.value)) return setMsg(f, 'Escolha o dia e o horário.');
+      const [hh, mm] = E.h.value.split(':').map(Number);
+      setMsg(f, 'Agendando…', true);
+      try { await PAC().agendar(id, E.b.value, agAt(E.d.value, hh * 60 + mm)); } catch (e) { return setMsg(f, agErro(e)); }
+      ui.pac.agendar = null; if (ui.ag) ui.ag.diaCarregado = null; toast('Sessão agendada.'); pacCarregar();
     },
     async pacUsar(f) {
       const id = f.dataset.id, bid = f.elements.barber.value;
@@ -12458,7 +12611,7 @@ Content-Type: application/json</pre>
         catch (err) { return setMsg(f, agErro(err)); }
       }
       setMsg(f, fin ? 'Fechando…' : 'Salvando…', true);
-      AG().agSave(row).then(() => { toast(fin ? `Comanda fechada: ${money2(t.total)} · ${agPagTxt(row.pagamento, t.total)}.` : 'Comanda enviada. A recepção finaliza no pagamento.'); a.cmd = null; a.edit = null; a.gorjDia = null; agCarregar('dia'); cxAlertasCarregar(true); render(); })
+      AG().agSave(row).then(async () => { if (!Cloud.enabled && fin && e.pacote_venda_id) { try { await PAC().usar(e.pacote_venda_id, e.barber_id, e.id); } catch (x) { /* já contada */ } } toast(fin ? `Comanda fechada: ${money2(t.total)} · ${agPagTxt(row.pagamento, t.total)}.` : 'Comanda enviada. A recepção finaliza no pagamento.'); a.cmd = null; a.edit = null; a.gorjDia = null; agCarregar('dia'); cxAlertasCarregar(true); render(); })
         .catch(err => { if (/perm_desconto/.test(String(err && err.message)) && Cloud.enabled) { c.pin = true; c.msg = agErro(err); render(); document.querySelector('.ag-cmd [name="pin"]')?.focus(); return; } setMsg(f, agErro(err)); });
     },
     async agSalvar(f) {
@@ -12928,6 +13081,7 @@ Content-Type: application/json</pre>
   };
 
   const CHANGES = {
+    pacV(el) { pacVLer(el.form); render(); },
     wPrio(el) { // a prioridade preenche os pesos (somando 100)
       const f = el.form, pr = {}; INDICATORS.forEach(i => { pr[i.key] = Number(f.elements['p-' + i.key].value) || 0; });
       const w = wFromPrio(pr); INDICATORS.forEach(i => { f.elements[i.key].value = w[i.key]; }); wRefresh(f);
