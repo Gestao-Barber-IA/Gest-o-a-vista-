@@ -2,6 +2,13 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-08-cadastros', date: '2026-12-08', title: 'Nova aba Cadastros', items: [
+    ['novo', 'Cadastros no menu principal, com Clientes, Profissionais, Serviços, Produtos e Pacotes num lugar só.'],
+    ['novo', 'Clientes: lista com busca por nome ou final do telefone, número de visitas e última visita, cadastro de cliente novo e edição de e-mail, aniversário e observações. O link do agendamento online fica no topo para copiar ou mandar no WhatsApp.'],
+    ['novo', 'Pacotes de sessões: crie pacotes (ex.: 4 cortes por R$ 160, válido por 90 dias), venda para o cliente com o valor entrando no caixa e desconte uma sessão a cada visita, com histórico e desfazer.'],
+    ['novo', 'Na agenda, o horário de um cliente com pacote mostra quantas sessões restam e o botão Usar 1 sessão.'],
+    ['melhoria', 'Produtos mostra o estoque de cada item (OK, Acabando, Zerado). Adicionar profissional agora fica em Cadastros › Profissionais.'],
+  ] },
   { id: '2026-12-08-equipe-gestao', date: '2026-12-08', title: 'Equipe: cadastro completo, vales, Pix, férias e saída', items: [
     ['novo', 'Aviso de cadastro incompleto na Equipe: mostra o que falta (celular, e-mail, CPF, endereço) e o botão Completar cadastro abre direto no passo certo.'],
     ['novo', 'Chave Pix e banco no cadastro do profissional. Em Comissões, o botão Copiar Pix deixa o pagamento pronto.'],

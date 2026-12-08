@@ -328,6 +328,23 @@
     lancar: async p => RPC('vale_lancar', { p }),
     excluir: async id => RPC('vale_excluir', { p_id: id }),
   };
+  // Cadastros: clientes (lista paginada com só o final do telefone) e pacotes de sessões.
+  Cloud.cad = {
+    clientes: async (q, off) => (await RPC('cad_clientes', { p_q: q || '', p_off: off || 0 })) || { total: 0, itens: [] },
+    clienteSalvar: async p => RPC('cad_cliente_salvar', { p }),
+  };
+  Cloud.pac = {
+    modelos: async () => RES(await c.from('ag_pacotes').select('*').eq('company_id', Cloud.companyId).order('nome')) || [],
+    modeloSave: async row => { const r = { company_id: Cloud.companyId, nome: row.nome, servicos: row.servicos || [], sessoes: row.sessoes, preco: row.preco, validade_dias: row.validade_dias, ativo: row.ativo !== false };
+      const q = row.id ? c.from('ag_pacotes').update(r).eq('id', row.id) : c.from('ag_pacotes').insert(r); const { error } = await q; if (error) throw error; },
+    vendas: async () => RES(await c.from('ag_pacote_vendas').select('*').eq('company_id', Cloud.companyId).order('vendido_em', { ascending: false }).limit(500)) || [],
+    usos: async vid => RES(await c.from('ag_pacote_usos').select('*').eq('venda_id', vid).order('em', { ascending: false })) || [],
+    vender: async p => RPC('pac_vender', { p }),
+    usar: async (v, b, ag) => RPC('pac_usar', { p_venda: v, p_barber: b || null, p_ag: ag || null }),
+    desfazer: async id => RPC('pac_desfazer', { p_uso: id }),
+    cancelar: async id => RPC('pac_cancelar', { p_venda: id }),
+    cliente: async (cl, ag) => (await RPC('pac_cliente', { p_cliente: cl, p_ag: ag || null })) || [],
+  };
   Cloud.eq = { futuros: async (bid, ini, fim) => (await RPC('eq_futuros', { p_barber: bid, p_ini: ini, p_fim: fim })) || { n: 0, itens: [] } };
   // Comissão pelas comandas: comandas finalizadas do período (dono e nível Gestor: todas; profissional: só as dele).
   Cloud.cm = { comandas: async (ini, fim, bid) => (await RPC('cm_comandas', { p_ini: ini, p_fim: fim, p_barber: bid || null })) || {} };

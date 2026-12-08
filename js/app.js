@@ -465,7 +465,7 @@
     const cut = f.findIndex(e => e.key === seen);
     return `<div class="notif-panel" role="dialog" aria-label="Notificações">
       <div class="notif-head"><b>Notificações</b><button class="icon-btn" data-action="notifOpen" aria-label="Fechar">${icon('x')}</button></div>
-      ${pending ? `<a class="notif-item notif-app" href="#barbeiros">${icon('users')}<span><b>${pending} aprovação${pending > 1 ? 'ões' : ''} pendente${pending > 1 ? 's' : ''}</b><small>Toque para aprovar em Adicionar profissional</small></span></a>` : ''}
+      ${pending ? `<a class="notif-item notif-app" href="#barbeiros">${icon('users')}<span><b>${pending} aprovação${pending > 1 ? 'ões' : ''} pendente${pending > 1 ? 's' : ''}</b><small>Toque para aprovar em Cadastros › Profissionais</small></span></a>` : ''}
       ${(() => { const ab = abAviso(); return ab ? `<p class="notif-sub">${icon('wallet')} Créditos da AppBarber</p><ul class="notif-list"><li class="notif-item new notif-pen"><a class="notif-penbtn" href="#creditos">${icon('alert')}<span><span><b>${ab.nivel === 'zero' ? 'Os créditos acabaram' : 'Créditos acabando'}</b></span><small>${ab.nivel === 'zero' ? 'A sincronização e o lembrete dos clientes pararam. Recarregue na AppBarber e registre a recarga.' : `Saldo estimado: ${nf0.format(ab.saldo)}${ab.restam !== null ? ` · dura cerca de ${nf0.format(Math.floor(ab.restam))} dias` : ''}`} · toque para abrir</small></span></a></li></ul>` : ''; })()}
       ${relUnseen(user) ? `<p class="notif-sub">${icon('chart')} Relatório da Fiscalização</p><ul class="notif-list"><li class="notif-item new notif-pen"><button class="notif-penbtn" data-action="relOpen">${icon('chart')}<span><span><b>Relatório de ${esc(monthRange(relPrevYm()).label)} pronto</b></span><small>Resumo do mês, quem precisa de atenção e sugestões de atitudes · toque para abrir</small></span></button></li></ul>` : ''}
       ${(() => { const pu = penUnseen(user); if (!pu) return ''; const l = penList().slice().sort((a, b) => String(b.created_at || b.day).localeCompare(String(a.created_at || a.day))).slice(0, pu); return `<p class="notif-sub">${icon('alert')} Penalidades novas</p><ul class="notif-list">${l.map(x => `<li class="notif-item new notif-pen"><button class="notif-penbtn" data-action="penOpen">${avatar(barberById(x.barber_id) || { name: '?' }, 36)}<span><span><b>${esc((barberById(x.barber_id) || { name: 'Profissional' }).name)}</b> levou penalidade (${esc((DISC_KIND[x.kind] || ['falta'])[0].toLowerCase())})</span><small>${dayLabel(String(x.day).slice(0, 10))} · toque para ver em Fiscalização</small></span></button></li>`).join('')}</ul>`; })()}
@@ -768,6 +768,7 @@
       { r: 'inicio', t: 'Início', i: 'grid' },
       { r: 'agenda', t: 'Agenda', i: 'clock' },
       { r: 'caixa', t: 'Fluxo de caixa', i: 'wallet', cx: 1 },
+      { r: 'cadastros', t: 'Cadastros', i: 'clipboard', cx: 1 },
       { r: 'parametros', t: 'Parâmetros', i: 'lock', g: 1 },
       { r: 'performance', t: 'Minha performance', i: 'chart' },
       { r: 'lancamentos', t: 'Lançamentos', i: 'wallet', g: 1, a: 1 },
@@ -796,7 +797,6 @@
       { r: 'resultado-ia', t: 'Resultado da Sofia', i: 'chart', g: 1 },
       { r: 'trafego', t: 'Tráfego Google Ads', i: 'target', g: 1 },
       { r: 'fiscalizacao', t: 'Fiscalização', i: 'alert', g: 1, a: 1 },
-      { r: 'barbeiros', t: 'Adicionar profissional', i: 'users', g: 1 },
       { r: 'configuracoes', t: 'Configurações', i: 'gear' },
       { r: 'assinatura', t: 'Assinatura', i: 'card', cloud: 1 },
       { r: 'admin', t: 'Painel do SaaS', i: 'gauge', admin: 1 },
@@ -1482,8 +1482,16 @@
       'Campos com cadeado vêm da integração com o seu sistema de agenda. Se precisar corrigir um deles, toque no cadeado para destravar.',
       'O ranking, o pódio e a Tela da loja se atualizam na hora, em todos os aparelhos.',
     ], tips: ['Lance pelo menos uma vez por semana: o ranking ao vivo é o que motiva a equipe.', 'Ticket médio é calculado sozinho (faturamento ÷ clientes).', 'Com a integração ligada (plano pago), os números chegam sozinhos.'] },
-    barbeiros: { t: 'Adicionar profissional', ic: 'users', gestor: 1, steps: [
-      'Toque em Adicionar profissional. O cadastro é feito em passos, um por tela.',
+    cadastros: { t: 'Cadastros', ic: 'clipboard', steps: [
+      'Abra Cadastros no menu principal. Lá ficam Clientes, Profissionais, Serviços, Produtos e Pacotes.',
+      'Clientes: busque por nome ou pelo final do telefone, cadastre um cliente novo e toque no nome para editar e-mail, aniversário e observações. O link do agendamento online fica no topo, com Copiar e WhatsApp.',
+      'Serviços e Produtos: as mesmas listas da Agenda › Configurar (preço, duração, No app, Ativo). Em Produtos você vê o estoque e abre as entradas e a contagem.',
+      'Pacotes › Pacotes à venda: crie o pacote (ex.: 4 cortes por R$ 160, vale 90 dias) e, se quiser, marque os serviços que ele cobre.',
+      'Pacotes › Vendidos: toque em Vender pacote, escolha o cliente, o pacote e a forma de pagamento (o valor entra no caixa do dia).',
+      'A cada visita, toque em Usar sessão (ou, na agenda, abra o horário do cliente e toque em Usar 1 sessão). O histórico mostra cada sessão e permite desfazer.',
+    ], tips: ['Na comanda, deixe o serviço do pacote sem cobrar (desconto do valor dele): o cliente já pagou na venda do pacote.', 'Profissionais, Serviços e Produtos são do dono; Clientes e Pacotes também ficam com a recepção.'] },
+    barbeiros: { t: 'Profissionais', ic: 'users', gestor: 1, steps: [
+      'Abra Cadastros › Profissionais e toque em Adicionar profissional. O cadastro é feito em passos, um por tela.',
       'Dados: nome completo, celular e e-mail (obrigatórios), apelido, aniversário e foto. Ligue Tornar gestor, Tornar líder ou Recepcionista, se for o caso.',
       'Documentos: CPF (obrigatório e válido), CNPJ se tiver, e o CEP: o endereço aparece sozinho, falta só o número. A foto do documento (frente e verso) ou o PDF é opcional e fica numa área protegida.',
       'Serviços: no Automático ele faz todos; no Manual, toque nos que ele faz. Aqui também vai a comissão dele, se for diferente da casa.',
@@ -4338,7 +4346,7 @@ ${rows.length ? '' : emptyBarbers()}
       </li>`;
     }).join('');
 
-    return `${pendingHtml}
+    return `${cadVolta()}${pendingHtml}
       <section class="section card nb-cta">
         <div><h2 class="section-title">Adicionar profissional ${tip('access_lv')}</h2>
         <p class="section-note">Passo a passo: dados, serviços, horários de trabalho e acesso ao app.${billing() && billing().max_barbers ? ` Seu plano: <b class="num">${activeBarbers()} de ${billing().max_barbers}</b> ativos.` : ''}</p></div>
@@ -5822,10 +5830,10 @@ Content-Type: application/json</pre>
   function donoProfCard(user) {
     const livres = state.barbers.filter(b => b.active !== false && (b.id === user.barberId || !(state.users || []).some(u => u.id !== user.id && u.barberId === b.id)));
     return `<section class="section card"><h2 class="section-title">${icon('scissors')} Também atendo como profissional</h2>
-      <p class="section-note">Se você é dono e também atende clientes, ligue esta conta ao seu cadastro de profissional. Você continua com tudo de dono e passa a ter a sua coluna na agenda, os seus números no ranking, a sua comissão e o seu herói no game, sem criar outra conta. ${livres.length ? '' : 'Primeiro cadastre você mesmo em <a href="#barbeiros">Adicionar profissional</a> (sem mandar convite).'}</p>
+      <p class="section-note">Se você é dono e também atende clientes, ligue esta conta ao seu cadastro de profissional. Você continua com tudo de dono e passa a ter a sua coluna na agenda, os seus números no ranking, a sua comissão e o seu herói no game, sem criar outra conta. ${livres.length ? '' : 'Primeiro cadastre você mesmo em <a href="#barbeiros">Cadastros › Profissionais</a> (sem mandar convite).'}</p>
       <form class="form" data-form="donoProf" novalidate>
         <label class="field"><span>Meu cadastro de profissional</span><select class="input" name="barber"><option value="">Não atendo (só gestão)</option>${livres.map(b => `<option value="${esc(b.id)}" ${b.id === user.barberId ? 'selected' : ''}>${esc(b.name)}${b.role ? ' · ' + esc(b.role) : ''}</option>`).join('')}</select>
-          <small class="muted">Não achou seu nome? Cadastre você em <a href="#barbeiros">Adicionar profissional</a> e volte aqui (não precisa mandar convite).</small></label>
+          <small class="muted">Não achou seu nome? Cadastre você em <a href="#barbeiros">Cadastros › Profissionais</a> e volte aqui (não precisa mandar convite).</small></label>
         <p class="form-msg" data-msg></p>
         <div><button class="btn btn-primary" type="submit">${icon('check')} Salvar</button></div>
       </form></section>`;
@@ -7841,7 +7849,7 @@ Content-Type: application/json</pre>
             ${list.length ? `<div class="cd-list">${list.map(b => `<div class="cd-item"><img class="cd-thumb" data-card="${ym}|${b.id}|aniver" alt="Card de aniversário de ${esc(b.name)}" width="270" height="480">
               <div class="cd-info"><b>${esc(b.name)}</b><span class="num">${Number(bs[b.id].slice(8))} de ${esc(MONTH_NAMES[Number(mm) - 1])}</span>
               <button class="btn btn-sm btn-primary" data-action="cardDl" data-k="${ym}|${b.id}|aniver">${icon('download')} Baixar card de aniversário</button></div></div>`).join('')}</div>`
-              : `<p class="section-note">Nenhum aniversariante neste mês${Object.keys(bs).length ? '' : '. Cadastre a data de nascimento de cada profissional em <a href="#barbeiros">Adicionar profissional</a>'}.</p>`}
+              : `<p class="section-note">Nenhum aniversariante neste mês${Object.keys(bs).length ? '' : '. Cadastre a data de nascimento de cada profissional em <a href="#barbeiros">Cadastros › Profissionais</a>'}.</p>`}
           </section>`; })()}
         ${repBoard(ym)}
         ${(() => { const rows = monthR(ym).rows.filter(r => Object.keys(r.sums.n).length); return rows.length ? `<section class="section card">
@@ -7958,6 +7966,11 @@ Content-Type: application/json</pre>
     if (/pin_bloqueado/.test(m)) return 'Muitas tentativas com a senha errada. Tente de novo em 15 minutos.';
     if (/forma_pagamento/.test(m)) return 'Escolha a forma de pagamento.';
     if (/fone_invalido/.test(m)) return 'Confira o WhatsApp com DDD (10 ou 11 números).';
+    if (/pacote_vencido/.test(m)) return 'Esse pacote já venceu.';
+    if (/pacote_esgotado/.test(m)) return 'Esse pacote não tem mais sessões.';
+    if (/pacote_ja_usado/.test(m)) return 'Já foi usada uma sessão deste pacote neste horário.';
+    if (/pacote_invalido/.test(m)) return 'Pacote não encontrado ou fora de venda.';
+    if (/cliente_invalido/.test(m)) return 'Escolha o cliente.';
     if (/perm_recepcao/.test(m)) return 'A recepção está trabalhando agora: salve a comanda e a recepção finaliza. Você só finaliza a sua quando a recepção está de folga, no almoço ou fora do horário da casa.';
     if (/caixa_nao_aberto|caixa_fechado/.test(m)) return 'O caixa não está aberto. Abra em Fluxo de caixa.';
     return Cloud.message ? Cloud.message(err) : m;
@@ -8266,6 +8279,7 @@ Content-Type: application/json</pre>
         ${!lock && (agP('remarcar') || agP('cl_obs') || agDono()) ? `<button type="button" class="btn btn-sm" data-action="agEditar">${icon('edit')} ${agP('remarcar') ? 'Editar ou remarcar' : 'Editar'}</button>` : ''}
         ${aberto && agP('falta') ? `<button type="button" class="btn btn-sm" data-action="agStatus" data-s="faltou">Faltou</button>` : ''}
         ${!lock && agP('cancelar') ? `<button type="button" class="btn btn-sm ${ui.confirm === 'agc' ? 'btn-danger' : ''}" data-action="agStatus" data-s="${e.status === 'cancelado' ? 'agendado' : 'cancelado'}">${e.status === 'cancelado' ? 'Reativar' : ui.confirm === 'agc' ? 'Confirmar cancelamento' : 'Cancelar horário'}</button>` : ''}</div>
+      ${agPacHor(e)}
       ${e.status !== 'finalizado' ? agVendasDoHorario(e) : ''}
       ${e.cli ? agFicha(e.cli) : ''}</section>`;
   }
@@ -8300,26 +8314,9 @@ Content-Type: application/json</pre>
     const a = ui.ag, h = iso(new Date()), f = fromIso(h); f.setDate(f.getDate() + 14);
     AG().bloqueios(agAt(h, 0), agAt(iso(f), 0)).then(l => { a.bloqLista = l || []; render(); }).catch(() => { a.bloqLista = []; render(); });
   }
-  function agConfig() {
-    const a = ui.ag, c = a.cfg || {}, link = c.slug ? `${siteBase()}/agendar/${c.slug}` : `${siteBase()}/agendar.html#e=${encodeURIComponent(Cloud.enabled ? Cloud.companyId || '' : 'demo')}`;
-    const servs = a.servicos, oc = GB.ocupCfgOf(state);
-    const web = `<section class="section card"><h2 class="section-title">${icon('phone')} Web app do cliente</h2>
-      <p class="section-note">O cliente abre o link, faz um cadastro rápido (nome, sobrenome e WhatsApp, com um código de 4 números enviado pelo WhatsApp da barbearia) e marca sozinho: serviço, profissional (ou sem preferência), dia e horário. Depois ele completa o cadastro e vê ou cancela os horários dele.</p>
-      <p class="section-note">${icon('alert')} O código e a confirmação saem pelo número do servidor do WhatsApp dos clientes: ele precisa estar ligado.</p>
-      ${agExterna() ? `<p class="section-note">${icon('alert')} Com a AppBarber conectada, o web app abre em <b>modo de teste</b> (o cliente vê o aviso). Use para testar antes de divulgar o link.</p>` : ''}
-      ${Cloud.enabled ? `<div class="ag-link"><input class="input" id="ag-url" readonly value="${esc(link)}"><button class="btn btn-sm" type="button" data-action="agCopiar">${icon('copy')} Copiar link</button><a class="btn btn-sm" href="${esc(link)}" target="_blank" rel="noopener">${icon('share')} Abrir</a></div>` : '<p class="section-note">O link do web app aparece quando a conta estiver na nuvem.</p>'}
-      <form class="form" data-form="agCfgSalvar" novalidate>
-        <label class="field"><span>Seu link (personalize)</span><div class="ag-slug"><small>${esc(siteBase().replace(/^https?:\/\//, ''))}/agendar/</small><input class="input" name="slug" maxlength="40" value="${esc(c.slug || '')}" placeholder="${esc(agSlugDe(state.company.name) || 'suaempresa')}" autocomplete="off" autocapitalize="none" spellcheck="false"></div><small class="muted">Só letras minúsculas, números e hífen (3 a 40). Esse é o link que você manda para os clientes. Se mudar, o link antigo para de funcionar.</small></label>
-        <label class="check"><input type="checkbox" name="ativo" ${c.ativo ? 'checked' : ''}><span><b>Agendamento online ligado</b><small>Desligado, o link mostra que o agendamento online está fechado.</small></span></label>
-        <div class="grid-2"><label class="field"><span>Horários de quantos em quantos minutos</span><input class="input num" type="number" name="passo" min="5" max="60" step="5" value="${c.passo || 20}"></label>
-          <label class="field"><span>Antecedência mínima (min)</span><input class="input num" type="number" name="antecedencia" min="0" max="1440" step="5" value="${c.antecedencia ?? 60}"></label></div>
-        <div class="grid-2"><label class="field"><span>Agenda aberta até quantos dias à frente</span><input class="input num" type="number" name="dias_max" min="1" max="120" value="${c.dias_max || 30}"></label>
-          <label class="field"><span>Cliente cancela pelo app até (horas antes)</span><input class="input num" type="number" name="cancelar_horas" min="0" max="72" value="${c.cancelar_horas ?? 2}"></label></div>
-        <label class="field"><span>Não oferecer horário que deixe buraco menor que (min)</span><input class="input num" type="number" name="buraco_min" min="0" max="120" step="5" value="${c.buraco_min ?? 40}"><small class="muted">0 = oferecer todos os horários livres.</small></label>
-        <label class="field"><span>Recado no topo do web app (opcional)</span><input class="input" name="aviso" maxlength="200" value="${esc(c.aviso || '')}" placeholder="Ex.: Aos sábados, chegue 10 minutos antes."></label>
-        <p class="form-msg" data-msg></p><div><button class="btn btn-primary" type="submit">${icon('check')} Salvar</button></div>
-      </form></section>`;
-    const sv = `<section class="section card"><h2 class="section-title">${icon('scissors')} Serviços</h2>
+  function agServSec() {
+    const servs = ui.ag.servicos || [];
+    return `<section class="section card"><h2 class="section-title">${icon('scissors')} Serviços</h2>
       <p class="section-note">A duração define o tamanho do horário na agenda. "No app" = aparece para o cliente marcar sozinho.</p>
       ${servs.length ? `<div class="ag-svlist">${servs.map(s => `<form class="ag-sv" data-form="agServSalvar" data-id="${esc(s.id)}" novalidate>
         <input class="input" name="nome" maxlength="60" value="${esc(s.nome)}" aria-label="Nome do serviço">
@@ -8341,6 +8338,27 @@ Content-Type: application/json</pre>
         <input type="hidden" name="ativo" value="on"><input type="hidden" name="icone" value=""><input type="hidden" name="descricao" value="">
         <button class="btn btn-sm btn-primary" type="submit">${icon('plus')} Adicionar</button>
       </form><p class="form-msg" data-msg id="ag-sv-msg"></p></section>`;
+  }
+  function agConfig() {
+    const a = ui.ag, c = a.cfg || {}, link = c.slug ? `${siteBase()}/agendar/${c.slug}` : `${siteBase()}/agendar.html#e=${encodeURIComponent(Cloud.enabled ? Cloud.companyId || '' : 'demo')}`;
+    const servs = a.servicos, oc = GB.ocupCfgOf(state);
+    const web = `<section class="section card"><h2 class="section-title">${icon('phone')} Web app do cliente</h2>
+      <p class="section-note">O cliente abre o link, faz um cadastro rápido (nome, sobrenome e WhatsApp, com um código de 4 números enviado pelo WhatsApp da barbearia) e marca sozinho: serviço, profissional (ou sem preferência), dia e horário. Depois ele completa o cadastro e vê ou cancela os horários dele.</p>
+      <p class="section-note">${icon('alert')} O código e a confirmação saem pelo número do servidor do WhatsApp dos clientes: ele precisa estar ligado.</p>
+      ${agExterna() ? `<p class="section-note">${icon('alert')} Com a AppBarber conectada, o web app abre em <b>modo de teste</b> (o cliente vê o aviso). Use para testar antes de divulgar o link.</p>` : ''}
+      ${Cloud.enabled ? `<div class="ag-link"><input class="input" id="ag-url" readonly value="${esc(link)}"><button class="btn btn-sm" type="button" data-action="agCopiar">${icon('copy')} Copiar link</button><a class="btn btn-sm" href="${esc(link)}" target="_blank" rel="noopener">${icon('share')} Abrir</a></div>` : '<p class="section-note">O link do web app aparece quando a conta estiver na nuvem.</p>'}
+      <form class="form" data-form="agCfgSalvar" novalidate>
+        <label class="field"><span>Seu link (personalize)</span><div class="ag-slug"><small>${esc(siteBase().replace(/^https?:\/\//, ''))}/agendar/</small><input class="input" name="slug" maxlength="40" value="${esc(c.slug || '')}" placeholder="${esc(agSlugDe(state.company.name) || 'suaempresa')}" autocomplete="off" autocapitalize="none" spellcheck="false"></div><small class="muted">Só letras minúsculas, números e hífen (3 a 40). Esse é o link que você manda para os clientes. Se mudar, o link antigo para de funcionar.</small></label>
+        <label class="check"><input type="checkbox" name="ativo" ${c.ativo ? 'checked' : ''}><span><b>Agendamento online ligado</b><small>Desligado, o link mostra que o agendamento online está fechado.</small></span></label>
+        <div class="grid-2"><label class="field"><span>Horários de quantos em quantos minutos</span><input class="input num" type="number" name="passo" min="5" max="60" step="5" value="${c.passo || 20}"></label>
+          <label class="field"><span>Antecedência mínima (min)</span><input class="input num" type="number" name="antecedencia" min="0" max="1440" step="5" value="${c.antecedencia ?? 60}"></label></div>
+        <div class="grid-2"><label class="field"><span>Agenda aberta até quantos dias à frente</span><input class="input num" type="number" name="dias_max" min="1" max="120" value="${c.dias_max || 30}"></label>
+          <label class="field"><span>Cliente cancela pelo app até (horas antes)</span><input class="input num" type="number" name="cancelar_horas" min="0" max="72" value="${c.cancelar_horas ?? 2}"></label></div>
+        <label class="field"><span>Não oferecer horário que deixe buraco menor que (min)</span><input class="input num" type="number" name="buraco_min" min="0" max="120" step="5" value="${c.buraco_min ?? 40}"><small class="muted">0 = oferecer todos os horários livres.</small></label>
+        <label class="field"><span>Recado no topo do web app (opcional)</span><input class="input" name="aviso" maxlength="200" value="${esc(c.aviso || '')}" placeholder="Ex.: Aos sábados, chegue 10 minutos antes."></label>
+        <p class="form-msg" data-msg></p><div><button class="btn btn-primary" type="submit">${icon('check')} Salvar</button></div>
+      </form></section>`;
+    const sv = agServSec();
     const by = new Map((a.profs || []).map(p => [p.barber_id, p]));
     const pr = `<section class="section card"><h2 class="section-title">${icon('users')} Profissionais e horários</h2>
       <p class="section-note">Escreva as faixas de cada dia, como <b>09:00-12:00, 13:00-20:00</b>. Em branco = folga. Sem horário salvo, vale o horário da empresa (${esc(oc.open)} às ${esc(oc.close)}).</p>
@@ -8364,7 +8382,7 @@ Content-Type: application/json</pre>
   const CX_SAIDA = [['fornecedor', 'Fornecedor / compra de produtos'], ['aluguel', 'Aluguel'], ['contas', 'Contas (luz, água, internet)'], ['salarios', 'Salários e comissões'], ['vale', 'Vale de profissional'],
     ['limpeza', 'Limpeza e manutenção'], ['marketing', 'Marketing'], ['impostos', 'Impostos e taxas'], ['outras', 'Outras despesas']];
   const CX_ENTRADA = [['venda_avulsa', 'Venda avulsa (fora da agenda)'], ['outras_entradas', 'Outras entradas']];
-  const CX_CAT = Object.fromEntries([...CX_SAIDA, ...CX_ENTRADA, ['sangria', 'Sangria (retirada da gaveta)'], ['suprimento', 'Suprimento (reforço de troco)']]);
+  const CX_CAT = Object.fromEntries([...CX_SAIDA, ...CX_ENTRADA, ['sangria', 'Sangria (retirada da gaveta)'], ['suprimento', 'Suprimento (reforço de troco)'], ['pacote', 'Venda de pacote']]);
   const EST_TIPO = { entrada: 'Entrada (compra)', venda: 'Venda na comanda', estorno: 'Comanda reaberta', uso: 'Uso interno', perda: 'Perda / vencido', ajuste: 'Ajuste da contagem' };
   const cxDiaSP = (d = new Date()) => iso(d);
   const cxNum = v => Math.round((Number(v) || 0) * 1000) / 1000;
@@ -8696,18 +8714,10 @@ Content-Type: application/json</pre>
     } catch (e) { say(String((e && e.message) || e)); }
   }
   // ---------- Vendas no agendamento (funil do web app) ----------
-  function agVendas() {
-    const a = ui.ag, c = a.cfg || {}, servs = a.servicos.filter(s => s.ativo !== false), prods = a.prods || [], cups = a.cups || [], cb = c.cashback || {}, ofs = Array.isArray(c.ofertas) ? c.ofertas : [];
-    const nomeS = id => (a.servicos.find(s => s.id === id) || {}).nome || '';
-    const optS = (sel, vazio) => `${vazio ? `<option value="">${vazio}</option>` : ''}${servs.map(s => `<option value="${esc(s.id)}" ${s.id === sel ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}`;
+  function agProdLista() {
+    const prods = ui.ag.prods || [];
     const img = u => u ? `<img class="ag-pfoto" src="${esc(u)}" alt="">` : `<span class="ag-pfoto">${icon('gift')}</span>`;
-    const rec = servs.length ? servs.map(s => { const rs = new Set(s.recomenda || []), rp = new Set(s.recomenda_produtos || []), n = rs.size + rp.size;
-      return `<details class="ag-pr"><summary><b>${esc(s.nome)}</b> <small class="muted">${n ? n + ' recomendado' + (n === 1 ? '' : 's') : 'automático'}</small></summary>
-        <form class="form" data-form="agRecSalvar" data-id="${esc(s.id)}" novalidate>
-          <fieldset class="field"><legend>Serviços extras</legend><div class="ag-servs">${servs.filter(x => x.id !== s.id).map(x => `<label class="check ag-serv"><input type="checkbox" name="rs" value="${esc(x.id)}" ${rs.has(x.id) ? 'checked' : ''}><span>${esc(x.nome)}${x.extra_sem_tempo ? ' <small class="muted">(sem tempo extra)</small>' : ''}</span></label>`).join('')}</div></fieldset>
-          ${prods.length ? `<fieldset class="field"><legend>Produtos</legend><div class="ag-servs">${prods.filter(p => p.ativo !== false).map(p => `<label class="check ag-serv"><input type="checkbox" name="rp" value="${esc(p.id)}" ${rp.has(p.id) ? 'checked' : ''}><span>${esc(p.nome)}</span></label>`).join('')}</div></fieldset>` : ''}
-          <p class="form-msg" data-msg></p><div><button class="btn btn-sm btn-primary" type="submit">${icon('check')} Salvar</button></div></form></details>`; }).join('') : '<p class="muted">Cadastre os serviços primeiro.</p>';
-    const prodL = `${prods.length ? `<div class="ag-svlist">${prods.map(p => `<form class="ag-sv ag-prod" data-form="agProdSalvar" data-id="${esc(p.id)}" novalidate>
+    return `${prods.length ? `<div class="ag-svlist">${prods.map(p => `<form class="ag-sv ag-prod" data-form="agProdSalvar" data-id="${esc(p.id)}" novalidate>
         <label class="ag-pf" title="Trocar foto">${img(p.foto)}<input type="file" accept="image/*" hidden data-ag-pfoto="${esc(p.id)}"></label>
         <input class="input" name="nome" maxlength="60" value="${esc(p.nome)}" aria-label="Nome do produto">
         <input class="input ag-desc" name="descricao" maxlength="80" value="${esc(p.descricao || '')}" placeholder="Descrição curta" aria-label="Descrição">
@@ -8722,6 +8732,19 @@ Content-Type: application/json</pre>
         <label class="ag-mini"><span>R$</span><input class="input num" type="number" name="preco" min="0" step="0.01" value="0"></label>
         <input type="hidden" name="online" value="on"><input type="hidden" name="ativo" value="on">
         <button class="btn btn-sm btn-primary" type="submit">${icon('plus')} Adicionar</button></form><p class="form-msg" id="ag-prod-msg"></p>`;
+  }
+  function agVendas() {
+    const a = ui.ag, c = a.cfg || {}, servs = a.servicos.filter(s => s.ativo !== false), prods = a.prods || [], cups = a.cups || [], cb = c.cashback || {}, ofs = Array.isArray(c.ofertas) ? c.ofertas : [];
+    const nomeS = id => (a.servicos.find(s => s.id === id) || {}).nome || '';
+    const optS = (sel, vazio) => `${vazio ? `<option value="">${vazio}</option>` : ''}${servs.map(s => `<option value="${esc(s.id)}" ${s.id === sel ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}`;
+    const img = u => u ? `<img class="ag-pfoto" src="${esc(u)}" alt="">` : `<span class="ag-pfoto">${icon('gift')}</span>`;
+    const rec = servs.length ? servs.map(s => { const rs = new Set(s.recomenda || []), rp = new Set(s.recomenda_produtos || []), n = rs.size + rp.size;
+      return `<details class="ag-pr"><summary><b>${esc(s.nome)}</b> <small class="muted">${n ? n + ' recomendado' + (n === 1 ? '' : 's') : 'automático'}</small></summary>
+        <form class="form" data-form="agRecSalvar" data-id="${esc(s.id)}" novalidate>
+          <fieldset class="field"><legend>Serviços extras</legend><div class="ag-servs">${servs.filter(x => x.id !== s.id).map(x => `<label class="check ag-serv"><input type="checkbox" name="rs" value="${esc(x.id)}" ${rs.has(x.id) ? 'checked' : ''}><span>${esc(x.nome)}${x.extra_sem_tempo ? ' <small class="muted">(sem tempo extra)</small>' : ''}</span></label>`).join('')}</div></fieldset>
+          ${prods.length ? `<fieldset class="field"><legend>Produtos</legend><div class="ag-servs">${prods.filter(p => p.ativo !== false).map(p => `<label class="check ag-serv"><input type="checkbox" name="rp" value="${esc(p.id)}" ${rp.has(p.id) ? 'checked' : ''}><span>${esc(p.nome)}</span></label>`).join('')}</div></fieldset>` : ''}
+          <p class="form-msg" data-msg></p><div><button class="btn btn-sm btn-primary" type="submit">${icon('check')} Salvar</button></div></form></details>`; }).join('') : '<p class="muted">Cadastre os serviços primeiro.</p>';
+    const prodL = agProdLista();
     const ofL = `<form class="form" data-form="agOfertasSalvar" novalidate><div class="ag-ofs">${[...ofs, ...(a.ofNova ? [{ apos: '', oferece: '', desconto: 20 }] : [])].map((o, i) => `<div class="ag-of">
         <label class="field"><span>Depois de</span><select class="input" name="apos_${i}">${optS(o.apos, 'Qualquer serviço')}</select></label>
         <label class="field"><span>Oferecer</span><select class="input" name="oferece_${i}">${optS(o.oferece, 'Escolha…')}</select></label>
@@ -8752,6 +8775,195 @@ Content-Type: application/json</pre>
       <h3 class="ag-sub">Oferta especial depois de confirmar</h3><p class="section-note">Ex.: depois de "Corte", oferecer "Barba" com 27% de desconto. Vale a primeira oferta que servir; só aparece se couber no horário do profissional.</p>${ofL}
       <h3 class="ag-sub">Cashback</h3>${cbF}
       <h3 class="ag-sub">Cupons de desconto</h3>${cupL}</section>`;
+  }
+  // ---------- Cadastros: clientes, profissionais, serviços, produtos e pacotes ----------
+  const cadOk = u => cxOk(u);
+  const cadVolta = () => `<a class="btn btn-sm cad-volta" href="#cadastros">${icon('left')} Cadastros</a>`;
+  // Agenda carregada (serviços, produtos, configuração) para as telas de cadastro.
+  function cadAg() { ui.ag = ui.ag || { dia: iso(new Date()), tab: 'dia' }; agCarregar(); return ui.ag.base === 'ok'; }
+  function pageCadastros(user) {
+    if (!cadOk(user)) return '<section class="section card"><p class="muted">Os cadastros são do dono, do nível Gestor e da recepção.</p></section>';
+    cadAg();
+    const dono = isGestor(user), a = ui.ag || {};
+    const itens = [
+      ['cad-clientes', 'idcard', 'cad-c1', 'Clientes', 'Cadastre seus clientes e permita agendamentos online', true],
+      ['barbeiros', 'users', 'cad-c2', 'Profissionais', 'Dados, documentos, serviços, horários, acesso, folgas e saída da equipe', dono],
+      ['cad-servicos', 'scissors', 'cad-c3', 'Serviços', 'Cadastre serviços e deixe disponíveis para agendar no app', dono],
+      ['cad-produtos', 'gift', 'cad-c4', 'Produtos', 'Confira seus produtos e a quantidade em estoque', dono],
+      ['cad-pacotes', 'diamond', 'cad-c5', 'Pacotes', 'Venda pacotes de sessões e controle as sessões usadas', true],
+    ].filter(x => x[5]);
+    const n = { 'cad-servicos': (a.servicos || []).length, 'cad-produtos': (a.prods || []).length, barbeiros: state.barbers.filter(b => b.active !== false).length };
+    return `<section class="section cad-hub">${itens.map(([r, ic, cor, t, d]) => `<a class="cad-item" href="#${r}"><span class="cad-ic ${cor}">${icon(ic)}</span>
+      <span class="cad-tx"><b>${t}${n[r] ? ` <small class="cad-n">${n[r]}</small>` : ''}</b><small>${d}</small></span><span class="cad-go">${icon('right')}</span></a>`).join('')}</section>`;
+  }
+  // ---- Serviços e produtos (as mesmas listas da Agenda › Configurar) ----
+  function pageCadServicos(user) {
+    if (!isGestor(user)) return cadVolta() + '<section class="section card"><p class="muted">Só o dono cadastra serviços.</p></section>';
+    if (!cadAg()) return cadVolta() + '<section class="section card"><p class="muted">Carregando…</p></section>';
+    return cadVolta() + agServSec();
+  }
+  function pageCadProdutos(user) {
+    if (!isGestor(user)) return cadVolta() + '<section class="section card"><p class="muted">Só o dono cadastra produtos.</p></section>';
+    if (!cadAg()) return cadVolta() + '<section class="section card"><p class="muted">Carregando…</p></section>';
+    const ps = (ui.ag.prods || []).filter(p => p.ativo !== false), ctl = ps.filter(p => p.controla);
+    const st = p => Number(p.estoque) <= 0 ? ['Zerado', 'cx-st-zero'] : Number(p.estoque_min) > 0 && Number(p.estoque) <= Number(p.estoque_min) ? ['Acabando', 'cx-st-baixo'] : ['OK', 'cx-st-ok'];
+    const est = `<section class="section card"><h2 class="section-title">${icon('chart')} Estoque</h2>
+      ${ctl.length ? `<ul class="cad-est">${ctl.sort((x, y) => Number(x.estoque) - Number(y.estoque)).map(p => { const [t, c] = st(p); return `<li><span>${esc(p.nome)}</span><b class="num">${cxQtd(p.estoque)}</b><span class="chip ${c}">${t}</span></li>`; }).join('')}</ul>`
+        : '<p class="muted">Nenhum produto com controle de estoque ainda.</p>'}
+      ${Cloud.enabled ? `<div class="btn-row" style="margin-top:10px"><button class="btn btn-sm btn-primary" data-action="cadEstoque">${icon('plus')} Entradas, saídas e contagem</button></div>
+        <p class="section-note">Em Fluxo de caixa › Estoque você liga o controle de cada produto, lança compras, uso interno e perdas, e faz a contagem.</p>` : '<p class="section-note">O controle de estoque funciona com a nuvem ligada.</p>'}</section>`;
+    return cadVolta() + `<section class="section card"><h2 class="section-title">${icon('gift')} Produtos</h2><p class="section-note">"No app" = o cliente pode reservar no agendamento e retirar no atendimento.</p>${agProdLista()}</section>` + est;
+  }
+  // ---- Clientes ----
+  const CAD = () => (Cloud.enabled ? Cloud.cad : {
+    clientes: async (q, off) => { const ws = agSemAc(q).split(/\s+/).filter(w => w && !/^\d+$/.test(w)), dg = String(q || '').replace(/\D/g, '');
+      const l = ((state.agLocal || {}).clientes || []).filter(c => (dg.length < 3 || String(c.fone).endsWith(dg.slice(-4))) && ws.every(w => agSemAc(c.nome + ' ' + (c.sobrenome || '')).includes(w)))
+        .sort((x, y) => agSemAc(x.nome).localeCompare(agSemAc(y.nome)));
+      const ags = (state.agLocal || {}).ags || [];
+      return { total: l.length, itens: l.slice(off, off + 30).map(c => { const v = ags.filter(x => x.cliente_id === c.id && x.status === 'finalizado'); return { ...c, final: String(c.fone).slice(-4), visitas: v.length, ultima: v.map(x => x.inicio).sort().pop() || null }; }) }; },
+    clienteSalvar: async p => { const c = ((state.agLocal || {}).clientes || []).find(x => x.id === p.id); if (c) { Object.assign(c, { nome: p.nome, sobrenome: p.sobrenome, email: p.email, nascimento: p.nascimento || null, obs: p.obs }); save(); } },
+  });
+  let cadBuscaT = 0, pacBuscaT = 0;
+  function pacBuscar(el) {
+    clearTimeout(pacBuscaT); const q = el.value.trim(), box = document.getElementById('pac-cli-res'), V = ui.pac && ui.pac.venda; if (!box || !V) return;
+    if (q.length < 2) { box.innerHTML = ''; return; }
+    pacBuscaT = setTimeout(() => AG().clientesBuscar(q).then(l => { V.res = (l || []).slice(0, 12);
+      box.innerHTML = V.res.length ? V.res.map((c, i) => `<li><button type="button" data-action="pacCliEscolher" data-i="${i}">${esc(c.nome)} ${esc(c.sobrenome || '')} <small class="muted">final ${esc(String(c.fone4 || c.fone || '').slice(-4))}</small></button></li>`).join('') : '<li class="muted">Ninguém encontrado.</li>'; })
+      .catch(() => { box.innerHTML = '<li class="muted">Não consegui buscar agora.</li>'; }), 300);
+  }
+  function cadCliCarregar(mais) {
+    const C = ui.cadCli = ui.cadCli || { q: '', itens: [], total: 0 };
+    const off = mais ? C.itens.length : 0, q = C.q, k = (C.k || 0) + 1; C.k = k; C.carregando = true;
+    CAD().clientes(q, off).then(r => { if (ui.cadCli !== C || C.k !== k) return; C.itens = mais ? C.itens.concat(r.itens || []) : (r.itens || []); C.total = r.total || 0; C.carregando = false; C.ok = true;
+      const foco = document.activeElement && document.activeElement.matches && document.activeElement.matches('[data-cad-q]'); render();
+      if (foco) { const i = document.querySelector('[data-cad-q]'); if (i) { i.focus(); try { i.setSelectionRange(i.value.length, i.value.length); } catch (e) { /* ok */ } } } })
+      .catch(e => { C.carregando = false; C.erro = agErro(e); render(); });
+  }
+  function pageCadClientes(user) {
+    if (!cadOk(user)) return cadVolta() + '<section class="section card"><p class="muted">Sem acesso aos clientes.</p></section>';
+    cadAg(); const C = ui.cadCli = ui.cadCli || { q: '', itens: [], total: 0 };
+    if (!C.ok && !C.carregando && !C.erro) cadCliCarregar();
+    const a = ui.ag || {}, c = a.cfg || {}, link = c.slug ? `${siteBase()}/agendar/${c.slug}` : `${siteBase()}/agendar.html#e=${encodeURIComponent(Cloud.enabled ? Cloud.companyId || '' : 'demo')}`;
+    const online = `<section class="section card"><h2 class="section-title">${icon('phone')} Agendamento online</h2>
+      ${c.ativo ? `<p class="section-note">Envie o link para os clientes: eles fazem um cadastro rápido e marcam sozinhos. Cada cliente que se cadastra aparece aqui.</p>
+        <div class="ag-link"><input class="input" id="cad-url" readonly value="${esc(link)}"><button class="btn btn-sm" type="button" data-action="cadCopiar">${icon('copy')} Copiar</button>
+        <a class="btn btn-sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`Agende seu horário na ${state.company.name} pelo link: ${link}`)}">${icon('chat')} WhatsApp</a></div>`
+        : `<p class="section-note">O agendamento online está desligado.${agDono() ? ' Ligue em <a href="#agenda" data-action="cadAgConfig">Agenda › Configurar</a>.' : ' Peça ao dono para ligar.'}</p>`}</section>`;
+    const novo = agP('cl_cadastrar') || agDono() ? `<details class="cad-novo" ${C.novoAberto ? 'open' : ''}><summary class="btn btn-sm btn-primary">${icon('plus')} Novo cliente</summary>
+      <form class="form" data-form="cadCliNovo" novalidate><div class="grid-2"><label class="field"><span>Nome *</span><input class="input" name="nome" maxlength="40"></label>
+        <label class="field"><span>Sobrenome</span><input class="input" name="sobrenome" maxlength="60"></label>
+        <label class="field"><span>WhatsApp com DDD *</span><input class="input" name="fone" type="tel" inputmode="tel" maxlength="16" placeholder="(11) 98765-4321"></label></div>
+        <p class="form-msg" data-msg></p><div><button class="btn btn-primary btn-sm" type="submit">${icon('check')} Cadastrar</button></div></form></details>` : '';
+    const linha = x => { const ab = C.ab === x.id;
+      return `<li class="cad-cli ${ab ? 'on' : ''}"><button type="button" class="cad-cli-h" data-action="cadCliAbrir" data-id="${esc(x.id)}" aria-expanded="${ab}">
+        <span class="ag-cli-ini" aria-hidden="true">${esc(String(x.nome || '?')[0].toUpperCase())}</span>
+        <span class="cad-cli-t"><b>${esc(x.nome)} ${esc(x.sobrenome || '')}</b><small class="muted">final ${esc(x.final || '')} · ${x.visitas ? `${x.visitas} visita${x.visitas > 1 ? 's' : ''} · última ${dBR(x.ultima)}` : 'sem visitas finalizadas'}${x.nascimento ? ' · 🎂 ' + dBR(x.nascimento).slice(0, 5) : ''}</small></span>${icon(ab ? 'up' : 'down')}</button>
+        ${ab ? `<form class="form cad-cli-f" data-form="cadCli" data-id="${esc(x.id)}" novalidate><div class="grid-2">
+          <label class="field"><span>Nome</span><input class="input" name="nome" maxlength="40" value="${esc(x.nome)}"></label>
+          <label class="field"><span>Sobrenome</span><input class="input" name="sobrenome" maxlength="60" value="${esc(x.sobrenome || '')}"></label>
+          <label class="field"><span>E-mail</span><input class="input" name="email" type="email" maxlength="120" value="${esc(x.email || '')}"></label>
+          <label class="field"><span>Aniversário</span><input class="input" name="nascimento" type="date" value="${esc(x.nascimento || '')}"></label>
+          <label class="field" style="grid-column:1/-1"><span>Observações</span><textarea class="input" name="obs" rows="2" maxlength="500">${esc(x.obs || '')}</textarea></label></div>
+          <p class="section-note">Cliente desde ${dBR(x.criado_em)}${x.verificado ? ' · WhatsApp confirmado' : ''}. O telefone não é editado aqui.</p>
+          <p class="form-msg" data-msg></p><div><button class="btn btn-primary btn-sm" type="submit">${icon('check')} Salvar</button></div></form>` : ''}</li>`; };
+    return cadVolta() + online + `<section class="section card"><div class="cad-cli-top"><h2 class="section-title">${icon('idcard')} Clientes ${C.ok ? `<small class="cad-n">${nf0.format(C.total)}</small>` : ''}</h2>${novo}</div>
+      <input class="input" type="search" data-cad-q value="${esc(C.q)}" placeholder="Buscar por nome ou final do telefone" aria-label="Buscar cliente">
+      ${C.erro ? `<p class="form-msg">${esc(C.erro)}</p>` : ''}
+      ${!C.ok ? '<p class="muted">Carregando…</p>' : C.itens.length ? `<ul class="cad-clis">${C.itens.map(linha).join('')}</ul>
+        ${C.itens.length < C.total ? `<div class="btn-row" style="margin-top:10px"><button class="btn btn-sm" data-action="cadMais" ${C.carregando ? 'disabled' : ''}>Carregar mais (${nf0.format(C.total - C.itens.length)})</button></div>` : ''}`
+        : `<p class="muted">${C.q ? 'Ninguém encontrado.' : 'Nenhum cliente cadastrado ainda.'}</p>`}</section>`;
+  }
+  // ---- Pacotes de sessões ----
+  const PAC = () => (Cloud.enabled ? Cloud.pac : (() => {
+    const L = () => { const v = state.pacLocal = state.pacLocal || {}; for (const k of ['modelos', 'vendas', 'usos']) v[k] = v[k] || []; return v; }, nid = () => uid('p_');
+    return {
+      modelos: async () => L().modelos.slice(),
+      modeloSave: async row => { const l = L().modelos, i = row.id ? l.findIndex(x => x.id === row.id) : -1; if (i >= 0) l[i] = { ...l[i], ...row }; else l.push({ ...row, id: nid(), criado_em: new Date().toISOString() }); save(); },
+      vendas: async () => L().vendas.slice().sort((x, y) => (x.vendido_em < y.vendido_em ? 1 : -1)),
+      usos: async vid => L().usos.filter(u => u.venda_id === vid).sort((x, y) => (x.em < y.em ? 1 : -1)),
+      vender: async p => { const m = L().modelos.find(x => x.id === p.pacote_id), c = ((state.agLocal || {}).clientes || []).find(x => x.id === p.cliente_id); if (!m || !c) throw new Error('Escolha o cliente e o pacote.');
+        const val = m.validade_dias > 0 ? iso(new Date(Date.now() + m.validade_dias * 864e5)) : null;
+        L().vendas.push({ id: nid(), pacote_id: m.id, nome: m.nome, servicos: m.servicos || [], cliente_id: c.id, cliente_nome: `${c.nome} ${c.sobrenome || ''}`.trim(), sessoes: m.sessoes, usadas: 0, preco: m.preco, forma: p.forma, barber_id: p.barber_id, vendido_em: new Date().toISOString(), validade: val, status: 'ativo', obs: p.obs || '', por: (currentUser() || {}).name || '' }); save(); },
+      usar: async (vid, bid, ag) => { const v = L().vendas.find(x => x.id === vid); if (!v || v.usadas >= v.sessoes) throw new Error('Pacote sem sessões.'); v.usadas++; L().usos.push({ id: nid(), venda_id: vid, em: new Date().toISOString(), barber_id: bid, agendamento_id: ag, por: (currentUser() || {}).name || '' }); save(); },
+      desfazer: async id => { const u = L().usos.find(x => x.id === id); if (!u) return; L().usos = L().usos.filter(x => x.id !== id); const v = L().vendas.find(x => x.id === u.venda_id); if (v) v.usadas = Math.max(0, v.usadas - 1); save(); },
+      cancelar: async vid => { const v = L().vendas.find(x => x.id === vid); if (v) { v.status = 'cancelado'; save(); } },
+      cliente: async (cid, ag) => L().vendas.filter(v => v.cliente_id === cid && v.status === 'ativo' && (!v.validade || v.validade >= todayIso())).map(v => ({ ...v, usado_neste: !!ag && L().usos.some(u => u.venda_id === v.id && u.agendamento_id === ag) })).filter(v => v.usadas < v.sessoes || v.usado_neste),
+    };
+  })());
+  const PAC_FORMA = [['', 'Não lançar no caixa'], ['dinheiro', 'Dinheiro'], ['pix', 'Pix'], ['debito', 'Débito'], ['credito', 'Crédito']];
+  const pacSit = v => v.status === 'cancelado' ? 'cancelado' : v.usadas >= v.sessoes ? 'esgotado' : v.validade && v.validade < todayIso() ? 'vencido' : 'ativo';
+  function pacCarregar() {
+    const P = ui.pac; P.carregando = true;
+    Promise.all([PAC().modelos(), PAC().vendas()]).then(([m, v]) => { if (ui.pac !== P) return; P.modelos = m || []; P.vendas = v || []; P.carregando = false; P.ok = true; render(); })
+      .catch(e => { P.carregando = false; P.erro = agErro(e); render(); });
+  }
+  function pageCadPacotes(user) {
+    if (!cadOk(user)) return cadVolta() + '<section class="section card"><p class="muted">Sem acesso aos pacotes.</p></section>';
+    cadAg(); const P = ui.pac = ui.pac || { tab: 'vendas', filtro: 'ativo' }, dono = isGestor(user);
+    if (!P.ok && !P.carregando && !P.erro) pacCarregar();
+    const tabs = [['vendas', 'Vendidos'], ['modelos', 'Pacotes à venda']];
+    const topo = `<div class="res-top"><div class="seg" role="group" aria-label="Pacotes">${tabs.map(([k, t]) => `<button type="button" class="${P.tab === k ? 'on' : ''}" data-action="pacTab" data-t="${k}">${t}</button>`).join('')}</div></div>`;
+    if (P.erro) return cadVolta() + topo + `<section class="section card"><p class="form-msg">${esc(P.erro)}</p></section>`;
+    if (!P.ok) return cadVolta() + topo + '<section class="section card"><p class="muted">Carregando…</p></section>';
+    return cadVolta() + topo + (P.tab === 'modelos' ? pacModelos(dono) : pacVendas(dono));
+  }
+  function pacModelos(dono) {
+    const P = ui.pac, servs = ((ui.ag || {}).servicos || []).filter(s => s.ativo !== false), ed = P.edit ? P.modelos.find(m => m.id === P.edit) || {} : null;
+    const nomeS = ids => (ids || []).map(id => (servs.find(s => s.id === id) || {}).nome).filter(Boolean).join(', ');
+    const form = m => `<form class="form" data-form="pacModelo" ${m.id ? `data-id="${esc(m.id)}"` : ''} novalidate><div class="grid-2">
+        <label class="field"><span>Nome do pacote *</span><input class="input" name="nome" maxlength="60" value="${esc(m.nome || '')}" placeholder="Ex.: 4 cortes"></label>
+        <label class="field"><span>Sessões *</span><input class="input num" type="number" name="sessoes" min="1" max="100" value="${m.sessoes || ''}" placeholder="Ex.: 4"></label>
+        <label class="field"><span>Preço (R$)</span><input class="input num" type="number" name="preco" min="0" step="0.01" value="${m.preco ?? ''}" placeholder="Ex.: 160"></label>
+        <label class="field"><span>Validade (dias)</span><input class="input num" type="number" name="validade" min="0" max="730" value="${m.validade_dias ?? 90}"><small class="muted">Conta da venda. 0 = não vence.</small></label></div>
+        ${servs.length ? `<fieldset class="field"><legend>Serviços que a sessão cobre (nenhum marcado = qualquer serviço)</legend><div class="ag-servs">${servs.map(s => `<label class="check ag-serv"><input type="checkbox" name="sv" value="${esc(s.id)}" ${(m.servicos || []).includes(s.id) ? 'checked' : ''}><span>${esc(s.nome)}</span></label>`).join('')}</div></fieldset>` : ''}
+        ${m.id ? `<label class="check"><input type="checkbox" name="ativo" ${m.ativo !== false ? 'checked' : ''}><span><b>À venda</b><small>Desmarque para parar de vender. Quem já comprou continua usando.</small></span></label>` : ''}
+        <p class="form-msg" data-msg></p><div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">${icon('check')} ${m.id ? 'Salvar' : 'Criar pacote'}</button>${m.id ? '<button class="btn btn-sm" type="button" data-action="pacModeloEditar" data-id="">Cancelar</button>' : ''}</div></form>`;
+    return `<section class="section card"><h2 class="section-title">${icon('diamond')} Pacotes à venda</h2>
+      <p class="section-note">Ex.: "4 cortes" por R$ 160, válido por 90 dias. Na venda, o cliente leva as sessões e cada visita desconta uma.</p>
+      ${P.modelos.length ? `<ul class="vl-list">${P.modelos.map(m => `<li class="${m.ativo === false ? 'cad-off' : ''}"><div><b>${esc(m.nome)}</b><small class="muted">${m.sessoes} sessões · ${money2(Number(m.preco) || 0)} · ${Number(m.validade_dias) ? `vale ${m.validade_dias} dias` : 'não vence'}${nomeS(m.servicos) ? ' · ' + esc(nomeS(m.servicos)) : ' · qualquer serviço'}${m.ativo === false ? ' · fora de venda' : ''}</small></div>
+        ${dono ? `<button class="btn btn-sm" data-action="pacModeloEditar" data-id="${esc(m.id)}">${icon('edit')} Editar</button>` : ''}</li>${dono && P.edit === m.id ? `<li class="cad-ed">${form(m)}</li>` : ''}`).join('')}</ul>` : '<p class="muted">Nenhum pacote criado ainda.</p>'}
+      ${dono ? (ed && ed.id ? '' : `<h3 class="ag-sub">Novo pacote</h3>${form({})}`) : '<p class="section-note">Só o dono cria e altera os pacotes.</p>'}</section>`;
+  }
+  function pacVendas(dono) {
+    const P = ui.pac, f = P.filtro, ativos = P.modelos.filter(m => m.ativo !== false);
+    const lista = P.vendas.filter(v => f === 'todos' || (f === 'ativo' ? pacSit(v) === 'ativo' : f === 'fim' ? ['esgotado', 'vencido'].includes(pacSit(v)) : pacSit(v) === 'cancelado'));
+    const cnt = k => P.vendas.filter(v => k === 'ativo' ? pacSit(v) === 'ativo' : k === 'fim' ? ['esgotado', 'vencido'].includes(pacSit(v)) : pacSit(v) === 'cancelado').length;
+    const V = P.venda;
+    const vender = V ? `<form class="form cad-venda" data-form="pacVender" novalidate><h3 class="ag-sub">Vender pacote</h3>
+        <label class="field"><span>Cliente *</span>${V.cli ? `<div class="cad-esc"><b>${esc(V.cli.nome)} ${esc(V.cli.sobrenome || '')}</b><small class="muted">final ${esc(String(V.cli.fone4 || V.cli.fone || V.cli.final || '').slice(-4))}</small><button type="button" class="btn btn-sm" data-action="pacCliTrocar">Trocar</button></div>`
+          : `<input class="input" type="search" data-pac-cli-q placeholder="Nome ou final do telefone" autocomplete="off"><ul class="cad-res" id="pac-cli-res"></ul>
+            <small class="muted">Cliente novo? Cadastre em <a href="#cad-clientes">Clientes</a>.</small>`}</label>
+        <div class="grid-2"><label class="field"><span>Pacote *</span><select class="input" name="pacote"><option value="">Escolha</option>${ativos.map(m => `<option value="${esc(m.id)}">${esc(m.nome)} · ${m.sessoes} sessões · ${money2(Number(m.preco) || 0)}</option>`).join('')}</select></label>
+          <label class="field"><span>Pagamento</span><select class="input" name="forma">${PAC_FORMA.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select><small class="muted">Com a forma, o valor entra no caixa do dia.</small></label>
+          <label class="field"><span>Vendido por (opcional)</span><select class="input" name="barber"><option value="">—</option>${state.barbers.filter(b => b.active !== false).map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')}</select></label>
+          <label class="field"><span>Observação</span><input class="input" name="obs" maxlength="200"></label></div>
+        ${ativos.length ? '' : '<p class="section-note">Crie um pacote em "Pacotes à venda" antes de vender.</p>'}
+        <p class="form-msg" data-msg></p><div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">${icon('check')} Vender</button><button class="btn btn-sm" type="button" data-action="pacNovaVenda">Cancelar</button></div></form>` : '';
+    const card = v => { const s = pacSit(v), pct = Math.round(v.usadas / v.sessoes * 100), h = P.hist === v.id, u = P.usar === v.id;
+      return `<li class="pac-v pac-${s}"><div class="pac-v-h"><div><b>${esc(v.cliente_nome || 'Cliente')}</b><small class="muted">${esc(v.nome)} · vendido em ${dBR(v.vendido_em)}${Number(v.preco) ? ' · ' + money2(Number(v.preco)) : ''}${v.validade ? ` · ${s === 'vencido' ? 'venceu' : 'vale até'} ${dBR(v.validade)}` : ''}</small></div>
+          <span class="chip ${s === 'ativo' ? 'chip-ok' : s === 'cancelado' ? '' : 'chip-warn'}">${{ ativo: 'Ativo', esgotado: 'Usado', vencido: 'Vencido', cancelado: 'Cancelado' }[s]}</span></div>
+        <div class="pac-bar"><span class="ag-barra${pct >= 100 ? ' ok' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="${v.sessoes}" aria-valuenow="${v.usadas}"><i style="width:${pct}%"></i></span><b class="num">${v.usadas} de ${v.sessoes}</b><small class="muted">${v.sessoes - v.usadas} restante${v.sessoes - v.usadas === 1 ? '' : 's'}</small></div>
+        <div class="btn-row">${s === 'ativo' ? `<button class="btn btn-sm ${u ? '' : 'btn-primary'}" data-action="pacUsarAbrir" data-id="${esc(v.id)}">${icon('check')} Usar sessão</button>` : ''}
+          <button class="btn btn-sm" data-action="pacHist" data-id="${esc(v.id)}">${icon('clock')} ${h ? 'Fechar histórico' : 'Histórico'}</button>
+          ${dono && v.status !== 'cancelado' ? `<button class="btn btn-sm ${ui.confirm === 'pc' + v.id ? 'btn-danger' : ''}" data-action="pacCancelar" data-id="${esc(v.id)}">${ui.confirm === 'pc' + v.id ? 'Confirmar cancelamento' : 'Cancelar venda'}</button>` : ''}</div>
+        ${u ? `<form class="form pac-usar" data-form="pacUsar" data-id="${esc(v.id)}" novalidate><label class="field"><span>Quem atendeu</span><select class="input" name="barber">${state.barbers.filter(b => b.active !== false && !isRecep(b.id)).map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')}</select></label>
+          <p class="form-msg" data-msg></p><div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">${icon('check')} Confirmar sessão ${v.usadas + 1} de ${v.sessoes}</button></div></form>` : ''}
+        ${h ? `<div class="pac-hist">${!P.usos || P.usos.vid !== v.id ? '<p class="muted">Carregando…</p>' : P.usos.l.length ? `<ul>${P.usos.l.map(x => `<li><span>${new Date(x.em).toLocaleDateString('pt-BR')} ${new Date(x.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · ${esc((barberById(x.barber_id) || {}).name || '—')}${x.agendamento_id ? ' · na agenda' : ''}${x.por ? ' · por ' + esc(x.por) : ''}</span>
+            <button class="link-btn ${ui.confirm === 'pu' + x.id ? 'neg' : ''}" data-action="pacDesfazer" data-id="${esc(x.id)}">${ui.confirm === 'pu' + x.id ? 'Confirmar' : 'Desfazer'}</button></li>`).join('')}</ul>` : '<p class="muted">Nenhuma sessão usada ainda.</p>'}</div>` : ''}</li>`; };
+    return `<section class="section card"><div class="cad-cli-top"><h2 class="section-title">${icon('diamond')} Pacotes vendidos</h2>${V ? '' : `<button class="btn btn-sm btn-primary" data-action="pacNovaVenda">${icon('plus')} Vender pacote</button>`}</div>
+      ${vender}
+      <div class="seg cad-filtro" role="group" aria-label="Filtro">${[['ativo', 'Ativos'], ['fim', 'Encerrados'], ['cancelado', 'Cancelados']].map(([k, t]) => `<button type="button" class="${f === k ? 'on' : ''}" data-action="pacFiltro" data-f="${k}">${t} <span class="cx-n">${cnt(k)}</span></button>`).join('')}</div>
+      ${lista.length ? `<ul class="pac-list">${lista.map(card).join('')}</ul>` : `<p class="muted">${f === 'ativo' ? 'Nenhum pacote ativo.' : 'Nada aqui.'}</p>`}</section>`;
+  }
+  // Ficha do horário: pacote do cliente e o botão para usar a sessão neste atendimento.
+  function agPacHor(e) {
+    if (!e.cliente_id) return '';
+    const a = ui.ag, k = e.id; a.pacCli = a.pacCli || {};
+    if (!a.pacCli[k]) { a.pacCli[k] = { carregando: true, l: [] }; PAC().cliente(e.cliente_id, e.id).then(l => { a.pacCli[k] = { l: l || [] }; render(); }).catch(() => { a.pacCli[k] = { l: [] }; }); return ''; }
+    const l = a.pacCli[k].l; if (!l.length) return '';
+    return `<div class="ag-pac">${l.map(v => `<div class="ag-pac-i">${icon('diamond')}<div><b>Pacote ${esc(v.nome)}</b><small class="muted">${v.usadas} de ${v.sessoes} sessões usadas${v.validade ? ' · vale até ' + dBR(v.validade) : ''}</small></div>
+      ${v.usado_neste ? `<span class="chip chip-ok">${icon('check')} Sessão usada neste horário</span>` : ['agendado', 'confirmado', 'chegou', 'finalizado'].includes(e.status) ? `<button class="btn btn-sm btn-primary" data-action="pacUsarHor" data-id="${esc(v.id)}" data-b="${esc(e.barber_id || '')}" data-ag="${esc(e.id)}">${icon('check')} Usar 1 sessão</button>` : ''}</div>`).join('')}
+      <p class="section-note">A sessão já foi paga no pacote: na comanda, deixe o serviço sem cobrar (desconto do valor dele).</p></div>`;
   }
   // Vendas do app num horário: extras, produtos, cupom, crédito e cashback (para a recepção cobrar certo).
   function agVendasDoHorario(e) {
@@ -9245,7 +9457,12 @@ Content-Type: application/json</pre>
     time: { t: 'Performance da equipe', r: pageTime },
     performance: { t: 'Minha performance', r: pagePerformance },
     lancamentos: { t: 'Lançamentos', r: pageLancamentos, g: 1, a: 1 },
-    barbeiros: { t: 'Adicionar profissional', r: pageBarbeiros, g: 1 },
+    barbeiros: { t: 'Profissionais', r: pageBarbeiros, g: 1 },
+    cadastros: { t: 'Cadastros', r: pageCadastros },
+    'cad-clientes': { t: 'Clientes', r: pageCadClientes },
+    'cad-servicos': { t: 'Serviços', r: pageCadServicos },
+    'cad-produtos': { t: 'Produtos', r: pageCadProdutos },
+    'cad-pacotes': { t: 'Pacotes', r: pageCadPacotes },
     configuracoes: { t: 'Configurações', r: pageConfiguracoes, g: 1 },
     assinatura: { t: 'Assinatura', r: pageAssinatura, g: 1 },
     admin: { t: 'Painel do SaaS', r: pageAdmin, g: 1 },
@@ -11088,6 +11305,38 @@ Content-Type: application/json</pre>
     agCmdSair() { ui.ag.cmd = null; render(); },
     agAbrirCx(el) { const a = ui.ag, x = (a.ags || []).find(v => v.id === el.dataset.id); if (!x) return; a.tab = 'dia'; a.edit = agEditDe(x); a.cmd = null; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
     agImprimir() { window.print(); },
+    // ---- Cadastros ----
+    cadCopiar() { copyText(document.getElementById('cad-url')?.value || '', document.getElementById('cad-url'), 'Link do agendamento copiado.'); },
+    cadAgConfig(el, e) { e.preventDefault(); ui.ag = ui.ag || { dia: iso(new Date()), tab: 'dia' }; ui.ag.tab = 'config'; location.hash = '#agenda'; render(); },
+    cadEstoque() { ui.cx = ui.cx || { tab: 'hoje', per: 'hoje' }; ui.cx.tab = 'estoque'; ui.cx.form = null; if (!ui.cx.estMovs) ui.cx.dados = null; location.hash = '#caixa'; render(); },
+    cadCliAbrir(el) { const C = ui.cadCli; if (!C) return; C.ab = C.ab === el.dataset.id ? null : el.dataset.id; render(); },
+    cadMais() { cadCliCarregar(true); render(); },
+    pacTab(el) { ui.pac.tab = el.dataset.t; ui.pac.edit = null; render(); },
+    pacFiltro(el) { ui.pac.filtro = el.dataset.f; render(); },
+    pacModeloEditar(el) { ui.pac.edit = el.dataset.id || null; render(); },
+    pacNovaVenda() { ui.pac.venda = ui.pac.venda ? null : { res: [] }; render(); },
+    pacCliTrocar() { ui.pac.venda = { res: [] }; render(); },
+    pacCliEscolher(el) { const V = ui.pac.venda; if (!V) return; V.cli = (V.res || [])[Number(el.dataset.i)]; V.res = []; render(); },
+    pacUsarAbrir(el) { ui.pac.usar = ui.pac.usar === el.dataset.id ? null : el.dataset.id; render(); },
+    pacHist(el) {
+      const P = ui.pac, id = el.dataset.id; if (P.hist === id) { P.hist = null; render(); return; }
+      P.hist = id; P.usos = null; render();
+      PAC().usos(id).then(l => { if (P.hist === id) { P.usos = { vid: id, l: l || [] }; render(); } }).catch(e => toast(agErro(e)));
+    },
+    pacCancelar(el) {
+      const id = el.dataset.id; if (ui.confirm !== 'pc' + id) { ui.confirm = 'pc' + id; render(); return; }
+      ui.confirm = null; PAC().cancelar(id).then(() => { toast('Venda do pacote cancelada. Se houve devolução, lance a saída no caixa.'); pacCarregar(); }).catch(e => toast(agErro(e)));
+    },
+    pacDesfazer(el) {
+      const id = el.dataset.id; if (ui.confirm !== 'pu' + id) { ui.confirm = 'pu' + id; render(); return; }
+      ui.confirm = null; const P = ui.pac;
+      PAC().desfazer(id).then(() => { toast('Sessão devolvida ao pacote.'); if (P.hist) { const vid = P.hist; PAC().usos(vid).then(l => { P.usos = { vid, l: l || [] }; render(); }); } if (ui.ag) ui.ag.pacCli = {}; pacCarregar(); }).catch(e => toast(agErro(e)));
+    },
+    pacUsarHor(el) {
+      const a = ui.ag; el.disabled = true;
+      PAC().usar(el.dataset.id, el.dataset.b || null, el.dataset.ag).then(() => { toast('Sessão do pacote usada neste horário.'); if (a) a.pacCli = {}; if (ui.pac) ui.pac.ok = false; render(); })
+        .catch(err => { el.disabled = false; toast(agErro(err)); });
+    },
     agCopiar() { copyText(document.getElementById('ag-url')?.value || '', document.getElementById('ag-url'), 'Link do agendamento copiado.'); },
     gaRecarregar() { gaCarregar(true); },
     gaLigar() {
@@ -11696,6 +11945,49 @@ Content-Type: application/json</pre>
         }
       }
       nbIr(1);
+    },
+    async cadCliNovo(f) {
+      const E = f.elements, nome = E.nome.value.trim(), sobrenome = E.sobrenome.value.trim(), fone = agFone(E.fone.value);
+      if (nome.length < 2) return setMsg(f, 'Digite o nome.');
+      if (fone.length < 10 || fone.length > 11) return setMsg(f, 'Confira o WhatsApp com DDD (10 ou 11 números).');
+      setMsg(f, 'Cadastrando…', true);
+      try { await AG().clienteNovo({ nome, sobrenome, fone }); } catch (e) { return setMsg(f, agErro(e)); }
+      toast('Cliente cadastrado.'); const C = ui.cadCli; C.novoAberto = false; C.q = nome; C.ok = false; cadCliCarregar(); render();
+    },
+    async cadCli(f) {
+      const E = f.elements, nome = E.nome.value.trim(), email = E.email.value.trim();
+      if (nome.length < 2) return setMsg(f, 'Digite o nome.');
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return setMsg(f, 'Confira o e-mail.');
+      const p = { id: f.dataset.id, nome, sobrenome: E.sobrenome.value.trim(), email, nascimento: E.nascimento.value || null, obs: E.obs.value.trim() };
+      setMsg(f, 'Salvando…', true);
+      try { await CAD().clienteSalvar(p); } catch (e) { return setMsg(f, agErro(e)); }
+      const x = (ui.cadCli.itens || []).find(i => i.id === p.id); if (x) Object.assign(x, p);
+      ui.cadCli.ab = null; toast('Cliente salvo.'); render();
+    },
+    async pacModelo(f) {
+      const E = f.elements, nome = E.nome.value.trim(), sessoes = parseInt(E.sessoes.value, 10), preco = Number(String(E.preco.value || 0).replace(',', '.')), val = parseInt(E.validade.value || '0', 10);
+      if (nome.length < 2) return setMsg(f, 'Dê um nome ao pacote.');
+      if (!(sessoes >= 1 && sessoes <= 100)) return setMsg(f, 'Sessões: de 1 a 100.');
+      if (!(preco >= 0)) return setMsg(f, 'Confira o preço.');
+      if (!(val >= 0 && val <= 730)) return setMsg(f, 'Validade: de 0 a 730 dias.');
+      const row = { id: f.dataset.id || null, nome, sessoes, preco, validade_dias: val, servicos: [...f.querySelectorAll('[name=sv]:checked')].map(x => x.value), ativo: E.ativo ? E.ativo.checked : true };
+      setMsg(f, 'Salvando…', true);
+      try { await PAC().modeloSave(row); } catch (e) { return setMsg(f, agErro(e)); }
+      ui.pac.edit = null; toast(row.id ? 'Pacote salvo.' : 'Pacote criado.'); pacCarregar();
+    },
+    async pacVender(f) {
+      const V = ui.pac.venda || {}, E = f.elements;
+      if (!V.cli) return setMsg(f, 'Escolha o cliente.');
+      if (!E.pacote.value) return setMsg(f, 'Escolha o pacote.');
+      setMsg(f, 'Vendendo…', true);
+      try { await PAC().vender({ pacote_id: E.pacote.value, cliente_id: V.cli.id, barber_id: E.barber.value || null, forma: E.forma.value || null, obs: E.obs.value.trim() }); } catch (e) { return setMsg(f, agErro(e)); }
+      ui.pac.venda = null; ui.pac.filtro = 'ativo'; toast(E.forma.value ? 'Pacote vendido e lançado no caixa.' : 'Pacote vendido.'); pacCarregar();
+    },
+    async pacUsar(f) {
+      const id = f.dataset.id, bid = f.elements.barber.value;
+      setMsg(f, 'Registrando…', true);
+      try { await PAC().usar(id, bid || null, null); } catch (e) { return setMsg(f, agErro(e)); }
+      ui.pac.usar = null; toast('Sessão usada.'); if (ui.ag) ui.ag.pacCli = {}; pacCarregar();
     },
     valeLancar(f) {
       const u = currentUser(); if (!isGestor(u) && !cxOk(u)) return;
@@ -12857,6 +13149,8 @@ Content-Type: application/json</pre>
   });
   root.addEventListener('input', e => {
     if (e.target.matches && e.target.matches('[data-nb-mask]')) return nbMask(e.target);
+    if (e.target.matches && e.target.matches('[data-cad-q]')) { const C = ui.cadCli; if (!C) return; C.q = e.target.value; clearTimeout(cadBuscaT); cadBuscaT = setTimeout(() => cadCliCarregar(), 350); return; }
+    if (e.target.matches && e.target.matches('[data-pac-cli-q]')) return pacBuscar(e.target);
     if (e.target.matches && e.target.matches('[data-ag-cli-q]')) return agBuscar(e.target, 'cli');
     if (e.target.matches && e.target.matches('[data-ag-busca]')) return agBuscar(e.target, 'ag');
     if (e.target.id === 'help-q') {
