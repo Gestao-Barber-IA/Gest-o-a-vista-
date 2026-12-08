@@ -297,12 +297,28 @@
   // Parâmetros: permissões de quem está logado, perfis prontos e o que o dono ajustou para cada profissional.
   Cloud.perm = {
     minhas: async () => (await RPC('perm_minhas')) || {},
+    agora: async () => (await RPC('perm_agora')) || {}, // + se a recepção está ausente agora (folga, almoço, hora extra)
     presets: async () => (await RPC('perm_presets')) || {},
     lista: async () => RES(await c.from('perm_profissionais').select('*').eq('company_id', Cloud.companyId)) || [],
     salvar: async row => RES(await c.from('perm_profissionais').upsert({ ...row, company_id: Cloud.companyId, atualizado: new Date().toISOString() })),
     pinExiste: async () => !!(await RPC('perm_pin_existe')),
     pinDefinir: async pin => RPC('perm_pin_definir', { p_pin: String(pin || '') }),
     log: async () => RES(await c.from('ag_log').select('*').eq('company_id', Cloud.companyId).order('em', { ascending: false }).limit(200)) || [],
+  };
+  // Fluxo de caixa e estoque (dono, nível Gestor e recepção): tudo pelas funções cx_* / est_* do banco.
+  Cloud.cx = {
+    periodo: async (ini, fim) => (await RPC('cx_periodo', { p_ini: ini, p_fim: fim })) || {},
+    alertas: async () => (await RPC('cx_alertas')) || {},
+    abrir: async (inicial, obs) => RPC('cx_abrir', { p_inicial: Number(inicial) || 0, p_obs: obs || '' }),
+    lancar: async row => RPC('cx_lancar', { p: row }),
+    excluir: async id => RPC('cx_excluir', { p_id: id }),
+    fechar: async (contado, obs) => RPC('cx_fechar', { p_contado: Number(contado) || 0, p_obs: obs || '' }),
+  };
+  Cloud.est = {
+    mov: async row => RPC('est_mov', { p: row }),
+    contagem: async lista => RPC('est_contagem', { p: lista }),
+    produto: async row => RPC('est_produto', { p: row }),
+    movs: async () => RES(await c.from('est_movimentos').select('*').eq('company_id', Cloud.companyId).order('em', { ascending: false }).limit(150)) || [],
   };
   Cloud.iaRelatorio = async ym => RES(await c.from('ia_relatorios').select('ym, analise, dados, criado_em').eq('company_id', Cloud.companyId).eq('ym', ym).maybeSingle());
   // Memória dos clientes (atendente IA): o gestor vê, corrige e apaga (o servidor aplica a correção).

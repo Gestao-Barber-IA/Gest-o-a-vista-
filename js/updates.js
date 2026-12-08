@@ -2,6 +2,13 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-08-fluxo-caixa', date: '2026-12-08', title: 'Fluxo de caixa e estoque', items: [
+    ['novo', 'Novo item Fluxo de caixa no menu (dono, nível Gestor e recepção). Caixa do dia: abre com o troco, as comandas finalizadas na agenda entram sozinhas, lança despesa, entrada, sangria e suprimento, e no fechamento conta a gaveta e mostra se faltou ou sobrou.'],
+    ['novo', 'Aba Fluxo: entradas, saídas e saldo por período, dia a dia, recebido por forma de pagamento, despesas por categoria e o histórico de fechamentos.'],
+    ['novo', 'Aba Estoque: quantidade de cada produto, mínimo, custo e situação (OK, Acabando, Zerado). Entrada de compra (pode lançar a saída no caixa), baixa por uso interno ou perda, contagem da prateleira e produtos de uso interno. Produto vendido na comanda sai do estoque sozinho.'],
+    ['novo', 'Avisos na tela para a recepção: produto acabando, comanda que passou do horário sem ser finalizada e caixa sem abrir.'],
+    ['melhoria', 'Finalizar comanda: quem não é da recepção (com a permissão ligada) só finaliza a própria comanda, e só quando a recepção está de folga, no almoço ou fora do horário da casa (hora extra).'],
+  ] },
   { id: '2026-12-08-dono-profissional', date: '2026-12-08', title: 'Dono que também atende', items: [
     ['novo', 'Em Meu cadastro, o dono pode ligar a própria conta ao seu cadastro de profissional: continua com tudo de dono e ganha a própria coluna na agenda, os números no ranking, a comissão e o herói no game, sem criar outra conta.'],
   ] },

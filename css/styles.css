@@ -3739,3 +3739,50 @@ body.lg-aberto { overflow: hidden; }
 .par-pin .form-msg, .par-pin > div { grid-column: 1 / -1; }
 .par-log li { align-items: flex-start; }
 .par-log li > span { display: flex; gap: 6px; flex-wrap: wrap; align-items: baseline; }
+
+/* ---------- Fluxo de caixa e estoque ---------- */
+.cx-barra { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.cx-al { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; background: var(--danger-bg); color: var(--danger); font-size: 0.92rem; font-weight: 600; text-decoration: none; border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent); }
+.cx-al:hover { filter: brightness(1.15); }
+.cx-al svg { width: 18px; height: 18px; flex: none; }
+.cx-n { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--danger); color: #fff; font-size: 0.75rem; line-height: 18px; text-align: center; }
+.cx-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 10px 0 14px; }
+.cx-kpi { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); }
+.cx-kpi small { color: var(--muted); font-size: 0.8rem; }
+.cx-kpi b { font-size: 1.25rem; }
+.cx-kpi span { color: var(--muted); font-size: 0.78rem; }
+.cx-kpi.cx-destaque b { color: var(--money); }
+.cx-kpi.cx-saida b { color: var(--danger); }
+.cx-acoes { flex-wrap: wrap; margin-bottom: 12px; }
+.cx-form { margin: 10px 0 14px; padding: 12px; border-radius: 12px; border: 1px dashed var(--line); }
+.cx-abrir { max-width: 420px; }
+.cx-movs li { align-items: center; }
+.cx-movs li > span { flex: 1; min-width: 0; }
+.cx-exc { opacity: 0.5; text-decoration: line-through; }
+.cx-per { margin-bottom: 8px; flex-wrap: wrap; }
+.cx-datas { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin: 8px 0; }
+.cx-bar { display: block; height: 8px; border-radius: 4px; background: rgba(127,127,127,0.15); overflow: hidden; }
+.cx-bar i { display: block; height: 100%; background: var(--money); border-radius: 4px; }
+.cx-bar-s i { background: var(--danger); }
+.cx-dias { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.cx-dias li { display: grid; grid-template-columns: 96px 1fr auto; gap: 10px; align-items: center; font-size: 0.9rem; }
+.cx-dia-b { display: grid; gap: 3px; }
+.cx-dia-n { text-transform: capitalize; color: var(--muted); }
+.cx-leg { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--money); vertical-align: middle; }
+.cx-leg-s { background: var(--danger); }
+.cx-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0 16px; }
+.cx-cats { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.cx-cats li { display: grid; grid-template-columns: minmax(90px, 40%) 1fr auto; gap: 10px; align-items: center; font-size: 0.9rem; }
+.cx-est-bar { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.cx-prods { list-style: none; margin: 0; padding: 0; }
+.cx-prod { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.cx-prod-l { flex: 1 1 180px; display: flex; flex-direction: column; min-width: 0; }
+.cx-prod .cx-form { flex: 1 1 100%; margin: 4px 0 0; }
+.cx-qtd { font-size: 1.2rem; min-width: 2.5ch; text-align: right; }
+.cx-st-zero { background: var(--danger-bg); color: var(--danger); }
+.cx-st-baixo { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); }
+.cx-st-ok { background: color-mix(in srgb, var(--money) 18%, transparent); color: var(--money); }
+.cx-alerta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--danger-bg); color: var(--danger); }
+@media (max-width: 560px) { .cx-dias li { grid-template-columns: 74px 1fr auto; } .cx-cats li { grid-template-columns: 1fr auto; } .cx-cats .cx-bar { grid-column: 1 / -1; order: 3; } }
+.cx-neg { color: var(--danger); }
+.cx-movs li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
