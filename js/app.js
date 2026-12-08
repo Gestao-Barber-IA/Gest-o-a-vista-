@@ -7669,7 +7669,10 @@ Content-Type: application/json</pre>
     const a = ui.ag, dia = a.dia, d = fromIso(dia), hoje = iso(new Date()), meuId = agMeu();
     // Sem "Ver a agenda dos outros", o profissional vê só a própria coluna.
     const todos = agProfs(a.profs).filter(x => agP('ver_todos') || x.b.id === meuId), verDinheiro = agP('caixa');
-    const filtro = agFiltro(), profs = filtro ? todos.filter(x => filtro.includes(x.b.id)) : todos;
+    // No celular (ou quando escolhido), uma pessoa por vez: as fotos ficam no topo para trocar.
+    if (a.pessoa === undefined) a.pessoa = window.innerWidth < 760 && todos.length > 1 ? ((todos.find(x => x.b.id === meuId) || todos[0]).b.id) : null;
+    if (a.pessoa && !todos.some(x => x.b.id === a.pessoa)) a.pessoa = null;
+    const filtro = agFiltro(), profs = a.pessoa ? todos.filter(x => x.b.id === a.pessoa) : filtro ? todos.filter(x => filtro.includes(x.b.id)) : todos;
     const rot = `${AG_DIAS[d.getDay()]}, ${d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long' })}${dia === hoje ? ' · hoje' : ''}`;
     // Meta da barbearia no dia: meta da casa do mês ÷ dias de funcionamento (ou a soma das metas do dia de cada um).
     const ym = dia.slice(0, 7), hf = Number(houseGoalsFor(ym).fat) || 0, oc = GB.ocupCfgOf(state);
@@ -7686,11 +7689,14 @@ Content-Type: application/json</pre>
         <button class="icon-btn" type="button" data-action="agDia" data-d="1" aria-label="Próximo dia">${icon('right')}</button>
         ${dia !== hoje ? `<button class="btn btn-sm" type="button" data-action="agDia" data-d="0">Hoje</button>` : ''}</div>
       <b class="ag-rot">${esc(rot)}</b>
+      ${agSemana(dia, hoje)}
       <div class="ag-busca"><input class="input" type="search" data-ag-busca placeholder="Buscar cliente ou agendamento" aria-label="Buscar cliente ou agendamento" autocomplete="off" value="${esc(a.buscaQ || '')}"><div id="ag-busca-res" class="ag-res" aria-live="polite"></div></div>
       ${meta}
-      <div class="ag-acoes">${todos.length > 1 ? filtroUi : ''}${agP('criar') || agP('criar_outros') ? `<button class="btn btn-sm btn-primary" type="button" data-action="agNovo">${icon('plus')} Novo horário</button>` : ''}${agP('bl_proprio') || agP('bl_outros') ? `<button class="btn btn-sm" type="button" data-action="agBloq" data-m="novo">${icon('lock')} Bloquear horário</button><button class="btn btn-sm" type="button" data-action="agBloq" data-m="lista">Desbloquear</button>` : ''}</div>
-    </section>${agPedidosCard()}`;
-    const form = a.edit ? agForm(a.edit, todos) : a.bloq ? agBloqForm(a.bloq, todos) : '';
+      <div class="ag-acoes">${todos.length > 1 && !a.pessoa ? filtroUi : ''}${agP('criar') || agP('criar_outros') ? `<button class="btn btn-sm btn-primary" type="button" data-action="agNovo">${icon('plus')} Novo horário</button>` : ''}${agP('bl_proprio') || agP('bl_outros') ? `<button class="btn btn-sm" type="button" data-action="agBloq" data-m="novo">${icon('lock')} Bloquear horário</button><button class="btn btn-sm" type="button" data-action="agBloq" data-m="lista">Desbloquear</button>` : ''}</div>
+    </section>${agPedidosCard()}${agPessoas(todos)}`;
+    // Horário, comanda e bloqueio abrem em tela própria (sem a grade embaixo), com o voltar no topo.
+    if (a.edit || a.bloq) return `<div class="ag-volta"><button type="button" class="btn btn-sm" data-action="${a.cmd && a.edit && a.cmd.id === a.edit.id ? 'agCmdSair' : 'agFechar'}">${icon('left')} ${a.cmd && a.edit && a.cmd.id === a.edit.id ? 'Voltar ao horário' : 'Voltar à agenda'}</button></div>` + (a.edit ? agForm(a.edit, todos) : agBloqForm(a.bloq, todos));
+    const form = '';
     if (!todos.length) return nav + form + `<section class="section card"><p class="muted">${agP('ver_todos') ? 'Nenhum profissional na agenda. Cadastre em Adicionar profissional e ajuste em Agenda › Configurar.' : 'Você ainda não está na agenda. Peça ao dono para incluir você em Agenda › Configurar.'}</p></section>`;
     if (!a.ags) return nav + form + '<section class="section card"><p class="muted">Carregando o dia…</p></section>';
     if (!profs.length) return nav + form + '<section class="section card"><p class="muted">Nenhum profissional selecionado no filtro.</p></section>';
@@ -7729,6 +7735,25 @@ Content-Type: application/json</pre>
       ${canc.length ? `<details class="ag-canc"><summary>Cancelados do dia (${canc.length})</summary><ul>${canc.map(x => `<li><button type="button" class="link-btn" data-action="agAbrir" data-id="${esc(x.id)}">${agHm(agMinOf(x.inicio))} ${esc(x.cliente_nome)} · ${esc((barberById(x.barber_id) || {}).name || '')}</button>${x.obs ? ` <small class="muted">${esc(x.obs)}</small>` : ''}</li>`).join('')}</ul></details>` : ''}
     </section>`;
   }
+  // Faixa da semana (domingo a sábado) com o dia escolhido em destaque.
+  function agSemana(dia, hoje) {
+    const d0 = fromIso(dia); d0.setDate(d0.getDate() - d0.getDay());
+    const dias = []; for (let i = 0; i < 7; i++) { const x = new Date(d0); x.setDate(d0.getDate() + i); dias.push(x); }
+    return `<div class="ag-sem"><button type="button" class="icon-btn" data-action="agDia" data-d="-7" aria-label="Semana anterior">${icon('left')}</button>
+      ${dias.map(x => { const k = iso(x); return `<button type="button" class="ag-sem-d${k === dia ? ' on' : ''}${k === hoje ? ' hoje' : ''}" data-action="agDiaSet" data-d="${k}" aria-pressed="${k === dia}"><small>${AG_DIAS[x.getDay()].slice(0, 3)}</small><b>${x.getDate()}</b></button>`; }).join('')}
+      <button type="button" class="icon-btn" data-action="agDia" data-d="7" aria-label="Próxima semana">${icon('right')}</button></div>`;
+  }
+  // Fotos dos profissionais: toca para ver a agenda de um; "Todos" mostra lado a lado.
+  function agPessoas(todos) {
+    if (todos.length < 2) return '';
+    const a = ui.ag, ag = a.ags || [], n = id => ag.filter(x => x.barber_id === id && agAtivo(x)).length;
+    return `<div class="ag-pessoas" role="group" aria-label="Profissional"><button type="button" class="ag-pes${!a.pessoa ? ' on' : ''}" data-action="agPessoa" data-b=""><span class="ag-pes-todos">${icon('users')}</span><b>Todos</b></button>
+      ${todos.map(({ b }) => `<button type="button" class="ag-pes${a.pessoa === b.id ? ' on' : ''}" data-action="agPessoa" data-b="${esc(b.id)}" aria-pressed="${a.pessoa === b.id}">${avatar(b, 46)}<b>${esc(String(b.name || '').split(' ')[0])}</b>${n(b.id) ? `<small>${n(b.id)}</small>` : ''}</button>`).join('')}</div>`;
+  }
+  // Pagamento registrado: "Pix R$ 40 + Dinheiro R$ 25 · gorjeta R$ 5".
+  const agPartes = (pag, valor) => { const g = pag || {}; return Array.isArray(g.partes) && g.partes.length ? g.partes : g.forma && g.forma !== 'misto' ? [{ forma: g.forma, valor: (Number(valor) || 0) + (Number(g.gorjeta) || 0) }] : []; };
+  const agPagTxt = (pag, valor) => { const l = agPartes(pag, valor); if (!l.length) return ''; const g = Number((pag || {}).gorjeta) || 0;
+    return (l.length === 1 ? AG_FORMAS[l[0].forma] + (l[0].parcelas > 1 ? ` em ${l[0].parcelas}x` : '') : l.map(x => `${AG_FORMAS[x.forma]} ${money2(Number(x.valor) || 0)}${x.parcelas > 1 ? ` (${x.parcelas}x)` : ''}`).join(' + ')) + (g ? ` · gorjeta ${money2(g)}` : ''); };
   // Ficha do cliente: últimos atendimentos, retorno (dias desde o último) e frequência (a partir de 3 visitas).
   function agFicha(c) {
     const h = (ui.ag.hist || {})[c.id];
@@ -7749,6 +7774,7 @@ Content-Type: application/json</pre>
   }
   function agForm(e, profs) {
     if (ui.ag.cmd && ui.ag.cmd.id === e.id) return agComanda(e);
+    if (e.id && !e.editar) return agHorario(e);
     const a = ui.ag, novo = !e.id;
     // Serviços do catálogo + os que já estão no horário (mesmo que tenham saído do catálogo), para não perder nada ao editar.
     const servs = [...a.servicos.filter(s => s.ativo !== false || (e.sv || []).includes(s.id)), ...(e.servicos || []).filter(v => !a.servicos.some(s => s.id === v.id))];
@@ -7766,7 +7792,7 @@ Content-Type: application/json</pre>
       <button type="button" class="btn btn-sm ag-cli-novo" data-action="agCliNovo">${icon('plus')} ${agP('cl_cadastrar') ? 'Cadastrar novo cliente' : 'Cliente sem cadastro (só o nome)'}</button>`;
     const opts = id => `<option value="">Selecione um serviço</option>${servs.map(s => `<option value="${esc(s.id)}" ${s.id === id ? 'selected' : ''}>${esc(s.nome)} · ${s.duracao} min · ${money0(Number(s.preco) || 0)}</option>`).join('')}`;
     return `<section class="section card ag-form"><h2 class="section-title">${icon(novo ? 'plus' : 'edit')} ${novo ? 'Novo agendamento' : 'Horário de ' + esc(e.cliente_nome || 'cliente')}</h2>
-      ${!novo ? `<p class="section-note"><span class="chip ag-chip-${esc(e.status)}">${AG_ST[e.status] || e.status}</span> ${AG_OR[e.origem] ? 'Marcado por: ' + AG_OR[e.origem] : ''}${e.status === 'finalizado' && (e.pagamento || {}).forma ? ` · <b>Pago: ${AG_FORMAS[e.pagamento.forma]} ${money2(Number(e.valor) || 0)}</b>` : ''}${fone4 ? ` · WhatsApp final ${esc(fone4)}` : ''}</p>
+      ${!novo ? `<p class="section-note"><span class="chip ag-chip-${esc(e.status)}">${AG_ST[e.status] || e.status}</span> ${AG_OR[e.origem] ? 'Marcado por: ' + AG_OR[e.origem] : ''}${e.status === 'finalizado' && agPagTxt(e.pagamento, e.valor) ? ` · <b>Pago: ${money2(Number(e.valor) || 0)} · ${esc(agPagTxt(e.pagamento, e.valor))}</b>` : ''}${fone4 ? ` · WhatsApp final ${esc(fone4)}` : ''}</p>
       ${lock ? `<p class="section-note">${icon('lock')} Comanda finalizada. Só o dono pode reabrir ou cancelar.</p>` : `<div class="btn-row ag-sts">${['confirmado', 'chegou', 'finalizado', 'faltou'].filter(s => s !== 'faltou' || agP('falta')).filter(s => s !== 'finalizado' || agP('cm_lancar') || agP('cm_finalizar')).map(s => `<button type="button" class="btn btn-sm ${e.status === s ? 'btn-primary' : ''}" data-action="agStatus" data-s="${s}">${s === 'finalizado' && !agFin(e) ? 'Comanda' : AG_ST[s]}</button>`).join('')}
         ${agP('cancelar') ? `<button type="button" class="btn btn-sm ${ui.confirm === 'agc' ? 'btn-danger' : ''}" data-action="agStatus" data-s="${e.status === 'cancelado' ? 'agendado' : 'cancelado'}">${e.status === 'cancelado' ? 'Reativar' : ui.confirm === 'agc' ? 'Confirmar cancelamento' : 'Cancelar horário'}</button>` : ''}</div>`}` : ''}
       ${!novo ? agVendasDoHorario(e) : ''}
@@ -7781,8 +7807,38 @@ Content-Type: application/json</pre>
         ${agP('cl_obs') ? `<label class="field"><span>Observações</span><input class="input" name="obs" maxlength="300" value="${esc(e.obs || '')}"></label>` : ''}
       </fieldset>
         <p class="form-msg" data-msg></p>
-        <div class="btn-row">${lock ? '' : `<button class="btn btn-primary" type="submit">${icon('check')} ${novo ? 'Marcar' : 'Salvar alterações'}</button>`}<button class="btn" type="button" data-action="agFechar">Fechar</button></div>
+        <div class="btn-row">${lock ? '' : `<button class="btn btn-primary" type="submit">${icon('check')} ${novo ? 'Marcar' : 'Salvar alterações'}</button>`}<button class="btn" type="button" data-action="${novo ? 'agFechar' : 'agEditar'}">${novo ? 'Fechar' : 'Voltar'}</button></div>
       </form></section>`;
+  }
+  // Horário aberto: um cartão com o essencial e os botões do próximo passo (Chegou → Abrir comanda → Finalizar).
+  function agHorario(e) {
+    const s = agMinOf(e.inicio), f = agMinOf(e.fim), b = barberById(e.barber_id) || { name: 'Profissional' }, fone4 = e.cliente_fone4 || String(e.cliente_fone || '').slice(-4);
+    const aberto = ['agendado', 'confirmado', 'chegou'].includes(e.status), lock = e.status === 'finalizado' && !agDono();
+    const podeCmd = aberto && (agP('cm_lancar') || agP('cm_finalizar')), fin = agFin(e);
+    const fone = agP('fone') ? agFone(e.cliente_fone) : '';
+    const wa = fone.length >= 10 ? `https://wa.me/55${fone}?text=${encodeURIComponent(`Olá, ${String(e.cliente_nome || '').split(' ')[0]}! Lembrete do seu horário ${new Date(e.inicio).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' })} às ${agHm(s)} com ${String(b.name).split(' ')[0]}.`)}` : '';
+    const lin = (t, v) => `<div class="ag-hl"><span>${t}</span><b>${v}</b></div>`;
+    const prim = [];
+    if (e.status === 'agendado') prim.push(['confirmado', 'Confirmar', 'check', '']);
+    if (['agendado', 'confirmado'].includes(e.status)) prim.push(['chegou', 'Cliente chegou', 'users', e.status === 'confirmado' ? 'btn-primary' : '']);
+    const cmdBtn = podeCmd ? `<button type="button" class="btn ${e.status === 'chegou' ? 'btn-primary' : ''} ag-hb" data-action="agStatus" data-s="finalizado">${icon('wallet')} ${fin ? 'Abrir comanda' : 'Lançar na comanda'}</button>` : '';
+    return `<section class="section card ag-hor">
+      <div class="ag-hor-top"><span class="ag-cli-ini" aria-hidden="true">${esc(String(e.cliente_nome || '?').split(/\s+/).slice(0, 2).map(x => x[0] || '').join('').toUpperCase())}</span>
+        <div><h2>${esc(e.cliente_nome || 'Cliente')}</h2><p><span class="chip ag-chip-${esc(e.status)}">${AG_ST[e.status] || e.status}</span>${AG_OR[e.origem] ? ` <small class="muted">marcado por ${esc(AG_OR[e.origem])}</small>` : ''}</p></div></div>
+      <div class="ag-hls">${lin('Serviço', esc((e.servicos || []).map(x => x.nome).join(' + ') || '—'))}${lin('Profissional', esc(b.name))}
+        ${lin('Dia e hora', `${fromIso(iso(new Date(e.inicio))).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })} · ${agHm(s)}–${agHm(f)} <small class="muted">(${Math.max(0, f - s)} min)</small>`)}
+        ${lin('Valor', `<span class="ag-hval">${money2(Number(e.valor) || 0)}</span>`)}
+        ${e.status === 'finalizado' && agPagTxt(e.pagamento, e.valor) ? lin('Pago', esc(agPagTxt(e.pagamento, e.valor))) : ''}
+        ${fone4 ? lin('Celular', agP('fone') && e.cliente_fone ? esc(e.cliente_fone) : 'final ' + esc(fone4)) : ''}
+        ${e.obs ? lin('Observação', esc(e.obs)) : ''}</div>
+      ${lock ? `<p class="section-note">${icon('lock')} Comanda finalizada. Só o dono pode reabrir ou cancelar.</p>` : ''}
+      ${aberto ? `<div class="ag-hbs">${prim.map(([st, t, ic, cl]) => `<button type="button" class="btn ${cl} ag-hb" data-action="agStatus" data-s="${st}">${icon(ic)} ${t}</button>`).join('')}${cmdBtn}</div>` : ''}
+      <div class="ag-hbs2">${wa ? `<a class="btn btn-sm ag-wa" href="${esc(wa)}" target="_blank" rel="noopener">${icon('chat')} Lembrete no WhatsApp</a>` : ''}
+        ${!lock && (agP('remarcar') || agP('cl_obs') || agDono()) ? `<button type="button" class="btn btn-sm" data-action="agEditar">${icon('edit')} ${agP('remarcar') ? 'Editar ou remarcar' : 'Editar'}</button>` : ''}
+        ${aberto && agP('falta') ? `<button type="button" class="btn btn-sm" data-action="agStatus" data-s="faltou">Faltou</button>` : ''}
+        ${!lock && agP('cancelar') ? `<button type="button" class="btn btn-sm ${ui.confirm === 'agc' ? 'btn-danger' : ''}" data-action="agStatus" data-s="${e.status === 'cancelado' ? 'agendado' : 'cancelado'}">${e.status === 'cancelado' ? 'Reativar' : ui.confirm === 'agc' ? 'Confirmar cancelamento' : 'Cancelar horário'}</button>` : ''}</div>
+      ${e.status !== 'finalizado' ? agVendasDoHorario(e) : ''}
+      ${e.cli ? agFicha(e.cli) : ''}</section>`;
   }
   // Guarda o que já foi digitado no formulário antes de redesenhar a tela.
   function agLerForm() {
@@ -7979,13 +8035,13 @@ Content-Type: application/json</pre>
     }
     const gaveta = (Number(ab.valor_inicial) || 0) + (Number(t.dinheiro) || 0), desde = new Date(ab.aberto_em);
     const comandas = (D.comandas || []).filter(x => new Date(x.em) >= desde), movs = (D.movs || []).filter(x => new Date(x.em) >= desde);
-    const linhas = [...comandas.map(x => ({ em: x.em, html: `<li><span>${icon('check')} <b>${esc(x.cliente_nome || 'Cliente')}</b> <small class="muted">comanda${nome(x.barber_id) ? ' · ' + nome(x.barber_id) : ''} · ${CX_FORMAS[x.forma] || 'sem forma'}</small></span><b class="num">+ ${money2(Number(x.valor) || 0)}</b></li>` })),
+    const linhas = [...comandas.map(x => ({ em: x.em, html: `<li><span>${icon('check')} <b>${esc(x.cliente_nome || 'Cliente')}</b> <small class="muted">comanda${nome(x.barber_id) ? ' · ' + nome(x.barber_id) : ''} · ${esc(agPagTxt({ partes: x.partes, gorjeta: x.gorjeta, forma: x.forma }, x.valor) || 'sem forma')}</small></span><b class="num">+ ${money2((Number(x.valor) || 0) + (Number(x.gorjeta) || 0))}</b></li>` })),
       ...movs.map(x => ({ em: x.em, html: `<li class="${x.excluido ? 'cx-exc' : ''}"><span>${icon(x.tipo === 'entrada' ? 'plus' : 'dash')} <b>${esc(CX_CAT[x.categoria] || x.categoria)}</b> <small class="muted">${esc(x.descricao || '')}${x.descricao ? ' · ' : ''}${CX_FORMAS[x.forma] || ''} · ${esc(x.por || '')}${x.excluido ? ' · excluído por ' + esc(x.excluido_por || '') : ''}</small></span><b class="num ${x.tipo === 'saida' ? 'cx-neg' : ''}">${x.tipo === 'saida' ? '− ' : '+ '}${money2(Number(x.valor) || 0)}</b>${!x.excluido && (isGestor(currentUser()) || x.meu) ? `<button type="button" class="link-btn" data-action="cxExcluir" data-id="${x.id}">${ui.confirm === 'cxe' + x.id ? 'Confirmar' : 'Excluir'}</button>` : ''}</li>` }))]
       .sort((a, b) => (a.em < b.em ? 1 : -1)).map(x => x.html).join('');
     return `<section class="section card cx-dia">
       <div class="cx-head"><div><h2 class="section-title">${icon('wallet')} Caixa aberto</h2><p class="section-note">Desde ${desde.toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} por ${esc(ab.aberto_por || '')} · troco inicial ${money2(Number(ab.valor_inicial) || 0)}</p></div></div>
       <div class="cx-kpis">${cxKpi('Na gaveta (dinheiro)', money2(gaveta), 'troco + dinheiro − saídas', 'cx-destaque')}${cxKpi('Pix', money2(Number(t.pix) || 0))}${cxKpi('Débito', money2(Number(t.debito) || 0))}${cxKpi('Crédito', money2(Number(t.credito) || 0))}
-        ${cxKpi('Comandas', money2(Number(t.comandas) || 0), `${t.n_comandas || 0} atendimento${t.n_comandas === 1 ? '' : 's'}${t.n_comandas ? ' · ticket ' + money2(t.comandas / t.n_comandas) : ''}`)}${cxKpi('Saídas', money2(Number(t.saidas) || 0), '', 'cx-saida')}</div>
+        ${cxKpi('Comandas', money2(Number(t.comandas) || 0), `${t.n_comandas || 0} atendimento${t.n_comandas === 1 ? '' : 's'}${t.n_comandas ? ' · ticket ' + money2(t.comandas / t.n_comandas) : ''}`)}${cxKpi('Saídas', money2(Number(t.saidas) || 0), '', 'cx-saida')}${Number(t.gorjetas) ? cxKpi('Gorjetas', money2(Number(t.gorjetas)), 'já somadas nas formas; são dos profissionais') : ''}</div>
       <div class="btn-row cx-acoes"><button class="btn btn-sm" type="button" data-action="cxForm" data-t="entrada">${icon('plus')} Entrada</button><button class="btn btn-sm" type="button" data-action="cxForm" data-t="saida">${icon('dash')} Despesa</button>
         <button class="btn btn-sm" type="button" data-action="cxForm" data-t="sangria">${icon('download')} Sangria</button><button class="btn btn-sm" type="button" data-action="cxForm" data-t="suprimento">${icon('upload')} Suprimento</button>
         <button class="btn btn-sm btn-primary" type="button" data-action="cxForm" data-t="fechar">${icon('lock')} Fechar caixa</button></div>
@@ -8001,7 +8057,8 @@ Content-Type: application/json</pre>
     const movs = (D.movs || []).filter(x => !x.excluido && !['sangria', 'suprimento'].includes(x.categoria)), cmd = D.comandas || [];
     const ent = cmd.reduce((t, x) => t + (Number(x.valor) || 0), 0) + movs.filter(x => x.tipo === 'entrada').reduce((t, x) => t + Number(x.valor), 0);
     const sai = movs.filter(x => x.tipo === 'saida').reduce((t, x) => t + Number(x.valor), 0), desc = cmd.reduce((t, x) => t + (Number(x.desconto) || 0), 0);
-    const porF = {}; for (const x of cmd) porF[x.forma || 'sem'] = (porF[x.forma || 'sem'] || 0) + (Number(x.valor) || 0);
+    const porF = {}; for (const x of cmd) { const pts = agPartes({ partes: x.partes, forma: x.forma, gorjeta: x.gorjeta }, x.valor); if (!pts.length) porF.sem = (porF.sem || 0) + (Number(x.valor) || 0); for (const pt of pts) porF[pt.forma] = (porF[pt.forma] || 0) + (Number(pt.valor) || 0); }
+    const gorj = cmd.reduce((t, x) => t + (Number(x.gorjeta) || 0), 0);
     const porC = {}; for (const x of movs.filter(m => m.tipo === 'saida')) porC[x.categoria] = (porC[x.categoria] || 0) + Number(x.valor);
     const dias = {}; for (let d = fromIso(ini); iso(d) <= fim; d.setDate(d.getDate() + 1)) dias[iso(d)] = { e: 0, s: 0 };
     for (const x of cmd) { const k = iso(new Date(x.em)); if (dias[k]) dias[k].e += Number(x.valor) || 0; }
@@ -8011,7 +8068,7 @@ Content-Type: application/json</pre>
     return `<section class="section card"><div class="seg cx-per" role="group" aria-label="Período">${pers.map(([k, t]) => `<button type="button" class="${c.per === k ? 'on' : ''}" data-action="cxPer" data-p="${k}">${t}</button>`).join('')}</div>
       ${c.per === 'outro' ? `<form class="form cx-datas" data-form="cxDatas" novalidate><label class="field"><span>De</span><input class="input" type="date" name="ini" value="${ini}"></label><label class="field"><span>Até</span><input class="input" type="date" name="fim" value="${fim}"></label><div><button class="btn btn-sm btn-primary" type="submit">Ver</button></div></form>` : ''}
       <div class="cx-kpis">${cxKpi('Entradas', money2(ent), `${cmd.length} comanda${cmd.length === 1 ? '' : 's'}${cmd.length ? ' · ticket ' + money2(cmd.reduce((t, x) => t + (Number(x.valor) || 0), 0) / cmd.length) : ''}`)}${cxKpi('Saídas', money2(sai), 'despesas lançadas', 'cx-saida')}
-        ${cxKpi('Saldo do período', money2(ent - sai), ent - sai >= 0 ? 'entrou mais do que saiu' : 'saiu mais do que entrou', ent - sai >= 0 ? 'cx-destaque' : 'cx-saida')}${cxKpi('Descontos dados', money2(desc), 'cupom, cashback e na hora')}</div></section>
+        ${cxKpi('Saldo do período', money2(ent - sai), ent - sai >= 0 ? 'entrou mais do que saiu' : 'saiu mais do que entrou', ent - sai >= 0 ? 'cx-destaque' : 'cx-saida')}${cxKpi('Descontos dados', money2(desc), 'cupom, cashback e na hora')}${gorj ? cxKpi('Gorjetas', money2(gorj), 'dos profissionais, fora do faturamento') : ''}</div></section>
       <section class="section card"><h2 class="section-title">${icon('chart')} Dia a dia</h2>
         <ul class="cx-dias">${Object.entries(dias).reverse().map(([d, v]) => `<li><span class="cx-dia-n">${fromIso(d).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })}</span><span class="cx-dia-b">${barra(v.e, maxD)}${barra(v.s, maxD, 'cx-bar-s')}</span><span class="num">${money0(v.e)}${v.s ? ` <small class="cx-neg">− ${money0(v.s)}</small>` : ''}</span></li>`).join('')}</ul>
         <p class="section-note"><span class="cx-leg"></span> entradas · <span class="cx-leg cx-leg-s"></span> saídas. Sangria e suprimento não entram (é dinheiro mudando de lugar, não receita nem despesa).</p></section>
@@ -8275,9 +8332,15 @@ Content-Type: application/json</pre>
   const AG_FORMAS = { pix: 'Pix', dinheiro: 'Dinheiro', debito: 'Débito', credito: 'Crédito' };
   const agR2 = v => Math.round((Number(v) || 0) * 100) / 100;
   function agCmdDe(e) {
+    const pg = e.pagamento || {}, pt = agPartes(pg, e.valor);
     return { id: e.id, sv: (e.servicos || []).map(s => ({ ...s, preco: Number(s.preco) || 0 })), pr: (e.produtos || []).map(p => ({ ...p, preco: Number(p.preco) || 0, qtd: Number(p.qtd) || 1, qtd0: Number(p.qtd) || 1 })),
-      desc: Number(e.desconto_manual) || 0, forma: (e.pagamento || {}).forma || '', recebido: (e.pagamento || {}).recebido || '' };
+      desc: Number(e.desconto_manual) || 0, gorjeta: Number(pg.gorjeta) || 0, recebido: pg.recebido || '',
+      partes: pt.length ? pt.map((x, i) => ({ forma: x.forma, valor: i ? Number(x.valor) || 0 : 0, parcelas: Number(x.parcelas) || 1 })) : [{ forma: '', valor: 0, parcelas: 1 }],
+      vDesc: Number(e.desconto_manual) > 0, vGor: Number(pg.gorjeta) > 0, add: null };
   }
+  // A 1ª parte do pagamento é sempre o que falta (total + gorjeta − as outras partes).
+  const agCmdPartes = (c, total) => { const g = agR2(c.gorjeta), resto = agR2(total + g - c.partes.slice(1).reduce((t, x) => t + agR2(x.valor), 0));
+    return c.partes.map((x, i) => ({ ...x, valor: i ? agR2(x.valor) : resto })); };
   const agCmdTotal = (c, e) => { const sub = c.sv.reduce((t, s) => t + (Number(s.preco) || 0), 0) + c.pr.reduce((t, p) => t + (Number(p.preco) || 0) * (Number(p.qtd) || 1), 0);
     return { sub: agR2(sub), total: agR2(Math.max(0, sub - (Number(e.desconto) || 0) - (Number(e.credito_usado) || 0) - (Number(c.desc) || 0))) }; };
   // Guarda o que já foi digitado na comanda antes de redesenhar.
@@ -8286,32 +8349,48 @@ Content-Type: application/json</pre>
     c.sv.forEach((s, i) => { const x = f.elements['svp_' + i]; if (x) s.preco = agR2(x.value); });
     c.pr.forEach((p, i) => { const q = f.elements['prq_' + i], v = f.elements['prp_' + i]; if (q) p.qtd = Math.max(agP('cm_remover') || p.novo ? 1 : p.qtd0 || 1, Math.round(Number(q.value) || 1)); if (v) p.preco = agR2(v.value); });
     if (f.elements.desc) c.desc = agR2(f.elements.desc.value); if (f.elements.recebido) c.recebido = f.elements.recebido.value;
+    if (f.elements.gorjeta) c.gorjeta = agR2(f.elements.gorjeta.value);
+    c.partes.forEach((x, i) => { const v = f.elements['pv_' + i], pp = f.elements['pp_' + i]; if (v) x.valor = agR2(v.value); if (pp) x.parcelas = Number(pp.value) || 1; });
   }
   function agComanda(e) {
-    const a = ui.ag, c = a.cmd, t = agCmdTotal(c, e), troco = c.forma === 'dinheiro' && Number(c.recebido) > 0 ? agR2(Number(c.recebido) - t.total) : null;
+    const a = ui.ag, c = a.cmd, t = agCmdTotal(c, e), g = agR2(c.gorjeta), cobrar = agR2(t.total + g);
     const servs = a.servicos.filter(s => s.ativo !== false), prods = (a.prods || []).filter(p => p.ativo !== false && p.venda !== false);
     // Preço: só o dono muda. Tirar item: com permissão, ou o que foi lançado agora (antes de salvar).
-    const preco = agDono(), tira = x => agP('cm_remover') || !!x.novo, fin = agFin(e), espera = agP('cm_finalizar') && !fin;
-    return `<section class="section card ag-form ag-cmd"><h2 class="section-title">${icon('wallet')} ${fin ? 'Fechar comanda' : 'Comanda'} · ${esc(e.cliente_nome || 'Cliente')}</h2>
-      <form class="form" data-form="agCmdFechar" novalidate>
-        <b class="ag-ficha-t">Serviços</b>
-        <ul class="ag-cmdl">${c.sv.map((s, i) => `<li><span>${esc(s.nome)}${s.extra ? ' <small class="muted">(extra)</small>' : ''}</span><label class="ag-mini"><span>R$</span><input class="input num" type="number" name="svp_${i}" min="0" step="0.01" value="${s.preco}" ${preco ? '' : 'readonly'}></label>${tira(s) ? `<button type="button" class="icon-btn" data-action="agCmdTirar" data-t="sv" data-i="${i}" aria-label="Tirar ${esc(s.nome)}">${icon('x')}</button>` : ''}</li>`).join('') || '<li class="muted">Nenhum serviço.</li>'}</ul>
-        ${servs.length && agP('cm_lancar') ? `<div class="ag-cmdadd"><select class="input" name="addsv" aria-label="Adicionar serviço"><option value="">+ Adicionar serviço…</option>${servs.map(s => `<option value="${esc(s.id)}">${esc(s.nome)} · ${money2(Number(s.preco) || 0)}</option>`).join('')}</select><button type="button" class="btn btn-sm" data-action="agCmdAdd" data-t="sv">Adicionar</button></div>` : ''}
-        <b class="ag-ficha-t">Produtos</b>
-        <ul class="ag-cmdl">${c.pr.map((p, i) => `<li><span>${esc(p.nome)}</span><label class="ag-mini"><span>qtd</span><input class="input num" type="number" name="prq_${i}" min="${tira(p) ? 1 : p.qtd0 || 1}" max="99" value="${p.qtd}"></label><label class="ag-mini"><span>R$</span><input class="input num" type="number" name="prp_${i}" min="0" step="0.01" value="${p.preco}" ${preco ? '' : 'readonly'}></label>${tira(p) ? `<button type="button" class="icon-btn" data-action="agCmdTirar" data-t="pr" data-i="${i}" aria-label="Tirar ${esc(p.nome)}">${icon('x')}</button>` : ''}</li>`).join('') || '<li class="muted">Nenhum produto.</li>'}</ul>
-        ${prods.length && agP('cm_lancar') ? `<div class="ag-cmdadd"><select class="input" name="addpr" aria-label="Adicionar produto"><option value="">+ Produto vendido no balcão…</option>${prods.map(p => `<option value="${esc(p.id)}">${esc(p.nome)} · ${money2(Number(p.preco) || 0)}${p.controla !== false && p.estoque != null ? ` · ${Number(p.estoque) > 0 ? cxQtd(p.estoque) + ' em estoque' : 'sem estoque'}` : ''}</option>`).join('')}</select><button type="button" class="btn btn-sm" data-action="agCmdAdd" data-t="pr">Adicionar</button></div>` : agDono() ? '<p class="section-note">Cadastre produtos em Agenda › Configurar › Vendas no agendamento para vender no balcão.</p>' : ''}
-        <ul class="ag-cmdl ag-cmdt">
-          <li><span>Subtotal</span><b class="num">${money2(t.sub)}</b></li>
-          ${Number(e.desconto) ? `<li><span>Cupom ${esc(e.cupom || '')}</span><b class="num ag-neg">− ${money2(Number(e.desconto))}</b></li>` : ''}
-          ${Number(e.credito_usado) ? `<li><span>Crédito de cashback</span><b class="num ag-neg">− ${money2(Number(e.credito_usado))}</b></li>` : ''}
-          <li><span>Desconto na hora${agDono() ? '' : ` <small class="muted">(seu limite: ${Number(agPv('cm_desc', 0)) || 0}%; acima disso, com a senha do gestor)</small>`}</span><label class="ag-mini"><span>R$</span><input class="input num" type="number" name="desc" min="0" step="0.01" value="${c.desc || 0}"></label></li>
-          <li class="ag-tot"><b>Total a cobrar</b><b class="num">${money2(t.total)}</b></li></ul>
-        ${c.pin ? `<div class="grid-2 ag-pin"><label class="field"><span>Senha do gestor</span><input class="input num" type="password" name="pin" inputmode="numeric" autocomplete="off" maxlength="8"><small class="muted">O gestor digita para liberar este desconto.</small></label></div>` : ''}
-        ${fin ? `<fieldset class="field"><legend>Forma de pagamento</legend><div class="seg ag-formas" role="group">${Object.entries(AG_FORMAS).map(([k, n]) => `<button type="button" class="${c.forma === k ? 'on' : ''}" data-action="agCmdForma" data-f="${k}" aria-pressed="${c.forma === k}">${n}</button>`).join('')}</div></fieldset>
-        ${c.forma === 'dinheiro' ? `<div class="grid-2"><label class="field"><span>Valor recebido (R$)</span><input class="input num" type="number" name="recebido" min="0" step="0.01" value="${esc(c.recebido)}"></label><div class="field"><span>Troco</span><b class="ag-troco num">${troco === null ? '—' : troco < 0 ? 'Falta ' + money2(-troco) : money2(troco)}</b></div></div>` : ''}` : espera ? `<p class="section-note">${icon('lock')} A recepção está trabalhando agora: lance os serviços e produtos e salve, e a recepção recebe o pagamento. Você só finaliza a <b>sua</b> comanda quando a recepção está de folga, no almoço ou fora do horário da casa (hora extra).</p>` : '<p class="section-note">Lance os serviços e produtos e salve. A recepção recebe o pagamento e finaliza a comanda.</p>'}
+    const preco = agDono(), tira = x => agP('cm_remover') || !!x.novo, fin = agFin(e), espera = agP('cm_finalizar') && !fin, lanca = agP('cm_lancar');
+    const bn = (barberById(e.barber_id) || {}).name || '', partes = agCmdPartes(c, t.total), din = partes.findIndex(x => x.forma === 'dinheiro');
+    const troco = din >= 0 && Number(c.recebido) > 0 ? agR2(Number(c.recebido) - partes[din].valor) : null;
+    const it = (nome, sub, i, tp, x) => `<li class="cmd-it"><div class="cmd-it-l"><b>${esc(nome)}</b><small class="muted">${sub}</small></div>
+      ${tp === 'pr' ? `<label class="ag-mini"><span>qtd</span><input class="input num" type="number" name="prq_${i}" min="${tira(x) ? 1 : x.qtd0 || 1}" max="99" value="${x.qtd}"></label>` : ''}
+      <label class="ag-mini cmd-pr"><span class="sr-only">Preço</span><input class="input num" type="number" name="${tp}p_${i}" min="0" step="0.01" value="${x.preco}" ${preco ? '' : 'readonly'}></label>
+      ${tira(x) ? `<button type="button" class="icon-btn" data-action="agCmdTirar" data-t="${tp}" data-i="${i}" aria-label="Tirar ${esc(nome)}">${icon('x')}</button>` : '<span class="cmd-sp"></span>'}</li>`;
+    const est = p => p.controla !== false && p.estoque != null ? (Number(p.estoque) > 0 ? `${cxQtd(p.estoque)} em estoque` : 'sem estoque') : '';
+    const pick = c.add === 'sv' ? `<div class="cmd-pick"><b>Adicionar serviço</b><div class="cmd-pick-l">${servs.map(s => `<button type="button" class="cmd-op" data-action="agCmdPick" data-t="sv" data-id="${esc(s.id)}"><span>${esc(s.nome)}</span><b class="num">${money2(Number(s.preco) || 0)}</b></button>`).join('') || '<p class="muted">Nenhum serviço cadastrado.</p>'}</div></div>`
+      : c.add === 'pr' ? `<div class="cmd-pick"><b>Adicionar produto</b><div class="cmd-pick-l">${prods.map(p => `<button type="button" class="cmd-op" data-action="agCmdPick" data-t="pr" data-id="${esc(p.id)}"><span>${esc(p.nome)}${est(p) ? ` <small class="muted">· ${est(p)}</small>` : ''}</span><b class="num">${money2(Number(p.preco) || 0)}</b></button>`).join('') || `<p class="muted">Nenhum produto cadastrado.${agDono() ? ' Cadastre em Agenda › Configurar › Vendas no agendamento.' : ''}</p>`}</div></div>` : '';
+    const chip = (k, t, cls) => `<button type="button" class="cmd-chip ${cls}${(k === 'pr' || k === 'sv') && c.add === k ? ' on' : ''}" data-action="agCmdChip" data-k="${k}">+ ${t}</button>`;
+    const parte = (x, i) => `<div class="cmd-parte">${partes.length > 1 ? `<div class="cmd-parte-h"><b>${i ? 'Pagamento ' + (i + 1) : 'Pagamento 1'}</b>${i ? `<button type="button" class="link-btn" data-action="agCmdParteDel" data-i="${i}">Tirar</button>` : ''}</div>` : ''}
+      <div class="seg ag-formas" role="group" aria-label="Forma de pagamento">${Object.entries(AG_FORMAS).map(([k, n]) => `<button type="button" class="${x.forma === k ? 'on' : ''}" data-action="agCmdForma" data-i="${i}" data-f="${k}" aria-pressed="${x.forma === k}">${n}</button>`).join('')}</div>
+      <div class="cmd-parte-v">${partes.length > 1 ? (i ? `<label class="ag-mini"><span>R$</span><input class="input num" type="number" name="pv_${i}" min="0" step="0.01" value="${x.valor || ''}" placeholder="0,00"></label>` : `<span class="muted">Valor: <b class="num ${x.valor <= 0 ? 'cx-neg' : ''}">${money2(x.valor)}</b> <small>(o que falta)</small></span>`) : ''}
+        ${x.forma === 'credito' ? `<label class="ag-mini"><span>Parcelas</span><select class="input" name="pp_${i}">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(n => `<option value="${n}" ${Number(x.parcelas) === n ? 'selected' : ''}>${n === 1 ? 'à vista' : n + 'x'}</option>`).join('')}</select></label>` : ''}</div></div>`;
+    return `<section class="section card ag-cmd ag-cmd2"><form class="form" data-form="agCmdFechar" novalidate>
+      <div class="cmd-cli"><span class="ag-cli-ini" aria-hidden="true">${esc(String(e.cliente_nome || '?').split(/\s+/).slice(0, 2).map(x => x[0] || '').join('').toUpperCase())}</span>
+        <div><small class="muted">Comanda</small><h2>${esc(e.cliente_nome || 'Cliente')}</h2>${e.cli && (a.saldos || {})[e.cli.id] ? `<small>💰 Crédito de cashback: <b>${money2(a.saldos[e.cli.id])}</b></small>` : ''}</div></div>
+      <b class="cmd-sec">Itens</b>
+      <ul class="cmd-its">${c.sv.map((x, i) => it(x.nome, esc(bn) + (x.extra ? ' · extra' : ''), i, 'sv', x)).join('')}${c.pr.map((x, i) => it(x.nome, 'produto' + (est((a.prods || []).find(p => p.id === x.id) || {}) ? ' · ' + est((a.prods || []).find(p => p.id === x.id)) : ''), i, 'pr', x)).join('')}
+        ${!c.sv.length && !c.pr.length ? '<li class="muted cmd-vazio">Nenhum item. Use + serviço ou + produto.</li>' : ''}
+        ${Number(e.desconto) ? `<li class="cmd-ab"><span>Cupom ${esc(e.cupom || '')}</span><b class="num cx-neg">− ${money2(Number(e.desconto))}</b></li>` : ''}
+        ${Number(e.credito_usado) ? `<li class="cmd-ab"><span>Crédito de cashback</span><b class="num cx-neg">− ${money2(Number(e.credito_usado))}</b></li>` : ''}</ul>
+      ${pick}
+      <div class="cmd-bar">
+        <div class="cmd-chips">${lanca && prods.length ? chip('pr', 'produto', 'cc-pr') : ''}${lanca ? chip('sv', 'serviço', 'cc-sv') : ''}${fin ? chip('pg', 'pagamento', 'cc-pg') : ''}${chip('desc', 'desconto', 'cc-de')}${fin ? chip('gor', 'gorjeta', 'cc-go') : ''}</div>
+        ${c.vDesc || c.desc > 0 ? `<div class="cmd-row"><span>Desconto${agDono() ? '' : ` <small class="muted">(até ${Number(agPv('cm_desc', 0)) || 0}% sem senha)</small>`}</span><label class="ag-mini"><span>R$</span><input class="input num" type="number" name="desc" min="0" step="0.01" value="${c.desc || ''}" placeholder="0,00"></label></div>` : ''}
+        ${c.pin ? `<div class="cmd-row ag-pin"><span>Senha do gestor <small class="muted">(libera este desconto)</small></span><input class="input num" type="password" name="pin" inputmode="numeric" autocomplete="off" maxlength="8"></div>` : ''}
+        ${fin && (c.vGor || g > 0) ? `<div class="cmd-row"><span>Gorjeta para ${esc(bn.split(' ')[0] || 'o profissional')} <small class="muted">(não entra no faturamento)</small></span><label class="ag-mini"><span>R$</span><input class="input num" type="number" name="gorjeta" min="0" step="0.01" value="${c.gorjeta || ''}" placeholder="0,00"></label></div>` : ''}
+        ${fin ? partes.map(parte).join('') + (din >= 0 ? `<div class="cmd-row"><span>Recebido em dinheiro</span><label class="ag-mini"><span>R$</span><input class="input num" type="number" name="recebido" min="0" step="0.01" value="${esc(c.recebido)}" placeholder="${partes[din].valor.toFixed(2)}"></label>${troco !== null ? `<b class="ag-troco num">${troco < 0 ? 'Falta ' + money2(-troco) : 'Troco ' + money2(troco)}</b>` : ''}</div>` : '')
+          : espera ? `<p class="section-note">${icon('lock')} A recepção está trabalhando agora: lance os itens e envie. A recepção recebe o pagamento. Você só finaliza a <b>sua</b> comanda quando a recepção está de folga, no almoço ou fora do horário da casa (hora extra).</p>` : '<p class="section-note">Lance os itens e envie. A recepção recebe o pagamento e finaliza a comanda.</p>'}
+        <div class="cmd-foot"><div class="cmd-tot"><span>Valor total${g ? ` <small class="muted">(${money2(t.total)} + gorjeta ${money2(g)})</small>` : ''}${t.sub !== t.total ? ` <small class="muted">(subtotal ${money2(t.sub)})</small>` : ''}</span><b class="num">${money2(fin ? cobrar : t.total)}</b></div>
         <p class="form-msg" data-msg>${esc(c.msg || '')}</p>
-        <div class="btn-row"><button class="btn btn-primary" type="submit">${icon('check')} ${fin ? 'Finalizar e fechar comanda' : 'Salvar comanda'}</button><button class="btn" type="button" data-action="agCmdSair">Voltar</button></div>
-      </form></section>`;
+        <button class="btn btn-primary cmd-fin" type="submit">${icon('check')} ${fin ? 'Finalizar' : espera ? 'Enviar para a recepção' : 'Salvar comanda'}</button></div>
+      </div></form></section>`;
   }
   // Caixa do dia: o que entrou por forma de pagamento e por profissional, produtos e descontos.
   function agCaixa() {
@@ -8323,11 +8402,11 @@ Content-Type: application/json</pre>
     if (!a.ags) return nav + '<section class="section card"><p class="muted">Carregando…</p></section>';
     const fin = a.ags.filter(x => x.status === 'finalizado'), abertos = a.ags.filter(x => ['agendado', 'confirmado', 'chegou'].includes(x.status));
     const tot = fin.reduce((t, x) => t + (Number(x.valor) || 0), 0), porF = {}, porP = {}, prods = {};
-    let desc = 0, semForma = 0;
+    let desc = 0, semForma = 0, gorj = 0;
     for (const x of fin) {
-      const f = (x.pagamento || {}).forma || ''; if (!f) semForma++;
-      porF[f] = (porF[f] || 0) + (Number(x.valor) || 0);
-      const p = porP[x.barber_id] = porP[x.barber_id] || { n: 0, v: 0 }; p.n++; p.v += Number(x.valor) || 0;
+      const pts = agPartes(x.pagamento, x.valor), gj = Number((x.pagamento || {}).gorjeta) || 0; if (!pts.length) { semForma++; porF[''] = (porF[''] || 0) + (Number(x.valor) || 0); }
+      for (const pt of pts) porF[pt.forma] = (porF[pt.forma] || 0) + (Number(pt.valor) || 0);
+      const p = porP[x.barber_id] = porP[x.barber_id] || { n: 0, v: 0, g: 0 }; p.n++; p.v += Number(x.valor) || 0; p.g += gj; gorj += gj;
       for (const pr of x.produtos || []) { const k = pr.nome; prods[k] = prods[k] || { q: 0, v: 0 }; prods[k].q += Number(pr.qtd) || 1; prods[k].v += (Number(pr.preco) || 0) * (Number(pr.qtd) || 1); }
       desc += (Number(x.desconto) || 0) + (Number(x.credito_usado) || 0) + (Number(x.desconto_manual) || 0);
     }
@@ -8336,11 +8415,11 @@ Content-Type: application/json</pre>
       <div class="ag-cx-top"><div><small>Total do dia</small><b class="num">${money2(tot)}</b></div><div><small>Atendimentos</small><b class="num">${fin.length}</b></div><div><small>Ticket médio</small><b class="num">${fin.length ? money2(tot / fin.length) : '—'}</b></div></div>
       ${abertos.length ? `<p class="section-note">${icon('alert')} ${abertos.length} horário${abertos.length === 1 ? '' : 's'} do dia ainda sem fechar comanda.</p>` : ''}
       ${semForma ? `<p class="section-note">${icon('alert')} ${semForma} atendimento${semForma === 1 ? '' : 's'} finalizado${semForma === 1 ? '' : 's'} sem forma de pagamento: abra o horário e feche a comanda.</p>` : ''}
-      <h3 class="ag-sub">Por forma de pagamento</h3><ul class="ag-cmdl">${Object.keys(AG_FORMAS).filter(k => porF[k]).map(k => linha(AG_FORMAS[k], porF[k])).join('')}${porF[''] ? linha('Sem forma registrada', porF['']) : ''}${!fin.length ? '<li class="muted">Nenhum atendimento finalizado.</li>' : ''}</ul>
-      <h3 class="ag-sub">Por profissional</h3><ul class="ag-cmdl">${Object.entries(porP).sort((x, y) => y[1].v - x[1].v).map(([b, p]) => linha(`${esc((barberById(b) || {}).name || '')} <small class="muted">${p.n} atend.</small>`, p.v)).join('') || '<li class="muted">—</li>'}</ul>
+      <h3 class="ag-sub">Por forma de pagamento</h3><ul class="ag-cmdl">${Object.keys(AG_FORMAS).filter(k => porF[k]).map(k => linha(AG_FORMAS[k], porF[k])).join('')}${porF[''] ? linha('Sem forma registrada', porF['']) : ''}${gorj ? `<li class="muted"><small>Inclui ${money2(gorj)} de gorjetas, que são dos profissionais.</small></li>` : ''}${!fin.length ? '<li class="muted">Nenhum atendimento finalizado.</li>' : ''}</ul>
+      <h3 class="ag-sub">Por profissional</h3><ul class="ag-cmdl">${Object.entries(porP).sort((x, y) => y[1].v - x[1].v).map(([b, p]) => linha(`${esc((barberById(b) || {}).name || '')} <small class="muted">${p.n} atend.${p.g ? ` · gorjeta ${money2(p.g)}` : ''}</small>`, p.v)).join('') || '<li class="muted">—</li>'}</ul>
       ${Object.keys(prods).length ? `<h3 class="ag-sub">Produtos vendidos</h3><ul class="ag-cmdl">${Object.entries(prods).map(([n, p]) => linha(`${p.q}x ${esc(n)}`, p.v)).join('')}</ul>` : ''}
       ${desc ? `<p class="section-note">Descontos do dia (cupons, crédito de cashback e descontos na hora): <b>${money2(desc)}</b>.</p>` : ''}
-      <h3 class="ag-sub">Comandas</h3><ul class="ag-cmdl">${fin.sort((x, y) => (x.inicio < y.inicio ? -1 : 1)).map(x => `<li><button type="button" class="link-btn" data-action="agAbrirCx" data-id="${esc(x.id)}">${agHm(agMinOf(x.inicio))} ${esc(x.cliente_nome)}</button><small class="muted">${esc(((barberById(x.barber_id) || {}).name || '').split(' ')[0])} · ${AG_FORMAS[(x.pagamento || {}).forma] || 'sem forma'}</small><b class="num">${money2(Number(x.valor) || 0)}</b></li>`).join('') || '<li class="muted">—</li>'}</ul>
+      <h3 class="ag-sub">Comandas</h3><ul class="ag-cmdl">${fin.sort((x, y) => (x.inicio < y.inicio ? -1 : 1)).map(x => `<li><button type="button" class="link-btn" data-action="agAbrirCx" data-id="${esc(x.id)}">${agHm(agMinOf(x.inicio))} ${esc(x.cliente_nome)}</button><small class="muted">${esc(((barberById(x.barber_id) || {}).name || '').split(' ')[0])} · ${esc(agPagTxt(x.pagamento, x.valor) || 'sem forma')}</small><b class="num">${money2(Number(x.valor) || 0)}</b></li>`).join('') || '<li class="muted">—</li>'}</ul>
       <p class="section-note">${agExterna() ? 'Com a AppBarber conectada, o ranking continua vindo da AppBarber; este caixa é só da agenda própria (modo teste).' : 'Cada comanda fechada entra sozinha em Lançamentos (faturamento, serviços, clientes, produtos e horas de cada profissional) e no ranking.'}</p>
     </section>`;
   }
@@ -10414,8 +10493,8 @@ Content-Type: application/json</pre>
     agFechar() { ui.ag.edit = ui.ag.bloq = ui.ag.cmd = null; ui.confirm = null; render(); },
     agAbrir(el) {
       const a = ui.ag, x = (a.ags || []).find(v => v.id === el.dataset.id); if (!x) return;
-      a.bloq = null; a.edit = agEditDe(x); ui.confirm = null; agHist(a.edit.cli);
-      render(); window.scrollTo({ top: 0, behavior: 'smooth' });
+      a.bloq = null; a.cmd = null; a.edit = agEditDe(x); ui.confirm = null; agHist(a.edit.cli);
+      render(); window.scrollTo({ top: 0 });
     },
     // ---------- Fluxo de caixa ----------
     cxTab(el) { const c = ui.cx = ui.cx || { tab: 'hoje', per: 'hoje' }; c.tab = el.dataset.t; c.form = null; c.estAb = null; c.contagem = false; if (c.tab === 'estoque' && !c.estMovs) c.dados = null; render(); },
@@ -10514,7 +10593,25 @@ Content-Type: application/json</pre>
       else { const p = (a.prods || []).find(x => x.id === f.elements.addpr.value); if (p) { const ja = c.pr.find(x => x.id === p.id); if (ja) ja.qtd++; else c.pr.push({ id: p.id, nome: p.nome, preco: Number(p.preco) || 0, qtd: 1, novo: true }); } }
       render();
     },
-    agCmdForma(el) { agCmdLer(); ui.ag.cmd.forma = el.dataset.f; render(); },
+    agCmdForma(el) { agCmdLer(); const c = ui.ag.cmd, p = c.partes[Number(el.dataset.i) || 0]; if (p) p.forma = el.dataset.f; render(); },
+    agCmdChip(el) {
+      agCmdLer(); const c = ui.ag.cmd, k = el.dataset.k;
+      if (k === 'pr' || k === 'sv') c.add = c.add === k ? null : k;
+      else if (k === 'desc') { c.vDesc = true; render(); return document.querySelector('.cmd-bar [name="desc"]')?.focus(); }
+      else if (k === 'gor') { c.vGor = true; render(); return document.querySelector('.cmd-bar [name="gorjeta"]')?.focus(); }
+      else if (k === 'pg') { c.partes.push({ forma: '', valor: 0, parcelas: 1 }); render(); return document.querySelector(`.cmd-bar [name="pv_${c.partes.length - 1}"]`)?.focus(); }
+      render();
+    },
+    agCmdPick(el) {
+      agCmdLer(); const a = ui.ag, c = a.cmd;
+      if (el.dataset.t === 'sv') { const s = a.servicos.find(x => x.id === el.dataset.id); if (s) c.sv.push({ id: s.id, nome: s.nome, duracao: 0, preco: Number(s.preco) || 0, extra: true, novo: true }); }
+      else { const p = (a.prods || []).find(x => x.id === el.dataset.id); if (p) { const ja = c.pr.find(x => x.id === p.id); if (ja) ja.qtd++; else c.pr.push({ id: p.id, nome: p.nome, preco: Number(p.preco) || 0, qtd: 1, novo: true }); } }
+      c.add = null; render(); toast(`${el.querySelector('span')?.textContent.split(' · ')[0] || 'Item'} adicionado.`, 1800, 'check');
+    },
+    agCmdParteDel(el) { agCmdLer(); const c = ui.ag.cmd; c.partes.splice(Number(el.dataset.i), 1); if (!c.partes.length) c.partes = [{ forma: '', valor: 0, parcelas: 1 }]; render(); },
+    agEditar() { agLerForm(); const e = ui.ag.edit; if (!e) return; e.editar = !e.editar; ui.confirm = null; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
+    agDiaSet(el) { const a = ui.ag; a.dia = el.dataset.d; a.edit = a.bloq = null; render(); },
+    agPessoa(el) { ui.ag.pessoa = el.dataset.b || null; render(); },
     agCmdSair() { ui.ag.cmd = null; render(); },
     agAbrirCx(el) { const a = ui.ag, x = (a.ags || []).find(v => v.id === el.dataset.id); if (!x) return; a.tab = 'dia'; a.edit = agEditDe(x); a.cmd = null; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
     agImprimir() { window.print(); },
@@ -11392,11 +11489,15 @@ Content-Type: application/json</pre>
       const a = ui.ag, e = a.edit, c = a.cmd; if (!e || !c) return;
       const fin = agFin(e), limpa = l => l.map(({ novo, qtd0, ...x }) => x);
       if (!c.sv.length && !c.pr.length) return setMsg(f, 'A comanda precisa de pelo menos um serviço ou produto.');
-      if (fin && !c.forma) return setMsg(f, 'Escolha a forma de pagamento.');
-      const t = agCmdTotal(c, e), rec = fin && c.forma === 'dinheiro' && Number(c.recebido) > 0 ? agR2(c.recebido) : 0;
-      if (fin && c.forma === 'dinheiro' && rec && rec < t.total) return setMsg(f, 'O valor recebido é menor que o total.');
+      const t = agCmdTotal(c, e), partes = agCmdPartes(c, t.total), din = partes.find(x => x.forma === 'dinheiro');
+      if (fin && partes.some(x => !x.forma)) return setMsg(f, partes.length > 1 ? 'Escolha a forma de cada pagamento.' : 'Escolha a forma de pagamento.');
+      if (fin && partes.length > 1 && partes.slice(1).some(x => !(x.valor > 0))) return setMsg(f, 'Digite o valor de cada pagamento.');
+      if (fin && partes[0].valor < 0) return setMsg(f, 'Os pagamentos passam do total. Confira os valores.');
+      const pagas = partes.filter((x, i) => i || x.valor > 0 || partes.length === 1);
+      const rec = fin && din && Number(c.recebido) > 0 ? agR2(c.recebido) : 0;
+      if (rec && rec < din.valor) return setMsg(f, 'O valor recebido em dinheiro é menor que a parte em dinheiro.');
       const row = { id: e.id, servicos: limpa(c.sv), produtos: limpa(c.pr), subtotal: t.sub, desconto_manual: agR2(c.desc), valor: t.total,
-        ...(fin ? { status: 'finalizado', pagamento: { forma: c.forma, ...(rec ? { recebido: rec, troco: agR2(rec - t.total) } : {}) }, pago_em: new Date().toISOString() } : {}) };
+        ...(fin ? { status: 'finalizado', pagamento: { forma: pagas.length > 1 ? 'misto' : pagas[0].forma, partes: pagas.map(x => ({ forma: x.forma, valor: x.valor, ...(x.forma === 'credito' && x.parcelas > 1 ? { parcelas: x.parcelas } : {}) })), gorjeta: agR2(c.gorjeta), ...(rec ? { recebido: rec, troco: agR2(rec - din.valor) } : {}) }, pago_em: new Date().toISOString() } : {}) };
       // Desconto acima do limite: a senha do gestor libera este horário por 15 minutos.
       const pin = f.elements.pin && f.elements.pin.value.trim();
       if (c.pin && pin) {
@@ -11405,7 +11506,7 @@ Content-Type: application/json</pre>
         catch (err) { return setMsg(f, agErro(err)); }
       }
       setMsg(f, fin ? 'Fechando…' : 'Salvando…', true);
-      AG().agSave(row).then(() => { toast(fin ? `Comanda fechada: ${money2(t.total)} no ${AG_FORMAS[c.forma]}.` : 'Comanda salva. A recepção finaliza no pagamento.'); a.cmd = null; a.edit = null; agCarregar('dia'); render(); })
+      AG().agSave(row).then(() => { toast(fin ? `Comanda fechada: ${money2(t.total)} · ${agPagTxt(row.pagamento, t.total)}.` : 'Comanda enviada. A recepção finaliza no pagamento.'); a.cmd = null; a.edit = null; agCarregar('dia'); render(); })
         .catch(err => { if (/perm_desconto/.test(String(err && err.message)) && Cloud.enabled) { c.pin = true; c.msg = agErro(err); render(); document.querySelector('.ag-cmd [name="pin"]')?.focus(); return; } setMsg(f, agErro(err)); });
     },
     async agSalvar(f) {
