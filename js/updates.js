@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-08-totem-link', date: '2026-12-08', title: 'Link do totem sempre visível', items: [
+    ['melhoria', 'O link do tablet fica guardado na conta: o dono vê, copia e abre o link na aba Totem em qualquer aparelho. Links gerados antes desta mudança precisam ser gerados de novo uma vez.'],
+    ['melhoria', 'O botão Gerar novo link continua disponível, para trocar o link se ele vazar ou para desligar um tablet antigo.'],
+  ] },
   { id: '2026-12-08-pai-filho', date: '2026-12-08', title: 'Pacote dividido: pai e filho', items: [
     ['novo', 'Nas regras do pacote, marque "Pode ser dividido com outra pessoa" (ex.: pai e filho, 2 cortes para cada).'],
     ['novo', 'Na venda, escreva o nome da segunda pessoa e escolha para quem é cada sessão. Na agenda, o horário aparece com o nome de quem vai ser atendido.'],
