@@ -306,6 +306,20 @@
     pinDefinir: async pin => RPC('perm_pin_definir', { p_pin: String(pin || '') }),
     log: async () => RES(await c.from('ag_log').select('*').eq('company_id', Cloud.companyId).order('em', { ascending: false }).limit(200)) || [],
   };
+  // Documentos e endereço do profissional: tabela barber_docs e pasta privada "documentos" (só o dono grava; o profissional lê os dele).
+  Cloud.docs = {
+    get: async bid => RES(await c.from('barber_docs').select('*').eq('barber_id', bid).maybeSingle()),
+    save: async row => RES(await c.from('barber_docs').upsert({ ...row, company_id: Cloud.companyId, atualizado: new Date().toISOString() })),
+    enviar: async (bid, lado, file) => {
+      let blob = file, ext = 'pdf';
+      if (file.type !== 'application/pdf') { blob = await (await fetch(await GB.readImageForDoc(file))).blob(); ext = 'jpg'; }
+      const path = `${Cloud.companyId}/${bid}/${lado}-${Date.now()}.${ext}`;
+      const { error } = await c.storage.from('documentos').upload(path, blob, { contentType: ext === 'pdf' ? 'application/pdf' : 'image/jpeg', upsert: false });
+      if (error) throw error; return path;
+    },
+    url: async path => { const { data, error } = await c.storage.from('documentos').createSignedUrl(path, 300); if (error) throw error; return data.signedUrl; },
+    apagar: async path => { try { await c.storage.from('documentos').remove([path]); } catch (e) { /* segue */ } },
+  };
   // Comissão pelas comandas: comandas finalizadas do período (dono e nível Gestor: todas; profissional: só as dele).
   Cloud.cm = { comandas: async (ini, fim, bid) => (await RPC('cm_comandas', { p_ini: ini, p_fim: fim, p_barber: bid || null })) || {} };
   // Fluxo de caixa e estoque (dono, nível Gestor e recepção): tudo pelas funções cx_* / est_* do banco.

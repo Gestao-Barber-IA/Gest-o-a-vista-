@@ -2,6 +2,12 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-08-cadastro-docs', date: '2026-12-08', title: 'Cadastro do profissional: documentos e endereço', items: [
+    ['novo', 'Novo passo Documentos: CPF obrigatório e CNPJ opcional, os dois conferidos (número inválido não passa).'],
+    ['novo', 'Endereço completo pelo CEP: digite o CEP e rua, bairro, cidade e estado aparecem sozinhos; falta só o número.'],
+    ['novo', 'Foto do documento (frente e verso) ou o arquivo digital em PDF, opcional, guardado numa área protegida: só o dono vê (e o próprio profissional).'],
+    ['melhoria', 'Nos horários, o botão + Período virou Horário de almoço: entrada, saída e o intervalo do almoço em cada dia.'],
+  ] },
   { id: '2026-12-08-cadastro-passos', date: '2026-12-08', title: 'Adicionar profissional em passos', items: [
     ['novo', 'O cadastro de profissional agora é um passo a passo: Dados, Serviços, Horários e Acesso, uma tela de cada vez.'],
     ['novo', 'Dados com celular, e-mail e apelido, e as chaves Tornar gestor, Tornar líder e Recepcionista.'],

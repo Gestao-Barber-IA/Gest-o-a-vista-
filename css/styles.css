@@ -3950,3 +3950,17 @@ body:has(.cmd-foot) .fab, body:has(.ag-hor) .fab, body:has(.nb-wrap) .fab { disp
 .nb-fim { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
 .nb-fim .btn { justify-content: center; }
 @media (max-width: 420px) { .nb-dia-n { min-width: 0; } .nb-per .input { width: 92px; } }
+.nb-sub { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; font-size: 1.02rem; font-family: var(--font-display); }
+.nb-sub svg { width: 18px; height: 18px; color: var(--accent); }
+.nb-docs2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.nb-num { grid-template-columns: 110px minmax(0, 1fr); }
+.nb-cid { grid-template-columns: minmax(0, 1fr) 96px; }
+.nb-arq { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 12px 14px; border: 1px dashed var(--line); border-radius: var(--radius-sm); }
+.nb-arq > b { flex: 1 1 100%; }
+.nb-arq small { flex: 1 1 100%; overflow-wrap: anywhere; }
+.nb-arq-in { cursor: pointer; }
+.nb-alm { flex-wrap: wrap; justify-content: flex-end; }
+.nb-alm-t { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: .9rem; }
+.nb-alm-t svg, .nb-add svg { width: 15px; height: 15px; }
+.nb-add { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 420px) { .nb-docs2 { grid-template-columns: 1fr; } .nb-alm-t { flex: 1 1 100%; justify-content: flex-end; } }
