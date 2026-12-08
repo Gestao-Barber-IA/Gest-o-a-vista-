@@ -5548,6 +5548,7 @@ Content-Type: application/json</pre>
   }
   // Link do totem guardado neste aparelho (de quem gerou), enquanto ainda for o link atual.
   function ttLinkSalvo(it) {
+    if (it && it.tt_link && it.tt_token_hash) return it.tt_link; // guardado na conta (só os gestores leem)
     try { const x = JSON.parse(localStorage.getItem('gbTtLink:' + (Cloud.enabled ? Cloud.companyId : 'demo')) || 'null'); return x && it && x.hash && x.hash === it.tt_token_hash ? x.link : ''; } catch (e) { return ''; }
   }
   // ---------- Aba Totem: tudo do autoatendimento num lugar só ----------
@@ -5568,7 +5569,7 @@ Content-Type: application/json</pre>
     const st = !on ? ['Desligado', ''] : online ? (bad ? ['Com erro', 'chip-bad'] : ['Funcionando', 'chip-ok']) : ['Aguardando o servidor', 'chip-warn'];
     const topo = `<section class="section card tt-topo"><div class="tt-topo-h">${icon('monitor')}<div><h2>Totem de autoatendimento</h2><p class="muted">O cliente faz o check-in do horário marcado ou agenda na hora, sozinho, num tablet na recepção.</p></div><span class="chip ${st[1]}">${st[0]}</span></div>
       ${link ? `<div class="ag-link"><input class="input" readonly value="${esc(link)}" aria-label="Link do totem"><button class="btn btn-sm btn-primary" type="button" data-action="ttCopy">${icon('copy')} Copiar</button><a class="btn btn-sm" href="${esc(link)}" target="_blank" rel="noopener">${icon('share')} Abrir</a></div>
-        <p class="section-note">${icon('lock')} Guarde o link só no tablet: quem tiver o link consegue ver os horários de hoje digitando o celular de um cliente.</p>` : `<p class="section-note">${it.tt_token_hash ? 'O link do tablet já foi gerado (por segurança, ele só aparece aqui no aparelho de quem gerou). Para colocar em outro tablet, gere um novo em "Link do tablet".' : 'Ainda não há link: gere em "Link do tablet", logo abaixo.'}</p>`}</section>`;
+        <p class="section-note">${icon('lock')} Guarde o link só no tablet: quem tiver o link consegue ver os horários de hoje digitando o celular de um cliente.</p>` : `<p class="section-note">${it.tt_token_hash ? 'O link do tablet foi gerado antes de ficar guardado na conta. Gere um novo em "Link do tablet": daí em diante ele aparece aqui em qualquer aparelho.' : 'Ainda não há link: gere em "Link do tablet", logo abaixo.'}</p>`}</section>`;
     const guia = `<section class="section card"><h2 class="section-title">${icon('book')} Como instalar no tablet</h2><ol class="tt-passos">${passos.map(([t, d, ok]) => `<li class="${ok ? 'ok' : ''}"><span class="tt-n">${ok ? icon('check') : ''}</span><div><b>${t}</b><small>${d}</small></div></li>`).join('')}</ol>
       <p class="section-note">O que o cliente vê: a tela inicial com o seu logo e o teclado do celular → <b>Cheguei</b> (se tem horário hoje) ou <b>Agendar</b> (serviço, profissional, dia e horário) → a oferta de adicional (se você criou) → confirmação. As cores seguem o seu logo.</p></section>`;
     return topo + ttCard() + upCard() + guia;
@@ -5598,8 +5599,9 @@ Content-Type: application/json</pre>
         <h3 class="section-sub">Link do tablet</h3>
         ${link ? `<p class="section-note">Abra este link no navegador do tablet (ele fica salvo no aparelho). <b>Guarde-o só no tablet:</b> quem tiver o link consegue ver os horários de hoje digitando o celular de um cliente.</p>
           <p class="tt-url" id="tt-url">${esc(link)}</p>
-          <div class="row-btns"><button class="btn btn-sm btn-primary" type="button" data-action="ttCopy">${icon('copy')} Copiar link</button> <a class="btn btn-sm" href="${esc(link)}" target="_blank" rel="noopener">Abrir</a></div>`
-        : `<p class="section-note">${it.tt_token_hash ? 'Já existe um link gerado (por segurança, ele não fica guardado no app). Se perdeu o link ou trocou de tablet, gere um novo: o anterior para de funcionar.' : 'Gere o link e abra no tablet da recepção.'}</p>
+          <div class="row-btns"><button class="btn btn-sm btn-primary" type="button" data-action="ttCopy">${icon('copy')} Copiar link</button> <a class="btn btn-sm" href="${esc(link)}" target="_blank" rel="noopener">Abrir</a> <button class="btn btn-sm" type="button" data-action="ttLink" ${noAb ? 'disabled' : ''}>${icon('plug')} Gerar novo link</button></div>
+          <p class="section-note">Gere um novo só se o link vazar ou se quiser desligar um tablet antigo: o anterior para de funcionar.</p>`
+        : `<p class="section-note">${it.tt_token_hash ? 'O link atual foi gerado antes de ficar guardado na conta. Gere um novo: ele fica visível aqui para o dono em qualquer aparelho (o anterior para de funcionar).' : 'Gere o link e abra no tablet da recepção.'}</p>
           <button class="btn btn-sm ${it.tt_token_hash ? '' : 'btn-primary'}" type="button" data-action="ttLink" ${noAb ? 'disabled' : ''}>${icon('plug')} ${it.tt_token_hash ? 'Gerar novo link' : 'Gerar link do totem'}</button>`}
       </div>
     </section>`;
@@ -10982,8 +10984,8 @@ Content-Type: application/json</pre>
       const emp = Cloud.enabled ? Cloud.companyId : 'demo';
       const link = `${siteBase()}/totem.html#e=${encodeURIComponent(emp)}&t=${token}`;
       const guarda = () => { try { localStorage.setItem('gbTtLink:' + emp, JSON.stringify({ hash, link })); } catch (e) { /* opcional */ } };
-      if (!Cloud.enabled) { state.integ = { ...cur, tt_token_hash: hash }; save(); ui.ttLink = link; guarda(); return render(); }
-      Cloud.integ.save({ tt_token_hash: hash }).then(r => { ui.integ = r || { ...cur, tt_token_hash: hash }; ui.ttLink = link; guarda(); toast('Link do totem gerado.'); render(); })
+      if (!Cloud.enabled) { state.integ = { ...cur, tt_token_hash: hash, tt_link: link }; save(); ui.ttLink = link; guarda(); return render(); }
+      Cloud.integ.save({ tt_token_hash: hash, tt_link: link }).then(r => { ui.integ = r || { ...cur, tt_token_hash: hash, tt_link: link }; ui.ttLink = link; guarda(); toast('Link do totem gerado.'); render(); })
         .catch(e => { const m = Cloud.message(e); toast(/tt_|column|schema cache/i.test(m) ? 'O totem ainda está sendo ativado no servidor.' : m); });
     },
     ttCopy() { copyText(ui.ttLink || ttLinkSalvo((Cloud.enabled ? ui.integ : state.integ) || {}), document.getElementById('tt-url'), 'Link do totem copiado.'); },
