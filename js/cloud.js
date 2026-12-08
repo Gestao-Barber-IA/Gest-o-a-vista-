@@ -520,6 +520,7 @@
         if (u.name !== old.name) patch.name = u.name;
         if (u.phone !== old.phone) patch.phone = u.phone;
         if (u.status !== old.status) patch.status = u.status;
+        if ((u.barberId || null) !== (old.barberId || null)) patch.barber_id = u.barberId || null; // dono que também atende (Meu cadastro)
         if (Object.keys(patch).length) { const { error } = await c.from('profiles').update(patch).eq('id', id); if (error) throw error; }
       }
       Cloud.last = cur;

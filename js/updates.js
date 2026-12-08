@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-08-dono-profissional', date: '2026-12-08', title: 'Dono que também atende', items: [
+    ['novo', 'Em Meu cadastro, o dono pode ligar a própria conta ao seu cadastro de profissional: continua com tudo de dono e ganha a própria coluna na agenda, os números no ranking, a comissão e o herói no game, sem criar outra conta.'],
+  ] },
   { id: '2026-12-08-parametros', date: '2026-12-08', title: 'Parâmetros: o que cada profissional pode fazer', items: [
     ['novo', 'Nova aba Parâmetros no menu principal (só o dono): escolha o perfil de cada pessoa (Barbeiro, Barbeiro sênior, Líder, Recepção ou Gestor) e ligue ou desligue o que ela pode fazer na agenda, nos clientes e na comanda.'],
     ['novo', 'Na Agenda, cada profissional vê só a própria agenda. O dono, o nível Gestor, o líder e a recepção veem a de todos (dá para mudar em Parâmetros).'],
