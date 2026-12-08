@@ -769,6 +769,7 @@
       { r: 'agenda', t: 'Agenda', i: 'clock' },
       { r: 'caixa', t: 'Fluxo de caixa', i: 'wallet', cx: 1 },
       { r: 'cadastros', t: 'Cadastros', i: 'clipboard', cx: 1 },
+      { r: 'totem', t: 'Totem', i: 'monitor', g: 1 },
       { r: 'parametros', t: 'Parâmetros', i: 'lock', g: 1 },
       { r: 'performance', t: 'Minha performance', i: 'chart' },
       { r: 'lancamentos', t: 'Lançamentos', i: 'wallet', g: 1, a: 1 },
@@ -1482,6 +1483,13 @@
       'Campos com cadeado vêm da integração com o seu sistema de agenda. Se precisar corrigir um deles, toque no cadeado para destravar.',
       'O ranking, o pódio e a Tela da loja se atualizam na hora, em todos os aparelhos.',
     ], tips: ['Lance pelo menos uma vez por semana: o ranking ao vivo é o que motiva a equipe.', 'Ticket médio é calculado sozinho (faturamento ÷ clientes).', 'Com a integração ligada (plano pago), os números chegam sozinhos.'] },
+    totem: { t: 'Totem', ic: 'monitor', gestor: 1, steps: [
+      'Abra Totem no menu principal: lá ficam o status, o link do tablet, as configurações e as ofertas do totem.',
+      'Marque Totem ligado e salve. Escolha até quantos dias o cliente pode agendar e se o profissional é avisado no WhatsApp.',
+      'Toque em Gerar link do totem e mande o link para o tablet da recepção. No tablet, abra no navegador, toque em Tela cheia e adicione à tela inicial.',
+      'O link fica visível na aba Totem só no aparelho de quem gerou. Gerar um novo faz o link antigo parar de funcionar.',
+      'Em Ofertas no final do agendamento, crie os adicionais que o totem oferece antes de confirmar (ex.: sobrancelha por R$ 15).',
+    ], tips: ['Deixe o tablet sempre na tomada, com a tela sem bloquear e o app fixado (Android: Fixar app; iPad: Acesso Guiado).', 'O totem funciona pelo servidor do WhatsApp dos clientes: com ele desligado, aparece "Aguardando o servidor".'] },
     cadastros: { t: 'Cadastros', ic: 'clipboard', steps: [
       'Abra Cadastros no menu principal. Lá ficam Clientes, Profissionais, Serviços, Produtos e Pacotes.',
       'Clientes: busque por nome ou pelo final do telefone, cadastre um cliente novo e toque no nome para editar e-mail, aniversário e observações. O link do agendamento online fica no topo, com Copiar e WhatsApp.',
@@ -5536,7 +5544,34 @@ Content-Type: application/json</pre>
           <small>${p.ag} agendamento${p.ag === 1 ? '' : 's'} · ${money0(p.valor)} agendados${cf ? ` · ${Math.round(p.ok / cf * 100)}% vieram` : ''}</small></div></div>`; }).join('')}</div></section>` : '';
 
     return '<div class="res-page">' + topo + hero + tiles + `<div class="res-duo">${funil}${porDia}</div>` + confirma + planosV + indV + oaV + origens + profs +
-      `<p class="section-note res-pe">"Realizado" conta só quem compareceu: a conferência na AppBarber roda todo dia de manhã, sobre a agenda do dia anterior. O custo da IA vem em dólar e é convertido a R$ ${nf2.format(RES_DOLAR)} só como referência. Para ligar ou ajustar a ${nome}, o totem e as mensagens, vá em <a href="#configuracoes" data-action="cfgTab" data-t="integracao">Configurações › Integração &amp; API</a>.</p></div>`;
+      `<p class="section-note res-pe">"Realizado" conta só quem compareceu: a conferência na AppBarber roda todo dia de manhã, sobre a agenda do dia anterior. O custo da IA vem em dólar e é convertido a R$ ${nf2.format(RES_DOLAR)} só como referência. Para ligar ou ajustar a ${nome} e as mensagens, vá em <a href="#configuracoes" data-action="cfgTab" data-t="integracao">Configurações › Integração &amp; API</a>; o totem fica na aba <a href="#totem">Totem</a>.</p></div>`;
+  }
+  // Link do totem guardado neste aparelho (de quem gerou), enquanto ainda for o link atual.
+  function ttLinkSalvo(it) {
+    try { const x = JSON.parse(localStorage.getItem('gbTtLink:' + (Cloud.enabled ? Cloud.companyId : 'demo')) || 'null'); return x && it && x.hash && x.hash === it.tt_token_hash ? x.link : ''; } catch (e) { return ''; }
+  }
+  // ---------- Aba Totem: tudo do autoatendimento num lugar só ----------
+  function pageTotem(user) {
+    if (!isGestor(user)) return '<section class="section card"><p class="muted">O totem é configurado pelo dono.</p></section>';
+    if (Cloud.enabled && ui.integ === undefined) { ui.integ = null; Cloud.integ.get().then(r => { ui.integ = r || {}; render(); }).catch(() => { ui.integ = { erro: true }; render(); }); }
+    const it = Cloud.enabled ? ui.integ : (state.integ || {});
+    if (!it) return '<section class="section card"><p class="muted">Carregando…</p></section>';
+    if (it.erro) return '<section class="section card"><p class="form-msg">Não consegui carregar o totem agora. Tente de novo em instantes.</p></section>';
+    const link = ui.ttLink || ttLinkSalvo(it), on = !!it.tt_on, online = it.tt_seen_at && Date.now() - new Date(it.tt_seen_at).getTime() < 120000, bad = /^erro/.test(String(it.tt_status || ''));
+    const passos = [
+      ['Ligue o totem', 'Em "Totem de autoatendimento" abaixo, marque <b>Totem ligado</b> e salve.', on],
+      ['Gere o link do tablet', link ? 'Link gerado: está logo abaixo, com Copiar e Abrir.' : it.tt_token_hash ? 'Já existe um link no tablet. Se perdeu, gere um novo (o antigo para de funcionar).' : 'Toque em <b>Gerar link do totem</b>.', !!it.tt_token_hash],
+      ['Abra no tablet da recepção', 'Mande o link para o tablet (WhatsApp ou e-mail), abra no navegador e toque em <b>Tela cheia</b>.', false],
+      ['Deixe como aplicativo', 'No Chrome (Android): menu ⋮ › <b>Adicionar à tela inicial</b>. No iPad (Safari): Compartilhar › <b>Adicionar à Tela de Início</b>. Assim ele abre direto, em tela cheia.', false],
+      ['Prenda o tablet no totem', 'Android: Configurações › Segurança › <b>Fixar app</b>. iPad: Ajustes › Acessibilidade › <b>Acesso Guiado</b>. Deixe o tablet sempre na tomada e com a tela sem bloquear.', false],
+    ];
+    const st = !on ? ['Desligado', ''] : online ? (bad ? ['Com erro', 'chip-bad'] : ['Funcionando', 'chip-ok']) : ['Aguardando o servidor', 'chip-warn'];
+    const topo = `<section class="section card tt-topo"><div class="tt-topo-h">${icon('monitor')}<div><h2>Totem de autoatendimento</h2><p class="muted">O cliente faz o check-in do horário marcado ou agenda na hora, sozinho, num tablet na recepção.</p></div><span class="chip ${st[1]}">${st[0]}</span></div>
+      ${link ? `<div class="ag-link"><input class="input" readonly value="${esc(link)}" aria-label="Link do totem"><button class="btn btn-sm btn-primary" type="button" data-action="ttCopy">${icon('copy')} Copiar</button><a class="btn btn-sm" href="${esc(link)}" target="_blank" rel="noopener">${icon('share')} Abrir</a></div>
+        <p class="section-note">${icon('lock')} Guarde o link só no tablet: quem tiver o link consegue ver os horários de hoje digitando o celular de um cliente.</p>` : `<p class="section-note">${it.tt_token_hash ? 'O link do tablet já foi gerado (por segurança, ele só aparece aqui no aparelho de quem gerou). Para colocar em outro tablet, gere um novo em "Link do tablet".' : 'Ainda não há link: gere em "Link do tablet", logo abaixo.'}</p>`}</section>`;
+    const guia = `<section class="section card"><h2 class="section-title">${icon('book')} Como instalar no tablet</h2><ol class="tt-passos">${passos.map(([t, d, ok]) => `<li class="${ok ? 'ok' : ''}"><span class="tt-n">${ok ? icon('check') : ''}</span><div><b>${t}</b><small>${d}</small></div></li>`).join('')}</ol>
+      <p class="section-note">O que o cliente vê: a tela inicial com o seu logo e o teclado do celular → <b>Cheguei</b> (se tem horário hoje) ou <b>Agendar</b> (serviço, profissional, dia e horário) → a oferta de adicional (se você criou) → confirmação. As cores seguem o seu logo.</p></section>`;
+    return topo + ttCard() + upCard() + guia;
   }
   function ttCard() {
     if (!isGestor(currentUser())) return '';
@@ -5545,8 +5580,8 @@ Content-Type: application/json</pre>
     const st = String(it.tt_status || ''), on = !!it.tt_on, noAb = !it.est_code && !agPropriaOk(), bad = /^erro/.test(st);
     const when = d => new Date(d).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     const online = it.tt_seen_at && Date.now() - new Date(it.tt_seen_at).getTime() < 120000;
-    const link = ui.ttLink || '';
-    return `<section class="section card as-card">
+    const link = ui.ttLink || ttLinkSalvo(it);
+    return `<section class="section card as-card" id="tt-cfg">
       <h2 class="section-title">${icon('monitor')} Totem de autoatendimento</h2>
       <p class="section-note">Uma página para deixar aberta num <b>tablet na recepção</b>. O cliente digita o celular: se tem horário hoje, toca em <b>Cheguei</b> e o horário fica como <b>No local</b> na AppBarber (e o profissional é avisado no WhatsApp); se não tem, <b>agenda na hora</b>, escolhendo serviço, profissional, dia e horário livre. Cliente novo informa nome e sobrenome e já sai cadastrado.</p>
       <p class="section-note">${icon('alert')} Funciona pelo servidor do WhatsApp dos clientes (IP liberado na AppBarber). Cada consulta gasta cerca de 1 crédito da AppBarber (a agenda do dia fica guardada por 40 segundos).</p>
@@ -9623,6 +9658,7 @@ Content-Type: application/json</pre>
     lancamentos: { t: 'Lançamentos', r: pageLancamentos, g: 1, a: 1 },
     barbeiros: { t: 'Profissionais', r: pageBarbeiros, g: 1 },
     cadastros: { t: 'Cadastros', r: pageCadastros },
+    totem: { t: 'Totem', r: pageTotem, g: 1 },
     'cad-clientes': { t: 'Clientes', r: pageCadClientes },
     'cad-servicos': { t: 'Serviços', r: pageCadServicos },
     'cad-produtos': { t: 'Produtos', r: pageCadProdutos },
@@ -10932,11 +10968,12 @@ Content-Type: application/json</pre>
       const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)))].map(x => x.toString(16).padStart(2, '0')).join('');
       const emp = Cloud.enabled ? Cloud.companyId : 'demo';
       const link = `${siteBase()}/totem.html#e=${encodeURIComponent(emp)}&t=${token}`;
-      if (!Cloud.enabled) { state.integ = { ...cur, tt_token_hash: hash }; save(); ui.ttLink = link; return render(); }
-      Cloud.integ.save({ tt_token_hash: hash }).then(r => { ui.integ = r || { ...cur, tt_token_hash: hash }; ui.ttLink = link; toast('Link do totem gerado.'); render(); })
+      const guarda = () => { try { localStorage.setItem('gbTtLink:' + emp, JSON.stringify({ hash, link })); } catch (e) { /* opcional */ } };
+      if (!Cloud.enabled) { state.integ = { ...cur, tt_token_hash: hash }; save(); ui.ttLink = link; guarda(); return render(); }
+      Cloud.integ.save({ tt_token_hash: hash }).then(r => { ui.integ = r || { ...cur, tt_token_hash: hash }; ui.ttLink = link; guarda(); toast('Link do totem gerado.'); render(); })
         .catch(e => { const m = Cloud.message(e); toast(/tt_|column|schema cache/i.test(m) ? 'O totem ainda está sendo ativado no servidor.' : m); });
     },
-    ttCopy() { copyText(ui.ttLink || '', document.getElementById('tt-url'), 'Link do totem copiado.'); },
+    ttCopy() { copyText(ui.ttLink || ttLinkSalvo((Cloud.enabled ? ui.integ : state.integ) || {}), document.getElementById('tt-url'), 'Link do totem copiado.'); },
     iaWinAdd(el) {
       const box = el.closest('.ia-range'); if (!box) return;
       if (box.querySelectorAll('.ia-win').length >= 4) return toast('Até 4 horários por dia.');

@@ -2,6 +2,11 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-08-aba-totem', date: '2026-12-08', title: 'Nova aba Totem', items: [
+    ['novo', 'Totem no menu principal: status (funcionando, desligado ou aguardando o servidor), o link do tablet com Copiar e Abrir, as configurações e as ofertas do totem num lugar só.'],
+    ['novo', 'Passo a passo para instalar no tablet: tela cheia, adicionar à tela inicial e prender o app na tela.'],
+    ['melhoria', 'O link do totem continua aparecendo no aparelho de quem gerou, enquanto for o link atual.'],
+  ] },
   { id: '2026-12-08-pacote-regras', date: '2026-12-08', title: 'Pacotes com regras próprias e sessões agendadas', items: [
     ['novo', 'Cada pacote tem as suas regras, definidas pelo dono: prazo para usar, profissional e horário fixos, dias da semana permitidos, intervalo entre as sessões, faltas, troca de serviço com acréscimo, desconto nos produtos, brinde e regras escritas.'],
     ['novo', 'Na venda, as sessões são agendadas de uma vez: escolha o profissional, o dia e o horário da 1ª sessão; o sistema monta as outras pelo intervalo e avisa se alguma cai num dia não permitido ou passa do prazo.'],
