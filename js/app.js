@@ -7613,7 +7613,7 @@ Content-Type: application/json</pre>
       const dia = a.dia;
       AG().dia(agAt(dia, 0), agAt(dia, 24 * 60 - 1)).then(r => {
         if (a.dia !== dia) return; a.ags = r.ags || []; a.bloqs = r.bloqs || []; a.pedDia = r.pedidos || [];
-        if (a.abrirId) { const x = a.ags.find(v => v.id === a.abrirId); a.abrirId = null; if (x) a.edit = agEditDe(x); }
+        if (a.abrirId) { const x = a.ags.find(v => v.id === a.abrirId); a.abrirId = null; if (x) { a.edit = agEditDe(x); if (a.abrirCmd && ['agendado', 'confirmado', 'chegou'].includes(x.status)) a.cmd = agCmdDe(x); agHist(a.edit.cli); } a.abrirCmd = false; }
         render();
       }).catch(e => { a.ags = []; a.bloqs = []; a.erro = Cloud.message ? Cloud.message(e) : String(e); render(); });
       if (AG().pedidos) AG().pedidos().then(l => { a.pedLista = l || []; render(); }).catch(() => {});
@@ -7683,17 +7683,22 @@ Content-Type: application/json</pre>
     const filtroUi = `<details class="ag-filtro"><summary>${icon('users')} Profissionais: ${sel === todos.length ? 'todos' : sel + ' selecionado' + (sel === 1 ? '' : 's')}</summary><div class="ag-filtro-l">
       ${todos.map(({ b }) => `<label class="check"><input type="checkbox" data-ag-filtro value="${esc(b.id)}" ${!filtro || filtro.includes(b.id) ? 'checked' : ''}><span>${esc(b.name)}</span></label>`).join('')}
       <button type="button" class="btn btn-sm" data-action="agFiltroTodos">Mostrar todos</button></div></details>`;
-    const nav = `<section class="section card ag-bar">
-      <div class="ag-nav"><button class="icon-btn" type="button" data-action="agDia" data-d="-1" aria-label="Dia anterior">${icon('left')}</button>
+    // Celular: só o mês, a semana e as fotos no topo (o calendário completo abre tocando no mês).
+    const cel = window.innerWidth < 760, mes = (m => m[0].toUpperCase() + m.slice(1))(d.toLocaleDateString('pt-BR', { month: 'long' })) + ' ' + d.getFullYear();
+    if (Cloud.enabled && meuId && a.gorjDia !== hoje) { a.gorjDia = hoje; AG().minhasGorjetas?.().then(g => { a.gorj = g; render(); }).catch(() => {}); }
+    const gorj = meuId && a.gorj && (Number(a.gorj.mes) > 0) ? `<p class="ag-gorj">💰 Suas gorjetas: hoje <b>${money2(Number(a.gorj.hoje) || 0)}</b> · no mês <b>${money2(Number(a.gorj.mes) || 0)}</b></p>` : '';
+    const nav = `<section class="section card ag-bar${cel ? ' ag-bar-cel' : ''}">
+      ${cel ? `<div class="ag-mes"><label class="ag-mes-l"><b>${esc(mes)}</b>${icon('down')}<input type="date" value="${dia}" data-ag-dia aria-label="Escolher o dia"></label>${dia !== hoje ? `<button class="btn btn-sm" type="button" data-action="agDia" data-d="0">Hoje</button>` : ''}</div>`
+        : `<div class="ag-nav"><button class="icon-btn" type="button" data-action="agDia" data-d="-1" aria-label="Dia anterior">${icon('left')}</button>
         <label class="ag-data"><span class="sr-only">Dia</span><input class="input" type="date" value="${dia}" data-ag-dia></label>
         <button class="icon-btn" type="button" data-action="agDia" data-d="1" aria-label="Próximo dia">${icon('right')}</button>
         ${dia !== hoje ? `<button class="btn btn-sm" type="button" data-action="agDia" data-d="0">Hoje</button>` : ''}</div>
-      <b class="ag-rot">${esc(rot)}</b>
-      ${agSemana(dia, hoje)}
+      <b class="ag-rot">${esc(rot)}</b>`}
+      ${agSemana(dia, hoje)}${cel ? agPessoas(todos) : ''}${gorj}
       <div class="ag-busca"><input class="input" type="search" data-ag-busca placeholder="Buscar cliente ou agendamento" aria-label="Buscar cliente ou agendamento" autocomplete="off" value="${esc(a.buscaQ || '')}"><div id="ag-busca-res" class="ag-res" aria-live="polite"></div></div>
       ${meta}
       <div class="ag-acoes">${todos.length > 1 && !a.pessoa ? filtroUi : ''}${agP('criar') || agP('criar_outros') ? `<button class="btn btn-sm btn-primary" type="button" data-action="agNovo">${icon('plus')} Novo horário</button>` : ''}${agP('bl_proprio') || agP('bl_outros') ? `<button class="btn btn-sm" type="button" data-action="agBloq" data-m="novo">${icon('lock')} Bloquear horário</button><button class="btn btn-sm" type="button" data-action="agBloq" data-m="lista">Desbloquear</button>` : ''}</div>
-    </section>${agPedidosCard()}${agPessoas(todos)}`;
+    </section>${agFila()}${agPedidosCard()}${cel ? '' : agPessoas(todos)}`;
     // Horário, comanda e bloqueio abrem em tela própria (sem a grade embaixo), com o voltar no topo.
     if (a.edit || a.bloq) return `<div class="ag-volta"><button type="button" class="btn btn-sm" data-action="${a.cmd && a.edit && a.cmd.id === a.edit.id ? 'agCmdSair' : 'agFechar'}">${icon('left')} ${a.cmd && a.edit && a.cmd.id === a.edit.id ? 'Voltar ao horário' : 'Voltar à agenda'}</button></div>` + (a.edit ? agForm(a.edit, todos) : agBloqForm(a.bloq, todos));
     const form = '';
@@ -7944,28 +7949,31 @@ Content-Type: application/json</pre>
   // Alertas: atualiza a cada 3 minutos e avisa na tela quando aparece algo novo.
   function cxAlertasCarregar(force) {
     const u = currentUser(); if (!Cloud.enabled || !cxOk(u)) return;
-    const al = ui.cxAl; if (!force && al && (al.carregando || Date.now() - al.em < 180000)) return;
+    const al = ui.cxAl; if (!force && al && (al.carregando || Date.now() - al.em < 60000)) return;
     ui.cxAl = { ...(al || {}), carregando: true };
     Cloud.cx.alertas().then(d => {
       const antes = al && al.d ? al.d : null, novo = { carregando: false, em: Date.now(), d: d || {} };
       ui.cxAl = novo;
-      const k = x => x ? `${(x.estoque || []).length}|${(x.comandas || []).length}|${x.caixa_sem_abrir}|${x.caixa_antigo}` : '';
+      const k = x => x ? `${(x.estoque || []).length}|${(x.comandas || []).length}|${x.caixa_sem_abrir}|${x.caixa_antigo}|${(x.aguardando || []).map(v => v.id).join(',')}` : '';
       if (antes && k(antes) !== k(d)) {
         const ne = (d.estoque || []).length - (antes.estoque || []).length, nc = (d.comandas || []).length - (antes.comandas || []).length;
-        if (nc > 0) toast(`${nc} comanda${nc === 1 ? '' : 's'} passou do horário sem ser finalizada. Veja em Fluxo de caixa.`, 6000, 'alert');
+        const novas = (d.aguardando || []).filter(v => !(antes.aguardando || []).some(w => w.id === v.id));
+        if (novas.length) { const v = novas[novas.length - 1]; toast(`Comanda para receber: ${v.cliente_nome || 'cliente'} (${String((barberById(v.barber_id) || {}).name || '').split(' ')[0]}) · ${money2(Number(v.valor) || 0)}`, 8000, 'wallet'); }
+        else if (nc > 0) toast(`${nc} comanda${nc === 1 ? '' : 's'} passou do horário sem ser finalizada. Veja em Fluxo de caixa.`, 6000, 'alert');
         else if (ne > 0) toast(`${ne} produto${ne === 1 ? '' : 's'} chegou ao estoque mínimo. Veja em Fluxo de caixa › Estoque.`, 6000, 'alert');
       }
       const el = document.getElementById('cx-barra'); if (el) el.outerHTML = cxBarra(u, (location.hash || '#inicio').slice(1));
       else if (!antes || k(antes) !== k(d)) { if (!document.activeElement || !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) render(); }
     }).catch(() => { ui.cxAl = { ...(al || {}), carregando: false, em: Date.now() }; });
   }
-  setInterval(() => { if (!document.hidden) cxAlertasCarregar(true); }, 180000);
+  setInterval(() => { if (!document.hidden) cxAlertasCarregar(true); }, 60000);
   function cxBarra(user, route) {
     if (!Cloud.enabled || !cxOk(user) || route === 'apresentacao') return '';
     cxAlertasCarregar();
     const d = (ui.cxAl || {}).d; if (!d) return '<div id="cx-barra" hidden></div>';
     const it = [];
     if (d.caixa_antigo) it.push(['alert', 'O caixa de um dia anterior ainda está aberto: feche antes de começar o dia', 'hoje']);
+    if ((d.aguardando || []).length) it.push(['wallet', `${d.aguardando.length} comanda${d.aguardando.length === 1 ? '' : 's'} aguardando pagamento`, 'hoje']);
     if (d.caixa_sem_abrir) it.push(['wallet', 'Caixa ainda não foi aberto hoje', 'hoje']);
     if ((d.comandas || []).length) it.push(['clock', `${d.comandas.length} comanda${d.comandas.length === 1 ? '' : 's'} passou do horário sem finalizar nem marcar falta`, 'alertas']);
     if ((d.estoque || []).length) it.push(['gift', `${d.estoque.length} produto${d.estoque.length === 1 ? '' : 's'} acabando no estoque`, 'estoque']);
@@ -7973,6 +7981,15 @@ Content-Type: application/json</pre>
     return `<div id="cx-barra" class="cx-barra" role="status">${it.map(([ic, t, tab]) => `<a class="cx-al" href="#caixa" data-action="cxIr" data-t="${tab}">${icon(ic)}<span>${esc(t)}</span></a>`).join('')}</div>`;
   }
 
+  // Fila da recepção: comandas que o profissional lançou e enviou. "Receber" abre direto no pagamento.
+  function agFila() {
+    const u = currentUser(); if (!Cloud.enabled || !cxOk(u)) return '';
+    const l = ((ui.cxAl || {}).d || {}).aguardando || []; if (!l.length) return '';
+    const ha = t => { const m = Math.max(0, Math.round((Date.now() - new Date(t).getTime()) / 60000)); return m < 1 ? 'agora' : m < 60 ? `há ${m} min` : `há ${Math.floor(m / 60)} h`; };
+    return `<section class="section card ag-fila"><h2 class="section-title">${icon('wallet')} Aguardando pagamento <span class="cx-n">${l.length}</span></h2>
+      <ul>${l.map(x => `<li><div><b>${esc(x.cliente_nome || 'Cliente')}</b><small class="muted">${[String((barberById(x.barber_id) || {}).name || '').split(' ')[0], 'enviada ' + ha(x.enviada)].filter(Boolean).map(esc).join(' · ')}</small></div><b class="num">${money2(Number(x.valor) || 0)}</b>
+        <button type="button" class="btn btn-sm btn-primary" data-action="agIr" data-id="${esc(x.id)}" data-d="${iso(new Date(x.inicio))}" data-go="agenda" data-cmd="1">${icon('check')} Receber</button></li>`).join('')}</ul></section>`;
+  }
   function cxCarregar(force) {
     const c = ui.cx; if (!force && c.dados && c.chave === c.per + c.ini + c.fim) return;
     c.chave = c.per + c.ini + c.fim; c.carregando = true;
@@ -8002,14 +8019,14 @@ Content-Type: application/json</pre>
     if (c.tab === 'hoje') c.per = 'hoje'; else if (c.tab === 'fluxo' && c.per === 'hoje') c.per = '7d';
     cxCarregar();
     const tabs = [['hoje', 'Caixa do dia'], ['fluxo', 'Fluxo'], ['estoque', 'Estoque'], ['alertas', 'Alertas']], al = (ui.cxAl || {}).d || {};
-    const nAl = (al.comandas || []).length + (al.estoque || []).length + (al.caixa_sem_abrir ? 1 : 0) + (al.caixa_antigo ? 1 : 0);
+    const nAl = (al.aguardando || []).length + (al.comandas || []).length + (al.estoque || []).length + (al.caixa_sem_abrir ? 1 : 0) + (al.caixa_antigo ? 1 : 0);
     const topo = `<div class="res-top"><div class="seg" role="group" aria-label="Fluxo de caixa">${tabs.map(([k, t]) => `<button type="button" class="${c.tab === k ? 'on' : ''}" data-action="cxTab" data-t="${k}">${t}${k === 'alertas' && nAl ? ` <span class="cx-n">${nAl}</span>` : ''}</button>`).join('')}</div>
       <button class="btn btn-sm" type="button" data-action="cxRecarregar">${icon('undo')} Atualizar</button></div>`;
     const ext = state.integ && state.integ.est_code && state.integ.active !== false;
     const aviso = ext ? `<section class="section card ag-teste"><p>${icon('alert')} A AppBarber está conectada: as comandas pagas lá não entram aqui. Este caixa soma as comandas da agenda própria e os lançamentos feitos nesta tela.</p></section>` : '';
     if (c.erro) return topo + `<section class="section card"><p class="form-msg err">Não consegui abrir o caixa (${esc(c.erro)}).</p></section>`;
     if (!c.dados) return topo + '<section class="section card"><p class="muted">Carregando…</p></section>';
-    return topo + aviso + (c.tab === 'fluxo' ? cxFluxo() : c.tab === 'estoque' ? cxEstoque() : c.tab === 'alertas' ? cxAlertasPg() : cxHoje());
+    return topo + aviso + (c.tab === 'hoje' ? agFila() : '') + (c.tab === 'fluxo' ? cxFluxo() : c.tab === 'estoque' ? cxEstoque() : c.tab === 'alertas' ? cxAlertasPg() : cxHoje());
   }
   const cxKpi = (t, v, sub = '', cls = '') => `<div class="cx-kpi ${cls}"><small>${t}</small><b class="num">${v}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
   function cxForm(tipo) {
@@ -10516,7 +10533,7 @@ Content-Type: application/json</pre>
     },
     estContar() { const c = ui.cx; c.contagem = !c.contagem; c.estAb = null; render(); },
     estNovo() { const c = ui.cx; c.estNovo = !c.estNovo; render(); document.querySelector('[data-form="estNovo"] [autofocus]')?.focus(); },
-    agIr(el) { if (el.dataset.go && location.hash !== '#agenda') location.hash = '#agenda'; const a = ui.ag = ui.ag || { dia: iso(new Date()), tab: 'dia' }; a.tab = 'dia'; a.bloq = null; a.edit = null; a.dia = el.dataset.d; a.abrirId = el.dataset.id; a.diaCarregado = null; a.buscaQ = ''; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
+    agIr(el) { if (el.dataset.go && location.hash !== '#agenda') location.hash = '#agenda'; const a = ui.ag = ui.ag || { dia: iso(new Date()), tab: 'dia' }; a.tab = 'dia'; a.bloq = null; a.edit = null; a.cmd = null; a.dia = el.dataset.d; a.abrirId = el.dataset.id; a.abrirCmd = !!el.dataset.cmd; a.diaCarregado = null; a.buscaQ = ''; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
     agCliNovo() { agLerForm(); const e = ui.ag.edit, q = String(e.q || '').trim(), dg = agFone(q); e.novoCli = true; e.cli = null; if (dg.length >= 8) e.fone = dg; else if (q) { const [n, ...r] = q.split(/\s+/); e.nome = n; e.sobrenome = r.join(' '); } render(); document.querySelector('.ag-form [name="nome"]')?.focus(); },
     agCliBuscar() { agLerForm(); const e = ui.ag.edit; e.novoCli = false; e.cli = null; render(); document.querySelector('.ag-form [data-ag-cli-q]')?.focus(); },
     agCliTrocar() { agLerForm(); const e = ui.ag.edit; e.cli = null; e.novoCli = false; e.q = ''; render(); document.querySelector('.ag-form [data-ag-cli-q]')?.focus(); },
@@ -11497,7 +11514,7 @@ Content-Type: application/json</pre>
       const rec = fin && din && Number(c.recebido) > 0 ? agR2(c.recebido) : 0;
       if (rec && rec < din.valor) return setMsg(f, 'O valor recebido em dinheiro é menor que a parte em dinheiro.');
       const row = { id: e.id, servicos: limpa(c.sv), produtos: limpa(c.pr), subtotal: t.sub, desconto_manual: agR2(c.desc), valor: t.total,
-        ...(fin ? { status: 'finalizado', pagamento: { forma: pagas.length > 1 ? 'misto' : pagas[0].forma, partes: pagas.map(x => ({ forma: x.forma, valor: x.valor, ...(x.forma === 'credito' && x.parcelas > 1 ? { parcelas: x.parcelas } : {}) })), gorjeta: agR2(c.gorjeta), ...(rec ? { recebido: rec, troco: agR2(rec - din.valor) } : {}) }, pago_em: new Date().toISOString() } : {}) };
+        ...(fin ? { status: 'finalizado', pagamento: { forma: pagas.length > 1 ? 'misto' : pagas[0].forma, partes: pagas.map(x => ({ forma: x.forma, valor: x.valor, ...(x.forma === 'credito' && x.parcelas > 1 ? { parcelas: x.parcelas } : {}) })), gorjeta: agR2(c.gorjeta), ...(rec ? { recebido: rec, troco: agR2(rec - din.valor) } : {}) }, pago_em: new Date().toISOString() } : { enviar: true }) };
       // Desconto acima do limite: a senha do gestor libera este horário por 15 minutos.
       const pin = f.elements.pin && f.elements.pin.value.trim();
       if (c.pin && pin) {
@@ -11506,7 +11523,7 @@ Content-Type: application/json</pre>
         catch (err) { return setMsg(f, agErro(err)); }
       }
       setMsg(f, fin ? 'Fechando…' : 'Salvando…', true);
-      AG().agSave(row).then(() => { toast(fin ? `Comanda fechada: ${money2(t.total)} · ${agPagTxt(row.pagamento, t.total)}.` : 'Comanda enviada. A recepção finaliza no pagamento.'); a.cmd = null; a.edit = null; agCarregar('dia'); render(); })
+      AG().agSave(row).then(() => { toast(fin ? `Comanda fechada: ${money2(t.total)} · ${agPagTxt(row.pagamento, t.total)}.` : 'Comanda enviada. A recepção finaliza no pagamento.'); a.cmd = null; a.edit = null; a.gorjDia = null; agCarregar('dia'); cxAlertasCarregar(true); render(); })
         .catch(err => { if (/perm_desconto/.test(String(err && err.message)) && Cloud.enabled) { c.pin = true; c.msg = agErro(err); render(); document.querySelector('.ag-cmd [name="pin"]')?.focus(); return; } setMsg(f, agErro(err)); });
     },
     async agSalvar(f) {

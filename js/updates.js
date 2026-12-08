@@ -2,6 +2,13 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-08-comanda-nova', date: '2026-12-08', title: 'Agenda no celular e comanda nova', items: [
+    ['novo', 'Agenda: faixa da semana e as fotos dos profissionais no topo. No celular aparece uma pessoa por vez (o barbeiro já abre na própria agenda); "Todos" mostra lado a lado.'],
+    ['novo', 'O horário abre em tela própria, com o essencial e o próximo passo em botões grandes: Confirmar, Cliente chegou e Abrir comanda. Lembrete no WhatsApp para quem vê o telefone.'],
+    ['novo', 'Comanda nova: + produto, + serviço, + desconto, + gorjeta e + pagamento. Dá para dividir o pagamento (ex.: parte no Pix e parte no dinheiro), parcelar no crédito e ver o troco na hora.'],
+    ['novo', 'Gorjeta: vai para o profissional e não entra no faturamento nem na meta. Aparece no caixa, no Resumo do dia e para o próprio profissional (hoje e no mês).'],
+    ['novo', 'Fila "Aguardando pagamento" para a recepção: quando o profissional envia a comanda, ela aparece no topo da agenda e do Caixa do dia, com aviso na tela. "Receber" abre direto no pagamento.'],
+  ] },
   { id: '2026-12-08-fluxo-caixa', date: '2026-12-08', title: 'Fluxo de caixa e estoque', items: [
     ['novo', 'Novo item Fluxo de caixa no menu (dono, nível Gestor e recepção). Caixa do dia: abre com o troco, as comandas finalizadas na agenda entram sozinhas, lança despesa, entrada, sangria e suprimento, e no fechamento conta a gaveta e mostra se faltou ou sobrou.'],
     ['novo', 'Aba Fluxo: entradas, saídas e saldo por período, dia a dia, recebido por forma de pagamento, despesas por categoria e o histórico de fechamentos.'],

@@ -12,6 +12,9 @@ alter table public.ag_produtos add column if not exists custo numeric not null d
 alter table public.ag_produtos add column if not exists controla boolean not null default true;  -- controla estoque deste produto
 alter table public.ag_produtos add column if not exists venda boolean not null default true;     -- false = uso interno (não aparece para vender)
 
+-- Comanda enviada pelo profissional para a recepção receber (fila Aguardando pagamento).
+alter table public.ag_agendamentos add column if not exists cmd_enviada timestamptz;
+
 create table if not exists public.est_movimentos (
   id bigint generated always as identity primary key,
   company_id uuid not null references public.companies(id) on delete cascade,
@@ -316,11 +319,25 @@ begin
     'estoque', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'nome', p.nome, 'estoque', p.estoque, 'min', p.estoque_min) order by p.estoque - p.estoque_min, p.nome)
       from ag_produtos p where p.company_id = cid and p.ativo and p.controla and p.estoque_min > 0 and p.estoque <= p.estoque_min), '[]'::jsonb),
     'comandas', coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'inicio', a.inicio, 'barber_id', a.barber_id, 'cliente_nome', a.cliente_nome, 'status', a.status) order by a.inicio)
-      from ag_agendamentos a where a.company_id = cid and a.status in ('agendado', 'confirmado', 'chegou') and a.fim < now() - interval '30 minutes' and a.inicio > now() - interval '7 days'), '[]'::jsonb),
+      from ag_agendamentos a where a.company_id = cid and a.status in ('agendado', 'confirmado', 'chegou') and a.cmd_enviada is null and a.fim < now() - interval '30 minutes' and a.inicio > now() - interval '7 days'), '[]'::jsonb),
+    -- Fila da recepção: comandas que o profissional lançou e enviou para receber o pagamento.
+    'aguardando', coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'inicio', a.inicio, 'barber_id', a.barber_id, 'cliente_nome', a.cliente_nome, 'valor', a.valor, 'enviada', a.cmd_enviada) order by a.cmd_enviada)
+      from ag_agendamentos a where a.company_id = cid and a.status in ('agendado', 'confirmado', 'chegou') and a.cmd_enviada is not null and a.inicio > now() - interval '3 days'), '[]'::jsonb),
     'caixa_aberto', v.id is not null,
     'caixa_antigo', v.id is not null and (v.aberto_em at time zone 'America/Sao_Paulo')::date < agora::date,
     'caixa_sem_abrir', v.id is null and aberto_hoje);
 end $$;
+
+-- Gorjetas do próprio profissional (hoje e no mês, no horário de Brasília), para a tela dele.
+create or replace function public.ag_minhas_gorjetas() returns jsonb language sql stable security definer set search_path = public as $$
+  with x as (select (coalesce(pago_em, fim) at time zone 'America/Sao_Paulo') em, coalesce((pagamento->>'gorjeta')::numeric, 0) g from ag_agendamentos
+             where company_id = public.my_company() and barber_id = public.my_barber() and status = 'finalizado'
+               and coalesce(pago_em, fim) >= date_trunc('month', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo')
+  select jsonb_build_object('hoje', coalesce((select sum(g) from x where em::date = (now() at time zone 'America/Sao_Paulo')::date), 0), 'mes', coalesce((select sum(g) from x), 0),
+    'n_mes', (select count(*) from x where g > 0));
+$$;
+revoke all on function public.ag_minhas_gorjetas() from public, anon;
+grant execute on function public.ag_minhas_gorjetas() to authenticated;
 
 do $$ declare f text; begin
   foreach f in array array['est_mov(jsonb)', 'est_contagem(jsonb)', 'est_produto(jsonb)', 'cx_abrir(numeric, text)', 'cx_lancar(jsonb)', 'cx_excluir(bigint)',

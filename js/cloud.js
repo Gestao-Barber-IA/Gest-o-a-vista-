@@ -293,6 +293,7 @@
     pedidoDecidir: async (id, ok) => RPC('ag_bloq_decidir', { p_id: id, p_ok: !!ok }),
     descontoPin: async (agId, desconto, pin) => !!(await RPC('ag_desconto_pin', { p_ag: agId, p_desconto: desconto, p_pin: String(pin || '') })),
     meuHorario: async row => RPC('ag_meu_horario', { p: row }),
+    minhasGorjetas: async () => (await RPC('ag_minhas_gorjetas')) || {}, // gorjetas do próprio profissional: hoje e no mês
   };
   // Parâmetros: permissões de quem está logado, perfis prontos e o que o dono ajustou para cada profissional.
   Cloud.perm = {

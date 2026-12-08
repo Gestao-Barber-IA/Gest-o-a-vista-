@@ -331,6 +331,11 @@ begin
     det := det || ' · status ' || coalesce(o.status, '') || ' → ' || s;
   end if;
   n.status := s; n.atualizado_em := now();
+  -- Profissional que não finaliza: "Enviar para a recepção" põe a comanda na fila Aguardando pagamento.
+  if coalesce((p->>'enviar')::boolean, false) and s in ('agendado', 'confirmado', 'chegou') then
+    n.cmd_enviada := now(); if n.status in ('agendado', 'confirmado') then n.status := 'chegou'; end if;
+    det := det || ' · enviou para a recepção';
+  end if;
 
   if novo then
     insert into ag_agendamentos (id, company_id, barber_id, cliente_id, cliente_nome, cliente_fone, inicio, fim, servicos, produtos, subtotal, valor, desconto_manual, status, origem, obs)
@@ -339,7 +344,7 @@ begin
   else
     update ag_agendamentos set barber_id = n.barber_id, cliente_id = n.cliente_id, cliente_nome = n.cliente_nome, cliente_fone = n.cliente_fone,
       inicio = n.inicio, fim = n.fim, servicos = n.servicos, produtos = n.produtos, subtotal = n.subtotal, valor = n.valor,
-      desconto_manual = n.desconto_manual, status = n.status, obs = n.obs, pagamento = n.pagamento, pago_em = n.pago_em, atualizado_em = now()
+      desconto_manual = n.desconto_manual, status = n.status, obs = n.obs, pagamento = n.pagamento, pago_em = n.pago_em, cmd_enviada = n.cmd_enviada, atualizado_em = now()
     where id = n.id;
     if (n.inicio, n.barber_id) is distinct from (o.inicio, o.barber_id) then
       det := ' · ' || to_char(o.inicio at time zone 'America/Sao_Paulo', 'DD/MM HH24:MI') || ' → ' || to_char(n.inicio at time zone 'America/Sao_Paulo', 'DD/MM HH24:MI')
