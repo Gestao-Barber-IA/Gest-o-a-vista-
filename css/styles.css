@@ -4065,3 +4065,4 @@ body:has(.cmd-foot) .fab, body:has(.ag-hor) .fab, body:has(.nb-wrap) .fab { disp
 .pac-ags li.off small { text-decoration: none; }
 .cmd-benef { display: flex; gap: 10px; align-items: flex-start; border: 1px dashed var(--line-accent); border-radius: 12px; padding: 8px 12px; margin: 10px 0; }
 .cmd-benef > div { display: flex; flex-direction: column; }
+.pac-rot { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }

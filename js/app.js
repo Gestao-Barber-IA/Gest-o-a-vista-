@@ -8891,15 +8891,16 @@ Content-Type: application/json</pre>
       usos: async vid => L().usos.filter(u => u.venda_id === vid).sort((x, y) => (x.em < y.em ? 1 : -1)),
       vender: async p => { const m = L().modelos.find(x => x.id === p.pacote_id), c = ((state.agLocal || {}).clientes || []).find(x => x.id === p.cliente_id); if (!m || !c) throw new Error('Escolha o cliente e o pacote.');
         const val = m.validade_dias > 0 ? iso(new Date(Date.now() + m.validade_dias * 864e5)) : null, r = m.regras || {};
-        let sv = (m.servicos || []).slice(), preco = Number(m.preco) || 0;
-        for (const i of p.trocas || []) { const t = (r.trocas || [])[i]; if (!t) continue; sv = sv.map(x => x === t.de ? t.para : x); if (!sv.includes(t.para)) sv.push(t.para); preco += Number(t.acrescimo) || 0; }
+        let sv = (m.servicos || []).slice(), preco = Number(m.preco) || 0, rot = (r.roteiro || []).slice();
+        for (const i of p.trocas || []) { const t = (r.trocas || [])[i]; if (!t) continue; sv = sv.map(x => x === t.de ? t.para : x); rot = rot.map(x => x === t.de ? t.para : x); if (!sv.includes(t.para)) sv.push(t.para); preco += Number(t.acrescimo) || 0; }
+        const sdo = k => (state.agLocal.servicos || []).find(x => x.id === rot[k]);
         const v = { id: nid(), pacote_id: m.id, nome: m.nome, servicos: sv, cliente_id: c.id, cliente_nome: `${c.nome} ${c.sobrenome || ''}`.trim(), sessoes: m.sessoes, usadas: 0, preco, forma: p.forma, barber_id: p.barber_id, vendido_em: new Date().toISOString(), validade: val, status: 'ativo', obs: p.obs || '', por: (currentUser() || {}).name || '', regras: r };
         const ags = (state.agLocal = state.agLocal || {}).ags = state.agLocal.ags || [], srv = ((state.agLocal.servicos || []).find(x => x.id === (p.agenda && p.agenda.servico_id) || x.id === sv[0])) || (state.agLocal.servicos || [])[0];
         if (p.agenda && p.agenda.sessoes.length) { if (!srv) throw new Error('pacote_servico');
           p.agenda.sessoes.forEach((ini, k) => { const f = new Date(new Date(ini).getTime() + (Number(srv.duracao) || 30) * 6e4).toISOString();
             if (ags.some(a => a.barber_id === p.agenda.barber_id && !['cancelado', 'faltou'].includes(a.status) && a.inicio < f && a.fim > ini)) throw new Error('pacote_conflito: ' + (k + 1)); });
-          p.agenda.sessoes.forEach((ini, k) => ags.push({ id: nid(), barber_id: p.agenda.barber_id, cliente_id: c.id, cliente_nome: v.cliente_nome, cliente_fone: c.fone, inicio: ini, fim: new Date(new Date(ini).getTime() + (Number(srv.duracao) || 30) * 6e4).toISOString(),
-            servicos: [{ id: srv.id, nome: srv.nome, preco: Number(srv.preco) || 0, duracao: srv.duracao }], produtos: [], status: 'agendado', valor: Number(srv.preco) || 0, subtotal: Number(srv.preco) || 0, obs: `Pacote ${m.nome} · sessão ${k + 1} de ${m.sessoes}`, pacote_venda_id: v.id, pacote_sessao: k + 1 })); }
+          p.agenda.sessoes.forEach((ini, k) => { const S = sdo(k) || srv; ags.push({ id: nid(), barber_id: p.agenda.barber_id, cliente_id: c.id, cliente_nome: v.cliente_nome, cliente_fone: c.fone, inicio: ini, fim: new Date(new Date(ini).getTime() + (Number(S.duracao) || 30) * 6e4).toISOString(),
+            servicos: [{ id: S.id, nome: S.nome, preco: Number(S.preco) || 0, duracao: S.duracao }], produtos: [], status: 'agendado', valor: Number(S.preco) || 0, subtotal: Number(S.preco) || 0, obs: `Pacote ${m.nome} · sessão ${k + 1} de ${m.sessoes}`, pacote_venda_id: v.id, pacote_sessao: k + 1 }); }); }
         L().vendas.push(v); save(); return { id: v.id, agendadas: (p.agenda && p.agenda.sessoes.length) || 0 }; },
       agenda: async ids => ((state.agLocal || {}).ags || []).filter(a => ids.includes(a.pacote_venda_id)).map(a => ({ id: a.id, venda: a.pacote_venda_id, n: a.pacote_sessao, inicio: a.inicio, barber_id: a.barber_id, status: a.status, usada: L().usos.some(u => u.agendamento_id === a.id) })).sort((x, y) => (x.inicio < y.inicio ? -1 : 1)),
       agendar: async (vid, bid, ini) => { const v = L().vendas.find(x => x.id === vid), ags = state.agLocal.ags, srv = (state.agLocal.servicos || []).find(x => x.id === (v.servicos || [])[0]) || (state.agLocal.servicos || [])[0];
@@ -8959,6 +8960,7 @@ Content-Type: application/json</pre>
           <h4 class="ag-sub">Profissional e horário fixos</h4>
           <label class="check"><input type="checkbox" name="r_agendar" ${r.agendar ? 'checked' : ''}><span><b>Agendar todas as sessões na contratação</b><small>Na venda, escolhe-se o profissional, o dia e o horário; as sessões entram na agenda de uma vez.</small></span></label>
           <div class="grid-2"><label class="field"><span>Intervalo entre as sessões (dias)</span><input class="input num" type="number" name="r_intervalo" min="1" max="60" value="${r.intervalo || 7}"><small class="muted">7 = toda semana no mesmo dia e horário.</small></label></div>
+          ${m.sessoes ? `<fieldset class="field"><legend>Roteiro: o serviço de cada sessão (em branco = o 1º serviço marcado)</legend><div class="pac-rot">${Array.from({ length: m.sessoes }, (_, i) => `<label class="field"><span>${ordN(i + 1)} sessão</span><select class="input" name="r_rot_${i}">${optS((r.roteiro || [])[i])}</select></label>`).join('')}</div></fieldset>` : '<p class="section-note">Depois de criar o pacote, toque em Editar para definir o serviço de cada sessão (roteiro).</p>'}
           <fieldset class="field"><legend>Dias da semana permitidos (nenhum marcado = todos)</legend><div class="ag-servs">${[1, 2, 3, 4, 5, 6, 0].map(d => `<label class="check ag-serv"><input type="checkbox" name="r_dias" value="${d}" ${dias.includes(d) ? 'checked' : ''}><span>${PAC_DIAS[d]}</span></label>`).join('')}</div></fieldset>
           <h4 class="ag-sub">Faltas e reagendamentos</h4>
           <label class="check"><input type="checkbox" name="r_falta" ${r.falta_conta ? 'checked' : ''}><span><b>Falta sem aviso conta como sessão feita</b><small>Também vale para quem desmarca em cima da hora.</small></span></label>
@@ -8986,6 +8988,7 @@ Content-Type: application/json</pre>
       if (r.agendar) x.push(`agenda fixa${r.intervalo ? ' a cada ' + r.intervalo + ' dias' : ''}`);
       if (Array.isArray(r.dias) && r.dias.length) x.push(r.dias.map(d => PAC_DIAS[d]).join('/'));
       if (r.falta_conta) x.push(`falta sem aviso (${r.aviso_horas ?? 24} h) conta`);
+      if ((r.roteiro || []).some(Boolean)) { const nm = id => ((((ui.ag || {}).servicos || []).find(s => s.id === id)) || {}).nome || '?'; x.push('roteiro: ' + r.roteiro.map(nm).map(esc).join(' → ')); }
       if (r.desc_produtos) x.push(`${r.desc_produtos}% nos produtos`);
       if (r.brinde) x.push(esc(r.brinde));
       return x.length ? `<small class="pac-tags">${x.join(' · ')}</small>` : ''; };
@@ -9030,6 +9033,8 @@ Content-Type: application/json</pre>
       const m = ativos.find(x => x.id === V.pid), r = pacR(m), trs = Array.isArray(r.trocas) ? r.trocas : [], ag = m && (V.agendar ?? !!r.agendar);
       const preco = m ? (Number(m.preco) || 0) + trs.reduce((t, x, i) => t + ((V.trocas || []).includes(i) ? Number(x.acrescimo) || 0 : 0), 0) : 0;
       const dias = Array.isArray(r.dias) ? r.dias.map(Number) : [], val = m && Number(m.validade_dias) > 0 ? (() => { const d = new Date(); d.setDate(d.getDate() + Number(m.validade_dias)); return iso(d); })() : null;
+      const rot = (Array.isArray(r.roteiro) ? r.roteiro : []).map(id => { for (const i of V.trocas || []) { const t = trs[i]; if (t && t.de === id) return t.para; } return id; });
+      const svDe = k => sN(rot[k] || (m && (m.servicos || [])[0]));
       const aviso = x => { const dw = fromIso(x.d).getDay(); return dias.length && !dias.includes(dw) ? 'dia não permitido' : val && x.d > val ? 'passa do prazo' : x.d < todayIso() ? 'data passada' : ''; };
       vender = `<form class="form cad-venda" data-form="pacVender" novalidate><h3 class="ag-sub">Vender pacote</h3>
         <label class="field"><span>Cliente *</span>${V.cli ? `<div class="cad-esc"><b>${esc(V.cli.nome)} ${esc(V.cli.sobrenome || '')}</b><small class="muted">final ${esc(String(V.cli.fone4 || V.cli.fone || V.cli.final || '').slice(-4))}</small><button type="button" class="btn btn-sm" data-action="pacCliTrocar">Trocar</button></div>`
@@ -9044,7 +9049,7 @@ Content-Type: application/json</pre>
           <label class="field"><span>1ª sessão *</span><input class="input" type="date" name="d1" min="${todayIso()}" value="${esc(V.d1 || '')}" data-change="pacV"></label>
           <label class="field"><span>Horário *</span><input class="input" type="time" name="hora" step="300" value="${esc(V.hora || '')}" data-change="pacV"></label></div>
           ${dias.length ? `<p class="section-note">Dias permitidos: ${dias.map(d => PAC_DIAS[d]).join(', ')}.</p>` : ''}
-          ${(V.datas || []).length ? `<ol class="pac-datas">${V.datas.map((x, k) => { const w = aviso(x); return `<li class="${w ? 'pac-dw' : ''}"><span class="pac-dn">${ordN(k + 1)}</span><input class="input" type="date" name="dd_${k}" value="${esc(x.d)}" data-change="pacV"><input class="input" type="time" step="300" name="dh_${k}" value="${esc(x.h)}" data-change="pacV"><small>${PAC_DIAS[fromIso(x.d).getDay()]}${w ? ' · ' + w : ''}</small></li>`; }).join('')}</ol>` : ''}` : ''}
+          ${(V.datas || []).length ? `<ol class="pac-datas">${V.datas.map((x, k) => { const w = aviso(x); return `<li class="${w ? 'pac-dw' : ''}"><span class="pac-dn">${ordN(k + 1)}</span><input class="input" type="date" name="dd_${k}" value="${esc(x.d)}" data-change="pacV"><input class="input" type="time" step="300" name="dh_${k}" value="${esc(x.h)}" data-change="pacV"><small>${PAC_DIAS[fromIso(x.d).getDay()]}${svDe(k) ? ' · ' + esc(svDe(k)) : ''}${w ? ' · ' + w : ''}</small></li>`; }).join('')}</ol>` : ''}` : ''}
         <div class="grid-2"><label class="field"><span>Pagamento</span><select class="input" name="forma">${PAC_FORMA.map(([k, t]) => `<option value="${k}" ${V.forma === k ? 'selected' : ''}>${t}</option>`).join('')}</select><small class="muted">Com a forma, o valor entra no caixa do dia.</small></label>
           <label class="field"><span>Vendido por (opcional)</span><select class="input" name="barber"><option value="">—</option>${state.barbers.filter(b => b.active !== false).map(b => `<option value="${esc(b.id)}" ${b.id === V.vb ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
           <label class="field" style="grid-column:1/-1"><span>Observação</span><input class="input" name="obs" maxlength="200" value="${esc(V.obs || '')}"></label></div>
@@ -12141,13 +12146,15 @@ Content-Type: application/json</pre>
       for (let i = 0; i < nt; i++) { const de = E['r_tde_' + i].value, para = E['r_tpara_' + i].value, ac = Number(E['r_tac_' + i].value) || 0; if (de || para) { if (!de || !para || de === para) return setMsg(f, 'Na troca de serviço, escolha os dois serviços (diferentes).'); trocas.push({ de, para, acrescimo: Math.max(0, ac) }); } }
       const regras = { agendar: E.r_agendar.checked, intervalo: Math.min(60, Math.max(1, parseInt(E.r_intervalo.value, 10) || 7)), dias: [...f.querySelectorAll('[name=r_dias]:checked')].map(x => Number(x.value)),
         falta_conta: E.r_falta.checked, aviso_horas: Math.min(168, Math.max(0, parseInt(E.r_aviso.value, 10) || 0)), trocas, desc_produtos: Math.min(50, Math.max(0, Number(E.r_desc.value) || 0)),
+        roteiro: [...f.querySelectorAll('[name^=r_rot_]')].map(x => x.value).slice(0, sessoes),
         brinde: E.r_brinde.value.trim(), texto: E.r_texto.value.trim(), msg_venda_on: E.r_mv_on.checked, msg_venda: E.r_mv.value.trim(), msg_sessao_on: E.r_ms_on.checked, msg_sessao: E.r_ms.value.trim(), msg_fim: E.r_mf.value.trim() };
       if (nome.length < 2) return setMsg(f, 'Dê um nome ao pacote.');
       if (!(sessoes >= 1 && sessoes <= 100)) return setMsg(f, 'Sessões: de 1 a 100.');
       if (!(preco >= 0)) return setMsg(f, 'Confira o preço.');
       if (!(val >= 0 && val <= 730)) return setMsg(f, 'Validade: de 0 a 730 dias.');
       const row = { id: f.dataset.id || null, nome, sessoes, preco, validade_dias: val, servicos: [...f.querySelectorAll('[name=sv]:checked')].map(x => x.value), ativo: E.ativo ? E.ativo.checked : true, regras };
-      if (regras.agendar && !row.servicos.length && !trocas.length) return setMsg(f, 'Para agendar as sessões, marque o serviço que o pacote cobre.');
+      for (const x of regras.roteiro) if (x && row.servicos.length && !row.servicos.includes(x)) row.servicos.push(x);
+      if (regras.agendar && !row.servicos.length && !regras.roteiro.some(Boolean)) return setMsg(f, 'Para agendar as sessões, marque o serviço que o pacote cobre.');
       setMsg(f, 'Salvando…', true);
       try { await PAC().modeloSave(row); } catch (e) { return setMsg(f, agErro(e)); }
       ui.pac.edit = null; toast(row.id ? 'Pacote salvo.' : 'Pacote criado.'); pacCarregar();
