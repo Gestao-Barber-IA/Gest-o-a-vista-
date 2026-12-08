@@ -2,6 +2,11 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-08-sofia-elogio', date: '2026-12-08', title: 'Sofia entende melhor os elogios', items: [
+    ['correcao', 'Expressões como "sem contar com a recepção, todos vocês são top" agora são entendidas como elogio, e não como crítica. Na dúvida, a Sofia pergunta antes de registrar uma crítica.'],
+    ['melhoria', 'Se o cliente disser que a Sofia entendeu errado, ela desfaz a crítica, avisa o dono (e o profissional, se tinha sido avisado) e volta a atender a conversa.'],
+    ['melhoria', 'Crítica desfeita não conta no relatório semanal do profissional.'],
+  ] },
   { id: '2026-12-08-totem-link', date: '2026-12-08', title: 'Link do totem sempre visível', items: [
     ['melhoria', 'O link do tablet fica guardado na conta: o dono vê, copia e abre o link na aba Totem em qualquer aparelho. Links gerados antes desta mudança precisam ser gerados de novo uma vez.'],
     ['melhoria', 'O botão Gerar novo link continua disponível, para trocar o link se ele vazar ou para desligar um tablet antigo.'],
