@@ -2,6 +2,11 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-08-pacote-comanda', date: '2026-12-08', title: 'Pacote direto na comanda', items: [
+    ['novo', 'Ao abrir a comanda de um cliente com pacote, aparece "Usar sessão no Corte" (ou no serviço que o pacote cobre). Com um toque, a sessão é descontada e o serviço fica a R$ 0, marcado como pago no pacote.'],
+    ['novo', 'Comissão da sessão do pacote: o profissional ganha o % dele sobre o valor da sessão (preço do pacote ÷ número de sessões). Ex.: pacote de R$ 160 com 4 cortes = R$ 40 por sessão; com 40%, R$ 16. Aparece no extrato como "(pacote)".'],
+    ['melhoria', 'Comanda sem nada a cobrar fecha sem pedir forma de pagamento. Se usou a sessão por engano, toque em Desfazer na linha do serviço: a sessão volta ao pacote e o preço normal volta.'],
+  ] },
   { id: '2026-12-08-cadastros', date: '2026-12-08', title: 'Nova aba Cadastros', items: [
     ['novo', 'Cadastros no menu principal, com Clientes, Profissionais, Serviços, Produtos e Pacotes num lugar só.'],
     ['novo', 'Clientes: lista com busca por nome ou final do telefone, número de visitas e última visita, cadastro de cliente novo e edição de e-mail, aniversário e observações. O link do agendamento online fica no topo para copiar ou mandar no WhatsApp.'],

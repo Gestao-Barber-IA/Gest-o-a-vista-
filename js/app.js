@@ -1488,8 +1488,8 @@
       'Serviços e Produtos: as mesmas listas da Agenda › Configurar (preço, duração, No app, Ativo). Em Produtos você vê o estoque e abre as entradas e a contagem.',
       'Pacotes › Pacotes à venda: crie o pacote (ex.: 4 cortes por R$ 160, vale 90 dias) e, se quiser, marque os serviços que ele cobre.',
       'Pacotes › Vendidos: toque em Vender pacote, escolha o cliente, o pacote e a forma de pagamento (o valor entra no caixa do dia).',
-      'A cada visita, toque em Usar sessão (ou, na agenda, abra o horário do cliente e toque em Usar 1 sessão). O histórico mostra cada sessão e permite desfazer.',
-    ], tips: ['Na comanda, deixe o serviço do pacote sem cobrar (desconto do valor dele): o cliente já pagou na venda do pacote.', 'Profissionais, Serviços e Produtos são do dono; Clientes e Pacotes também ficam com a recepção.'] },
+      'A cada visita, abra a comanda do cliente e toque em Usar sessão no serviço: ele fica a R$ 0 (pago no pacote). Também dá para usar em Pacotes › Usar sessão. O histórico mostra cada sessão e permite desfazer.',
+    ], tips: ['Comissão da sessão: o % do profissional sobre o valor da sessão (preço do pacote ÷ sessões).', 'Profissionais, Serviços e Produtos são do dono; Clientes e Pacotes também ficam com a recepção.'] },
     barbeiros: { t: 'Profissionais', ic: 'users', gestor: 1, steps: [
       'Abra Cadastros › Profissionais e toque em Adicionar profissional. O cadastro é feito em passos, um por tela.',
       'Dados: nome completo, celular e e-mail (obrigatórios), apelido, aniversário e foto. Ligue Tornar gestor, Tornar líder ou Recepcionista, se for o caso.',
@@ -1724,7 +1724,8 @@
     const fTaxa = valor + gorj > 0 ? Math.max(0, 1 - taxa / (valor + gorj)) : 1, f = fDesc * fTaxa;
     const pProf = Number(c.pctBy[x.barber_id] > 0 ? c.pctBy[x.barber_id] : c.pct) || 0;
     const its = [];
-    for (const s of sv) { const pct = c.svcPct[s.id] > 0 ? Number(c.svcPct[s.id]) : pProf, base = (Number(s.preco) || 0) * f; its.push({ t: 'sv', nome: s.nome, preco: Number(s.preco) || 0, base, pct, v: base * pct / 100 }); }
+    for (const s of sv) { const pct = c.svcPct[s.id] > 0 ? Number(c.svcPct[s.id]) : pProf, pac = !!s.pacote, base = pac ? Number(s.pac_valor) || 0 : (Number(s.preco) || 0) * f;
+      its.push({ t: 'sv', nome: pac ? s.nome + ' (pacote)' : s.nome, preco: Number(s.preco) || 0, base, pct, v: base * pct / 100, pac }); }
     for (const p of pr) { const q = Number(p.qtd) || 1, pct = c.prodPctBy[p.id] > 0 ? Number(c.prodPctBy[p.id]) : Number(c.prodPct) || 0, base = (Number(p.preco) || 0) * q * f;
       its.push({ t: 'pr', nome: (q > 1 ? q + 'x ' : '') + p.nome, q, preco: (Number(p.preco) || 0) * q, base, pct, v: pct > 0 ? base * pct / 100 : q * (Number(c.prod) || 0), fixo: !(pct > 0) && c.prod > 0 }); }
     const r2 = v => Math.round(v * 100) / 100, comSv = r2(its.filter(i => i.t === 'sv').reduce((t, i) => t + i.v, 0)), comPr = r2(its.filter(i => i.t === 'pr').reduce((t, i) => t + i.v, 0));
@@ -8884,10 +8885,11 @@ Content-Type: application/json</pre>
       vender: async p => { const m = L().modelos.find(x => x.id === p.pacote_id), c = ((state.agLocal || {}).clientes || []).find(x => x.id === p.cliente_id); if (!m || !c) throw new Error('Escolha o cliente e o pacote.');
         const val = m.validade_dias > 0 ? iso(new Date(Date.now() + m.validade_dias * 864e5)) : null;
         L().vendas.push({ id: nid(), pacote_id: m.id, nome: m.nome, servicos: m.servicos || [], cliente_id: c.id, cliente_nome: `${c.nome} ${c.sobrenome || ''}`.trim(), sessoes: m.sessoes, usadas: 0, preco: m.preco, forma: p.forma, barber_id: p.barber_id, vendido_em: new Date().toISOString(), validade: val, status: 'ativo', obs: p.obs || '', por: (currentUser() || {}).name || '' }); save(); },
-      usar: async (vid, bid, ag) => { const v = L().vendas.find(x => x.id === vid); if (!v || v.usadas >= v.sessoes) throw new Error('Pacote sem sessões.'); v.usadas++; L().usos.push({ id: nid(), venda_id: vid, em: new Date().toISOString(), barber_id: bid, agendamento_id: ag, por: (currentUser() || {}).name || '' }); save(); },
+      usar: async (vid, bid, ag) => { const v = L().vendas.find(x => x.id === vid); if (!v || v.usadas >= v.sessoes) throw new Error('Pacote sem sessões.'); if (ag && L().usos.some(u => u.venda_id === vid && u.agendamento_id === ag)) throw new Error('pacote_ja_usado'); v.usadas++; L().usos.push({ id: nid(), venda_id: vid, em: new Date().toISOString(), barber_id: bid, agendamento_id: ag, por: (currentUser() || {}).name || '' }); save(); },
       desfazer: async id => { const u = L().usos.find(x => x.id === id); if (!u) return; L().usos = L().usos.filter(x => x.id !== id); const v = L().vendas.find(x => x.id === u.venda_id); if (v) v.usadas = Math.max(0, v.usadas - 1); save(); },
       cancelar: async vid => { const v = L().vendas.find(x => x.id === vid); if (v) { v.status = 'cancelado'; save(); } },
-      cliente: async (cid, ag) => L().vendas.filter(v => v.cliente_id === cid && v.status === 'ativo' && (!v.validade || v.validade >= todayIso())).map(v => ({ ...v, usado_neste: !!ag && L().usos.some(u => u.venda_id === v.id && u.agendamento_id === ag) })).filter(v => v.usadas < v.sessoes || v.usado_neste),
+      cliente: async (cid, ag) => L().vendas.filter(v => v.cliente_id === cid && v.status === 'ativo').map(v => { const u = ag ? L().usos.find(x => x.venda_id === v.id && x.agendamento_id === ag) : null;
+        return { ...v, valor_sessao: Math.round((Number(v.preco) || 0) / v.sessoes * 100) / 100, uso_id: u ? u.id : null, usado_neste: !!u }; }).filter(v => v.usado_neste || (v.usadas < v.sessoes && (!v.validade || v.validade >= todayIso()))),
     };
   })());
   const PAC_FORMA = [['', 'Não lançar no caixa'], ['dinheiro', 'Dinheiro'], ['pix', 'Pix'], ['debito', 'Débito'], ['credito', 'Crédito']];
@@ -8956,14 +8958,33 @@ Content-Type: application/json</pre>
       ${lista.length ? `<ul class="pac-list">${lista.map(card).join('')}</ul>` : `<p class="muted">${f === 'ativo' ? 'Nenhum pacote ativo.' : 'Nada aqui.'}</p>`}</section>`;
   }
   // Ficha do horário: pacote do cliente e o botão para usar a sessão neste atendimento.
-  function agPacHor(e) {
-    if (!e.cliente_id) return '';
+  // Pacotes ativos do cliente deste horário (null enquanto carrega).
+  function agPacLista(e) {
+    if (!e || !e.cliente_id || !e.id) return [];
     const a = ui.ag, k = e.id; a.pacCli = a.pacCli || {};
-    if (!a.pacCli[k]) { a.pacCli[k] = { carregando: true, l: [] }; PAC().cliente(e.cliente_id, e.id).then(l => { a.pacCli[k] = { l: l || [] }; render(); }).catch(() => { a.pacCli[k] = { l: [] }; }); return ''; }
-    const l = a.pacCli[k].l; if (!l.length) return '';
+    if (!a.pacCli[k]) { a.pacCli[k] = { carregando: true, l: [] }; PAC().cliente(e.cliente_id, e.id).then(l => { a.pacCli[k] = { l: l || [] }; render(); }).catch(() => { a.pacCli[k] = { l: [] }; }); return null; }
+    return a.pacCli[k].carregando ? null : a.pacCli[k].l;
+  }
+  // Comanda: o serviço coberto pela sessão usada neste horário fica a R$ 0 e leva o valor da sessão (base da comissão).
+  const pacCobre = (v, s) => !s.pacote && (!(v.servicos || []).length || v.servicos.includes(s.id));
+  function agCmdPacSync(c, e) {
+    const l = agPacLista(e); if (!l) return [];
+    const usados = l.filter(v => v.usado_neste);
+    for (const s of c.sv) if (s.pacote && !usados.some(v => v.id === s.pacote)) {
+      const cat = ((ui.ag.servicos || []).find(x => x.id === s.id) || {}).preco;
+      s.preco = s.preco0 != null ? s.preco0 : Number(cat) || 0; delete s.pacote; delete s.pac_valor; delete s.preco0;
+    }
+    for (const v of usados) if (!c.sv.some(s => s.pacote === v.id)) {
+      const s = c.sv.find(x => pacCobre(v, x)); if (!s) continue;
+      s.preco0 = s.preco; s.preco = 0; s.pacote = v.id; s.pac_valor = Number(v.valor_sessao) || 0;
+    }
+    return l;
+  }
+  function agPacHor(e) {
+    const l = agPacLista(e); if (!l || !l.length) return '';
     return `<div class="ag-pac">${l.map(v => `<div class="ag-pac-i">${icon('diamond')}<div><b>Pacote ${esc(v.nome)}</b><small class="muted">${v.usadas} de ${v.sessoes} sessões usadas${v.validade ? ' · vale até ' + dBR(v.validade) : ''}</small></div>
       ${v.usado_neste ? `<span class="chip chip-ok">${icon('check')} Sessão usada neste horário</span>` : ['agendado', 'confirmado', 'chegou', 'finalizado'].includes(e.status) ? `<button class="btn btn-sm btn-primary" data-action="pacUsarHor" data-id="${esc(v.id)}" data-b="${esc(e.barber_id || '')}" data-ag="${esc(e.id)}">${icon('check')} Usar 1 sessão</button>` : ''}</div>`).join('')}
-      <p class="section-note">A sessão já foi paga no pacote: na comanda, deixe o serviço sem cobrar (desconto do valor dele).</p></div>`;
+      <p class="section-note">A sessão já foi paga no pacote: na comanda, o serviço dela fica a R$ 0 (pago no pacote) e a comissão do profissional sai do valor da sessão.</p></div>`;
   }
   // Vendas do app num horário: extras, produtos, cupom, crédito e cashback (para a recepção cobrar certo).
   function agVendasDoHorario(e) {
@@ -9007,13 +9028,16 @@ Content-Type: application/json</pre>
     c.partes.forEach((x, i) => { const v = f.elements['pv_' + i], pp = f.elements['pp_' + i]; if (v) x.valor = agR2(v.value); if (pp) x.parcelas = Number(pp.value) || 1; });
   }
   function agComanda(e) {
-    const a = ui.ag, c = a.cmd, t = agCmdTotal(c, e), g = agR2(c.gorjeta), cobrar = agR2(t.total + g);
+    const a = ui.ag, c = a.cmd, pacs = agCmdPacSync(c, e), t = agCmdTotal(c, e), g = agR2(c.gorjeta), cobrar = agR2(t.total + g);
     const servs = a.servicos.filter(s => s.ativo !== false), prods = (a.prods || []).filter(p => p.ativo !== false && p.venda !== false);
     // Preço: só o dono muda. Tirar item: com permissão, ou o que foi lançado agora (antes de salvar).
     const preco = agDono(), tira = x => agP('cm_remover') || !!x.novo, fin = agFin(e), espera = agP('cm_finalizar') && !fin, lanca = agP('cm_lancar');
     const bn = (barberById(e.barber_id) || {}).name || '', partes = agCmdPartes(c, t.total), din = partes.findIndex(x => x.forma === 'dinheiro');
     const troco = din >= 0 && Number(c.recebido) > 0 ? agR2(Number(c.recebido) - partes[din].valor) : null;
-    const it = (nome, sub, i, tp, x) => `<li class="cmd-it"><div class="cmd-it-l"><b>${esc(nome)}</b><small class="muted">${sub}</small></div>
+    const pacN = id => (pacs.find(v => v.id === id) || {}).nome || '';
+    const it = (nome, sub, i, tp, x) => x.pacote ? `<li class="cmd-it cmd-pac"><div class="cmd-it-l"><b>${esc(nome)}</b><small class="muted">${sub} · ${icon('diamond')} pago no pacote ${esc(pacN(x.pacote))}</small></div>
+      <span class="cmd-pac-v num">R$ 0,00</span><button type="button" class="link-btn" data-action="pacCmdTirar" data-id="${esc(x.pacote)}">Desfazer</button></li>`
+      : `<li class="cmd-it"><div class="cmd-it-l"><b>${esc(nome)}</b><small class="muted">${sub}</small></div>
       ${tp === 'pr' ? `<label class="ag-mini"><span>qtd</span><input class="input num" type="number" name="prq_${i}" min="${tira(x) ? 1 : x.qtd0 || 1}" max="99" value="${x.qtd}"></label>` : ''}
       <label class="ag-mini cmd-pr"><span class="sr-only">Preço</span><input class="input num" type="number" name="${tp}p_${i}" min="0" step="0.01" value="${x.preco}" ${preco ? '' : 'readonly'}></label>
       ${tira(x) ? `<button type="button" class="icon-btn" data-action="agCmdTirar" data-t="${tp}" data-i="${i}" aria-label="Tirar ${esc(nome)}">${icon('x')}</button>` : '<span class="cmd-sp"></span>'}</li>`;
@@ -9033,13 +9057,17 @@ Content-Type: application/json</pre>
         ${!c.sv.length && !c.pr.length ? '<li class="muted cmd-vazio">Nenhum item. Use + serviço ou + produto.</li>' : ''}
         ${Number(e.desconto) ? `<li class="cmd-ab"><span>Cupom ${esc(e.cupom || '')}</span><b class="num cx-neg">− ${money2(Number(e.desconto))}</b></li>` : ''}
         ${Number(e.credito_usado) ? `<li class="cmd-ab"><span>Crédito de cashback</span><b class="num cx-neg">− ${money2(Number(e.credito_usado))}</b></li>` : ''}</ul>
+      ${pacs.filter(v => !v.usado_neste).map(v => { const s = c.sv.find(x => pacCobre(v, x));
+        return `<div class="cmd-pacote">${icon('diamond')}<div><b>Pacote ${esc(v.nome)}</b><small class="muted">${v.usadas} de ${v.sessoes} sessões usadas${v.validade ? ' · vale até ' + dBR(v.validade) : ''}</small></div>
+          ${s ? `<button type="button" class="btn btn-sm btn-primary" data-action="pacCmdUsar" data-id="${esc(v.id)}">${icon('check')} Usar sessão no ${esc(s.nome)}</button>` : '<small class="muted">Nenhum serviço da comanda é coberto por este pacote.</small>'}</div>`; }).join('')}
       ${pick}
       <div class="cmd-bar">
         <div class="cmd-chips">${lanca && prods.length ? chip('pr', 'produto', 'cc-pr') : ''}${lanca ? chip('sv', 'serviço', 'cc-sv') : ''}${fin ? chip('pg', 'pagamento', 'cc-pg') : ''}${chip('desc', 'desconto', 'cc-de')}${fin ? chip('gor', 'gorjeta', 'cc-go') : ''}</div>
         ${c.vDesc || c.desc > 0 ? `<div class="cmd-row"><span>Desconto${agDono() ? '' : ` <small class="muted">(até ${Number(agPv('cm_desc', 0)) || 0}% sem senha)</small>`}</span><label class="ag-mini"><span>R$</span><input class="input num" type="number" name="desc" min="0" step="0.01" value="${c.desc || ''}" placeholder="0,00"></label></div>` : ''}
         ${c.pin ? `<div class="cmd-row ag-pin"><span>Senha do gestor <small class="muted">(libera este desconto)</small></span><input class="input num" type="password" name="pin" inputmode="numeric" autocomplete="off" maxlength="8"></div>` : ''}
         ${fin && (c.vGor || g > 0) ? `<div class="cmd-row"><span>Gorjeta para ${esc(bn.split(' ')[0] || 'o profissional')} <small class="muted">(não entra no faturamento)</small></span><label class="ag-mini"><span>R$</span><input class="input num" type="number" name="gorjeta" min="0" step="0.01" value="${c.gorjeta || ''}" placeholder="0,00"></label></div>` : ''}
-        ${fin ? partes.map(parte).join('') + (din >= 0 ? `<div class="cmd-row"><span>Recebido em dinheiro</span><label class="ag-mini"><span>R$</span><input class="input num" type="number" name="recebido" min="0" step="0.01" value="${esc(c.recebido)}" placeholder="${partes[din].valor.toFixed(2)}"></label>${troco !== null ? `<b class="ag-troco num">${troco < 0 ? 'Falta ' + money2(-troco) : 'Troco ' + money2(troco)}</b>` : ''}</div>` : '')
+        ${fin && !(cobrar > 0) && partes.length === 1 ? `<p class="section-note">${icon('check')} Nada a cobrar: o atendimento já está pago${c.sv.some(x => x.pacote) ? ' no pacote' : ''}.</p>`
+          : fin ? partes.map(parte).join('') + (din >= 0 ? `<div class="cmd-row"><span>Recebido em dinheiro</span><label class="ag-mini"><span>R$</span><input class="input num" type="number" name="recebido" min="0" step="0.01" value="${esc(c.recebido)}" placeholder="${partes[din].valor.toFixed(2)}"></label>${troco !== null ? `<b class="ag-troco num">${troco < 0 ? 'Falta ' + money2(-troco) : 'Troco ' + money2(troco)}</b>` : ''}</div>` : '')
           : espera ? `<p class="section-note">${icon('lock')} A recepção está trabalhando agora: lance os itens e envie. A recepção recebe o pagamento. Você só finaliza a <b>sua</b> comanda quando a recepção está de folga, no almoço ou fora do horário da casa (hora extra).</p>` : '<p class="section-note">Lance os itens e envie. A recepção recebe o pagamento e finaliza a comanda.</p>'}
         <div class="cmd-foot"><div class="cmd-tot"><span>Valor total${g ? ` <small class="muted">(${money2(t.total)} + gorjeta ${money2(g)})</small>` : ''}${t.sub !== t.total ? ` <small class="muted">(subtotal ${money2(t.sub)})</small>` : ''}</span><b class="num">${money2(fin ? cobrar : t.total)}</b></div>
         <p class="form-msg" data-msg>${esc(c.msg || '')}</p>
@@ -11276,6 +11304,19 @@ Content-Type: application/json</pre>
       ui.confirm = null; AG().cupDel(el.dataset.id).then(() => { toast('Cupom apagado.'); agCarregar('base'); }).catch(err => toast(Cloud.message ? Cloud.message(err) : String(err)));
     },
     cmExtrato(el) { ui.cmEx = ui.cmEx === el.dataset.b ? null : el.dataset.b; render(); },
+    pacCmdUsar(el) {
+      agCmdLer(); const a = ui.ag, e = a.edit; if (!e) return; el.disabled = true;
+      PAC().usar(el.dataset.id, e.barber_id || null, e.id).then(() => { toast('Sessão do pacote usada: o serviço ficou a R$ 0.'); delete a.pacCli[e.id]; if (ui.pac) ui.pac.ok = false; render(); })
+        .catch(err => { el.disabled = false; toast(agErro(err)); });
+    },
+    pacCmdTirar(el) {
+      agCmdLer(); const a = ui.ag, e = a.edit; if (!e) return;
+      const v = (((a.pacCli || {})[e.id] || {}).l || []).find(x => x.id === el.dataset.id);
+      if (ui.confirm !== 'pct' + el.dataset.id) { ui.confirm = 'pct' + el.dataset.id; toast('Toque de novo em Desfazer para devolver a sessão ao pacote.'); return; }
+      ui.confirm = null;
+      (v && v.uso_id ? PAC().desfazer(v.uso_id) : Promise.resolve()).then(() => { toast('Sessão devolvida ao pacote: o serviço volta ao preço normal.'); delete a.pacCli[e.id]; if (ui.pac) ui.pac.ok = false; render(); })
+        .catch(err => toast(agErro(err)));
+    },
     agCmdTirar(el) { agCmdLer(); const c = ui.ag.cmd; (el.dataset.t === 'sv' ? c.sv : c.pr).splice(Number(el.dataset.i), 1); render(); },
     agCmdAdd(el) {
       agCmdLer(); const a = ui.ag, c = a.cmd, f = document.querySelector('form[data-form="agCmdFechar"]'); if (!f) return;
@@ -12395,9 +12436,11 @@ Content-Type: application/json</pre>
     async agCmdFechar(f) {
       agCmdLer();
       const a = ui.ag, e = a.edit, c = a.cmd; if (!e || !c) return;
-      const fin = agFin(e), limpa = l => l.map(({ novo, qtd0, ...x }) => x);
+      const fin = agFin(e), limpa = l => l.map(({ novo, qtd0, preco0, ...x }) => x);
       if (!c.sv.length && !c.pr.length) return setMsg(f, 'A comanda precisa de pelo menos um serviço ou produto.');
-      const t = agCmdTotal(c, e), partes = agCmdPartes(c, t.total), din = partes.find(x => x.forma === 'dinheiro');
+      const t = agCmdTotal(c, e), partes = agCmdPartes(c, t.total);
+      if (fin && !(agR2(t.total + c.gorjeta) > 0) && partes.length === 1 && !partes[0].forma) partes[0].forma = 'dinheiro'; // nada a cobrar (ex.: tudo pago no pacote)
+      const din = partes.find(x => x.forma === 'dinheiro');
       if (fin && partes.some(x => !x.forma)) return setMsg(f, partes.length > 1 ? 'Escolha a forma de cada pagamento.' : 'Escolha a forma de pagamento.');
       if (fin && partes.length > 1 && partes.slice(1).some(x => !(x.valor > 0))) return setMsg(f, 'Digite o valor de cada pagamento.');
       if (fin && partes[0].valor < 0) return setMsg(f, 'Os pagamentos passam do total. Confira os valores.');
