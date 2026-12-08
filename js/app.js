@@ -8893,7 +8893,7 @@ Content-Type: application/json</pre>
         const val = m.validade_dias > 0 ? iso(new Date(Date.now() + m.validade_dias * 864e5)) : null, r = m.regras || {};
         let sv = (m.servicos || []).slice(), preco = Number(m.preco) || 0, rot = (r.roteiro || []).slice();
         for (const i of p.trocas || []) { const t = (r.trocas || [])[i]; if (!t) continue; sv = sv.map(x => x === t.de ? t.para : x); rot = rot.map(x => x === t.de ? t.para : x); if (!sv.includes(t.para)) sv.push(t.para); preco += Number(t.acrescimo) || 0; }
-        const sdo = k => (state.agLocal.servicos || []).find(x => x.id === rot[k]);
+        const sdo = k => (state.agLocal.servicos || []).find(x => x.id === ((p.agenda && (p.agenda.servicos || [])[k] && sv.includes(p.agenda.servicos[k])) ? p.agenda.servicos[k] : rot[k]));
         const v = { id: nid(), pacote_id: m.id, nome: m.nome, servicos: sv, cliente_id: c.id, cliente_nome: `${c.nome} ${c.sobrenome || ''}`.trim(), sessoes: m.sessoes, usadas: 0, preco, forma: p.forma, barber_id: p.barber_id, vendido_em: new Date().toISOString(), validade: val, status: 'ativo', obs: p.obs || '', por: (currentUser() || {}).name || '', regras: r };
         const ags = (state.agLocal = state.agLocal || {}).ags = state.agLocal.ags || [], srv = ((state.agLocal.servicos || []).find(x => x.id === (p.agenda && p.agenda.servico_id) || x.id === sv[0])) || (state.agLocal.servicos || [])[0];
         if (p.agenda && p.agenda.sessoes.length) { if (!srv) throw new Error('pacote_servico');
@@ -9009,12 +9009,13 @@ Content-Type: application/json</pre>
   function pacVLer(f) {
     const V = ui.pac && ui.pac.venda; if (!V || !f) return; const E = f.elements, antes = V.pid;
     V.pid = E.pacote ? E.pacote.value : V.pid; const m = ui.pac.modelos.find(x => x.id === V.pid);
-    if (V.pid !== antes) { V.trocas = []; V.agendar = undefined; V.intervalo = m ? pacR(m).intervalo || 7 : 7; V.datas = []; }
+    if (V.pid !== antes) { V.trocas = []; V.svs = []; V.agendar = undefined; V.intervalo = m ? pacR(m).intervalo || 7 : 7; V.datas = []; }
     else {
       V.trocas = [...f.querySelectorAll('[name=troca]:checked')].map(x => Number(x.value));
       if (E.agendar) V.agendar = E.agendar.checked;
       if (E.ab) V.ab = E.ab.value; if (E.intervalo) V.intervalo = E.intervalo.value;
       const mudouBase = (E.d1 && E.d1.value !== (V.d1 || '')) || (E.hora && E.hora.value !== (V.hora || '')) || (E.intervalo && String(E.intervalo.value) !== String(V.intervaloUsado || ''));
+      V.svs = (V.datas || []).map((x, k) => (E['ds_' + k] ? E['ds_' + k].value : (V.svs || [])[k] || ''));
       (V.datas || []).forEach((x, k) => { const d = E['dd_' + k], h = E['dh_' + k]; if (d && h && (d.value !== x.d || h.value !== x.h)) { x.d = d.value; x.h = h.value; x.manual = true; } });
       if (E.d1) V.d1 = E.d1.value; if (E.hora) V.hora = E.hora.value;
       if (mudouBase) { V.datas = (V.datas || []).map(x => ({ ...x, manual: false })); V.intervaloUsado = V.intervalo; }
@@ -9034,7 +9035,8 @@ Content-Type: application/json</pre>
       const preco = m ? (Number(m.preco) || 0) + trs.reduce((t, x, i) => t + ((V.trocas || []).includes(i) ? Number(x.acrescimo) || 0 : 0), 0) : 0;
       const dias = Array.isArray(r.dias) ? r.dias.map(Number) : [], val = m && Number(m.validade_dias) > 0 ? (() => { const d = new Date(); d.setDate(d.getDate() + Number(m.validade_dias)); return iso(d); })() : null;
       const rot = (Array.isArray(r.roteiro) ? r.roteiro : []).map(id => { for (const i of V.trocas || []) { const t = trs[i]; if (t && t.de === id) return t.para; } return id; });
-      const svDe = k => sN(rot[k] || (m && (m.servicos || [])[0]));
+      const cobre = m ? [...new Set((m.servicos || []).map(id => { for (const i of V.trocas || []) { const t = trs[i]; if (t && t.de === id) return t.para; } return id; }))] : [];
+      const svId = k => (V.svs || [])[k] || rot[k] || cobre[0], svDe = k => sN(svId(k));
       const aviso = x => { const dw = fromIso(x.d).getDay(); return dias.length && !dias.includes(dw) ? 'dia não permitido' : val && x.d > val ? 'passa do prazo' : x.d < todayIso() ? 'data passada' : ''; };
       vender = `<form class="form cad-venda" data-form="pacVender" novalidate><h3 class="ag-sub">Vender pacote</h3>
         <label class="field"><span>Cliente *</span>${V.cli ? `<div class="cad-esc"><b>${esc(V.cli.nome)} ${esc(V.cli.sobrenome || '')}</b><small class="muted">final ${esc(String(V.cli.fone4 || V.cli.fone || V.cli.final || '').slice(-4))}</small><button type="button" class="btn btn-sm" data-action="pacCliTrocar">Trocar</button></div>`
@@ -9049,7 +9051,7 @@ Content-Type: application/json</pre>
           <label class="field"><span>1ª sessão *</span><input class="input" type="date" name="d1" min="${todayIso()}" value="${esc(V.d1 || '')}" data-change="pacV"></label>
           <label class="field"><span>Horário *</span><input class="input" type="time" name="hora" step="300" value="${esc(V.hora || '')}" data-change="pacV"></label></div>
           ${dias.length ? `<p class="section-note">Dias permitidos: ${dias.map(d => PAC_DIAS[d]).join(', ')}.</p>` : ''}
-          ${(V.datas || []).length ? `<ol class="pac-datas">${V.datas.map((x, k) => { const w = aviso(x); return `<li class="${w ? 'pac-dw' : ''}"><span class="pac-dn">${ordN(k + 1)}</span><input class="input" type="date" name="dd_${k}" value="${esc(x.d)}" data-change="pacV"><input class="input" type="time" step="300" name="dh_${k}" value="${esc(x.h)}" data-change="pacV"><small>${PAC_DIAS[fromIso(x.d).getDay()]}${svDe(k) ? ' · ' + esc(svDe(k)) : ''}${w ? ' · ' + w : ''}</small></li>`; }).join('')}</ol>` : ''}` : ''}
+          ${(V.datas || []).length ? `<ol class="pac-datas">${V.datas.map((x, k) => { const w = aviso(x); return `<li class="${w ? 'pac-dw' : ''}"><span class="pac-dn">${ordN(k + 1)}</span><input class="input" type="date" name="dd_${k}" value="${esc(x.d)}" data-change="pacV"><input class="input" type="time" step="300" name="dh_${k}" value="${esc(x.h)}" data-change="pacV">${cobre.length > 1 ? `<select class="input pac-dsv" name="ds_${k}" data-change="pacV" aria-label="Serviço da ${ordN(k + 1)} sessão">${cobre.map(id => `<option value="${esc(id)}" ${id === svId(k) ? 'selected' : ''}>${esc(sN(id))}</option>`).join('')}</select>` : ''}<small>${PAC_DIAS[fromIso(x.d).getDay()]}${cobre.length > 1 ? '' : svDe(k) ? ' · ' + esc(svDe(k)) : ''}${w ? ' · ' + w : ''}</small></li>`; }).join('')}</ol>` : ''}` : ''}
         <div class="grid-2"><label class="field"><span>Pagamento</span><select class="input" name="forma">${PAC_FORMA.map(([k, t]) => `<option value="${k}" ${V.forma === k ? 'selected' : ''}>${t}</option>`).join('')}</select><small class="muted">Com a forma, o valor entra no caixa do dia.</small></label>
           <label class="field"><span>Vendido por (opcional)</span><select class="input" name="barber"><option value="">—</option>${state.barbers.filter(b => b.active !== false).map(b => `<option value="${esc(b.id)}" ${b.id === V.vb ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
           <label class="field" style="grid-column:1/-1"><span>Observação</span><input class="input" name="obs" maxlength="200" value="${esc(V.obs || '')}"></label></div>
@@ -12169,7 +12171,7 @@ Content-Type: application/json</pre>
         if (!V.d1 || !V.hora || !(V.datas || []).length) return setMsg(f, 'Escolha o dia e o horário da 1ª sessão.');
         if (V.datas.some(x => !/^\d{4}-\d{2}-\d{2}$/.test(x.d) || !/^\d{2}:\d{2}$/.test(x.h))) return setMsg(f, 'Confira o dia e o horário de cada sessão.');
         const ord = V.datas.map(x => x.d + x.h); if (new Set(ord).size !== ord.length) return setMsg(f, 'Há duas sessões no mesmo dia e horário.');
-        agenda = { barber_id: V.ab, sessoes: V.datas.map(x => { const [hh, mm] = x.h.split(':').map(Number); return agAt(x.d, hh * 60 + mm); }) };
+        agenda = { barber_id: V.ab, servicos: V.datas.map((x, k) => (V.svs || [])[k] || ''), sessoes: V.datas.map(x => { const [hh, mm] = x.h.split(':').map(Number); return agAt(x.d, hh * 60 + mm); }) };
       }
       setMsg(f, ag ? 'Vendendo e agendando…' : 'Vendendo…', true);
       let r; try { r = await PAC().vender({ pacote_id: m.id, cliente_id: V.cli.id, barber_id: E.barber.value || null, forma: E.forma.value || null, obs: E.obs.value.trim(), trocas: V.trocas || [], agenda }); } catch (e) { return setMsg(f, agErro(e)); }
