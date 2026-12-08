@@ -4037,3 +4037,7 @@ body:has(.cmd-foot) .fab, body:has(.ag-hor) .fab, body:has(.nb-wrap) .fab { disp
 .ag-pac { border: 1px solid var(--line-accent); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
 .ag-pac-i { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .ag-pac-i > div { flex: 1; min-width: 140px; display: flex; flex-direction: column; }
+.cmd-pac .cmd-pac-v { color: var(--money); font-weight: 700; white-space: nowrap; }
+.cmd-pac .cmd-it-l small svg { width: 13px; height: 13px; vertical-align: -2px; }
+.cmd-pacote { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border: 1px solid var(--line-accent); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+.cmd-pacote > div { flex: 1; min-width: 140px; display: flex; flex-direction: column; }
