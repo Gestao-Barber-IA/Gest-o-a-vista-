@@ -1491,7 +1491,10 @@
       'Em Ofertas no final do agendamento, crie os adicionais que o totem oferece antes de confirmar (ex.: sobrancelha por R$ 15).',
     ], tips: ['Deixe o tablet sempre na tomada, com a tela sem bloquear e o app fixado (Android: Fixar app; iPad: Acesso Guiado).', 'O totem funciona pelo servidor do WhatsApp dos clientes: com ele desligado, aparece "Aguardando o servidor".'] },
     cadastros: { t: 'Cadastros', ic: 'clipboard', steps: [
-      'Abra Cadastros no menu principal. Lá ficam Clientes, Profissionais, Serviços, Produtos e Pacotes.',
+      'Abra Cadastros no menu principal. Lá ficam Clientes, Profissionais, Serviços, Produtos, Pacotes, Fornecedores, Categorias financeiras e Maquininhas e taxas.',
+      'Fornecedores: cadastre quem vende para você e, em "Produtos: fornecedor e custo", ligue cada produto ao fornecedor e informe o custo por unidade (a margem aparece na hora).',
+      'Categorias financeiras: já vêm as mais comuns, separadas em custos fixos, custos variáveis e investimentos. Renomeie, desative ou crie as suas.',
+      'Maquininhas e taxas: cadastre cada máquina com a taxa do Pix e, por bandeira, a do débito, do crédito à vista e do parcelado (2 a 6x e 7 a 12x).',
       'Clientes: busque por nome ou pelo final do telefone, cadastre um cliente novo e toque no nome para editar e-mail, aniversário e observações. O link do agendamento online fica no topo, com Copiar e WhatsApp.',
       'Serviços e Produtos: as mesmas listas da Agenda › Configurar (preço, duração, No app, Ativo). Em Produtos você vê o estoque e abre as entradas e a contagem.',
       'Pacotes › Pacotes à venda: crie o pacote (ex.: Premium, 4 cortes por R$ 160, usar em 28 dias) e abra Regras do pacote: agenda fixa, dias permitidos, faltas, trocas de serviço, benefícios e as mensagens do WhatsApp.',
@@ -8838,6 +8841,9 @@ Content-Type: application/json</pre>
       ['cad-servicos', 'scissors', 'cad-c3', 'Serviços', 'Cadastre serviços e deixe disponíveis para agendar no app', dono],
       ['cad-produtos', 'gift', 'cad-c4', 'Produtos', 'Confira seus produtos e a quantidade em estoque', dono],
       ['cad-pacotes', 'diamond', 'cad-c5', 'Pacotes', 'Venda pacotes de sessões e controle as sessões usadas', true],
+      ['cad-fornecedores', 'building', 'cad-c6', 'Fornecedores', 'Quem vende para você, ligado aos produtos e ao custo de cada um', dono],
+      ['cad-categorias', 'wallet', 'cad-c7', 'Categorias financeiras', 'Custos fixos, custos variáveis e investimentos', dono],
+      ['cad-maquinas', 'card', 'cad-c8', 'Maquininhas e taxas', 'Taxas de cada máquina por bandeira: débito, crédito e parcelado', dono],
     ].filter(x => x[5]);
     const n = { 'cad-servicos': (a.servicos || []).length, 'cad-produtos': (a.prods || []).length, barbeiros: state.barbers.filter(b => b.active !== false).length };
     return `<section class="section cad-hub">${itens.map(([r, ic, cor, t, d]) => `<a class="cad-item" href="#${r}"><span class="cad-ic ${cor}">${icon(ic)}</span>
@@ -8965,6 +8971,125 @@ Content-Type: application/json</pre>
       try { for (const a of (ids.length ? await PAC().agenda(ids) : []) || []) (ags[a.venda] = ags[a.venda] || []).push(a); } catch (e) { /* segue sem a agenda */ }
       P.ags = ags; P.carregando = false; P.ok = true; render(); })
       .catch(e => { P.carregando = false; P.erro = agErro(e); render(); });
+  }
+  // ---------- Financeiro (Cadastros): fornecedores, categorias financeiras e maquininhas ----------
+  const FIN_GRUPOS = [['fixo', 'Custos fixos', 'Todo mês, vendendo ou não: aluguel, salários fixos, internet, contador…'],
+    ['variavel', 'Custos variáveis', 'Sobem e descem com o movimento: produtos, insumos, comissões, taxas da maquininha, impostos sobre vendas…'],
+    ['investimento', 'Investimentos', 'Para a barbearia crescer: reforma, móveis e equipamentos, cursos…']];
+  const FIN_CAT_PADRAO = {
+    fixo: ['Aluguel', 'Condomínio e IPTU', 'Energia', 'Água', 'Internet e telefone', 'Salários fixos e pró-labore', 'Encargos (INSS, FGTS)', 'Contador', 'Sistemas e aplicativos', 'Limpeza e manutenção'],
+    variavel: ['Compra de produtos para revenda', 'Insumos (lâminas, toalhas, produtos de uso)', 'Comissões', 'Taxas da maquininha', 'Impostos sobre vendas', 'Bebidas e consumo da geladeira', 'Marketing e anúncios'],
+    investimento: ['Reforma e obra', 'Móveis e equipamentos', 'Cursos e treinamentos'],
+  };
+  const FIN_BANDEIRAS = ['Visa', 'Mastercard', 'Elo', 'Hipercard', 'American Express'];
+  const FIN_MOD = [['debito', 'Débito'], ['credito', 'Crédito à vista'], ['parc2_6', 'Parcelado 2 a 6x'], ['parc7_12', 'Parcelado 7 a 12x']];
+  const finNum = v => { const n = Number(String(v ?? '').replace(',', '.')); return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0; };
+  const finPct = v => nf2.format(Number(v) || 0) + '%';
+  const finNovoId = () => (crypto.randomUUID ? crypto.randomUUID() : 'l' + Date.now() + Math.random().toString(16).slice(2));
+  // Nuvem ou, no modo demonstração, guardado no aparelho.
+  const FIN = () => Cloud.enabled && Cloud.fin ? Cloud.fin : {
+    lista: async t => [...((state.fin = state.fin || {})[t] || [])].sort((a, b) => String(a.nome).localeCompare(String(b.nome))),
+    salvar: async (t, row) => { const F = state.fin = state.fin || {}, l = F[t] = F[t] || [], i = l.findIndex(x => x.id === row.id); if (row.id && i >= 0) l[i] = { ...l[i], ...row }; else l.push({ ativo: true, ...row, id: finNovoId() }); save(); },
+    apagar: async (t, id) => { const F = state.fin = state.fin || {}; F[t] = (F[t] || []).filter(x => x.id !== id); save(); },
+  };
+  async function finCarregar(forcar) {
+    const F = ui.fin = ui.fin || {};
+    if (F.carregando || (F.base === 'ok' && !forcar)) return;
+    F.carregando = true;
+    try {
+      let [forn, cats, maqs] = await Promise.all(['fin_fornecedores', 'fin_categorias', 'fin_maquinas'].map(t => FIN().lista(t)));
+      if (!cats.length && isGestor(currentUser())) { // primeira vez: as categorias mais comuns de uma barbearia
+        for (const [g] of FIN_GRUPOS) for (const nome of FIN_CAT_PADRAO[g]) await FIN().salvar('fin_categorias', { nome, grupo: g, ativo: true });
+        cats = await FIN().lista('fin_categorias');
+      }
+      Object.assign(F, { forn, cats, maqs, base: 'ok', erro: '' });
+    } catch (e) { F.erro = Cloud.message ? Cloud.message(e) : String(e); F.base = 'erro'; }
+    F.carregando = false; render();
+  }
+  const finPronto = () => { finCarregar(); const F = ui.fin || {}; return F.base === 'ok' ? '' : `<section class="section card"><p class="${F.erro ? 'form-msg err' : 'muted'}">${esc(F.erro || 'Carregando…')}</p></section>`; };
+  const finSoDono = user => isGestor(user) ? '' : cadVolta() + '<section class="section card"><p class="muted">Só o dono e o nível Gestor veem o financeiro.</p></section>';
+
+  // Fornecedores + produtos de cada um (fornecedor e custo de cada produto à venda).
+  function pageCadFornecedores(user) {
+    const bloq = finSoDono(user); if (bloq) return bloq;
+    cadAg(); const esp = finPronto(); if (esp) return cadVolta() + esp;
+    const F = ui.fin, forn = F.forn || [], prods = ((ui.ag || {}).prods || []).filter(p => p.ativo !== false && p.venda !== false);
+    const nProd = id => prods.filter(p => p.fornecedor_id === id).length;
+    const form = (x = {}) => `<form class="form fin-forn-f" data-form="finForn" ${x.id ? `data-id="${esc(x.id)}"` : ''} novalidate>
+        <div class="grid-2"><label class="field"><span>Nome do fornecedor *</span><input class="input" name="nome" maxlength="80" value="${esc(x.nome || '')}" placeholder="Ex.: Distribuidora Barber Shop"></label>
+          <label class="field"><span>Vendedor / contato</span><input class="input" name="contato" maxlength="60" value="${esc(x.contato || '')}"></label></div>
+        <div class="grid-2"><label class="field"><span>Telefone / WhatsApp</span><input class="input" name="fone" inputmode="tel" maxlength="20" value="${esc(x.fone || '')}"></label>
+          <label class="field"><span>E-mail</span><input class="input" type="email" name="email" maxlength="80" value="${esc(x.email || '')}"></label></div>
+        <div class="grid-2"><label class="field"><span>CNPJ ou CPF</span><input class="input" name="documento" maxlength="20" value="${esc(x.documento || '')}"></label>
+          <label class="field"><span>Observação</span><input class="input" name="obs" maxlength="200" value="${esc(x.obs || '')}" placeholder="Ex.: entrega às terças, pedido mínimo R$ 300"></label></div>
+        ${x.id ? `<label class="check"><input type="checkbox" name="ativo" ${x.ativo !== false ? 'checked' : ''}><span><b>Ativo</b></span></label>` : ''}
+        <p class="form-msg" data-msg></p><div class="btn-row"><button class="btn btn-sm btn-primary" type="submit">${icon('check')} ${x.id ? 'Salvar' : 'Cadastrar fornecedor'}</button>${x.id || F.fornNovo ? `<button class="btn btn-sm" type="button" data-action="finFornEd" data-id="">Fechar</button>` : ''}</div></form>`;
+    const lista = forn.length ? `<ul class="fin-lista">${forn.map(x => F.fornEd === x.id ? `<li class="fin-ed">${form(x)}</li>` : `<li>
+        <div class="fin-li"><b>${esc(x.nome)}</b>${x.ativo === false ? ' <span class="chip">Inativo</span>' : ''}
+          <small class="muted">${[x.contato, x.fone, x.email].filter(Boolean).map(esc).join(' · ') || 'Sem contato'}${nProd(x.id) ? ` · ${nProd(x.id)} produto(s)` : ''}</small></div>
+        <div class="btn-row"><button class="btn btn-sm" type="button" data-action="finFornEd" data-id="${esc(x.id)}">${icon('edit')} Editar</button>
+          <button class="icon-btn ${ui.confirm === 'ff' + x.id ? 'btn-danger' : ''}" type="button" data-action="finFornDel" data-id="${esc(x.id)}" aria-label="${ui.confirm === 'ff' + x.id ? 'Confirmar: apagar' : 'Apagar'} ${esc(x.nome)}">${ui.confirm === 'ff' + x.id ? icon('check') : icon('trash')}</button></div></li>`).join('')}</ul>`
+      : '<p class="muted">Nenhum fornecedor ainda.</p>';
+    const opt = sel => `<option value="">Sem fornecedor</option>${forn.filter(x => x.ativo !== false || x.id === sel).map(x => `<option value="${esc(x.id)}" ${x.id === sel ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}`;
+    const pl = prods.length ? `<div class="fin-prods">${prods.map(p => { const c = Number(p.custo) || 0, pr = Number(p.preco) || 0, mg = pr > 0 && c > 0 ? (pr - c) / pr * 100 : null;
+        return `<form class="fin-prod" data-form="finProd" data-id="${esc(p.id)}" novalidate><b class="fin-pn">${esc(p.nome)} <small class="muted">venda ${money2(pr)}</small></b>
+          <select class="input" name="fornecedor_id" aria-label="Fornecedor de ${esc(p.nome)}">${opt(p.fornecedor_id || '')}</select>
+          <label class="ag-mini"><span>Custo R$</span><input class="input num" type="number" name="custo" min="0" step="0.01" value="${c || ''}" placeholder="0,00"></label>
+          <small class="fin-mg ${mg == null ? 'muted' : mg < 30 ? 'fin-neg' : ''}">${mg == null ? 'sem custo' : `margem ${nf1.format(mg)}%`}</small>
+          <button class="icon-btn" type="submit" aria-label="Salvar ${esc(p.nome)}">${icon('check')}</button></form>`; }).join('')}</div>`
+      : '<p class="muted">Nenhum produto à venda. Cadastre em <a href="#cad-produtos">Produtos</a>.</p>';
+    return cadVolta() + `<section class="section card"><h2 class="section-title">${icon('building')} Fornecedores</h2>
+        <p class="section-note">Quem vende para a barbearia. Ligando cada produto ao fornecedor e lançando as compras no Financeiro, você vê quanto gastou com cada um no período, para negociar.</p>
+        ${lista}${F.fornNovo ? form() : `<div class="btn-row"><button class="btn btn-sm btn-primary" type="button" data-action="finFornNovo">${icon('plus')} Novo fornecedor</button></div>`}</section>
+      <section class="section card"><h2 class="section-title">${icon('gift')} Produtos: fornecedor e custo</h2>
+        <p class="section-note">O custo é quanto você paga por unidade. Com ele, o sistema calcula a margem de cada produto (e, em breve, o preço ideal).</p>${pl}</section>`;
+  }
+
+  // Categorias financeiras em três grupos (custo fixo, custo variável, investimento).
+  function pageCadCategorias(user) {
+    const bloq = finSoDono(user); if (bloq) return bloq;
+    const esp = finPronto(); if (esp) return cadVolta() + esp;
+    const cats = ui.fin.cats || [];
+    return cadVolta() + `<section class="section card"><h2 class="section-title">${icon('wallet')} Categorias financeiras</h2>
+      <p class="section-note">Cada despesa lançada no Financeiro vai para uma categoria. Os grupos separam o que é custo fixo, custo variável e investimento, para o cálculo do lucro, da margem e do preço ideal. Renomeie, desative ou crie as suas.</p></section>
+      ${FIN_GRUPOS.map(([g, t, d]) => { const l = cats.filter(c => c.grupo === g).sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
+        return `<section class="section card fin-grupo fin-g-${g}"><h3 class="ag-sub">${t}</h3><p class="section-note">${d}</p>
+        <ul class="fin-cats">${l.map(c => `<li><form class="fin-cat" data-form="finCat" data-id="${esc(c.id)}" novalidate><input class="input" name="nome" maxlength="60" value="${esc(c.nome)}" aria-label="Nome da categoria">
+          <select class="input" name="grupo" aria-label="Grupo de ${esc(c.nome)}">${FIN_GRUPOS.map(([k, tt]) => `<option value="${k}" ${k === g ? 'selected' : ''}>${tt}</option>`).join('')}</select>
+          <label class="check ag-mini"><input type="checkbox" name="ativo" ${c.ativo !== false ? 'checked' : ''}><span>Ativa</span></label>
+          <button class="icon-btn" type="submit" aria-label="Salvar ${esc(c.nome)}">${icon('check')}</button>
+          <button class="icon-btn ${ui.confirm === 'fc' + c.id ? 'btn-danger' : ''}" type="button" data-action="finCatDel" data-id="${esc(c.id)}" aria-label="${ui.confirm === 'fc' + c.id ? 'Confirmar: apagar' : 'Apagar'} ${esc(c.nome)}">${ui.confirm === 'fc' + c.id ? icon('check') : icon('trash')}</button></form></li>`).join('') || '<li class="muted">Nenhuma categoria.</li>'}</ul>
+        <form class="fin-cat fin-cat-nova" data-form="finCatNova" data-g="${g}" novalidate><input class="input" name="nome" maxlength="60" placeholder="Nova categoria em ${t.toLowerCase()}" aria-label="Nova categoria em ${t}">
+          <button class="btn btn-sm" type="submit">${icon('plus')} Adicionar</button></form></section>`; }).join('')}`;
+  }
+
+  // Maquininhas: taxa do Pix e, por bandeira, débito, crédito à vista e parcelado.
+  function pageCadMaquinas(user) {
+    const bloq = finSoDono(user); if (bloq) return bloq;
+    const esp = finPronto(); if (esp) return cadVolta() + esp;
+    const maqs = ui.fin.maqs || [];
+    const card = m => { const tx = m.taxas || {}, bs = Array.isArray(tx.bandeiras) && tx.bandeiras.length ? tx.bandeiras : FIN_BANDEIRAS.map(nome => ({ nome }));
+      return `<form class="section card form fin-maq" data-form="finMaq" data-id="${esc(m.id)}" novalidate>
+        <div class="grid-2"><label class="field"><span>Nome da maquininha *</span><input class="input" name="nome" maxlength="60" value="${esc(m.nome || '')}" placeholder="Ex.: Stone, PagSeguro, InfinitePay"></label>
+          <label class="field"><span>Taxa do Pix (%)</span><input class="input num" type="number" name="pix" min="0" max="30" step="0.01" value="${tx.pix ?? ''}" placeholder="0,00"></label></div>
+        <div class="fin-tx-wrap"><table class="fin-tx"><thead><tr><th>Bandeira</th>${FIN_MOD.map(([, t]) => `<th>${t} (%)</th>`).join('')}<th></th></tr></thead><tbody>
+          ${bs.map((b, i) => `<tr><td><input class="input" name="b_${i}" maxlength="30" value="${esc(b.nome || '')}" aria-label="Bandeira"></td>${FIN_MOD.map(([k, t]) => `<td><input class="input num" type="number" name="${k}_${i}" min="0" max="30" step="0.01" value="${b[k] ?? ''}" aria-label="${esc(b.nome || 'Bandeira')}: ${t}"></td>`).join('')}
+            <td><button class="icon-btn" type="button" data-action="finMaqTiraB" data-id="${esc(m.id)}" data-i="${i}" aria-label="Tirar a bandeira ${esc(b.nome || '')}">${icon('x')}</button></td></tr>`).join('')}
+        </tbody></table></div>
+        <label class="check"><input type="checkbox" name="ativo" ${m.ativo !== false ? 'checked' : ''}><span><b>Em uso</b><small>Desmarque quando parar de usar esta máquina (o histórico continua).</small></span></label>
+        <p class="form-msg" data-msg></p>
+        <div class="btn-row"><button class="btn btn-sm btn-primary" type="submit">${icon('check')} Salvar taxas</button><button class="btn btn-sm" type="button" data-action="finMaqMaisB" data-id="${esc(m.id)}">${icon('plus')} Bandeira</button>
+          <button class="btn btn-sm ${ui.confirm === 'fm' + m.id ? 'btn-danger' : ''}" type="button" data-action="finMaqDel" data-id="${esc(m.id)}">${ui.confirm === 'fm' + m.id ? 'Confirmar: apagar' : icon('trash') + ' Apagar'}</button></div></form>`; };
+    return cadVolta() + `<section class="section card"><h2 class="section-title">${icon('card')} Maquininhas e taxas</h2>
+      <p class="section-note">Cadastre cada maquininha com a taxa do Pix e, por bandeira, a do débito, do crédito à vista e do parcelado. Com as formas de pagamento das comandas, o sistema mostra quanto você paga de taxa em R$ todo mês.</p>
+      <div class="btn-row"><button class="btn btn-sm btn-primary" type="button" data-action="finMaqNova">${icon('plus')} Nova maquininha</button></div></section>
+      ${maqs.map(card).join('') || '<section class="section card"><p class="muted">Nenhuma maquininha cadastrada.</p></section>'}`;
+  }
+  // Lê o formulário de uma maquininha (inclusive o que ainda não foi salvo).
+  function finMaqLer(f, manterVazias) {
+    const E = f.elements, bs = [];
+    for (let i = 0; E['b_' + i] !== undefined; i++) { const b = { nome: E['b_' + i].value.trim().slice(0, 30) }; for (const [k] of FIN_MOD) b[k] = Math.max(0, finNum(E[k + '_' + i].value)); bs.push(b); }
+    return { nome: E.nome.value.trim().slice(0, 60), ativo: !!E.ativo.checked, taxas: { pix: Math.max(0, finNum(E.pix.value)), bandeiras: manterVazias ? bs : bs.filter(b => b.nome || FIN_MOD.some(([k]) => b[k] > 0)) } };
   }
   function pageCadPacotes(user) {
     if (!cadOk(user)) return cadVolta() + '<section class="section card"><p class="muted">Sem acesso aos pacotes.</p></section>';
@@ -9678,6 +9803,9 @@ Content-Type: application/json</pre>
     'cad-servicos': { t: 'Serviços', r: pageCadServicos },
     'cad-produtos': { t: 'Produtos', r: pageCadProdutos },
     'cad-pacotes': { t: 'Pacotes', r: pageCadPacotes },
+    'cad-fornecedores': { t: 'Fornecedores', r: pageCadFornecedores },
+    'cad-categorias': { t: 'Categorias financeiras', r: pageCadCategorias },
+    'cad-maquinas': { t: 'Maquininhas e taxas', r: pageCadMaquinas },
     configuracoes: { t: 'Configurações', r: pageConfiguracoes, g: 1 },
     assinatura: { t: 'Assinatura', r: pageAssinatura, g: 1 },
     admin: { t: 'Painel do SaaS', r: pageAdmin, g: 1 },
@@ -10779,6 +10907,27 @@ Content-Type: application/json</pre>
   const validEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
   const ACTIONS = {
+    // Financeiro (Cadastros): fornecedores, categorias e maquininhas
+    finFornNovo() { ui.fin.fornNovo = true; ui.fin.fornEd = null; render(); },
+    finFornEd(el) { ui.fin.fornEd = el.dataset.id || null; ui.fin.fornNovo = false; render(); },
+    finFornDel(el) {
+      const k = 'ff' + el.dataset.id; if (ui.confirm !== k) { ui.confirm = k; return render(); }
+      ui.confirm = null; FIN().apagar('fin_fornecedores', el.dataset.id).then(() => { toast('Fornecedor apagado.'); finCarregar(true); agCarregar('base'); }).catch(err => toast(Cloud.message ? Cloud.message(err) : String(err)));
+    },
+    finCatDel(el) {
+      const k = 'fc' + el.dataset.id; if (ui.confirm !== k) { ui.confirm = k; return render(); }
+      ui.confirm = null; FIN().apagar('fin_categorias', el.dataset.id).then(() => { toast('Categoria apagada.'); finCarregar(true); }).catch(err => toast(Cloud.message ? Cloud.message(err) : String(err)));
+    },
+    finMaqNova() {
+      FIN().salvar('fin_maquinas', { nome: 'Nova maquininha', ativo: true, taxas: { pix: 0, bandeiras: FIN_BANDEIRAS.map(nome => ({ nome, debito: 0, credito: 0, parc2_6: 0, parc7_12: 0 })) } })
+        .then(() => { toast('Maquininha criada: preencha o nome e as taxas.'); finCarregar(true); }).catch(err => toast(Cloud.message ? Cloud.message(err) : String(err)));
+    },
+    finMaqMaisB(el) { const f = el.closest('form'), m = (ui.fin.maqs || []).find(x => x.id === el.dataset.id); if (!m || !f) return; const r = finMaqLer(f, true); r.taxas.bandeiras.push({ nome: '', debito: 0, credito: 0, parc2_6: 0, parc7_12: 0 }); Object.assign(m, r); render(); },
+    finMaqTiraB(el) { const f = el.closest('form'), m = (ui.fin.maqs || []).find(x => x.id === el.dataset.id); if (!m || !f) return; const r = finMaqLer(f, true); r.taxas.bandeiras.splice(Number(el.dataset.i), 1); Object.assign(m, r); render(); },
+    finMaqDel(el) {
+      const k = 'fm' + el.dataset.id; if (ui.confirm !== k) { ui.confirm = k; return render(); }
+      ui.confirm = null; FIN().apagar('fin_maquinas', el.dataset.id).then(() => { toast('Maquininha apagada.'); finCarregar(true); }).catch(err => toast(Cloud.message ? Cloud.message(err) : String(err)));
+    },
     authMode(el, ev) { ev.preventDefault(); ui.authMode = el.dataset.mode; if (location.hash.startsWith('#convite-')) location.hash = ''; renderAuth(ui.authMode); },
     togglePass(el) {
       const i = document.getElementById(el.dataset.target || 'li-pass'); if (!i) return;
@@ -11915,6 +12064,38 @@ Content-Type: application/json</pre>
   }
 
   const FORMS = {
+    // Financeiro (Cadastros)
+    async finForn(f) {
+      const E = f.elements, t = n => (E[n] ? E[n].value.trim() : ''), nome = t('nome').slice(0, 80);
+      if (!nome) return setMsg(f, 'Digite o nome do fornecedor.');
+      const row = { ...(f.dataset.id ? { id: f.dataset.id, ativo: !!(E.ativo && E.ativo.checked) } : { ativo: true }), nome, contato: t('contato').slice(0, 60), fone: t('fone').slice(0, 20), email: t('email').slice(0, 80), documento: t('documento').slice(0, 20), obs: t('obs').slice(0, 200) };
+      setMsg(f, 'Salvando…', true);
+      try { await FIN().salvar('fin_fornecedores', row); } catch (e) { return setMsg(f, Cloud.message ? Cloud.message(e) : String(e)); }
+      ui.fin.fornNovo = false; ui.fin.fornEd = null; toast(f.dataset.id ? 'Fornecedor salvo.' : 'Fornecedor cadastrado.'); finCarregar(true);
+    },
+    async finProd(f) {
+      const E = f.elements, custo = Math.max(0, finNum(E.custo.value));
+      try { await AG().prodSave({ id: f.dataset.id, custo, fornecedor_id: E.fornecedor_id.value || null }); } catch (e) { return toast(Cloud.message ? Cloud.message(e) : String(e)); }
+      toast('Produto salvo.'); agCarregar('base');
+    },
+    async finCat(f) {
+      const E = f.elements, nome = E.nome.value.trim().slice(0, 60); if (!nome) return toast('Digite o nome da categoria.');
+      try { await FIN().salvar('fin_categorias', { id: f.dataset.id, nome, grupo: E.grupo.value, ativo: !!E.ativo.checked }); } catch (e) { return toast(/duplicate|unique/i.test(String(e && e.message)) ? 'Já existe uma categoria com esse nome neste grupo.' : Cloud.message ? Cloud.message(e) : String(e)); }
+      toast('Categoria salva.'); finCarregar(true);
+    },
+    async finCatNova(f) {
+      const nome = f.elements.nome.value.trim().slice(0, 60); if (!nome) return toast('Digite o nome da nova categoria.');
+      if ((ui.fin.cats || []).some(c => c.grupo === f.dataset.g && c.nome.toLowerCase() === nome.toLowerCase())) return toast('Já existe uma categoria com esse nome neste grupo.');
+      try { await FIN().salvar('fin_categorias', { nome, grupo: f.dataset.g, ativo: true }); } catch (e) { return toast(Cloud.message ? Cloud.message(e) : String(e)); }
+      toast('Categoria criada.'); finCarregar(true);
+    },
+    async finMaq(f) {
+      const r = finMaqLer(f); if (!r.nome) return setMsg(f, 'Digite o nome da maquininha.');
+      const alta = r.taxas.bandeiras.some(b => FIN_MOD.some(([k]) => b[k] > 30)) || r.taxas.pix > 30; if (alta) return setMsg(f, 'Confira as taxas: nenhuma passa de 30%.');
+      setMsg(f, 'Salvando…', true);
+      try { await FIN().salvar('fin_maquinas', { id: f.dataset.id, ...r }); } catch (e) { return setMsg(f, Cloud.message ? Cloud.message(e) : String(e)); }
+      toast('Taxas salvas.'); finCarregar(true);
+    },
     async rtSave(f) {
       const title = (f.elements.title.value || '').trim().slice(0, 120), at = val(f, 'at'), audience = val(f, 'aud');
       const days = [0, 1, 2, 3, 4, 5, 6].filter(i => f.elements['d' + i].checked);

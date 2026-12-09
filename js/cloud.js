@@ -333,6 +333,13 @@
     clientes: async (q, off) => (await RPC('cad_clientes', { p_q: q || '', p_off: off || 0 })) || { total: 0, itens: [] },
     clienteSalvar: async p => RPC('cad_cliente_salvar', { p }),
   };
+  // Financeiro: fornecedores, categorias e maquininhas (só o dono e o nível Gestor, pela política das tabelas).
+  const FIN_T = ['fin_fornecedores', 'fin_categorias', 'fin_maquinas'];
+  Cloud.fin = {
+    lista: async t => { if (!FIN_T.includes(t)) throw new Error('tabela'); return RES(await c.from(t).select('*').eq('company_id', Cloud.companyId).order('nome')) || []; },
+    salvar: async (t, row) => { if (!FIN_T.includes(t)) throw new Error('tabela'); const { id, ...r } = row; const q = id ? c.from(t).update(r).eq('id', id).eq('company_id', Cloud.companyId) : c.from(t).insert({ ...r, company_id: Cloud.companyId }); const { error } = await q; if (error) throw error; },
+    apagar: async (t, id) => { if (!FIN_T.includes(t)) throw new Error('tabela'); const { error } = await c.from(t).delete().eq('id', id).eq('company_id', Cloud.companyId); if (error) throw error; },
+  };
   Cloud.pac = {
     modelos: async () => RES(await c.from('ag_pacotes').select('*').eq('company_id', Cloud.companyId).order('nome')) || [],
     modeloSave: async row => { const r = { company_id: Cloud.companyId, nome: row.nome, servicos: row.servicos || [], sessoes: row.sessoes, preco: row.preco, validade_dias: row.validade_dias, ativo: row.ativo !== false, regras: row.regras || {} };
