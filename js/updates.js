@@ -2,6 +2,11 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-09-economia-creditos', date: '2026-12-09', title: 'Menos créditos da AppBarber', items: [
+    ['melhoria', 'As consultas à AppBarber ficam guardadas por alguns minutos e valem para todas as funções (Sofia, vagas, lembretes, totem…): a mesma consulta não é paga duas vezes.'],
+    ['melhoria', 'O histórico de dias que já passaram fica guardado por horas, e o cadastro do cliente por 10 minutos.'],
+    ['melhoria', 'Convites para vagas a cada 30 minutos e agenda cheia de hora em hora. De noite (22h às 7h), a sincronização das comandas roda de hora em hora.'],
+  ] },
   { id: '2026-12-08-sofia-elogio', date: '2026-12-08', title: 'Sofia entende melhor os elogios', items: [
     ['correcao', 'Expressões como "sem contar com a recepção, todos vocês são top" agora são entendidas como elogio, e não como crítica. Na dúvida, a Sofia pergunta antes de registrar uma crítica.'],
     ['melhoria', 'Se o cliente disser que a Sofia entendeu errado, ela desfaz a crítica, avisa o dono (e o profissional, se tinha sido avisado) e volta a atender a conversa.'],
