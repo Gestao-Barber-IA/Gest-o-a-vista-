@@ -8,7 +8,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const VERSAO = "1.6";
+const VERSAO = "1.7";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const TOKEN = process.env.SYNC_TOKEN || "";
 const SYNC_URL = process.env.SYNC_URL || "https://sekkmnkajnaqubyhpxvd.supabase.co/functions/v1/sync-servidor";
@@ -116,5 +116,8 @@ for (;;) {
   const t0 = Date.now();
   await ciclo().catch((e) => log("ERRO no ciclo: " + e.message));
   if (UMA_VEZ) break;
-  await espera(Math.max(30000, INTERVALO - (Date.now() - t0)));
+  // De noite (22h às 7h) ninguém mexe nas comandas: sincroniza de hora em hora (economiza créditos da AppBarber).
+  const h = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", hour12: false }).format(new Date())) % 24;
+  const noite = h >= 22 || h < 7;
+  await espera(Math.max(30000, (noite ? Math.max(INTERVALO, 60 * 60000) : INTERVALO) - (Date.now() - t0)));
 }
