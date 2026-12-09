@@ -2,6 +2,15 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-10-fin-taxas-precos', date: '2026-12-10', title: 'Financeiro: taxas da maquininha, fornecedores e preço ideal', items: [
+    ['novo', 'Financeiro › Taxas: quanto foi pago de taxa de maquininha no mês, por máquina e por bandeira, com a taxa média e a projeção do ano.'],
+    ['novo', 'Na comanda, ao receber no cartão ou no Pix, escolha a maquininha e a bandeira: a taxa sai certa no relatório.'],
+    ['novo', 'Com a AppBarber: as formas de pagamento das comandas chegam pela sincronização. Ligue cada uma (ex.: "Crédito Visa") à maquininha e à bandeira uma vez.'],
+    ['novo', 'Sem comandas no sistema? Digite o total vendido no mês por maquininha, forma e bandeira e o sistema calcula as taxas.'],
+    ['novo', 'Financeiro › Fornecedores: gasto com cada fornecedor no mês, em 3, 6 ou 12 meses, mês a mês, para negociar.'],
+    ['novo', 'Financeiro › Preços: preço ideal de cada serviço e produto (insumos, custo fixo por hora atendida, impostos, taxa, comissão e lucro desejado), o lucro no preço atual e um simulador.'],
+    ['melhoria', 'As taxas da maquininha calculadas entram sozinhas nos custos variáveis do Resultado.'],
+  ] },
   { id: '2026-12-09-fin-painel', date: '2026-12-09', title: 'Painel Financeiro', items: [
     ['novo', 'Menu Financeiro (só o dono): o resultado do mês com faturamento, custos variáveis, margem de contribuição, custos fixos, lucro, investimentos e o ponto de equilíbrio.'],
     ['novo', 'Lançamentos: contas a pagar e receitas extras, com categoria, fornecedor, vencimento e forma de pagamento. Um toque marca como pago.'],

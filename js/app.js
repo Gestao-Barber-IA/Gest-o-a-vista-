@@ -1508,7 +1508,10 @@
       'Lançamentos: toque em Nova conta, escolha Despesa ou Receita, a categoria, o fornecedor, o valor e o vencimento. Marque Pago quando pagar.',
       'Contas que se repetem (aluguel, internet, sistema): marque "Repetir todo mês" e o sistema cria a conta sozinho em cada mês.',
       'Todo mês: veja e ajuste o valor e o dia das contas que se repetem, ou desligue as que acabaram.',
-    ], tips: ['Cadastre antes as categorias e os fornecedores em Cadastros.', 'O aviso vermelho mostra contas vencidas e ainda não pagas.', 'Gorjetas não entram no faturamento da barbearia.'] },
+      'Taxas: quanto você pagou de taxa de maquininha no mês, por máquina e por bandeira. Vem das comandas (no fechamento, escolha a maquininha e a bandeira) ou das formas de pagamento da AppBarber, que você liga uma vez à máquina e à bandeira. Sem comandas, digite em "Vendas digitadas" o total vendido do extrato da maquininha.',
+      'Fornecedores: quanto você gastou com cada fornecedor no mês, em 3, 6 ou 12 meses, com o gasto mês a mês, para negociar preço e prazo.',
+      'Preços: digite os insumos de cada serviço. O sistema soma a parte do custo fixo (pelas horas atendidas), os impostos, a taxa, a comissão e o lucro desejado e mostra o preço ideal e o lucro no preço atual. No Simulador, calcule o preço de um serviço ou produto novo.',
+    ], tips: ['Cadastre antes as categorias, os fornecedores e as maquininhas com as taxas em Cadastros.', 'O aviso vermelho mostra contas vencidas e ainda não pagas.', 'Gorjetas não entram no faturamento da barbearia.', 'As taxas calculadas entram sozinhas no resultado do mês, a não ser que você lance as taxas na categoria Taxas da maquininha.', 'Funciona com ou sem a AppBarber: com a agenda do próprio sistema, tudo vem das comandas.'] },
     barbeiros: { t: 'Profissionais', ic: 'users', gestor: 1, steps: [
       'Abra Cadastros › Profissionais e toque em Adicionar profissional. O cadastro é feito em passos, um por tela.',
       'Dados: nome completo, celular e e-mail (obrigatórios), apelido, aniversário e foto. Ligue Tornar gestor, Tornar líder ou Recepcionista, se for o caso.',
@@ -9128,12 +9131,15 @@ Content-Type: application/json</pre>
     const outras = L.filter(x => x.tipo === 'receita').reduce((t, x) => t + Number(x.valor), 0), receita = fat.total + outras;
     const porGrupo = g => { const m = new Map(); for (const x of L) { if (x.tipo !== 'despesa') continue; const c = catDe(x.categoria_id), gg = c ? c.grupo : 'variavel'; if (gg !== g) continue; const k = c ? c.nome : 'Sem categoria'; m.set(k, (m.get(k) || 0) + Number(x.valor)); } return [...m.entries()].sort((a, b) => b[1] - a[1]); };
     const soma = l => l.reduce((t, [, v]) => t + v, 0), vari = porGrupo('variavel'), fixo = porGrupo('fixo'), inv = porGrupo('investimento');
+    // Taxas da maquininha calculadas pelas vendas: entram sozinhas se nenhuma taxa foi lançada à mão no mês.
+    const txLanc = L.some(x => x.tipo === 'despesa' && /taxa/i.test((catDe(x.categoria_id) || {}).nome || '') && /maquin|cart/i.test((catDe(x.categoria_id) || {}).nome || '')), txCalc = txLanc ? 0 : finTaxas(P.ym).taxa;
+    if (txCalc > 0) { vari.push(['Taxas da maquininha (calculadas pelas vendas)', txCalc]); vari.sort((a, b) => b[1] - a[1]); }
     const tv = soma(vari), tf = soma(fixo), ti = soma(inv), mc = receita - tv, lucro = mc - tf, res = lucro - ti;
     const pc = v => receita > 0 ? nf1.format(v / receita * 100) + '%' : '—';
     const abertas = L.filter(x => x.tipo === 'despesa' && !x.pago), venc = abertas.filter(x => x.vencimento < todayIso());
     const linhas = (l, sinal) => l.map(([n, v]) => `<tr class="fin-sub"><td>${esc(n)}</td><td class="num">${sinal}${money2(v)}</td><td class="num muted">${pc(v)}</td></tr>`).join('');
     const kpi = (t, v, sub, cls = '') => `<div class="fin-kpi ${cls}"><small>${t}</small><b class="num">${money2(v)}</b>${sub ? `<small class="muted">${sub}</small>` : ''}</div>`;
-    return `<div class="fin-kpis">${kpi('Faturamento', receita, fat.dias.size ? `${fat.dias.size} dia(s) com movimento` : 'sem dados da AppBarber ainda')}
+    return `<div class="fin-kpis">${kpi('Faturamento', receita, fat.dias.size ? `${fat.dias.size} dia(s) com movimento` : 'sem vendas no mês ainda')}
         ${kpi('Lucro', lucro, `margem de lucro ${pc(lucro)}`, lucro < 0 ? 'fin-kpi-neg' : 'fin-kpi-ok')}
         ${kpi('Custos fixos', tf, pc(tf) + ' do faturamento')}${kpi('Custos variáveis', tv, pc(tv) + ' do faturamento')}</div>
       ${abertas.length ? `<p class="section-note fin-aviso">${icon('alert')} <b>${abertas.length} conta(s) em aberto</b> neste mês: ${money2(abertas.reduce((t, x) => t + Number(x.valor), 0))}${venc.length ? ` · <b class="fin-neg">${venc.length} vencida(s)</b>` : ''}. <button class="btn btn-sm" type="button" data-action="finPTab" data-t="lanc" data-f="aberto">Ver</button></p>` : ''}
@@ -9153,7 +9159,7 @@ Content-Type: application/json</pre>
         ${ti ? `<tr class="fin-tot"><td>(−) Investimentos</td><td class="num">−${money2(ti)}</td><td class="num">${pc(ti)}</td></tr>${linhas(inv, '−')}
         <tr class="fin-tot ${res < 0 ? 'fin-neg' : ''}"><td>= Resultado depois dos investimentos</td><td class="num">${money2(res)}</td><td class="num">${pc(res)}</td></tr>` : ''}
       </tbody></table></div>
-      <p class="section-note">O faturamento vem das comandas da AppBarber (serviços e produtos de cada profissional). As despesas e outras receitas são as lançadas aqui. Gorjetas não entram: são dos profissionais.
+      <p class="section-note">O faturamento vem das comandas (do sistema ou da AppBarber) e dos números lançados de cada profissional. As despesas e outras receitas são as lançadas aqui; as taxas da maquininha são calculadas pelas vendas (aba Taxas), a não ser que você lance as taxas numa categoria de taxa da maquininha. Gorjetas não entram: são dos profissionais.
         ${receita > 0 && tf > 0 && mc > 0 ? `<br>${icon('target')} <b>Ponto de equilíbrio:</b> com a margem de contribuição de ${pc(mc)}, você precisa faturar <b>${money2(tf / (mc / receita))}</b> no mês para pagar os custos fixos.` : ''}</p></section>`;
   }
   function finLancForm(P, x) {
@@ -9204,17 +9210,254 @@ Content-Type: application/json</pre>
           <button class="icon-btn ${ui.confirm === 'fr' + r.id ? 'btn-danger' : ''}" type="button" data-action="finRecDel" data-id="${esc(r.id)}" aria-label="${ui.confirm === 'fr' + r.id ? 'Confirmar: apagar' : 'Apagar'} ${esc(r.descricao)}">${ui.confirm === 'fr' + r.id ? icon('check') : icon('trash')}</button></form></li>`).join('')}</ul>`
         : '<p class="muted">Nenhum lançamento que se repete ainda.</p>'}</section>`;
   }
+  // ---------- Financeiro: taxas da maquininha ----------
+  // Vendas por forma de pagamento do mês: das comandas do sistema (chave "@forma|maquininha|bandeira|parcelas"),
+  // da AppBarber (nome da forma de pagamento de lá, ligado pelo dono a uma maquininha/bandeira) e as digitadas aqui.
+  const FIN_TX_FORMAS = [['credito', 'Crédito'], ['debito', 'Débito'], ['pix', 'Pix'], ['dinheiro', 'Dinheiro'], ['outro', 'Outro (sem taxa)']];
+  const finCfg = () => { const c = state.finCfg = state.finCfg || {}; c.map = c.map || {}; c.manual = c.manual || {}; c.prec = c.prec || {}; return c; };
+  const finSemAc = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  // Sugere forma, bandeira, parcelas e maquininha pelo nome da forma de pagamento (ex.: "Cartão Crédito Visa (3x)").
+  function finAdivinha(nome, maqs) {
+    const n = finSemAc(nome), parc = Number((n.match(/(\d{1,2})\s*x/) || [])[1]) || 1;
+    const forma = /cliente|saldo|vale|cashback|plano|assinat|cortesia|permuta|pacote|voucher|gift/.test(n) ? 'outro' : /pix/.test(n) ? 'pix' : /deb/.test(n) ? 'debito'
+      : /cred|parcel/.test(n) ? 'credito' : /dinheiro|especie|cash/.test(n) ? 'dinheiro' : /cart|visa|master|elo|hiper|amex|american/.test(n) ? 'credito' : 'outro';
+    const bandeiras = [...new Set([...FIN_BANDEIRAS, ...maqs.flatMap(m => ((m.taxas || {}).bandeiras || []).map(b => b.nome))])].filter(Boolean);
+    const apelido = { master: 'Mastercard', amex: 'American Express', american: 'American Express', hiper: 'Hipercard' };
+    let band = bandeiras.find(b => n.includes(finSemAc(b))) || '';
+    if (!band) for (const [k, v] of Object.entries(apelido)) if (n.includes(k)) { band = v; break; }
+    const maq = maqs.find(m => m.nome && n.includes(finSemAc(m.nome)));
+    return { forma, band, parc: forma === 'credito' ? Math.min(12, parc) : 1, maq: maq ? maq.id : '' };
+  }
+  // % da taxa de uma venda, pela maquininha, bandeira e modalidade (sem a maquininha ou a bandeira: a média).
+  function finTaxaPct(l, maqs) {
+    if (!['debito', 'credito', 'pix'].includes(l.forma)) return { pct: 0 };
+    const ativas = maqs.filter(m => m.ativo !== false), m = maqs.find(k => k.id === l.maq) || (ativas.length === 1 ? ativas[0] : null);
+    const media = a => (a.length ? a.reduce((t, v) => t + v, 0) / a.length : 0);
+    const mod = l.forma === 'debito' ? 'debito' : l.forma === 'credito' ? (l.parc >= 7 ? 'parc7_12' : l.parc >= 2 ? 'parc2_6' : 'credito') : 'pix';
+    const daMaq = (mq, avisoB) => {
+      const tx = mq.taxas || {};
+      if (mod === 'pix') return { pct: Number(tx.pix) || 0 };
+      const bs = (tx.bandeiras || []).filter(b => b.nome), b = bs.find(x => finSemAc(x.nome) === finSemAc(l.band));
+      if (b) return { pct: Number(b[mod]) || 0 };
+      return { pct: media(bs.map(x => Number(x[mod]) || 0)), aviso: bs.length ? avisoB : 'maquininha sem taxas por bandeira' };
+    };
+    if (m) return daMaq(m, l.band ? `bandeira ${l.band} não cadastrada em ${m.nome}: média` : 'sem bandeira: média das bandeiras');
+    if (l.forma === 'pix' && !l.maq) return { pct: 0, aviso: 'Pix direto na conta (sem taxa)' };
+    if (!ativas.length) return { pct: 0, aviso: 'cadastre a maquininha' };
+    return { pct: media(ativas.map(k => daMaq(k).pct)), aviso: 'sem maquininha: média das maquininhas' };
+  }
+  function finTaxas(ym) {
+    const maqs = (ui.fin || {}).maqs || [], cfg = finCfg(), r = monthRange(ym), vendas = new Map(), L = [];
+    for (const e of state.entries || []) { if (e.date < r.start || e.date > r.end || !e.pag || typeof e.pag !== 'object') continue;
+      for (const [k, v] of Object.entries(e.pag)) vendas.set(k, (vendas.get(k) || 0) + (Number(v) || 0)); }
+    for (const [k, v] of vendas) {
+      if (k[0] === '@') { const [forma, maq, band, parc] = k.slice(1).split('|'); L.push({ orig: 'comanda', forma, maq, band, parc: Number(parc) || 1, valor: v }); continue; }
+      const m = cfg.map[k], g = m || finAdivinha(k, maqs);
+      L.push({ orig: 'appbarber', nome: k, forma: g.forma, maq: g.maq || '', band: g.band || '', parc: Number(g.parc) || 1, valor: v, ligado: !!m });
+    }
+    for (const x of cfg.manual[ym] || []) L.push({ orig: 'manual', id: x.id, forma: x.forma, maq: x.maq || '', band: x.band || '', parc: Number(x.parc) || 1, valor: Number(x.valor) || 0 });
+    for (const l of L) { const t = finTaxaPct(l, maqs); l.pct = t.pct; l.taxa = Math.round(l.valor * t.pct) / 100; l.aviso = t.aviso || ''; }
+    const comTaxa = L.filter(l => ['debito', 'credito', 'pix'].includes(l.forma));
+    return { L, vendido: comTaxa.reduce((t, l) => t + l.valor, 0), taxa: L.reduce((t, l) => t + l.taxa, 0) };
+  }
+  const finModTxt = l => l.forma === 'credito' ? (l.parc > 1 ? `Crédito ${l.parc}x` : 'Crédito à vista') : (FIN_TX_FORMAS.find(f => f[0] === l.forma) || [, 'Outro'])[1];
+  function finTaxasTab(P) {
+    const F = ui.fin || {}, maqs = F.maqs || [], T = finTaxas(P.ym), fat = finFaturamento(P.ym).total, cfg = finCfg(), nomeM = id => (maqs.find(m => m.id === id) || {}).nome;
+    const pc = (v, b) => (b > 0 ? nf2.format(v / b * 100) + '%' : '—');
+    const grupo = fn => { const m = new Map(); for (const l of T.L) { if (!(l.taxa > 0) && !['debito', 'credito', 'pix'].includes(l.forma)) continue; const k = fn(l), o = m.get(k) || { v: 0, t: 0 }; o.v += l.valor; o.t += l.taxa; m.set(k, o); } return [...m.entries()].sort((a, b) => b[1].t - a[1].t || b[1].v - a[1].v); };
+    const porMaq = grupo(l => nomeM(l.maq) || (l.forma === 'pix' && !l.maq ? 'Pix direto na conta' : maqs.filter(m => m.ativo !== false).length === 1 ? maqs.find(m => m.ativo !== false).nome : 'Maquininha não informada'));
+    const porBand = grupo(l => (l.forma === 'pix' ? 'Pix' : (l.band || 'Bandeira não informada') + ' · ' + finModTxt(l)));
+    const tab = (titulo, l) => `<div class="fin-tx-wrap"><table class="fin-dre fin-txr"><thead><tr><th>${titulo}</th><th class="num">Vendido</th><th class="num">Taxas</th><th class="num">%</th></tr></thead><tbody>
+      ${l.map(([n, o]) => `<tr><td>${esc(n)}</td><td class="num">${money2(o.v)}</td><td class="num">${money2(o.t)}</td><td class="num muted">${pc(o.t, o.v)}</td></tr>`).join('')}
+      <tr class="fin-tot"><td>Total</td><td class="num">${money2(T.vendido)}</td><td class="num">${money2(T.taxa)}</td><td class="num">${pc(T.taxa, T.vendido)}</td></tr></tbody></table></div>`;
+    const avisos = [...new Set(T.L.filter(l => l.aviso && l.valor > 0 && !/direto/.test(l.aviso)).map(l => l.aviso))];
+    // Formas de pagamento da AppBarber: o dono liga cada uma à maquininha, à bandeira e à modalidade.
+    const ab = T.L.filter(l => l.orig === 'appbarber').sort((a, b) => b.valor - a.valor);
+    const optF = v => FIN_TX_FORMAS.map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${t}</option>`).join('');
+    const optM = (v, pix) => `<option value="">${pix ? 'Direto na conta' : 'Não informada'}</option>` + maqs.map(m => `<option value="${esc(m.id)}" ${m.id === v ? 'selected' : ''}>${esc(m.nome)}</option>`).join('');
+    const bandsDe = id => { const m = maqs.find(k => k.id === id); return [...new Set([...(m ? ((m.taxas || {}).bandeiras || []).map(b => b.nome) : []), ...FIN_BANDEIRAS])].filter(Boolean); };
+    const optB = (v, id) => `<option value="">Não informada</option>` + [...new Set([...bandsDe(id), ...(v ? [v] : [])])].map(b => `<option ${b === v ? 'selected' : ''}>${esc(b)}</option>`).join('');
+    const optP = v => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(n => `<option value="${n}" ${Number(v) === n ? 'selected' : ''}>${n === 1 ? 'à vista' : n + 'x'}</option>`).join('');
+    const mapa = ab.length ? `<section class="section card"><h2 class="section-title">${icon('plug')} Formas de pagamento da AppBarber</h2>
+      <p class="section-note">Ligue cada forma de pagamento cadastrada na AppBarber à maquininha, à bandeira e à modalidade. As que ainda não foram ligadas aparecem com uma sugestão pelo nome (<i>sugerido</i>).</p>
+      <form class="form" data-form="finMapa" novalidate><ul class="fin-cats fin-mapa">${ab.map((l, i) => `<li><input type="hidden" name="n_${i}" value="${esc(l.nome)}">
+        <span class="fin-li"><b>${esc(l.nome)}</b><small class="muted">${money2(l.valor)} no mês${l.ligado ? '' : ' · <i>sugerido</i>'}</small></span>
+        <label class="ag-mini"><span>Forma</span><select class="input" name="f_${i}">${optF(l.forma)}</select></label>
+        <label class="ag-mini"><span>Maquininha</span><select class="input" name="m_${i}">${optM(l.maq, l.forma === 'pix')}</select></label>
+        <label class="ag-mini"><span>Bandeira</span><select class="input" name="b_${i}">${optB(l.band, l.maq)}</select></label>
+        <label class="ag-mini"><span>Parcelas</span><select class="input" name="p_${i}">${optP(l.parc)}</select></label></li>`).join('')}</ul>
+      <p class="form-msg" data-msg></p><div class="btn-row"><button class="btn btn-sm btn-primary" type="submit">${icon('check')} Salvar ligações</button></div></form></section>` : '';
+    // Vendas digitadas (para quem não usa comandas no sistema, ou vendas que não passaram por elas).
+    const man = cfg.manual[P.ym] || [], novo = P.txNovo || {};
+    const manual = `<section class="section card"><h2 class="section-title">${icon('edit')} Vendas digitadas</h2>
+      <p class="section-note">Não usa comandas no sistema, ou vendeu fora delas? Digite o total vendido no mês por maquininha, forma e bandeira (o aplicativo ou o extrato da maquininha mostra). A taxa é calculada pelo cadastro.</p>
+      ${man.length ? `<ul class="fin-ll">${man.map(x => { const l = T.L.find(k => k.orig === 'manual' && k.id === x.id) || {}; return `<li><div class="fin-li"><b>${esc(nomeM(x.maq) || 'Maquininha não informada')} · ${esc(finModTxt({ forma: x.forma, parc: Number(x.parc) || 1 }))}${x.band ? ' · ' + esc(x.band) : ''}</b>
+          <small class="muted">taxa ${money2(l.taxa || 0)} (${nf2.format(l.pct || 0)}%)${l.aviso ? ' · ' + esc(l.aviso) : ''}</small></div><b class="num">${money2(Number(x.valor))}</b>
+          <div class="btn-row"><button class="icon-btn ${ui.confirm === 'ftm' + x.id ? 'btn-danger' : ''}" type="button" data-action="finTxDel" data-id="${esc(x.id)}" aria-label="${ui.confirm === 'ftm' + x.id ? 'Confirmar: apagar' : 'Apagar'}">${ui.confirm === 'ftm' + x.id ? icon('check') : icon('trash')}</button></div></li>`; }).join('')}</ul>` : ''}
+      <form class="form fin-txf" data-form="finTxMan" novalidate>
+        <label class="ag-mini"><span>Maquininha</span><select class="input" name="maq" data-fin-tx>${optM(novo.maq || (maqs.filter(m => m.ativo !== false).length === 1 ? maqs.find(m => m.ativo !== false).id : ''), false)}</select></label>
+        <label class="ag-mini"><span>Forma</span><select class="input" name="forma" data-fin-tx>${FIN_TX_FORMAS.slice(0, 3).map(([k, t]) => `<option value="${k}" ${k === (novo.forma || 'credito') ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        ${(novo.forma || 'credito') !== 'pix' ? `<label class="ag-mini"><span>Bandeira</span><select class="input" name="band">${optB(novo.band || '', novo.maq || (maqs[0] || {}).id)}</select></label>` : ''}
+        ${(novo.forma || 'credito') === 'credito' ? `<label class="ag-mini"><span>Parcelas</span><select class="input" name="parc"><option value="1">à vista</option><option value="2" ${Number(novo.parc) === 2 ? 'selected' : ''}>2 a 6x</option><option value="7" ${Number(novo.parc) === 7 ? 'selected' : ''}>7 a 12x</option></select></label>` : ''}
+        <label class="ag-mini"><span>Vendido R$</span><input class="input num" type="number" name="valor" min="0.01" step="0.01" placeholder="0,00"></label>
+        <button class="btn btn-sm btn-primary" type="submit">${icon('plus')} Somar</button><p class="form-msg" data-msg></p></form></section>`;
+    const semMaq = !maqs.length ? `<p class="section-note fin-aviso">${icon('alert')} Cadastre suas maquininhas e as taxas em <a href="#cad-maquinas">Cadastros › Maquininhas e taxas</a> para o cálculo sair certo.</p>` : '';
+    return `${semMaq}<div class="fin-kpis">
+        <div class="fin-kpi fin-kpi-neg"><small>Taxas no mês</small><b class="num">${money2(T.taxa)}</b><small class="muted">${pc(T.taxa, fat)} do faturamento</small></div>
+        <div class="fin-kpi"><small>Vendido no cartão e Pix</small><b class="num">${money2(T.vendido)}</b><small class="muted">${pc(T.vendido, fat)} do faturamento</small></div>
+        <div class="fin-kpi"><small>Taxa média</small><b class="num">${pc(T.taxa, T.vendido)}</b><small class="muted">sobre o que passou na máquina</small></div>
+        <div class="fin-kpi"><small>No ano (projeção)</small><b class="num">${money2(T.taxa * 12)}</b><small class="muted">no ritmo deste mês</small></div></div>
+      ${T.L.length ? `<section class="section card"><h2 class="section-title">${icon('card')} Por maquininha</h2>${tab('Maquininha', porMaq)}</section>
+        <section class="section card"><h2 class="section-title">${icon('card')} Por bandeira e modalidade</h2>${tab('Bandeira', porBand)}
+        ${avisos.length ? `<p class="section-note">${icon('alert')} Estimativas: ${avisos.map(esc).join('; ')}.</p>` : ''}
+        <p class="section-note">De onde vem: ${[T.L.some(l => l.orig === 'comanda') && 'comandas do sistema', T.L.some(l => l.orig === 'appbarber') && 'comandas da AppBarber', T.L.some(l => l.orig === 'manual') && 'vendas digitadas'].filter(Boolean).join(', ')}. A taxa inclui a gorjeta paga no cartão. Use estes números para negociar com a operadora: peça a taxa da concorrência e compare.</p></section>`
+        : `<section class="section card"><p class="muted">Nenhuma venda com forma de pagamento neste mês. Elas aparecem sozinhas quando as comandas são fechadas com a forma de pagamento (no sistema ou na AppBarber), ou digite abaixo.</p></section>`}
+      ${mapa}${manual}`;
+  }
+
+  // ---------- Financeiro: gasto por fornecedor no período ----------
+  const FIN_PER = [['1', 'Este mês'], ['3', '3 meses'], ['6', '6 meses'], ['12', '12 meses']];
+  function finFornCarregar(P) {
+    const n = Number(P.fper || 3), ini = monthRange(addMonths(P.ym, -(n - 1))).start, fim = monthRange(P.ym).end, k = ini + '|' + fim;
+    if (P.fornK === k || P.fornCarr) return k;
+    P.fornCarr = true;
+    FINL().periodo('fin_lancamentos', ini, fim).then(l => { Object.assign(P, { fornL: l || [], fornK: k, fornErro: '' }); })
+      .catch(e => { P.fornErro = Cloud.message ? Cloud.message(e) : String(e); P.fornK = k; }).then(() => { P.fornCarr = false; render(); });
+    return '';
+  }
+  function finFornTab(P) {
+    const F = ui.fin || {}, forn = F.forn || [], cats = F.cats || [], n = Number(P.fper || 3), k = finFornCarregar(P);
+    const per = `<div class="seg" role="group" aria-label="Período">${FIN_PER.map(([v, t]) => `<button type="button" class="${String(n) === v ? 'on' : ''}" data-action="finFPer" data-v="${v}">${t}</button>`).join('')}</div>`;
+    if (!k || P.fornK !== k) return `<section class="section card">${per}<p class="muted">Carregando…</p></section>`;
+    if (P.fornErro) return `<section class="section card">${per}<p class="form-msg err">${esc(P.fornErro)}</p></section>`;
+    const meses = Array.from({ length: n }, (_, i) => addMonths(P.ym, -(n - 1 - i)));
+    const L = (P.fornL || []).filter(x => x.tipo === 'despesa'), por = new Map();
+    for (const x of L) { const id = x.fornecedor_id || '', o = por.get(id) || { t: 0, pago: 0, n: 0, cat: new Map(), mes: {} }; const v = Number(x.valor) || 0;
+      o.t += v; if (x.pago) o.pago += v; o.n++; const c = (cats.find(c => c.id === x.categoria_id) || {}).nome || 'Sem categoria'; o.cat.set(c, (o.cat.get(c) || 0) + v);
+      const m = String(x.vencimento).slice(0, 7); o.mes[m] = (o.mes[m] || 0) + v; por.set(id, o); }
+    const comF = [...por.entries()].filter(([id]) => id).sort((a, b) => b[1].t - a[1].t), semF = por.get(''), totF = comF.reduce((t, [, o]) => t + o.t, 0);
+    const prods = ((ui.ag || {}).prods || []).filter(p => p.ativo !== false);
+    const max = Math.max(1, ...comF.map(([, o]) => o.t));
+    const lista = comF.length ? `<ul class="fin-forn-r">${comF.map(([id, o]) => { const f = forn.find(x => x.id === id) || { nome: 'Fornecedor apagado' }, ps = prods.filter(p => p.fornecedor_id === id);
+        return `<li><div class="fin-fr-h"><b>${esc(f.nome)}</b><b class="num">${money2(o.t)}</b></div>
+          <div class="fin-bar"><span style="width:${Math.max(2, o.t / max * 100).toFixed(1)}%"></span></div>
+          <small class="muted">${nf1.format(totF > 0 ? o.t / totF * 100 : 0)}% das compras · ${o.n} lançamento(s)${o.t - o.pago > 0.009 ? ` · ${money2(o.t - o.pago)} em aberto` : ''} · média ${money2(o.t / n)}/mês</small>
+          <small class="muted">${[...o.cat.entries()].sort((a, b) => b[1] - a[1]).map(([c, v]) => `${esc(c)} ${money2(v)}`).join(' · ')}</small>
+          ${n > 1 ? `<small class="fin-fr-m">${meses.map(m => `<span><i>${esc(monthRange(m).label.split(' ')[0].slice(0, 3))}</i> ${o.mes[m] ? money0(Math.round(o.mes[m])) : '—'}</span>`).join('')}</small>` : ''}
+          ${ps.length ? `<small class="muted">Produtos: ${ps.map(p => esc(p.nome) + (Number(p.custo) > 0 ? ` (custo ${money2(Number(p.custo))})` : '')).join(', ')}</small>` : ''}</li>`; }).join('')}</ul>`
+      : `<p class="muted">Nenhuma compra com fornecedor no período. Ao lançar uma despesa (ex.: compra de pomadas), escolha o fornecedor.</p>`;
+    return `<section class="section card"><h2 class="section-title">${icon('building')} Gasto por fornecedor</h2>${per}
+      <p class="section-note">Despesas lançadas no Financeiro com o fornecedor, de ${esc(monthRange(meses[0]).label)} a ${esc(monthRange(P.ym).label)}. Use para negociar preço e prazo com quem você mais compra.</p>
+      <div class="fin-kpis"><div class="fin-kpi"><small>Com fornecedores</small><b class="num">${money2(totF)}</b><small class="muted">${comF.length} fornecedor(es)</small></div>
+        <div class="fin-kpi"><small>Média por mês</small><b class="num">${money2(totF / n)}</b></div>
+        ${semF ? `<div class="fin-kpi"><small>Despesas sem fornecedor</small><b class="num">${money2(semF.t)}</b><small class="muted">${semF.n} lançamento(s)</small></div>` : ''}</div>
+      ${lista}</section>`;
+  }
+
+  // ---------- Financeiro: precificação (markup, margem e preço ideal) ----------
+  function finInteg() {
+    if (!Cloud.enabled) return state.integ || {};
+    if (ui.integ === undefined) { ui.integ = null; Cloud.integ.get().then(r => { ui.integ = r || {}; render(); }).catch(() => { ui.integ = { erro: true }; }); }
+    return ui.integ || {};
+  }
+  // Médias dos últimos meses completos (até 3; sem nenhum, o mês escolhido): faturamento, custos fixos e taxas.
+  function finPrecAuto(P) {
+    const F = ui.fin || {}, cats = F.cats || [], L = P.precL || [], fixoIds = new Set(cats.filter(c => c.grupo === 'fixo').map(c => c.id));
+    let ms = [1, 2, 3].map(i => addMonths(P.ym, -i)).filter(m => finFaturamento(m).total > 0);
+    if (!ms.length) ms = [P.ym];
+    const fat = ms.reduce((t, m) => t + finFaturamento(m).total, 0) / ms.length;
+    const fixosPorMes = ms.map(m => L.filter(x => x.tipo === 'despesa' && fixoIds.has(x.categoria_id) && String(x.vencimento).slice(0, 7) === m).reduce((t, x) => t + Number(x.valor), 0));
+    const comFixo = fixosPorMes.filter(v => v > 0), fixo = comFixo.length ? comFixo.reduce((t, v) => t + v, 0) / comFixo.length : 0;
+    const tx = ms.map(m => finTaxas(m)), txV = tx.reduce((t, x) => t + x.taxa, 0), fatT = ms.reduce((t, m) => t + finFaturamento(m).total, 0);
+    const c = comCfg(), mr = ms.map(m => monthRange(m)), somaE = k => mr.reduce((t, r) => t + (state.entries || []).filter(e => e.date >= r.start && e.date <= r.end).reduce((u, e) => u + (Number(e[k]) || 0), 0), 0) / ms.length;
+    return { meses: ms, fat, fixo, taxa: fatT > 0 ? txV / fatT * 100 : 0, com: Number(c.pct) || 0, comProd: Number(c.prodPct) || 0, horas: somaE('hOcup'), atend: somaE('serv') };
+  }
+  function finPrecCarregar(P) {
+    const ini = monthRange(addMonths(P.ym, -3)).start, fim = monthRange(P.ym).end, k = ini + '|' + fim;
+    if (P.precK === k || P.precCarr) return P.precK === k;
+    P.precCarr = true;
+    FINL().periodo('fin_lancamentos', ini, fim).then(l => { P.precL = l || []; }).catch(() => { P.precL = []; }).then(() => { P.precK = k; P.precCarr = false; render(); });
+    return false;
+  }
+  // Parâmetros em uso: o que o dono digitou ou, em branco, o automático.
+  function finPrecPar(P) {
+    const A = finPrecAuto(P), p = finCfg().prec, v = (k, a) => (p[k] === undefined || p[k] === null || p[k] === '' ? a : Number(p[k]) || 0);
+    const fat = v('fat', A.fat), fixo = v('fixo', A.fixo), horas = v('horas', A.horas);
+    return { A, fat, fixo, fixoPct: fat > 0 ? fixo / fat * 100 : 0, horas, porHora: horas > 0 ? fixo / horas : 0, porAtend: A.atend > 0 ? fixo / A.atend : 0,
+      imp: v('imp', 0), taxa: v('taxa', A.taxa), com: v('com', A.com), comProd: v('comProd', A.comProd), lucro: v('lucro', 15) };
+  }
+  // Preço ideal = (custo direto + parte do custo fixo) ÷ (1 − (imposto % + taxa % + comissão % + lucro %)).
+  // Serviço: a parte do custo fixo é pelo tempo (custo fixo do mês ÷ horas atendidas × duração). Produto: só o custo.
+  function finPrecItem(preco, custo, comPct, Z, fixoUn = 0) {
+    const pVar = (Z.imp + Z.taxa + comPct) / 100, div = 1 - pVar - Z.lucro / 100;
+    const ideal = div > 0.05 ? (custo + fixoUn) / div : null, mg = preco > 0 ? (preco * (1 - pVar) - custo - fixoUn) / preco * 100 : null;
+    return { ideal, mg, markup: div > 0.05 ? 1 / div : null, contrib: preco > 0 ? preco * (1 - pVar) - custo : null };
+  }
+  const finFixoUn = (min, Z) => (Z.porHora > 0 && min > 0 ? Z.porHora * min / 60 : Z.porAtend);
+  function finPrecoTab(P) {
+    cadAg(); if (!finPrecCarregar(P)) return '<section class="section card"><p class="muted">Carregando…</p></section>';
+    const Z = finPrecPar(P), A = Z.A, cfg = finCfg(), pr = cfg.prec, ins = pr.ins || {}, a = ui.ag || {}, c = comCfg();
+    let servs = (a.servicos || []).filter(s => s.ativo !== false).map(s => ({ k: 's:' + s.id, nome: s.nome, preco: Number(s.preco) || 0, min: Number(s.duracao) || 0, com: Number(c.svcPct[s.id]) > 0 ? Number(c.svcPct[s.id]) : Z.com }));
+    if (!servs.length) servs = ((finInteg().ab_services) || []).filter(s => s.nome).map(s => ({ k: 'ab:' + (s.codigo || s.nome), nome: s.nome, preco: Number(s.preco) || 0, min: Number(s.minutos) || 0, com: Z.com }));
+    const prods = (a.prods || []).filter(p => p.ativo !== false && p.venda !== false).map(p => ({ k: 'p:' + p.id, nome: p.nome, preco: Number(p.preco) || 0, custo: Number(p.custo) || 0, com: Number(c.prodPctBy[p.id]) > 0 ? Number(c.prodPctBy[p.id]) : Z.comProd }));
+    const soma = Z.imp + Z.taxa + Z.com + Z.lucro, imposs = soma >= 95;
+    const campo = (k, t, auto, suf, dica) => `<label class="field"><span>${t}</span><input class="input num" type="number" name="${k}" min="0" step="0.01" value="${pr[k] === undefined || pr[k] === null ? '' : esc(String(pr[k]))}" placeholder="${auto == null ? '' : 'auto: ' + (suf === 'R$' ? money2(auto) : nf2.format(auto) + '%')}"><small class="muted">${dica}</small></label>`;
+    const parm = `<section class="section card"><h2 class="section-title">${icon('gear')} Base do cálculo</h2>
+      <p class="section-note">Em branco, o sistema usa o automático (média de ${A.meses.map(m => esc(monthRange(m).label)).join(', ')}). Digite para usar outro valor.</p>
+      <form class="form" data-form="finPrec" novalidate><div class="grid-2">
+        ${campo('fixo', 'Custos fixos do mês (R$)', A.fixo, 'R$', `lançados nas categorias de custo fixo${A.fixo ? '' : ' (nenhum ainda)'}`)}<label class="field"><span>Horas atendidas no mês</span><input class="input num" type="number" name="horas" min="0" step="1" value="${pr.horas == null ? '' : esc(String(pr.horas))}" placeholder="${A.horas > 0 ? 'auto: ' + nf0.format(A.horas) + ' h' : ''}"><small class="muted">somando a equipe; das comandas${A.horas > 0 ? '' : ' (sem dados: use o nº de atendimentos)'}</small></label>
+        ${campo('imp', 'Impostos sobre a venda (%)', 0, '%', 'ex.: Simples Nacional 6%')}${campo('taxa', 'Taxa média da maquininha (%)', A.taxa, '%', 'sobre o faturamento, da aba Taxas')}
+        ${campo('com', 'Comissão dos serviços (%)', A.com, '%', 'de Comissões e prêmios')}${campo('comProd', 'Comissão dos produtos (%)', A.comProd, '%', 'de Comissões e prêmios')}
+        ${campo('lucro', 'Lucro desejado (%)', 15, '%', 'o que sobra limpo de cada venda')}</div>
+        <p class="form-msg" data-msg></p><div class="btn-row"><button class="btn btn-sm btn-primary" type="submit">${icon('check')} Salvar</button></div></form></section>`;
+    const res = `<div class="fin-kpis">
+        <div class="fin-kpi"><small>Custo fixo por hora</small><b class="num">${Z.porHora > 0 ? money2(Z.porHora) : '—'}</b><small class="muted">${Z.porHora > 0 ? `${money2(Z.fixo)} ÷ ${nf0.format(Z.horas)} h atendidas` : Z.porAtend > 0 ? `${money2(Z.porAtend)} por atendimento` : 'lance os custos fixos'}</small></div>
+        <div class="fin-kpi"><small>Impostos + taxa + comissão</small><b class="num">${nf1.format(Z.imp + Z.taxa + Z.com)}%</b><small class="muted">dos serviços</small></div>
+        <div class="fin-kpi"><small>Lucro desejado</small><b class="num">${nf1.format(Z.lucro)}%</b></div>
+        <div class="fin-kpi ${imposs ? 'fin-kpi-neg' : 'fin-kpi-ok'}"><small>Markup</small><b class="num">${imposs ? '—' : '× ' + nf2.format(100 / (100 - soma))}</b><small class="muted">${imposs ? 'as porcentagens passam de 95%' : 'preço = custos × markup'}</small></div></div>
+      ${imposs ? `<p class="section-note fin-aviso">${icon('alert')} Impostos, taxa, comissão e lucro somam ${nf1.format(soma)}%: não sobra espaço para os custos. Reduza o lucro desejado ou a comissão.</p>` : ''}`;
+    const baixo = (preco, r) => r.ideal != null && preco < r.ideal - 0.005;
+    const pCel = (preco, r) => `<td class="num ${baixo(preco, r) ? 'fin-neg' : ''}" title="${baixo(preco, r) ? 'Abaixo do ideal: faltam ' + money2(r.ideal - preco) : ''}">${baixo(preco, r) ? '▼ ' : ''}${nf2.format(preco)}</td>`;
+    const tabS = servs.length ? `<form class="form" data-form="finPrecIns" novalidate><div class="fin-tx-wrap"><table class="fin-dre fin-prec"><thead><tr><th>Serviço</th><th class="num">Insumos</th><th class="num">Preço R$</th><th class="num">Ideal R$</th><th class="num">Lucro</th></tr></thead><tbody>
+        ${servs.map((s, i) => { const cu = Number(ins[s.k]) || 0, fu = finFixoUn(s.min, Z), r = finPrecItem(s.preco, cu, s.com, Z, fu); return `<tr><td>${esc(s.nome)}<small class="muted fin-pd">${s.min ? s.min + ' min · ' : ''}fixo ${money2(fu)}${s.com !== Z.com ? ` · com. ${nf1.format(s.com)}%` : ''}</small><input type="hidden" name="k_${i}" value="${esc(s.k)}"></td>
+          <td class="num"><input class="input num fin-in" type="number" name="i_${i}" min="0" step="0.01" value="${cu || ''}" placeholder="0,00" aria-label="Insumos de ${esc(s.nome)}"></td>
+          ${pCel(s.preco, r)}<td class="num"><b>${r.ideal == null ? '—' : nf2.format(r.ideal)}</b></td>
+          <td class="num ${r.mg != null && r.mg < Z.lucro ? 'fin-neg' : ''}">${r.mg == null ? '—' : nf1.format(r.mg) + '%'}</td></tr>`; }).join('')}</tbody></table></div>
+        <p class="form-msg" data-msg></p><div class="btn-row"><button class="btn btn-sm btn-primary" type="submit">${icon('check')} Salvar insumos</button></div></form>`
+      : '<p class="muted">Nenhum serviço cadastrado. Cadastre em <a href="#cad-servicos">Cadastros › Serviços</a>.</p>';
+    const tabP = prods.length ? `<div class="fin-tx-wrap"><table class="fin-dre fin-prec"><thead><tr><th>Produto</th><th class="num">Custo R$</th><th class="num">Preço R$</th><th class="num">Ideal R$</th><th class="num">Lucro</th></tr></thead><tbody>
+        ${prods.map(p => { const r = finPrecItem(p.preco, p.custo, p.com, Z); return `<tr><td>${esc(p.nome)}</td><td class="num">${p.custo ? nf2.format(p.custo) : '<span class="muted">—</span>'}</td>${p.custo ? pCel(p.preco, r) : `<td class="num">${nf2.format(p.preco)}</td>`}
+          <td class="num"><b>${p.custo && r.ideal != null ? nf2.format(r.ideal) : '—'}</b></td><td class="num ${p.custo && r.mg != null && r.mg < Z.lucro ? 'fin-neg' : ''}">${p.custo && r.mg != null ? nf1.format(r.mg) + '%' : '—'}</td></tr>`; }).join('')}</tbody></table></div>
+        <p class="section-note">O custo de cada produto fica em <a href="#cad-fornecedores">Cadastros › Fornecedores</a> (Produtos: fornecedor e custo).</p>`
+      : '<p class="muted">Nenhum produto à venda.</p>';
+    const notaP = '<p class="section-note">No produto, o preço ideal cobre o custo, os impostos, a taxa, a comissão do produto e o lucro desejado (o custo fixo já entra nos serviços).</p>';
+    const si = P.sim || {}, sFu = si.min > 0 ? finFixoUn(si.min, Z) : 0, sr = si.custo > 0 || sFu > 0 ? finPrecItem(Number(si.preco) || 0, Number(si.custo) || 0, si.com == null || si.com === '' ? Z.com : Number(si.com), Z, sFu) : null;
+    const sim = `<section class="section card"><h2 class="section-title">${icon('target')} Simulador</h2>
+      <p class="section-note">Serviço novo: digite os insumos e a duração. Produto: digite o custo (sem duração). Se quiser, o preço que pensa em cobrar.</p>
+      <form class="form fin-sim" data-form="finSim" novalidate><div class="grid-2">
+        <label class="field"><span>Insumos ou custo (R$)</span><input class="input num" type="number" name="custo" min="0" step="0.01" value="${si.custo || ''}"></label>
+        <label class="field"><span>Duração (min)</span><input class="input num" type="number" name="min" min="0" step="5" value="${si.min || ''}" placeholder="só para serviço"></label>
+        <label class="field"><span>Comissão (%)</span><input class="input num" type="number" name="com" min="0" max="100" step="0.1" value="${si.com ?? ''}" placeholder="${nf1.format(Z.com)}"></label>
+        <label class="field"><span>Preço que pensa cobrar (R$)</span><input class="input num" type="number" name="preco" min="0" step="0.01" value="${si.preco || ''}"></label></div>
+        <div class="btn-row"><button class="btn btn-sm btn-primary" type="submit">${icon('check')} Calcular</button></div></form>
+      ${sr ? `<div class="fin-kpis"><div class="fin-kpi fin-kpi-ok"><small>Preço ideal</small><b class="num">${sr.ideal == null ? '—' : money2(sr.ideal)}</b><small class="muted">${sFu ? `com ${money2(sFu)} de custo fixo · ` : ''}markup × ${sr.markup == null ? '—' : nf2.format(sr.markup)}</small></div>
+        ${si.preco > 0 ? `<div class="fin-kpi ${sr.mg < Z.lucro ? 'fin-kpi-neg' : ''}"><small>Lucro a ${money2(Number(si.preco))}</small><b class="num">${nf1.format(sr.mg)}%</b><small class="muted">${money2(Number(si.preco) * sr.mg / 100)} por venda</small></div>
+        <div class="fin-kpi"><small>Margem de contribuição</small><b class="num">${money2(sr.contrib)}</b><small class="muted">depois do custo, impostos, taxa e comissão</small></div>` : ''}</div>` : ''}</section>`;
+    return res + `<section class="section card"><h2 class="section-title">${icon('scissors')} Serviços</h2>
+        <p class="section-note">Insumos = o que se gasta em cada atendimento (lâmina, produtos usados, toalha, descartáveis). Custo fixo = a parte do aluguel, contas e salários fixos que cabe no tempo do serviço. <b>Ideal</b> é o preço que cobre tudo isso, os impostos, a taxa, a comissão e ainda deixa o lucro desejado; <b>Lucro</b> é o que sobra no preço atual. Preço em vermelho (▼) está abaixo do ideal.</p>${tabS}</section>
+      <section class="section card"><h2 class="section-title">${icon('gift')} Produtos</h2>${notaP}${tabP}</section>` + sim + parm;
+  }
   function pageFinanceiro(user) {
     if (!isGestor(user)) return '<section class="section card"><p class="muted">Só o dono e o nível Gestor veem o financeiro.</p></section>';
     finPCarregar(); const P = ui.finP, F = ui.fin || {};
     const topo = `<div class="fin-topo"><div class="fin-mes"><button class="icon-btn" type="button" data-action="finMes" data-d="-1" aria-label="Mês anterior">${icon('left')}</button><b>${esc(monthRange(P.ym).label)}</b>
         <button class="icon-btn" type="button" data-action="finMes" data-d="1" aria-label="Próximo mês" ${P.ym >= addMonths(ymHoje(), 1) ? 'disabled' : ''}>${icon('right')}</button></div>
-      <div class="seg" role="group" aria-label="Financeiro">${[['resumo', 'Resultado'], ['lanc', 'Lançamentos'], ['rec', 'Todo mês']].map(([k, t]) => `<button type="button" class="${P.tab === k ? 'on' : ''}" data-action="finPTab" data-t="${k}">${t}</button>`).join('')}</div></div>`;
+      <div class="seg" role="group" aria-label="Financeiro">${[['resumo', 'Resultado'], ['lanc', 'Lançamentos'], ['rec', 'Todo mês'], ['taxas', 'Taxas'], ['forn', 'Fornecedores'], ['preco', 'Preços']].map(([k, t]) => `<button type="button" class="${P.tab === k ? 'on' : ''}" data-action="finPTab" data-t="${k}">${t}</button>`).join('')}</div></div>`;
     const erro = P.erro || F.erro;
     if (erro) return topo + `<section class="section card"><p class="form-msg err">${esc(erro)}</p></section>`;
     if (P.carregadoYm !== P.ym || F.base !== 'ok') return topo + '<section class="section card"><p class="muted">Carregando…</p></section>';
     const dica = `<p class="section-note fin-cad">${icon('gear')} Categorias, fornecedores e maquininhas ficam em <a href="#cad-categorias">Cadastros</a>.</p>`;
-    return topo + (P.tab === 'lanc' ? finLancamentos(P) : P.tab === 'rec' ? finRecorrentes(P) : finResumo(P)) + dica;
+    return topo + (P.tab === 'lanc' ? finLancamentos(P) : P.tab === 'rec' ? finRecorrentes(P) : P.tab === 'taxas' ? finTaxasTab(P) : P.tab === 'forn' ? finFornTab(P) : P.tab === 'preco' ? finPrecoTab(P) : finResumo(P)) + dica;
   }
   function finLancLer(f) {
     const E = f.elements, tipo = E.tipo.value === 'receita' ? 'receita' : 'despesa';
@@ -9454,7 +9697,7 @@ Content-Type: application/json</pre>
     const pg = e.pagamento || {}, pt = agPartes(pg, e.valor);
     return { id: e.id, sv: (e.servicos || []).map(s => ({ ...s, preco: Number(s.preco) || 0 })), pr: (e.produtos || []).map(p => ({ ...p, preco: Number(p.preco) || 0, qtd: Number(p.qtd) || 1, qtd0: Number(p.qtd) || 1 })),
       desc: Number(e.desconto_manual) || 0, gorjeta: Number(pg.gorjeta) || 0, recebido: pg.recebido || '',
-      partes: pt.length ? pt.map((x, i) => ({ forma: x.forma, valor: i ? Number(x.valor) || 0 : 0, parcelas: Number(x.parcelas) || 1 })) : [{ forma: '', valor: 0, parcelas: 1 }],
+      partes: pt.length ? pt.map((x, i) => ({ forma: x.forma, valor: i ? Number(x.valor) || 0 : 0, parcelas: Number(x.parcelas) || 1, maq: x.maq || '', band: x.band || '' })) : [{ forma: '', valor: 0, parcelas: 1 }],
       vDesc: Number(e.desconto_manual) > 0, vGor: Number(pg.gorjeta) > 0, add: null };
   }
   // A 1ª parte do pagamento é sempre o que falta (total + gorjeta − as outras partes).
@@ -9469,7 +9712,24 @@ Content-Type: application/json</pre>
     c.pr.forEach((p, i) => { const q = f.elements['prq_' + i], v = f.elements['prp_' + i]; if (q) p.qtd = Math.max(agP('cm_remover') || p.novo ? 1 : p.qtd0 || 1, Math.round(Number(q.value) || 1)); if (v) p.preco = agR2(v.value); });
     if (f.elements.desc) c.desc = agR2(f.elements.desc.value); if (f.elements.recebido) c.recebido = f.elements.recebido.value;
     if (f.elements.gorjeta) c.gorjeta = agR2(f.elements.gorjeta.value);
-    c.partes.forEach((x, i) => { const v = f.elements['pv_' + i], pp = f.elements['pp_' + i]; if (v) x.valor = agR2(v.value); if (pp) x.parcelas = Number(pp.value) || 1; });
+    c.partes.forEach((x, i) => { const v = f.elements['pv_' + i], pp = f.elements['pp_' + i], pm = f.elements['pm_' + i], pb = f.elements['pb_' + i]; if (v) x.valor = agR2(v.value); if (pp) x.parcelas = Number(pp.value) || 1; if (pm) x.maq = pm.value; if (pb) x.band = pb.value; });
+  }
+  // Maquininha e bandeira do pagamento (relatório de taxas). A lista vem do cadastro (sem as taxas, a recepção também vê).
+  function agMaqs() {
+    const a = ui.ag; if (a.maqs !== undefined) return a.maqs || [];
+    a.maqs = null;
+    (Cloud.enabled && Cloud.fin ? Cloud.fin.maqResumo() : Promise.resolve(((state.fin || {}).fin_maquinas || []).filter(m => m.ativo !== false).map(m => ({ id: m.id, nome: m.nome, bandeiras: ((m.taxas || {}).bandeiras || []).map(b => b.nome).filter(Boolean) }))))
+      .then(l => { a.maqs = l || []; if (a.maqs.length) render(); }).catch(() => { a.maqs = []; });
+    return [];
+  }
+  function agCmdMaq(x, i) {
+    const ms = agMaqs(); if (!ms.length || !['debito', 'credito', 'pix'].includes(x.forma)) return '';
+    const cartao = x.forma !== 'pix', m = ms.find(k => k.id === x.maq) || (cartao && ms.length === 1 ? ms[0] : null);
+    const selM = cartao && ms.length === 1 ? `<input type="hidden" name="pm_${i}" value="${esc(ms[0].id)}">`
+      : `<label class="ag-mini"><span>Maquininha</span><select class="input" name="pm_${i}" data-ag-maq>${cartao ? '<option value="">Escolha</option>' : '<option value="">Direto na conta</option>'}${ms.map(k => `<option value="${esc(k.id)}" ${m && m.id === k.id ? 'selected' : ''}>${esc(k.nome)}</option>`).join('')}</select></label>`;
+    const bs = cartao && m ? m.bandeiras || [] : [];
+    const selB = bs.length ? `<label class="ag-mini"><span>Bandeira</span><select class="input" name="pb_${i}"><option value="">Escolha</option>${bs.map(b => `<option ${b === x.band ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select></label>` : '';
+    return selM + selB;
   }
   function agComanda(e) {
     const a = ui.ag, c = a.cmd, pacs = agCmdPacSync(c, e), t = agCmdTotal(c, e), g = agR2(c.gorjeta), cobrar = agR2(t.total + g);
@@ -9493,7 +9753,7 @@ Content-Type: application/json</pre>
     const parte = (x, i) => `<div class="cmd-parte">${partes.length > 1 ? `<div class="cmd-parte-h"><b>${i ? 'Pagamento ' + (i + 1) : 'Pagamento 1'}</b>${i ? `<button type="button" class="link-btn" data-action="agCmdParteDel" data-i="${i}">Tirar</button>` : ''}</div>` : ''}
       <div class="seg ag-formas" role="group" aria-label="Forma de pagamento">${Object.entries(AG_FORMAS).map(([k, n]) => `<button type="button" class="${x.forma === k ? 'on' : ''}" data-action="agCmdForma" data-i="${i}" data-f="${k}" aria-pressed="${x.forma === k}">${n}</button>`).join('')}</div>
       <div class="cmd-parte-v">${partes.length > 1 ? (i ? `<label class="ag-mini"><span>R$</span><input class="input num" type="number" name="pv_${i}" min="0" step="0.01" value="${x.valor || ''}" placeholder="0,00"></label>` : `<span class="muted">Valor: <b class="num ${x.valor <= 0 ? 'cx-neg' : ''}">${money2(x.valor)}</b> <small>(o que falta)</small></span>`) : ''}
-        ${x.forma === 'credito' ? `<label class="ag-mini"><span>Parcelas</span><select class="input" name="pp_${i}">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(n => `<option value="${n}" ${Number(x.parcelas) === n ? 'selected' : ''}>${n === 1 ? 'à vista' : n + 'x'}</option>`).join('')}</select></label>` : ''}</div></div>`;
+        ${x.forma === 'credito' ? `<label class="ag-mini"><span>Parcelas</span><select class="input" name="pp_${i}">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(n => `<option value="${n}" ${Number(x.parcelas) === n ? 'selected' : ''}>${n === 1 ? 'à vista' : n + 'x'}</option>`).join('')}</select></label>` : ''}${agCmdMaq(x, i)}</div></div>`;
     return `<section class="section card ag-cmd ag-cmd2"><form class="form" data-form="agCmdFechar" novalidate>
       <div class="cmd-cli"><span class="ag-cli-ini" aria-hidden="true">${esc(String(e.cliente_nome || '?').split(/\s+/).slice(0, 2).map(x => x[0] || '').join('').toUpperCase())}</span>
         <div><small class="muted">Comanda</small><h2>${esc(e.cliente_nome || 'Cliente')}</h2>${e.cli && (a.saldos || {})[e.cli.id] ? `<small>💰 Crédito de cashback: <b>${money2(a.saldos[e.cli.id])}</b></small>` : ''}</div></div>
@@ -11052,6 +11312,11 @@ Content-Type: application/json</pre>
     finLancFechar() { Object.assign(ui.finP, { ed: null, rasc: null }); render(); },
     finLancEd(el) { Object.assign(ui.finP, { ed: el.dataset.id, rasc: null }); render(); },
     finTipo(el) { const f = el.closest('form'); if (!f) return; const r = finLancLer(f); delete r.repetir; ui.finP.rasc = { ...r, tipo: el.dataset.t }; render(); },
+    finFPer(el) { ui.finP.fper = el.dataset.v; render(); },
+    finTxDel(el) {
+      const k = 'ftm' + el.dataset.id; if (ui.confirm !== k) { ui.confirm = k; return render(); }
+      ui.confirm = null; const c = finCfg(), ym = ui.finP.ym; c.manual[ym] = (c.manual[ym] || []).filter(x => x.id !== el.dataset.id); if (!c.manual[ym].length) delete c.manual[ym]; save(); toast('Venda digitada apagada.'); render();
+    },
     finLancDel(el) {
       const k = 'fl' + el.dataset.id; if (ui.confirm !== k) { ui.confirm = k; return render(); }
       ui.confirm = null; FIN().apagar('fin_lancamentos', el.dataset.id).then(() => { toast('Lançamento apagado.'); finPCarregar(true); }).catch(err => toast(Cloud.message ? Cloud.message(err) : String(err)));
@@ -12244,6 +12509,29 @@ Content-Type: application/json</pre>
       if (ym !== ui.finP.ym) { ui.finP.ym = ym; toast(`Lançado em ${monthRange(ym).label}.`); } else toast(id ? 'Lançamento salvo.' : repetir ? 'Lançado. Vai entrar sozinho todo mês.' : 'Lançado.');
       finPCarregar(true);
     },
+    finMapa(f) {
+      const E = f.elements, c = finCfg(); let n = 0;
+      for (let i = 0; E['n_' + i]; i++) { const forma = E['f_' + i].value; c.map[E['n_' + i].value] = { forma, maq: E['m_' + i].value, band: forma === 'pix' ? '' : E['b_' + i].value, parc: forma === 'credito' ? Number(E['p_' + i].value) || 1 : 1 }; n++; }
+      save(); toast(n === 1 ? 'Forma de pagamento ligada.' : `${n} formas de pagamento ligadas.`); render();
+    },
+    finTxMan(f) {
+      const E = f.elements, valor = finNum(E.valor.value), forma = E.forma.value;
+      if (!(valor > 0)) return setMsg(f, 'Digite o total vendido.');
+      const c = finCfg(), ym = ui.finP.ym, row = { id: finNovoId(), maq: E.maq.value, forma, band: E.band ? E.band.value : '', parc: forma === 'credito' && E.parc ? Number(E.parc.value) || 1 : 1, valor };
+      (c.manual[ym] = c.manual[ym] || []).push(row); ui.finP.txNovo = { maq: row.maq, forma, band: row.band, parc: row.parc }; save(); toast('Somado às vendas do mês.'); render();
+    },
+    finPrec(f) {
+      const E = f.elements, p = finCfg().prec;
+      delete p.fat;
+      for (const k of ['fixo', 'horas', 'imp', 'taxa', 'com', 'comProd', 'lucro']) { const v = E[k].value.trim(); if (v === '') delete p[k]; else { const n = finNum(v); if (n < 0 || (!['fixo', 'horas'].includes(k) && n > 100)) return setMsg(f, 'Confira os valores: porcentagens vão de 0 a 100.'); p[k] = n; } }
+      save(); toast('Base do cálculo salva.'); render();
+    },
+    finPrecIns(f) {
+      const E = f.elements, p = finCfg().prec, ins = p.ins = p.ins || {};
+      for (let i = 0; E['k_' + i]; i++) { const v = finNum(E['i_' + i].value); if (v > 0) ins[E['k_' + i].value] = v; else delete ins[E['k_' + i].value]; }
+      save(); toast('Insumos salvos.'); render();
+    },
+    finSim(f) { const E = f.elements; ui.finP.sim = { custo: finNum(E.custo.value), min: Math.max(0, Math.round(Number(E.min.value) || 0)), preco: finNum(E.preco.value), com: E.com.value.trim() === '' ? null : finNum(E.com.value) }; render(); },
     async finRec(f) {
       const E = f.elements, valor = finNum(E.valor.value), dia = Math.round(Number(E.dia.value) || 0);
       if (!(valor > 0)) return toast('Digite o valor.'); if (dia < 1 || dia > 28) return toast('O dia vai de 1 a 28.');
@@ -13035,7 +13323,7 @@ Content-Type: application/json</pre>
       const rec = fin && din && Number(c.recebido) > 0 ? agR2(c.recebido) : 0;
       if (rec && rec < din.valor) return setMsg(f, 'O valor recebido em dinheiro é menor que a parte em dinheiro.');
       const row = { id: e.id, servicos: limpa(c.sv), produtos: limpa(c.pr), subtotal: t.sub, desconto_manual: agR2(c.desc), valor: t.total,
-        ...(fin ? { status: 'finalizado', pagamento: { forma: pagas.length > 1 ? 'misto' : pagas[0].forma, partes: pagas.map(x => ({ forma: x.forma, valor: x.valor, ...(x.forma === 'credito' && x.parcelas > 1 ? { parcelas: x.parcelas } : {}) })), gorjeta: agR2(c.gorjeta), ...(rec ? { recebido: rec, troco: agR2(rec - din.valor) } : {}) }, pago_em: new Date().toISOString() } : { enviar: true }) };
+        ...(fin ? { status: 'finalizado', pagamento: { forma: pagas.length > 1 ? 'misto' : pagas[0].forma, partes: pagas.map(x => ({ forma: x.forma, valor: x.valor, ...(x.forma === 'credito' && x.parcelas > 1 ? { parcelas: x.parcelas } : {}), ...(['debito', 'credito', 'pix'].includes(x.forma) && x.maq ? { maq: x.maq } : {}), ...(['debito', 'credito'].includes(x.forma) && x.band ? { band: x.band } : {}) })), gorjeta: agR2(c.gorjeta), ...(rec ? { recebido: rec, troco: agR2(rec - din.valor) } : {}) }, pago_em: new Date().toISOString() } : { enviar: true }) };
       // Desconto acima do limite: a senha do gestor libera este horário por 15 minutos.
       const pin = f.elements.pin && f.elements.pin.value.trim();
       if (c.pin && pin) {
@@ -13814,6 +14102,8 @@ Content-Type: application/json</pre>
     if (e.target.matches && e.target.matches('[data-nb-arq]')) { const fl = e.target.files[0], t = e.target.closest('.nb-arq').querySelector('[data-arq-nome]'); if (t) t.textContent = fl ? fl.name : ''; return; }
     if (e.target.matches && e.target.matches('[data-ag-img]')) { agImg(e.target); return; }
     if (e.target.matches && e.target.matches('[data-ag-pfoto]')) { agProdFoto(e.target); return; }
+    if (e.target.matches && e.target.matches('[data-ag-maq]')) { agCmdLer(); render(); return; }
+    if (e.target.matches && e.target.matches('[data-fin-tx]')) { const E = e.target.form.elements; ui.finP.txNovo = { ...(ui.finP.txNovo || {}), maq: E.maq.value, forma: E.forma.value }; render(); return; }
     if (e.target.matches && e.target.matches('[data-par-perfil]')) { const bid = e.target.dataset.parPerfil; ui.par.draft = { ...(ui.par.draft || {}), [bid]: { perfil: e.target.value, p: {} } }; ui.par.aberto = bid; render(); return; }
     if (e.target.matches && e.target.matches('[data-ag-filtro]')) { const v = [...document.querySelectorAll('[data-ag-filtro]:checked')].map(x => x.value), n = document.querySelectorAll('[data-ag-filtro]').length; DB.pref.set('agFiltro', v.length === n ? 'null' : JSON.stringify(v)); render(); const d = document.querySelector('.ag-filtro'); if (d) d.open = true; return; }
     if (e.target.matches && e.target.matches('.ag-form select[name="sv"]')) { const a = ui.ag, ids = [...document.querySelectorAll('.ag-form select[name="sv"]')].map(x => x.value), ss = ids.map(id => a.servicos.find(v => v.id === id)).filter(Boolean);

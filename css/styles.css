@@ -4144,3 +4144,31 @@ body:has(.cmd-foot) .fab, body:has(.ag-hor) .fab, body:has(.nb-wrap) .fab { disp
   .fin-rec-f .fin-li { flex: 1 1 100%; }
   .fin-rec-f .ag-mini .input { width: 96px; }
 }
+/* Financeiro, parte 3 e 4: taxas, fornecedores e preços */
+.fin-topo .seg { display: flex; flex-wrap: wrap; max-width: 100%; }
+.fin-topo .seg button { padding: 8px 12px; }
+.fin-dre.fin-txr th:nth-child(2), .fin-dre.fin-txr th:nth-child(3) { width: 25%; } .fin-dre.fin-txr th:nth-child(4) { width: 15%; }
+.fin-dre.fin-prec { table-layout: auto; font-size: .86rem; } .fin-dre.fin-prec th { width: auto !important; }
+.fin-dre.fin-prec td { padding: 6px 3px; }
+.fin-pd { display: block; font-size: .74rem; }
+.fin-dre.fin-prec td { vertical-align: middle; }
+.fin-in { width: 72px; text-align: right; padding-left: 6px; padding-right: 6px; }
+.fin-chip-neg { color: var(--danger, #ff6b6b); border-color: currentColor; white-space: nowrap; }
+.fin-mapa > li { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.fin-mapa > li .fin-li { flex: 1 1 100%; }
+.fin-txf { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 10px; }
+.fin-txf .form-msg { flex: 1 1 100%; margin: 0; }
+.fin-forn-r { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 10px; }
+.fin-forn-r > li { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
+.fin-fr-h { display: flex; justify-content: space-between; gap: 10px; }
+.fin-fr-h b:first-child { min-width: 0; overflow-wrap: anywhere; }
+.fin-bar { height: 6px; border-radius: 99px; background: var(--surface-2, rgba(255,255,255,.06)); overflow: hidden; }
+.fin-bar span { display: block; height: 100%; border-radius: inherit; background: var(--accent, #c9a44c); }
+.fin-fr-m { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); }
+.fin-fr-m i { font-style: normal; text-transform: capitalize; opacity: .8; }
+.cmd-parte-v select[name^="pm_"] { min-width: 124px; }
+.fin-mapa .ag-mini, .fin-txf .ag-mini { display: grid; gap: 2px; flex: 1 1 calc(50% - 8px); min-width: 0; }
+.fin-mapa .ag-mini select, .fin-txf .ag-mini select, .fin-txf .ag-mini input { width: 100%; min-width: 0; }
+@media (min-width: 760px) { .fin-mapa .ag-mini, .fin-txf .ag-mini { flex: 1 1 140px; } }
+.fin-dre.fin-prec th { letter-spacing: 0; padding: 4px 3px; font-size: .72rem; }
+@media (max-width: 420px) { .fin-dre.fin-prec { font-size: .8rem; } .fin-in { width: 60px; } }
