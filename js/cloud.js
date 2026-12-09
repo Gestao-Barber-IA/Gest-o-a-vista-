@@ -334,10 +334,14 @@
     clienteSalvar: async p => RPC('cad_cliente_salvar', { p }),
   };
   // Financeiro: fornecedores, categorias e maquininhas (só o dono e o nível Gestor, pela política das tabelas).
-  const FIN_T = ['fin_fornecedores', 'fin_categorias', 'fin_maquinas'];
+  const FIN_T = ['fin_fornecedores', 'fin_categorias', 'fin_maquinas', 'fin_lancamentos', 'fin_recorrentes'];
   Cloud.fin = {
-    lista: async t => { if (!FIN_T.includes(t)) throw new Error('tabela'); return RES(await c.from(t).select('*').eq('company_id', Cloud.companyId).order('nome')) || []; },
-    salvar: async (t, row) => { if (!FIN_T.includes(t)) throw new Error('tabela'); const { id, ...r } = row; const q = id ? c.from(t).update(r).eq('id', id).eq('company_id', Cloud.companyId) : c.from(t).insert({ ...r, company_id: Cloud.companyId }); const { error } = await q; if (error) throw error; },
+    lista: async t => { if (!FIN_T.includes(t)) throw new Error('tabela'); return RES(await c.from(t).select('*').eq('company_id', Cloud.companyId).order(t === 'fin_recorrentes' || t === 'fin_lancamentos' ? 'descricao' : 'nome')) || []; },
+    salvar: async (t, row) => { if (!FIN_T.includes(t)) throw new Error('tabela'); const { id, ...r } = row;
+      if (id) { const { error } = await c.from(t).update(r).eq('id', id).eq('company_id', Cloud.companyId); if (error) throw error; return id; }
+      const { data, error } = await c.from(t).insert({ ...r, company_id: Cloud.companyId }).select('id').single(); if (error) throw error; return data && data.id; },
+    periodo: async (t, ini, fim) => { if (!FIN_T.includes(t)) throw new Error('tabela'); return RES(await c.from(t).select('*').eq('company_id', Cloud.companyId).gte('vencimento', ini).lte('vencimento', fim).order('vencimento')) || []; },
+    gerar: async mes => RPC('fin_gerar', { p_mes: mes }),
     apagar: async (t, id) => { if (!FIN_T.includes(t)) throw new Error('tabela'); const { error } = await c.from(t).delete().eq('id', id).eq('company_id', Cloud.companyId); if (error) throw error; },
   };
   Cloud.pac = {
