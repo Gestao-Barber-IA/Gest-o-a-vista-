@@ -1496,7 +1496,7 @@
       'Fornecedores: cadastre quem vende para você e, em "Produtos: fornecedor e custo", ligue cada produto ao fornecedor e informe o custo por unidade (a margem aparece na hora).',
       'Categorias financeiras: já vêm as mais comuns, separadas em custos fixos, custos variáveis e investimentos. Renomeie, desative ou crie as suas.',
       'Maquininhas e taxas: cadastre cada máquina com a taxa do Pix e, por bandeira, a do débito, do crédito à vista e do parcelado (2 a 6x e 7 a 12x).',
-      'Clientes: busque por nome ou pelo final do telefone, cadastre um cliente novo e toque no nome para editar e-mail, aniversário e observações. O link do agendamento online fica no topo, com Copiar e WhatsApp.',
+      'Clientes: busque por nome ou pelo final do telefone, cadastre um cliente novo e toque no nome para editar e-mail, aniversário e observações. O link do agendamento online fica no topo, com Copiar e WhatsApp. Na demonstração, abra o link em Agenda › Configurar para ver o app como o cliente vê (código 1234): o que você marcar lá aparece na Agenda.',
       'Serviços e Produtos: as mesmas listas da Agenda › Configurar (preço, duração, No app, Ativo). Em Produtos você vê o estoque e abre as entradas e a contagem.',
       'Pacotes › Pacotes à venda: crie o pacote (ex.: Premium, 4 cortes por R$ 160, usar em 28 dias) e abra Regras do pacote: agenda fixa, dias permitidos, faltas, trocas de serviço, benefícios e as mensagens do WhatsApp.',
       'Pacotes › Vendidos: toque em Vender pacote, escolha o cliente, o pacote, as trocas e a forma de pagamento. Com agenda fixa, escolha o profissional, o dia e o horário da 1ª sessão: as outras são montadas pelo intervalo e dá para ajustar cada uma.',
@@ -8400,14 +8400,19 @@ Content-Type: application/json</pre>
         <button class="btn btn-sm btn-primary" type="submit">${icon('plus')} Adicionar</button>
       </form><p class="form-msg" data-msg id="ag-sv-msg"></p></section>`;
   }
+  // Link do web app do cliente. Na demonstração abre o web app de demonstração (roda no aparelho, com os dados da demo).
+  function agLinkApp(c) {
+    if (DB.demo && !Cloud.enabled) return new URL('agendar.html#e=demo&m=' + DB.demo, location.href).href;
+    return c.slug ? `${siteBase()}/agendar/${c.slug}` : `${siteBase()}/agendar.html#e=${encodeURIComponent(Cloud.companyId || '')}`;
+  }
   function agConfig() {
-    const a = ui.ag, c = a.cfg || {}, link = c.slug ? `${siteBase()}/agendar/${c.slug}` : `${siteBase()}/agendar.html#e=${encodeURIComponent(Cloud.enabled ? Cloud.companyId || '' : 'demo')}`;
+    const a = ui.ag, c = a.cfg || {}, link = agLinkApp(c);
     const servs = a.servicos, oc = GB.ocupCfgOf(state);
     const web = `<section class="section card"><h2 class="section-title">${icon('phone')} Web app do cliente</h2>
       <p class="section-note">O cliente abre o link, faz um cadastro rápido (nome, sobrenome e WhatsApp, com um código de 4 números enviado pelo WhatsApp da barbearia) e marca sozinho: serviço, profissional (ou sem preferência), dia e horário. Depois ele completa o cadastro e vê ou cancela os horários dele.</p>
       <p class="section-note">${icon('alert')} O código e a confirmação saem pelo número do servidor do WhatsApp dos clientes: ele precisa estar ligado.</p>
       ${agExterna() ? `<p class="section-note">${icon('alert')} Com a AppBarber conectada, o web app abre em <b>modo de teste</b> (o cliente vê o aviso). Use para testar antes de divulgar o link.</p>` : ''}
-      ${Cloud.enabled ? `<div class="ag-link"><input class="input" id="ag-url" readonly value="${esc(link)}"><button class="btn btn-sm" type="button" data-action="agCopiar">${icon('copy')} Copiar link</button><a class="btn btn-sm" href="${esc(link)}" target="_blank" rel="noopener">${icon('share')} Abrir</a></div>` : '<p class="section-note">O link do web app aparece quando a conta estiver na nuvem.</p>'}
+      ${DB.demo && !Cloud.enabled ? `<p class="section-note">${icon('monitor')} <b>Demonstração:</b> abra o link para ver o app como o cliente vê. O código de confirmação é <b>1234</b> e o que você marcar lá aparece aqui na Agenda.</p>` : ''}${Cloud.enabled || DB.demo ? `<div class="ag-link"><input class="input" id="ag-url" readonly value="${esc(link)}"><button class="btn btn-sm" type="button" data-action="agCopiar">${icon('copy')} Copiar link</button><a class="btn btn-sm" href="${esc(link)}" target="_blank" rel="noopener">${icon('share')} Abrir</a></div>` : '<p class="section-note">O link do web app aparece quando a conta estiver na nuvem.</p>'}
       <form class="form" data-form="agCfgSalvar" novalidate>
         <label class="field"><span>Seu link (personalize)</span><div class="ag-slug"><small>${esc(siteBase().replace(/^https?:\/\//, ''))}/agendar/</small><input class="input" name="slug" maxlength="40" value="${esc(c.slug || '')}" placeholder="${esc(agSlugDe(state.company.name) || 'suaempresa')}" autocomplete="off" autocapitalize="none" spellcheck="false"></div><small class="muted">Só letras minúsculas, números e hífen (3 a 40). Esse é o link que você manda para os clientes. Se mudar, o link antigo para de funcionar.</small></label>
         <label class="check"><input type="checkbox" name="ativo" ${c.ativo ? 'checked' : ''}><span><b>Agendamento online ligado</b><small>Desligado, o link mostra que o agendamento online está fechado.</small></span></label>
@@ -8907,7 +8912,7 @@ Content-Type: application/json</pre>
     if (!cadOk(user)) return cadVolta() + '<section class="section card"><p class="muted">Sem acesso aos clientes.</p></section>';
     cadAg(); const C = ui.cadCli = ui.cadCli || { q: '', itens: [], total: 0 };
     if (!C.ok && !C.carregando && !C.erro) cadCliCarregar();
-    const a = ui.ag || {}, c = a.cfg || {}, link = c.slug ? `${siteBase()}/agendar/${c.slug}` : `${siteBase()}/agendar.html#e=${encodeURIComponent(Cloud.enabled ? Cloud.companyId || '' : 'demo')}`;
+    const a = ui.ag || {}, c = a.cfg || {}, link = agLinkApp(c);
     const online = `<section class="section card"><h2 class="section-title">${icon('phone')} Agendamento online</h2>
       ${c.ativo ? `<p class="section-note">Envie o link para os clientes: eles fazem um cadastro rápido e marcam sozinhos. Cada cliente que se cadastra aparece aqui.</p>
         <div class="ag-link"><input class="input" id="cad-url" readonly value="${esc(link)}"><button class="btn btn-sm" type="button" data-action="cadCopiar">${icon('copy')} Copiar</button>
@@ -14149,6 +14154,14 @@ Content-Type: application/json</pre>
 
   // Atualiza a tela da loja quando outra aba deste aparelho lança resultados.
   window.addEventListener('storage', e => {
+    // Demonstração: o web app do cliente (outra aba) marcou ou cancelou um horário. Traz só a agenda, sem perder o resto.
+    if (!Cloud.enabled && DB.demo && e.key === 'gbia.demo.' + DB.demo && e.newValue) {
+      let v = null; try { v = JSON.parse(e.newValue); } catch (er) { return; }
+      if (!v || !v.agLocal || JSON.stringify(v.agLocal) === JSON.stringify(state.agLocal || null)) return;
+      state.agLocal = v.agLocal;
+      if (ui.ag) { ui.ag.diaCarregado = null; ui.ag.pedLista = null; if (location.hash === '#agenda' && !ui.ag.edit && !ui.ag.cmd && !ui.ag.bloq) { agCarregar('base'); render(); } }
+      return;
+    }
     if (Cloud.enabled || e.key !== 'gbia.v1') return;
     if (location.hash === '#apresentacao') renderTV();
     else if (['', '#inicio'].includes(location.hash) && currentUser()) { state = DB.load(); rkCache = {}; render(); }

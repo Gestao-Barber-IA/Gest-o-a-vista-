@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-10-ag-demo-app', date: '2026-12-10', title: 'Web app do cliente na demonstração', items: [
+    ['novo', 'Na demonstração, Agenda › Configurar mostra o link do web app do cliente com Copiar e Abrir. Ele abre o app como o cliente vê, com os profissionais e serviços da demonstração.'],
+    ['novo', 'Para entrar no app da demonstração, use qualquer WhatsApp e o código 1234. Nada é enviado.'],
+    ['novo', 'O horário marcado pelo app aparece na hora na Agenda da demonstração (no mesmo navegador), com a origem Web app.']] },
   { id: '2026-12-10-fin-taxas-precos', date: '2026-12-10', title: 'Financeiro: taxas da maquininha, fornecedores e preço ideal', items: [
     ['novo', 'Financeiro › Taxas: quanto foi pago de taxa de maquininha no mês, por máquina e por bandeira, com a taxa média e a projeção do ano.'],
     ['novo', 'Na comanda, ao receber no cartão ou no Pix, escolha a maquininha e a bandeira: a taxa sai certa no relatório.'],

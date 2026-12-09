@@ -179,6 +179,7 @@ body.sem-nav nav.bn { display:none; }
   <button type="button" data-a="tab" data-t="agendamentos"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Agendamentos</button>
   <button type="button" data-a="tab" data-t="menu"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Menu</button>
 </div></nav>
+<script>if (/(^#|&)e=demo(&|$)/.test(location.hash)) document.write('<script src="js/agendar-demo.js"><\/script>');</script>
 <script>
 (function () {
   'use strict';
@@ -217,11 +218,13 @@ body.sem-nav nav.bn { display:none; }
   try { emp = new URLSearchParams(location.hash.slice(1)).get('e') || ''; } catch (e) { emp = ''; }
   if (!emp && !slug) { try { emp = localStorage.getItem('gbAgEmp') || ''; } catch (e) { emp = ''; } }
   var KEY = '', token = '';
-  function usarEmpresa(id) { emp = id; KEY = 'gbAg:' + emp; try { localStorage.setItem('gbAgEmp', emp); token = localStorage.getItem(KEY) || ''; } catch (e) { token = ''; } }
+  var DEMO = emp === 'demo' && typeof window.GBAgDemo === 'function';
+  function usarEmpresa(id) { emp = id; KEY = 'gbAg:' + emp; try { if (!DEMO) localStorage.setItem('gbAgEmp', emp); token = localStorage.getItem(KEY) || ''; } catch (e) { token = ''; } }
   if (emp) usarEmpresa(emp);
   var info = null, eu = null, st = { aba: 'inicio' }, tela = '';
 
   function chamar(acao, dados) {
+    if (DEMO) return window.GBAgDemo(acao, dados || {}, token).catch(function (e) { if (e.status === 401) { guardar(''); eu = null; } throw e; });
     return fetch(URL_FN, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: ANON }, body: JSON.stringify({ empresa: emp || undefined, slug: emp ? undefined : slug, acao: acao, dados: dados || {}, token: token || undefined }) })
       .then(function (r) { return r.json().catch(function () { return { erro: 'Sem resposta. Tente de novo.' }; }).then(function (j) {
         if (r.status === 401) { guardar(''); eu = null; }
@@ -238,7 +241,8 @@ body.sem-nav nav.bn { display:none; }
   function isoLocal(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function dataTxt(iso, longo) { var d = new Date(iso + 'T12:00:00'), hoje = info && info.hoje; if (iso === hoje) return 'hoje'; var am = new Date(hoje + 'T12:00:00'); am.setDate(am.getDate() + 1); if (iso === isoLocal(am)) return 'amanhã';
     return (longo ? DIASL : DIAS)[d.getDay()] + ', ' + String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0'); }
-  function testeAviso() { return info && info.teste ? '<div class="aviso"><b>Modo de teste.</b> Os horários marcados aqui ainda não valem na agenda oficial da barbearia.</div>' : ''; }
+  function testeAviso() { if (DEMO) return '<div class="aviso"><b>Demonstração.</b> Nada é enviado ao cliente; o código de confirmação é <b>1234</b>. O que você marcar aparece na Agenda da demonstração do sistema, neste mesmo navegador.</div>';
+    return info && info.teste ? '<div class="aviso"><b>Modo de teste.</b> Os horários marcados aqui ainda não valem na agenda oficial da barbearia.</div>' : ''; }
   function voltarBtn(a, t) { var aba = a === 'tab' ? ({ 'Menu': 'menu', 'Agendamentos': 'agendamentos' }[t] || 'inicio') : ''; return '<button class="voltar" data-a="' + a + '"' + (aba ? ' data-t="' + aba + '"' : '') + '>‹ ' + esc(t || 'Voltar') + '</button>'; }
   function ir(t, x) { tela = t; st.x = x || {}; TELAS[t](); }
   function zap(txt, num) { var n = String(num || (unidadeAtual() || {}).whatsapp || info.whatsapp || '').replace(/\D/g, ''); if (!n) return ''; if (n.length <= 11) n = '55' + n; return 'https://wa.me/' + n + (txt ? '?text=' + encodeURIComponent(txt) : ''); }
@@ -333,7 +337,7 @@ body.sem-nav nav.bn { display:none; }
         chamar('codigo', { nome: nome, sobrenome: sob, fone: fone }).then(function () { st.enviadoEm = Date.now(); ir('codigo'); }).catch(function (er) { f.querySelector('button').disabled = false; msg(er.message); }); });
     },
     codigo: function () {
-      pinta('<h1>Digite o código</h1><p class="sub">Mandamos um código de 4 números para o WhatsApp <b>' + esc(foneFmt(st.fone)) + '</b>.</p>' +
+      pinta('<h1>Digite o código</h1><p class="sub">Mandamos um código de 4 números para o WhatsApp <b>' + esc(foneFmt(st.fone)) + '</b>.</p>' + (DEMO ? '<div class="aviso"><b>Demonstração:</b> o código é <b>1234</b>.</div>' : '') +
         '<form id="fc" novalidate><label class="f"><span>Código</span><input class="in cod" name="cod" inputmode="numeric" autocomplete="one-time-code" maxlength="4" pattern="[0-9]*" autofocus></label>' +
         '<p class="msg" role="alert"></p><button class="btn pri" type="submit">Confirmar</button></form>' +
         '<p class="centro"><button class="lk" data-a="reenviar">Reenviar código</button> · <button class="lk" data-a="entrar">Trocar número</button></p>');
@@ -423,7 +427,7 @@ body.sem-nav nav.bn { display:none; }
     },
     feito: function () {
       var r = st.x;
-      pinta('<div class="card topo-ok grande"><span class="ok-mini">✓</span><div><b>Agendamento confirmado!</b><small>Seu horário está garantido. A confirmação chegou no seu WhatsApp.</small></div></div>' + resumoFinal(r) +
+      pinta('<div class="card topo-ok grande"><span class="ok-mini">✓</span><div><b>Agendamento confirmado!</b><small>Seu horário está garantido. ' + (DEMO ? 'Na demonstração nada é enviado: veja o horário na Agenda do sistema.' : 'A confirmação chegou no seu WhatsApp.') + '</small></div></div>' + resumoFinal(r) +
         (r.cashback ? '<div class="card cb ok"><span class="eti">💰 Cashback</span><p class="ganho">Você vai ganhar <b>' + reais(r.cashback) + '</b></p><p class="sub">Fica disponível para a próxima visita depois que o atendimento for finalizado.</p></div>' : '') +
         '<div class="chips"><span>Confirmação instantânea</span><span>Lembrete no WhatsApp</span>' + (info.chegar_antes ? '<span>Chegue com ' + info.chegar_antes + ' min de antecedência</span>' : '') + '</div>' +
         '<button class="btn pri" data-a="tab" data-t="agendamentos">Ver meus horários</button><button class="btn" data-a="tab" data-t="inicio">Voltar para o início</button>');
@@ -609,7 +613,7 @@ body.sem-nav nav.bn { display:none; }
     im.src = src;
   }
 
-  if (!/^[0-9a-f-]{36}$/i.test(emp) && !slug) { tela = 'erro'; st.x = { erro: 'Link de agendamento inválido. Peça o link certo para a barbearia.' }; TELAS.erro(); }
+  if (!DEMO && !/^[0-9a-f-]{36}$/i.test(emp) && !slug) { tela = 'erro'; st.x = { erro: 'Link de agendamento inválido. Peça o link certo para a barbearia.' }; TELAS.erro(); }
   else chamar('info').then(function (r) {
     if (r.empresa && r.empresa !== emp) usarEmpresa(r.empresa);
     info = r; ['banners', 'faq', 'planos', 'unidades', 'servicos', 'profissionais', 'fechados'].forEach(function (k) { if (!Array.isArray(info[k])) info[k] = []; });
