@@ -2,6 +2,11 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-09-fin-cadastros', date: '2026-12-09', title: 'Financeiro: fornecedores, categorias e maquininhas', items: [
+    ['novo', 'Cadastros › Fornecedores: quem vende para a barbearia, com contato, CNPJ e observações. Cada produto à venda fica ligado ao fornecedor, com o custo por unidade e a margem calculada na hora.'],
+    ['novo', 'Cadastros › Categorias financeiras: custos fixos, custos variáveis e investimentos, já com as categorias mais comuns de uma barbearia. Dá para renomear, desativar e criar novas.'],
+    ['novo', 'Cadastros › Maquininhas e taxas: cada máquina com a taxa do Pix e, por bandeira, as taxas do débito, do crédito à vista e do parcelado (2 a 6x e 7 a 12x).'],
+  ] },
   { id: '2026-12-09-economia-creditos', date: '2026-12-09', title: 'Menos créditos da AppBarber', items: [
     ['melhoria', 'As consultas à AppBarber ficam guardadas por alguns minutos e valem para todas as funções (Sofia, vagas, lembretes, totem…): a mesma consulta não é paga duas vezes.'],
     ['melhoria', 'O histórico de dias que já passaram fica guardado por horas, e o cadastro do cliente por 10 minutos.'],

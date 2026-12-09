@@ -4083,3 +4083,29 @@ body:has(.cmd-foot) .fab, body:has(.ag-hor) .fab, body:has(.nb-wrap) .fab { disp
 .tt-n:empty::before { content: counter(tt); }
 .tt-passos li.ok .tt-n { background: rgba(82, 211, 126, 0.16); color: var(--money); }
 .tt-n svg { width: 16px; height: 16px; }
+
+/* ---------- Financeiro (Cadastros): fornecedores, categorias e maquininhas ---------- */
+.cad-c6 { background: #7c5cff; } .cad-c7 { background: #0ea5a4; } .cad-c8 { background: #ef6c3a; }
+.fin-lista { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.fin-lista > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.fin-lista > li.fin-ed { display: block; }
+.fin-li { display: grid; gap: 2px; min-width: 0; }
+.fin-prods { display: grid; gap: 8px; }
+.fin-prod { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) auto auto auto; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; }
+.fin-pn { min-width: 0; overflow-wrap: anywhere; }
+.fin-mg { white-space: nowrap; }
+.fin-neg { color: var(--danger, #e5484d); }
+.fin-cats { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
+.fin-cat { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 170px) auto auto auto; align-items: center; gap: 6px; }
+.fin-cat-nova { grid-template-columns: minmax(0, 1fr) auto; }
+.fin-tx-wrap { overflow-x: auto; margin: 4px 0 10px; }
+.fin-tx { border-collapse: collapse; min-width: 560px; width: 100%; }
+.fin-tx th { font-size: .78rem; font-weight: 600; text-align: left; padding: 4px 6px; color: var(--muted); }
+.fin-tx td { padding: 3px 4px; }
+.fin-tx td .input { min-width: 64px; }
+@media (max-width: 640px) {
+  .fin-prod { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .fin-prod .fin-pn, .fin-prod select { grid-column: 1 / -1; }
+  .fin-cat { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .fin-cat select { grid-column: 1 / -1; grid-row: 2; }
+}
