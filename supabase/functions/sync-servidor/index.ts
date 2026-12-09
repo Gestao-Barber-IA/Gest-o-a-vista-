@@ -445,6 +445,12 @@ Deno.serve(async (req) => {
     // Por função (para o levantamento do consumo): sem "acao" = status da sincronização (sincronizar.mjs).
     if (usoN) await db.rpc("ab_uso_fonte", { p_company: b.company_id, p_fonte: String(b.fonte || (b.acao ? "sem_fonte" : "sincronizacao")).slice(0, 40), p_n: usoN });
     if (b.acao === "ab_uso") return json({ ok: true });
+    // Diagnóstico: cabeçalhos e campos da última resposta da AppBarber (para achar o saldo de créditos).
+    if (b.acao === "ab_info") {
+      const info = b.info && typeof b.info === "object" && JSON.stringify(b.info).length < 8000 ? b.info : null;
+      if (info) await db.from("integrations").update({ ab_info: info }).eq("company_id", b.company_id);
+      return json({ ok: true });
+    }
     // Lista de serviços da AppBarber (código e nome) para o app sugerir os nomes ao montar as ofertas.
     if (b.acao === "ab_servicos") {
       const lista = (Array.isArray(b.lista) ? b.lista : []).slice(0, 400).map((x: any) => ({ codigo: Number(x.codigo) || 0, nome: String(x.nome || "").slice(0, 80), preco: Number(x.preco) || null, minutos: Number(x.minutos) || null })).filter((x: any) => x.nome);
