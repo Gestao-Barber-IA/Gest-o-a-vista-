@@ -768,6 +768,7 @@
       { r: 'inicio', t: 'Início', i: 'grid' },
       { r: 'agenda', t: 'Agenda', i: 'clock' },
       { r: 'caixa', t: 'Fluxo de caixa', i: 'wallet', cx: 1 },
+      { r: 'financeiro', t: 'Financeiro', i: 'chart', g: 1 },
       { r: 'cadastros', t: 'Cadastros', i: 'clipboard', cx: 1 },
       { r: 'totem', t: 'Totem', i: 'monitor', g: 1 },
       { r: 'parametros', t: 'Parâmetros', i: 'lock', g: 1 },
@@ -1487,7 +1488,7 @@
       'Abra Totem no menu principal: lá ficam o status, o link do tablet, as configurações e as ofertas do totem.',
       'Marque Totem ligado e salve. Escolha até quantos dias o cliente pode agendar e se o profissional é avisado no WhatsApp.',
       'Toque em Gerar link do totem e mande o link para o tablet da recepção. No tablet, abra no navegador, toque em Tela cheia e adicione à tela inicial.',
-      'O link fica visível na aba Totem só no aparelho de quem gerou. Gerar um novo faz o link antigo parar de funcionar.',
+      'O link fica sempre visível na aba Totem, com Copiar e Abrir. Gerar um novo faz o link antigo parar de funcionar.',
       'Em Ofertas no final do agendamento, crie os adicionais que o totem oferece antes de confirmar (ex.: sobrancelha por R$ 15).',
     ], tips: ['Deixe o tablet sempre na tomada, com a tela sem bloquear e o app fixado (Android: Fixar app; iPad: Acesso Guiado).', 'O totem funciona pelo servidor do WhatsApp dos clientes: com ele desligado, aparece "Aguardando o servidor".'] },
     cadastros: { t: 'Cadastros', ic: 'clipboard', steps: [
@@ -1501,6 +1502,13 @@
       'Pacotes › Vendidos: toque em Vender pacote, escolha o cliente, o pacote, as trocas e a forma de pagamento. Com agenda fixa, escolha o profissional, o dia e o horário da 1ª sessão: as outras são montadas pelo intervalo e dá para ajustar cada uma.',
       'A cada visita, abra a comanda do cliente e toque em Usar sessão no serviço: ele fica a R$ 0 (pago no pacote). Também dá para usar em Pacotes › Usar sessão. O histórico mostra cada sessão e permite desfazer.',
     ], tips: ['Comissão da sessão: o % do profissional sobre o valor da sessão (preço do pacote ÷ sessões).', 'Profissionais, Serviços e Produtos são do dono; Clientes e Pacotes também ficam com a recepção.', 'Pai e filho: marque nas regras "Pode ser dividido com outra pessoa". Se quiser, defina a idade máxima (ex.: 12). Na venda, escreva o nome e a idade do filho e escolha para quem é cada sessão; o pacote e as mensagens ficam com o pai.'] },
+    financeiro: { t: 'Financeiro', ic: 'chart', gestor: 1, steps: [
+      'Abra Financeiro no menu principal (só o dono vê). Use as setas para escolher o mês.',
+      'Resultado: faturamento do mês (serviços, produtos, geladeira e planos), custos variáveis, margem de contribuição, custos fixos, lucro, investimentos e o ponto de equilíbrio.',
+      'Lançamentos: toque em Nova conta, escolha Despesa ou Receita, a categoria, o fornecedor, o valor e o vencimento. Marque Pago quando pagar.',
+      'Contas que se repetem (aluguel, internet, sistema): marque "Repetir todo mês" e o sistema cria a conta sozinho em cada mês.',
+      'Todo mês: veja e ajuste o valor e o dia das contas que se repetem, ou desligue as que acabaram.',
+    ], tips: ['Cadastre antes as categorias e os fornecedores em Cadastros.', 'O aviso vermelho mostra contas vencidas e ainda não pagas.', 'Gorjetas não entram no faturamento da barbearia.'] },
     barbeiros: { t: 'Profissionais', ic: 'users', gestor: 1, steps: [
       'Abra Cadastros › Profissionais e toque em Adicionar profissional. O cadastro é feito em passos, um por tela.',
       'Dados: nome completo, celular e e-mail (obrigatórios), apelido, aniversário e foto. Ligue Tornar gestor, Tornar líder ou Recepcionista, se for o caso.',
@@ -8989,7 +8997,7 @@ Content-Type: application/json</pre>
   // Nuvem ou, no modo demonstração, guardado no aparelho.
   const FIN = () => Cloud.enabled && Cloud.fin ? Cloud.fin : {
     lista: async t => [...((state.fin = state.fin || {})[t] || [])].sort((a, b) => String(a.nome).localeCompare(String(b.nome))),
-    salvar: async (t, row) => { const F = state.fin = state.fin || {}, l = F[t] = F[t] || [], i = l.findIndex(x => x.id === row.id); if (row.id && i >= 0) l[i] = { ...l[i], ...row }; else l.push({ ativo: true, ...row, id: finNovoId() }); save(); },
+    salvar: async (t, row) => { const F = state.fin = state.fin || {}, l = F[t] = F[t] || [], i = l.findIndex(x => x.id === row.id); if (row.id && i >= 0) { l[i] = { ...l[i], ...row }; save(); return row.id; } const nid = finNovoId(); l.push({ ativo: true, ...row, id: nid }); save(); return nid; },
     apagar: async (t, id) => { const F = state.fin = state.fin || {}; F[t] = (F[t] || []).filter(x => x.id !== id); save(); },
   };
   async function finCarregar(forcar) {
@@ -9084,6 +9092,134 @@ Content-Type: application/json</pre>
       <p class="section-note">Cadastre cada maquininha com a taxa do Pix e, por bandeira, a do débito, do crédito à vista e do parcelado. Com as formas de pagamento das comandas, o sistema mostra quanto você paga de taxa em R$ todo mês.</p>
       <div class="btn-row"><button class="btn btn-sm btn-primary" type="button" data-action="finMaqNova">${icon('plus')} Nova maquininha</button></div></section>
       ${maqs.map(card).join('') || '<section class="section card"><p class="muted">Nenhuma maquininha cadastrada.</p></section>'}`;
+  }
+  // ---------- Financeiro (menu principal): resultado do mês, lançamentos, contas a pagar e recorrentes ----------
+  const FIN_FORMAS = [['', '—'], ['pix', 'Pix'], ['dinheiro', 'Dinheiro'], ['debito', 'Débito'], ['credito', 'Crédito'], ['boleto', 'Boleto'], ['transferencia', 'Transferência']];
+  const ymHoje = () => todayIso().slice(0, 7);
+  // Lançamentos de um mês e recorrentes (nuvem ou, no modo demonstração, no aparelho).
+  const FINL = () => Cloud.enabled && Cloud.fin ? Cloud.fin : {
+    periodo: async (t, ini, fim) => ((state.fin = state.fin || {})[t] || []).filter(x => x.vencimento >= ini && x.vencimento <= fim),
+    gerar: async mes => { const F = state.fin = state.fin || {}, ini = mes.slice(0, 7) + '-01'; if (ini.slice(0, 7) > addMonths(ymHoje(), 1)) return 0; F.fin_gerados = F.fin_gerados || {}; let n = 0;
+      for (const r of F.fin_recorrentes || []) { const k = r.id + '|' + ini; if (!r.ativo || r.desde > ini || F.fin_gerados[k]) continue; if ((F.fin_lancamentos || []).some(x => x.recorrente_id === r.id && String(x.vencimento).slice(0, 7) === ini.slice(0, 7))) { F.fin_gerados[k] = 1; continue; } F.fin_gerados[k] = 1; (F.fin_lancamentos = F.fin_lancamentos || []).push({ id: finNovoId(), tipo: r.tipo, descricao: r.descricao, categoria_id: r.categoria_id, fornecedor_id: r.fornecedor_id, valor: r.valor, vencimento: ini.slice(0, 8) + String(r.dia).padStart(2, '0'), pago: false, recorrente_id: r.id, por: 'automático', forma: '', obs: '' }); n++; }
+      save(); return n; },
+  };
+  async function finPCarregar(forcar) {
+    const P = ui.finP = ui.finP || { ym: ymHoje(), tab: 'resumo', filtro: 'todos' };
+    finCarregar();
+    if (P.carregando || (P.carregadoYm === P.ym && !forcar)) return;
+    P.carregando = true;
+    try {
+      const r = monthRange(P.ym);
+      await (Cloud.enabled ? Cloud.fin.gerar(r.start) : FINL().gerar(r.start)).catch(() => 0);
+      const [lanc, rec] = await Promise.all([FINL().periodo('fin_lancamentos', r.start, r.end), FIN().lista('fin_recorrentes')]);
+      Object.assign(P, { lanc, rec, carregadoYm: P.ym, erro: '' });
+    } catch (e) { P.erro = Cloud.message ? Cloud.message(e) : String(e); }
+    P.carregando = false; render();
+  }
+  // Faturamento do mês (AppBarber): serviços + produtos dos profissionais, consumo da geladeira e planos.
+  function finFaturamento(ym) {
+    const r = monthRange(ym), t = { serv: 0, prod: 0, fat: 0, cons: 0, plan: 0, dias: new Set() };
+    for (const e of state.entries || []) { if (e.date < r.start || e.date > r.end) continue;
+      t.fat += Number(e.fat) || 0; t.serv += Number(e.servV) || 0; t.prod += Number(e.prodV) || 0; t.cons += Number(e.consV) || 0; t.plan += Number(e.plV) || 0; if (Number(e.fat) > 0) t.dias.add(e.date); }
+    t.total = t.fat + t.cons + t.plan; return t;
+  }
+  function finResumo(P) {
+    const F = ui.fin || {}, cats = F.cats || [], catDe = id => cats.find(c => c.id === id), fat = finFaturamento(P.ym), L = P.lanc || [];
+    const outras = L.filter(x => x.tipo === 'receita').reduce((t, x) => t + Number(x.valor), 0), receita = fat.total + outras;
+    const porGrupo = g => { const m = new Map(); for (const x of L) { if (x.tipo !== 'despesa') continue; const c = catDe(x.categoria_id), gg = c ? c.grupo : 'variavel'; if (gg !== g) continue; const k = c ? c.nome : 'Sem categoria'; m.set(k, (m.get(k) || 0) + Number(x.valor)); } return [...m.entries()].sort((a, b) => b[1] - a[1]); };
+    const soma = l => l.reduce((t, [, v]) => t + v, 0), vari = porGrupo('variavel'), fixo = porGrupo('fixo'), inv = porGrupo('investimento');
+    const tv = soma(vari), tf = soma(fixo), ti = soma(inv), mc = receita - tv, lucro = mc - tf, res = lucro - ti;
+    const pc = v => receita > 0 ? nf1.format(v / receita * 100) + '%' : '—';
+    const abertas = L.filter(x => x.tipo === 'despesa' && !x.pago), venc = abertas.filter(x => x.vencimento < todayIso());
+    const linhas = (l, sinal) => l.map(([n, v]) => `<tr class="fin-sub"><td>${esc(n)}</td><td class="num">${sinal}${money2(v)}</td><td class="num muted">${pc(v)}</td></tr>`).join('');
+    const kpi = (t, v, sub, cls = '') => `<div class="fin-kpi ${cls}"><small>${t}</small><b class="num">${money2(v)}</b>${sub ? `<small class="muted">${sub}</small>` : ''}</div>`;
+    return `<div class="fin-kpis">${kpi('Faturamento', receita, fat.dias.size ? `${fat.dias.size} dia(s) com movimento` : 'sem dados da AppBarber ainda')}
+        ${kpi('Lucro', lucro, `margem de lucro ${pc(lucro)}`, lucro < 0 ? 'fin-kpi-neg' : 'fin-kpi-ok')}
+        ${kpi('Custos fixos', tf, pc(tf) + ' do faturamento')}${kpi('Custos variáveis', tv, pc(tv) + ' do faturamento')}</div>
+      ${abertas.length ? `<p class="section-note fin-aviso">${icon('alert')} <b>${abertas.length} conta(s) em aberto</b> neste mês: ${money2(abertas.reduce((t, x) => t + Number(x.valor), 0))}${venc.length ? ` · <b class="fin-neg">${venc.length} vencida(s)</b>` : ''}. <button class="btn btn-sm" type="button" data-action="finPTab" data-t="lanc" data-f="aberto">Ver</button></p>` : ''}
+      <section class="section card"><h2 class="section-title">${icon('chart')} Resultado de ${esc(monthRange(P.ym).label)}</h2>
+      <div class="fin-tx-wrap"><table class="fin-dre"><thead><tr><th></th><th class="num">R$</th><th class="num">% fat.</th></tr></thead><tbody>
+        <tr class="fin-tot"><td>Faturamento</td><td class="num">${money2(receita)}</td><td class="num">${receita > 0 ? '100%' : '—'}</td></tr>
+        ${fat.serv ? `<tr class="fin-sub"><td>Serviços</td><td class="num">${money2(fat.serv)}</td><td class="num muted">${pc(fat.serv)}</td></tr>` : ''}
+        ${fat.prod ? `<tr class="fin-sub"><td>Produtos</td><td class="num">${money2(fat.prod)}</td><td class="num muted">${pc(fat.prod)}</td></tr>` : ''}
+        ${fat.fat - fat.serv - fat.prod > 0.5 ? `<tr class="fin-sub"><td>Outros das comandas</td><td class="num">${money2(fat.fat - fat.serv - fat.prod)}</td><td class="num muted">${pc(fat.fat - fat.serv - fat.prod)}</td></tr>` : ''}
+        ${fat.cons ? `<tr class="fin-sub"><td>Consumo da geladeira</td><td class="num">${money2(fat.cons)}</td><td class="num muted">${pc(fat.cons)}</td></tr>` : ''}
+        ${fat.plan ? `<tr class="fin-sub"><td>Planos</td><td class="num">${money2(fat.plan)}</td><td class="num muted">${pc(fat.plan)}</td></tr>` : ''}
+        ${outras ? `<tr class="fin-sub"><td>Outras receitas lançadas</td><td class="num">${money2(outras)}</td><td class="num muted">${pc(outras)}</td></tr>` : ''}
+        <tr class="fin-tot"><td>(−) Custos variáveis</td><td class="num">−${money2(tv)}</td><td class="num">${pc(tv)}</td></tr>${linhas(vari, '−')}
+        <tr class="fin-tot fin-mc"><td>= Margem de contribuição</td><td class="num">${money2(mc)}</td><td class="num">${pc(mc)}</td></tr>
+        <tr class="fin-tot"><td>(−) Custos fixos</td><td class="num">−${money2(tf)}</td><td class="num">${pc(tf)}</td></tr>${linhas(fixo, '−')}
+        <tr class="fin-tot fin-luc ${lucro < 0 ? 'fin-neg' : ''}"><td>= Lucro operacional</td><td class="num">${money2(lucro)}</td><td class="num">${pc(lucro)}</td></tr>
+        ${ti ? `<tr class="fin-tot"><td>(−) Investimentos</td><td class="num">−${money2(ti)}</td><td class="num">${pc(ti)}</td></tr>${linhas(inv, '−')}
+        <tr class="fin-tot ${res < 0 ? 'fin-neg' : ''}"><td>= Resultado depois dos investimentos</td><td class="num">${money2(res)}</td><td class="num">${pc(res)}</td></tr>` : ''}
+      </tbody></table></div>
+      <p class="section-note">O faturamento vem das comandas da AppBarber (serviços e produtos de cada profissional). As despesas e outras receitas são as lançadas aqui. Gorjetas não entram: são dos profissionais.
+        ${receita > 0 && tf > 0 && mc > 0 ? `<br>${icon('target')} <b>Ponto de equilíbrio:</b> com a margem de contribuição de ${pc(mc)}, você precisa faturar <b>${money2(tf / (mc / receita))}</b> no mês para pagar os custos fixos.` : ''}</p></section>`;
+  }
+  function finLancForm(P, x) {
+    const F = ui.fin || {}, cats = (F.cats || []).filter(c => c.ativo !== false || (x && c.id === x.categoria_id)), forn = (F.forn || []).filter(f => f.ativo !== false || (x && f.id === x.fornecedor_id));
+    const v = { ...(x || { tipo: 'despesa', vencimento: P.ym === ymHoje() ? todayIso() : P.ym + '-10' }), ...(P.rasc || {}) };
+    const optC = FIN_GRUPOS.map(([g, t]) => `<optgroup label="${t}">${cats.filter(c => c.grupo === g).map(c => `<option value="${esc(c.id)}" ${c.id === v.categoria_id ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</optgroup>`).join('');
+    return `<form class="form fin-lf" data-form="finLanc" ${x ? `data-id="${esc(x.id)}"` : ''} novalidate>
+      <input type="hidden" name="tipo" value="${esc(v.tipo)}"><div class="seg" role="group" aria-label="Tipo">${[['despesa', 'Despesa'], ['receita', 'Outra receita']].map(([k, t]) => `<button type="button" class="${v.tipo === k ? 'on' : ''}" data-action="finTipo" data-t="${k}">${t}</button>`).join('')}</div>
+      <div class="grid-2"><label class="field"><span>Descrição *</span><input class="input" name="descricao" maxlength="120" value="${esc(v.descricao || '')}" placeholder="${v.tipo === 'receita' ? 'Ex.: aluguel da cadeira, curso' : 'Ex.: conta de luz, compra de pomadas'}"></label>
+        <label class="field"><span>Valor (R$) *</span><input class="input num" type="number" name="valor" min="0.01" step="0.01" value="${v.valor ?? ''}"></label></div>
+      <div class="grid-2">${v.tipo === 'despesa' ? `<label class="field"><span>Categoria *</span><select class="input" name="categoria_id"><option value="">Escolha</option>${optC}</select></label>` : '<input type="hidden" name="categoria_id" value="">'}
+        <label class="field"><span>Fornecedor</span><select class="input" name="fornecedor_id"><option value="">—</option>${forn.map(f => `<option value="${esc(f.id)}" ${f.id === v.fornecedor_id ? 'selected' : ''}>${esc(f.nome)}</option>`).join('')}</select></label></div>
+      <div class="grid-2"><label class="field"><span>${v.tipo === 'receita' ? 'Data' : 'Vencimento'} *</span><input class="input" type="date" name="vencimento" value="${esc(v.vencimento || '')}"></label>
+        <label class="field"><span>Forma de pagamento</span><select class="input" name="forma">${FIN_FORMAS.map(([k, t]) => `<option value="${k}" ${k === (v.forma || '') ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
+      <label class="check"><input type="checkbox" name="pago" ${v.pago ? 'checked' : ''}><span><b>${v.tipo === 'receita' ? 'Já recebido' : 'Já pago'}</b></span></label>
+      ${x ? '' : `<label class="check"><input type="checkbox" name="repetir"><span><b>Repetir todo mês</b><small>Ex.: aluguel, internet, contador. Entra sozinho em cada mês, com o mesmo valor e dia (dá para ajustar em "Todo mês").</small></span></label>`}
+      <label class="field"><span>Observação</span><input class="input" name="obs" maxlength="200" value="${esc(v.obs || '')}"></label>
+      <p class="form-msg" data-msg></p><div class="btn-row"><button class="btn btn-sm btn-primary" type="submit">${icon('check')} ${x ? 'Salvar' : 'Lançar'}</button><button class="btn btn-sm" type="button" data-action="finLancFechar">Fechar</button></div></form>`;
+  }
+  function finLancamentos(P) {
+    const F = ui.fin || {}, cats = F.cats || [], forn = F.forn || [], hoje = todayIso();
+    let L = (P.lanc || []).slice().sort((a, b) => (a.vencimento < b.vencimento ? -1 : a.vencimento > b.vencimento ? 1 : 0));
+    if (P.filtro === 'aberto') L = L.filter(x => !x.pago); else if (P.filtro === 'pago') L = L.filter(x => x.pago); else if (P.filtro === 'receita') L = L.filter(x => x.tipo === 'receita');
+    const fl = [['todos', 'Todos'], ['aberto', 'Em aberto'], ['pago', 'Pagos'], ['receita', 'Receitas']];
+    return `<section class="section card"><div class="fin-lhead"><div class="seg" role="group" aria-label="Filtro">${fl.map(([k, t]) => `<button type="button" class="${P.filtro === k ? 'on' : ''}" data-action="finPFiltro" data-f="${k}">${t}</button>`).join('')}</div>
+        ${P.ed === 'novo' ? '' : `<button class="btn btn-sm btn-primary" type="button" data-action="finLancNovo">${icon('plus')} Lançar</button>`}</div>
+      ${P.ed === 'novo' ? finLancForm(P, null) : ''}
+      ${L.length ? `<ul class="fin-ll">${L.map(x => { const c = cats.find(k => k.id === x.categoria_id), fo = forn.find(k => k.id === x.fornecedor_id), venc = !x.pago && x.vencimento < hoje && x.tipo === 'despesa';
+        return P.ed === x.id ? `<li class="fin-ed">${finLancForm(P, x)}</li>` : `<li class="${x.tipo === 'receita' ? 'fin-rec' : ''}">
+          <div class="fin-li"><b>${esc(x.descricao)}${x.recorrente_id ? ` <small class="chip">todo mês</small>` : ''}</b>
+            <small class="muted">${dateBR(x.vencimento)}${c ? ' · ' + esc(c.nome) : x.tipo === 'receita' ? ' · receita' : ' · sem categoria'}${fo ? ' · ' + esc(fo.nome) : ''}${x.forma ? ' · ' + esc((FIN_FORMAS.find(f => f[0] === x.forma) || [])[1] || x.forma) : ''}</small></div>
+          <b class="num ${x.tipo === 'receita' ? 'fin-pos' : ''}">${x.tipo === 'receita' ? '+' : '−'}${money2(Number(x.valor))}</b>
+          <div class="btn-row"><button class="btn btn-sm ${x.pago ? '' : venc ? 'btn-danger' : 'btn-primary'}" type="button" data-action="finPago" data-id="${esc(x.id)}">${x.pago ? icon('check') + (x.tipo === 'receita' ? ' Recebido' : ' Pago') : venc ? 'Vencida · pagar' : x.tipo === 'receita' ? 'Receber' : 'Pagar'}</button>
+            <button class="icon-btn" type="button" data-action="finLancEd" data-id="${esc(x.id)}" aria-label="Editar ${esc(x.descricao)}">${icon('edit')}</button>
+            <button class="icon-btn ${ui.confirm === 'fl' + x.id ? 'btn-danger' : ''}" type="button" data-action="finLancDel" data-id="${esc(x.id)}" aria-label="${ui.confirm === 'fl' + x.id ? 'Confirmar: apagar' : 'Apagar'} ${esc(x.descricao)}">${ui.confirm === 'fl' + x.id ? icon('check') : icon('trash')}</button></div></li>`; }).join('')}</ul>`
+        : `<p class="muted">${P.filtro === 'todos' ? 'Nenhum lançamento neste mês.' : 'Nada aqui neste filtro.'}</p>`}</section>`;
+  }
+  function finRecorrentes(P) {
+    const F = ui.fin || {}, cats = F.cats || [], R = (P.rec || []).slice().sort((a, b) => a.dia - b.dia);
+    return `<section class="section card"><h2 class="section-title">${icon('clock')} Todo mês</h2>
+      <p class="section-note">Lançamentos que entram sozinhos no início de cada mês (ex.: aluguel, internet, contador, pró-labore). Para criar, marque "Repetir todo mês" ao lançar. Mudar aqui vale para os próximos meses.</p>
+      ${R.length ? `<ul class="fin-cats">${R.map(r => `<li><form class="fin-rec-f" data-form="finRec" data-id="${esc(r.id)}" novalidate>
+          <span class="fin-li"><b>${esc(r.descricao)}</b><small class="muted">${r.tipo === 'receita' ? 'receita' : esc((cats.find(c => c.id === r.categoria_id) || {}).nome || 'sem categoria')}</small></span>
+          <label class="ag-mini"><span>R$</span><input class="input num" type="number" name="valor" min="0.01" step="0.01" value="${Number(r.valor)}"></label>
+          <label class="ag-mini"><span>Dia</span><input class="input num" type="number" name="dia" min="1" max="28" value="${r.dia}"></label>
+          <label class="check ag-mini"><input type="checkbox" name="ativo" ${r.ativo !== false ? 'checked' : ''}><span>Ativo</span></label>
+          <button class="icon-btn" type="submit" aria-label="Salvar ${esc(r.descricao)}">${icon('check')}</button>
+          <button class="icon-btn ${ui.confirm === 'fr' + r.id ? 'btn-danger' : ''}" type="button" data-action="finRecDel" data-id="${esc(r.id)}" aria-label="${ui.confirm === 'fr' + r.id ? 'Confirmar: apagar' : 'Apagar'} ${esc(r.descricao)}">${ui.confirm === 'fr' + r.id ? icon('check') : icon('trash')}</button></form></li>`).join('')}</ul>`
+        : '<p class="muted">Nenhum lançamento que se repete ainda.</p>'}</section>`;
+  }
+  function pageFinanceiro(user) {
+    if (!isGestor(user)) return '<section class="section card"><p class="muted">Só o dono e o nível Gestor veem o financeiro.</p></section>';
+    finPCarregar(); const P = ui.finP, F = ui.fin || {};
+    const topo = `<div class="fin-topo"><div class="fin-mes"><button class="icon-btn" type="button" data-action="finMes" data-d="-1" aria-label="Mês anterior">${icon('left')}</button><b>${esc(monthRange(P.ym).label)}</b>
+        <button class="icon-btn" type="button" data-action="finMes" data-d="1" aria-label="Próximo mês" ${P.ym >= addMonths(ymHoje(), 1) ? 'disabled' : ''}>${icon('right')}</button></div>
+      <div class="seg" role="group" aria-label="Financeiro">${[['resumo', 'Resultado'], ['lanc', 'Lançamentos'], ['rec', 'Todo mês']].map(([k, t]) => `<button type="button" class="${P.tab === k ? 'on' : ''}" data-action="finPTab" data-t="${k}">${t}</button>`).join('')}</div></div>`;
+    const erro = P.erro || F.erro;
+    if (erro) return topo + `<section class="section card"><p class="form-msg err">${esc(erro)}</p></section>`;
+    if (P.carregadoYm !== P.ym || F.base !== 'ok') return topo + '<section class="section card"><p class="muted">Carregando…</p></section>';
+    const dica = `<p class="section-note fin-cad">${icon('gear')} Categorias, fornecedores e maquininhas ficam em <a href="#cad-categorias">Cadastros</a>.</p>`;
+    return topo + (P.tab === 'lanc' ? finLancamentos(P) : P.tab === 'rec' ? finRecorrentes(P) : finResumo(P)) + dica;
+  }
+  function finLancLer(f) {
+    const E = f.elements, tipo = E.tipo.value === 'receita' ? 'receita' : 'despesa';
+    return { tipo, descricao: E.descricao.value.trim().slice(0, 120), valor: finNum(E.valor.value), categoria_id: tipo === 'despesa' ? (E.categoria_id.value || null) : null, fornecedor_id: E.fornecedor_id.value || null,
+      vencimento: E.vencimento.value, forma: E.forma.value, pago: !!E.pago.checked, obs: E.obs.value.trim().slice(0, 200), repetir: !!(E.repetir && E.repetir.checked) };
   }
   // Lê o formulário de uma maquininha (inclusive o que ainda não foi salvo).
   function finMaqLer(f, manterVazias) {
@@ -9803,6 +9939,7 @@ Content-Type: application/json</pre>
     'cad-servicos': { t: 'Serviços', r: pageCadServicos },
     'cad-produtos': { t: 'Produtos', r: pageCadProdutos },
     'cad-pacotes': { t: 'Pacotes', r: pageCadPacotes },
+    financeiro: { t: 'Financeiro', r: pageFinanceiro },
     'cad-fornecedores': { t: 'Fornecedores', r: pageCadFornecedores },
     'cad-categorias': { t: 'Categorias financeiras', r: pageCadCategorias },
     'cad-maquinas': { t: 'Maquininhas e taxas', r: pageCadMaquinas },
@@ -10907,6 +11044,28 @@ Content-Type: application/json</pre>
   const validEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
   const ACTIONS = {
+    // Financeiro (menu principal)
+    finMes(el) { const P = ui.finP; P.ym = addMonths(P.ym, Number(el.dataset.d)); if (P.ym > addMonths(ymHoje(), 1)) P.ym = addMonths(ymHoje(), 1); P.ed = null; P.rasc = null; render(); },
+    finPTab(el) { const P = ui.finP; P.tab = el.dataset.t; if (el.dataset.f) P.filtro = el.dataset.f; P.ed = null; P.rasc = null; render(); },
+    finPFiltro(el) { ui.finP.filtro = el.dataset.f; render(); },
+    finLancNovo() { Object.assign(ui.finP, { ed: 'novo', rasc: null }); render(); },
+    finLancFechar() { Object.assign(ui.finP, { ed: null, rasc: null }); render(); },
+    finLancEd(el) { Object.assign(ui.finP, { ed: el.dataset.id, rasc: null }); render(); },
+    finTipo(el) { const f = el.closest('form'); if (!f) return; const r = finLancLer(f); delete r.repetir; ui.finP.rasc = { ...r, tipo: el.dataset.t }; render(); },
+    finLancDel(el) {
+      const k = 'fl' + el.dataset.id; if (ui.confirm !== k) { ui.confirm = k; return render(); }
+      ui.confirm = null; FIN().apagar('fin_lancamentos', el.dataset.id).then(() => { toast('Lançamento apagado.'); finPCarregar(true); }).catch(err => toast(Cloud.message ? Cloud.message(err) : String(err)));
+    },
+    finPago(el) {
+      const x = (ui.finP.lanc || []).find(l => l.id === el.dataset.id); if (!x) return;
+      const pago = !x.pago; FIN().salvar('fin_lancamentos', { id: x.id, pago, pago_em: pago ? todayIso() : null })
+        .then(() => { Object.assign(x, { pago, pago_em: pago ? todayIso() : null }); toast(pago ? (x.tipo === 'receita' ? 'Marcado como recebido.' : 'Marcado como pago.') : 'Voltou para em aberto.'); render(); })
+        .catch(err => toast(Cloud.message ? Cloud.message(err) : String(err)));
+    },
+    finRecDel(el) {
+      const k = 'fr' + el.dataset.id; if (ui.confirm !== k) { ui.confirm = k; return render(); }
+      ui.confirm = null; FIN().apagar('fin_recorrentes', el.dataset.id).then(() => { toast('Não repete mais. Os lançamentos já feitos continuam.'); finPCarregar(true); }).catch(err => toast(Cloud.message ? Cloud.message(err) : String(err)));
+    },
     // Financeiro (Cadastros): fornecedores, categorias e maquininhas
     finFornNovo() { ui.fin.fornNovo = true; ui.fin.fornEd = null; render(); },
     finFornEd(el) { ui.fin.fornEd = el.dataset.id || null; ui.fin.fornNovo = false; render(); },
@@ -12064,6 +12223,33 @@ Content-Type: application/json</pre>
   }
 
   const FORMS = {
+    async finLanc(f) {
+      const r = finLancLer(f), id = f.dataset.id;
+      if (!r.descricao) return setMsg(f, 'Digite a descrição.');
+      if (!(r.valor > 0)) return setMsg(f, 'Digite o valor.');
+      if (r.tipo === 'despesa' && !r.categoria_id) return setMsg(f, 'Escolha a categoria: ela separa custo fixo, custo variável e investimento.');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(r.vencimento)) return setMsg(f, 'Escolha a data.');
+      const { repetir, ...row } = r; row.pago_em = row.pago ? ((ui.finP.lanc || []).find(x => x.id === id) || {}).pago_em || todayIso() : null;
+      setMsg(f, 'Salvando…', true);
+      try {
+        if (repetir && !id) {
+          const rid = await FIN().salvar('fin_recorrentes', { tipo: row.tipo, descricao: row.descricao, categoria_id: row.categoria_id, fornecedor_id: row.fornecedor_id, valor: row.valor, dia: Math.min(28, Number(row.vencimento.slice(8, 10)) || 10), desde: row.vencimento.slice(0, 8) + '01', ativo: true });
+          row.recorrente_id = rid || null;
+        }
+        if (!id) row.por = (currentUser() || {}).name || '';
+        await FIN().salvar('fin_lancamentos', id ? { id, ...row } : row);
+        if (repetir && !id) await (Cloud.enabled ? Cloud.fin.gerar(row.vencimento) : FINL().gerar(row.vencimento)).catch(() => 0);
+      } catch (e) { return setMsg(f, Cloud.message ? Cloud.message(e) : String(e)); }
+      const ym = row.vencimento.slice(0, 7); Object.assign(ui.finP, { ed: null, rasc: null });
+      if (ym !== ui.finP.ym) { ui.finP.ym = ym; toast(`Lançado em ${monthRange(ym).label}.`); } else toast(id ? 'Lançamento salvo.' : repetir ? 'Lançado. Vai entrar sozinho todo mês.' : 'Lançado.');
+      finPCarregar(true);
+    },
+    async finRec(f) {
+      const E = f.elements, valor = finNum(E.valor.value), dia = Math.round(Number(E.dia.value) || 0);
+      if (!(valor > 0)) return toast('Digite o valor.'); if (dia < 1 || dia > 28) return toast('O dia vai de 1 a 28.');
+      try { await FIN().salvar('fin_recorrentes', { id: f.dataset.id, valor, dia, ativo: !!E.ativo.checked }); } catch (e) { return toast(Cloud.message ? Cloud.message(e) : String(e)); }
+      toast('Salvo: vale a partir do próximo mês.'); finPCarregar(true);
+    },
     // Financeiro (Cadastros)
     async finForn(f) {
       const E = f.elements, t = n => (E[n] ? E[n].value.trim() : ''), nome = t('nome').slice(0, 80);

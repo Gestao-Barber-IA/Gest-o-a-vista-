@@ -2,6 +2,12 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-09-fin-painel', date: '2026-12-09', title: 'Painel Financeiro', items: [
+    ['novo', 'Menu Financeiro (só o dono): o resultado do mês com faturamento, custos variáveis, margem de contribuição, custos fixos, lucro, investimentos e o ponto de equilíbrio.'],
+    ['novo', 'Lançamentos: contas a pagar e receitas extras, com categoria, fornecedor, vencimento e forma de pagamento. Um toque marca como pago.'],
+    ['novo', 'Contas que se repetem todo mês (aluguel, internet, sistema) são criadas sozinhas em cada mês. Na aba Todo mês você ajusta o valor e o dia.'],
+    ['melhoria', 'Aviso das contas vencidas e das que ainda estão em aberto no mês.'],
+  ] },
   { id: '2026-12-09-fin-cadastros', date: '2026-12-09', title: 'Financeiro: fornecedores, categorias e maquininhas', items: [
     ['novo', 'Cadastros › Fornecedores: quem vende para a barbearia, com contato, CNPJ e observações. Cada produto à venda fica ligado ao fornecedor, com o custo por unidade e a margem calculada na hora.'],
     ['novo', 'Cadastros › Categorias financeiras: custos fixos, custos variáveis e investimentos, já com as categorias mais comuns de uma barbearia. Dá para renomear, desativar e criar novas.'],
