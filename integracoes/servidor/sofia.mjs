@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.5";
+export const SOFIA_VERSAO = "13.6";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -71,6 +71,16 @@ export function dentroDaJanela(janelas, dia = diaSemanaSP(), agora = agoraSP()) 
   return lista.some(([a, b]) => agora >= mins(a) && agora <= mins(b));
 }
 
+// Última resposta da AppBarber (cabeçalhos e campos fora de "data"), para descobrir se ela informa o saldo de créditos.
+let abInfo = null;
+export const abInfoUltima = () => abInfo;
+const abGuardaInfo = (res, b) => {
+  try {
+    const headers = Object.fromEntries(Object.entries(res.headers || {}).filter(([k]) => !/cookie|authorization|api-key|^date$|^server$|connection|transfer-encoding|content-length|^etag$|^vary$/i.test(k)).map(([k, v]) => [k, String(v).slice(0, 120)]));
+    let campos = {}; try { const j = JSON.parse(b); if (j && typeof j === "object" && !Array.isArray(j)) for (const [k, v] of Object.entries(j)) if (k !== "data") campos[k] = typeof v === "object" ? JSON.stringify(v).slice(0, 120) : String(v).slice(0, 120); } catch { /* não é JSON */ }
+    abInfo = { em: new Date().toISOString(), status: res.statusCode, headers, campos };
+  } catch { /* só diagnóstico */ }
+};
 // Requisição à AppBarber com os cabeçalhos exatos e sempre pelo IPv4 (o IP liberado).
 async function abReq(metodo, url, chave, corpo) {
   const u = new URL(url), mod = await import("node:https");
@@ -80,7 +90,7 @@ async function abReq(metodo, url, chave, corpo) {
   return new Promise((ok, fail) => {
     const req = mod.request(u, { method: metodo, headers, family: 4 }, (res) => {
       let b = ""; res.setEncoding("utf8"); res.on("data", (c) => (b += c));
-      res.on("end", () => ok({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, text: b }));
+      res.on("end", () => { abGuardaInfo(res, b); ok({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, text: b }); });
     });
     req.on("error", fail); req.setTimeout(45000, () => req.destroy(new Error("a AppBarber não respondeu em 45 segundos.")));
     if (dados) req.write(dados);

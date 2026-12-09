@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "15.9";
+const VERSAO = "16.0";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -227,6 +227,7 @@ async function status(msg, ids = empresasConhecidas) {
   for (const id of ids) await api("POST", { company_id: id, acao: CLI ? "cl_status" : "wa_status", status: msg }).catch(() => {});
 }
 let avisarConectado = false;
+let abInfoEnviada = 0;
 
 // ---------- regras do checklist: as mesmas do app (js/data.js do site) ----------
 let GB = null, gbEm = 0;
@@ -698,6 +699,8 @@ async function ciclo() {
   if (CLI && sofia) { const eIg = minhas.find((e) => e.instagram && e.sofia); igEmpresa = eIg ? eIg.company_id : null; if (igEmpresa && !igRodando) igLaco(); }
   // Serviços da AppBarber para o app sugerir os nomes nas ofertas (upsell): 1 vez a cada 6 horas.
   if (CLI && SOFIA && SOFIA.publicarServicos) { const eA = minhas.find((e) => e.appbarber && (e.sofia || e.totem)); if (eA) SOFIA.publicarServicos(eA, api).catch((err) => log("Serviços da AppBarber: " + err.message)); }
+  // Diagnóstico do saldo: manda a última resposta da AppBarber (cabeçalhos, sem a chave) 1 vez por hora.
+  if (CLI && SOFIA && SOFIA.abInfoUltima && Date.now() - abInfoEnviada > 3600000) { const info = SOFIA.abInfoUltima(), eA = minhas.find((e) => e.appbarber); if (info && eA) { abInfoEnviada = Date.now(); api("POST", { company_id: eA.company_id, acao: "ab_info", info }).catch(() => {}); } }
   // Resultado da atendente IA e do totem: confere o comparecimento na agenda da empresa.
   if (CLI && SOFIA && SOFIA.resultadosDe) { const eR = minhas.find((e) => e.appbarber && (e.sofia || e.totem)); if (eR) SOFIA.resultadosDe(DIR, api, log).configurar(eR); }
   // Totem da recepção: funciona mesmo com o WhatsApp desconectado (só o aviso ao profissional usa o WhatsApp).
