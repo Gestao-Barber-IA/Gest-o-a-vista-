@@ -342,6 +342,7 @@
       const { data, error } = await c.from(t).insert({ ...r, company_id: Cloud.companyId }).select('id').single(); if (error) throw error; return data && data.id; },
     periodo: async (t, ini, fim) => { if (!FIN_T.includes(t)) throw new Error('tabela'); return RES(await c.from(t).select('*').eq('company_id', Cloud.companyId).gte('vencimento', ini).lte('vencimento', fim).order('vencimento')) || []; },
     gerar: async mes => RPC('fin_gerar', { p_mes: mes }),
+    maqResumo: async () => (await RPC('fin_maquinas_resumo', {})) || [],
     apagar: async (t, id) => { if (!FIN_T.includes(t)) throw new Error('tabela'); const { error } = await c.from(t).delete().eq('id', id).eq('company_id', Cloud.companyId); if (error) throw error; },
   };
   Cloud.pac = {
@@ -406,7 +407,7 @@
   const TABLES = {
     barbers: { key: b => b.id, row: (b, cid) => ({ id: b.id, company_id: cid, name: b.name, photo: b.photo || null, active: b.active !== false, role: b.role || 'Barbeiro', instagram: b.instagram || '', dream: b.dream || null, unit: b.unit || null, apelido: b.apelido || '', fone: b.fone || '', email: b.email || '' }), list: s => s.barbers, pk: r => ({ id: r.id }) },
     invites: { key: i => i.code, row: (i, cid) => ({ code: i.code, company_id: cid, barber_id: i.barberId, used: !!i.used }), list: s => s.invites, pk: r => ({ code: r.code }) },
-    entries: { key: e => e.id, row: (e, cid) => ({ id: e.id, company_id: cid, barber_id: e.barberId, date: e.date, data: { ...pick(e, ENTRY_KEYS), ...(e.svc && typeof e.svc === 'object' ? { svc: e.svc } : {}) }, source: e.source || 'api' }), list: s => s.entries, pk: r => ({ id: r.id }) },
+    entries: { key: e => e.id, row: (e, cid) => ({ id: e.id, company_id: cid, barber_id: e.barberId, date: e.date, data: { ...pick(e, ENTRY_KEYS), ...(e.svc && typeof e.svc === 'object' ? { svc: e.svc } : {}), ...(e.pag && typeof e.pag === 'object' ? { pag: e.pag } : {}) }, source: e.source || 'api' }), list: s => s.entries, pk: r => ({ id: r.id }) },
     pop: { key: r => r.barberId + '|' + r.day, row: (r, cid) => ({ id: r.barberId + '|' + r.day, company_id: cid, barber_id: r.barberId, day: r.day, data: { ev: r.ev || {}, notes: r.notes || {}, msg: r.msg || {}, res: r.res || null, by: r.by || null, at: r.at || null, ...(r.folga ? { folga: true } : {}), ...(Number(r.adj) > 0 ? { adj: Number(r.adj), adjNote: r.adjNote || '', ...(Number(r.adjDays) > 0 ? { adjDays: Number(r.adjDays) } : {}) } : {}) } }), list: s => s.pop || [], pk: r => ({ id: r.id }) },
     monthly: { key: m => m.barberId + '|' + m.month, row: (m, cid) => ({ company_id: cid, barber_id: m.barberId, month: m.month, data: { ...pick(m, MONTH_KEYS), ...(m._adj && Object.keys(m._adj).length ? { _adj: m._adj } : {}) } }), list: s => s.monthly || [], pk: r => ({ barber_id: r.barber_id, month: r.month }) },
     planSales: { key: v => v.id, row: (v, cid) => ({ id: v.id, company_id: cid, barber_id: v.barberId, date: v.date, data: { nome: v.nome, fone: v.fone, plano: v.plano, by: v.by || null } }), list: s => s.planSales || [], pk: r => ({ id: r.id }) },
@@ -427,7 +428,7 @@
       out.tables[t] = map;
     }
     const co = s.company;
-    out.company = JSON.stringify({ name: co.name, cnpj: co.cnpj || '', phone: co.phone || '', email: co.email || '', logo: co.logo || null, settings: { weights: s.weights, goals: s.goals, hidden: s.hidden, org: s.org || null, pop: s.popCfg || null, reveal: s.reveal || null, ocup: s.ocupCfg || null, pops: s.pops || null, precos: Array.isArray(s.precos) && s.precos.length ? s.precos : null, bonusTypes: Array.isArray(s.bonusTypes) && s.bonusTypes.length ? s.bonusTypes : null, bonusTypesAt: s.bonusTypesAt || null, terms: s.terms && s.terms.text ? s.terms : null, brand: s.brand || null, theme: s.theme || null, houseGoals: s.houseGoals || null, houseGoalsM: s.houseGoalsM || null, fcNum: s.fcNum && Object.keys(s.fcNum).length ? s.fcNum : null, music: s.podiumMusic || null, births: s.births || null, saidas: s.saidas && Object.keys(s.saidas).length ? s.saidas : null, starts: s.starts || null, demoKit: s.demoKit || null, com: s.comCfg || null, dreams: s.dreams || null, units: s.units || null, prize: s.prize || null, planos: s.planCatalog || null, customInds: Array.isArray(s.customInds) && s.customInds.length ? s.customInds : null, indMode: s.indMode && (s.indMode.serv === 'valor' || s.indMode.prod === 'valor' || s.indMode.extra === 'valor') ? s.indMode : null, extraInit: s.extraInit || null, retInit: s.retInit || null, extraTrad: Array.isArray(s.extraTrad) && s.extraTrad.length ? s.extraTrad : null, extraCombo: s.extraCombo && Object.keys(s.extraCombo).length ? s.extraCombo : null, notices: s.notices || null, logoColors: s.logoColors === false ? false : null } });
+    out.company = JSON.stringify({ name: co.name, cnpj: co.cnpj || '', phone: co.phone || '', email: co.email || '', logo: co.logo || null, settings: { weights: s.weights, goals: s.goals, hidden: s.hidden, org: s.org || null, pop: s.popCfg || null, reveal: s.reveal || null, ocup: s.ocupCfg || null, pops: s.pops || null, precos: Array.isArray(s.precos) && s.precos.length ? s.precos : null, bonusTypes: Array.isArray(s.bonusTypes) && s.bonusTypes.length ? s.bonusTypes : null, bonusTypesAt: s.bonusTypesAt || null, terms: s.terms && s.terms.text ? s.terms : null, brand: s.brand || null, theme: s.theme || null, houseGoals: s.houseGoals || null, houseGoalsM: s.houseGoalsM || null, fcNum: s.fcNum && Object.keys(s.fcNum).length ? s.fcNum : null, music: s.podiumMusic || null, births: s.births || null, saidas: s.saidas && Object.keys(s.saidas).length ? s.saidas : null, starts: s.starts || null, demoKit: s.demoKit || null, com: s.comCfg || null, fin: s.finCfg || null, dreams: s.dreams || null, units: s.units || null, prize: s.prize || null, planos: s.planCatalog || null, customInds: Array.isArray(s.customInds) && s.customInds.length ? s.customInds : null, indMode: s.indMode && (s.indMode.serv === 'valor' || s.indMode.prod === 'valor' || s.indMode.extra === 'valor') ? s.indMode : null, extraInit: s.extraInit || null, retInit: s.retInit || null, extraTrad: Array.isArray(s.extraTrad) && s.extraTrad.length ? s.extraTrad : null, extraCombo: s.extraCombo && Object.keys(s.extraCombo).length ? s.extraCombo : null, notices: s.notices || null, logoColors: s.logoColors === false ? false : null } });
     for (const u of s.users) out.users[u.id] = JSON.stringify({ name: u.name, phone: u.phone || '', status: u.status });
     return out;
   }
@@ -518,6 +519,7 @@
       saidas: st.saidas || null,
       starts: st.starts || null,
       comCfg: st.com || null,
+      finCfg: st.fin || null,
       demoKit: st.demoKit || null,
       dreams: st.dreams || null,
       notices: Array.isArray(st.notices) ? st.notices : [],

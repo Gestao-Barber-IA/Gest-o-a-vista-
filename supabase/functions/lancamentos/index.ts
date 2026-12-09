@@ -94,6 +94,17 @@ Deno.serve(async (req) => {
       }
       (data as any).svc = svc;
     }
+    // Recebido por forma de pagamento: { "Crédito Visa": 120.5, "Pix": 80, ... } (relatório de taxas da maquininha).
+    const pg = item.pagamentos_detalhe;
+    if (pg && typeof pg === "object" && !Array.isArray(pg)) {
+      const pag: Record<string, number> = {};
+      for (const [nome, v] of Object.entries(pg).slice(0, 60)) {
+        const n = String(nome).trim().slice(0, 80), val = Number(v);
+        if (!n || !Number.isFinite(val) || val <= 0) continue;
+        pag[n] = Math.round(val * 100) / 100;
+      }
+      if (Object.keys(pag).length) (data as any).pag = pag;
+    }
     // Indicadores personalizados do dono (código x_… mostrado em Indicadores e metas).
     for (const [api, v] of Object.entries(item)) {
       if (!/^x_[a-z0-9]{3,24}$/.test(api) || v === undefined || v === null || v === "") continue;

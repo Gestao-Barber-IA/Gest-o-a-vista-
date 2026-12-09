@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const VERSAO = "3.8";
+const VERSAO = "3.9";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const TESTE = process.argv.includes("--teste");
 const CARGA = process.argv.includes("--carga"); // carga inicial: lê todas as comandas no ritmo máximo permitido
@@ -296,7 +296,7 @@ async function main() {
     // Sem valor provisório: atendimento com comanda aberta ou ainda não lida entra quando a comanda for finalizada e lida.
     const acc = new Map();
     const agNome = new Map(lista.map((a) => [String(a.appointment_code || a.scheduling_code), nomeDeServico(a)]));
-    const add = (nome, d) => { const k = nome + "|" + d; if (!acc.has(k)) acc.set(k, { nome, d, fat: 0, serv: 0, prod: 0, sv: 0, pv: 0, svc: {}, cli: new Set(), com: new Map(), int: [], cm: 0, cmSem: 0, n: 0, cons: 0, plv: 0, gor: 0 }); return acc.get(k); };
+    const add = (nome, d) => { const k = nome + "|" + d; if (!acc.has(k)) acc.set(k, { nome, d, fat: 0, serv: 0, prod: 0, sv: 0, pv: 0, svc: {}, cli: new Set(), com: new Map(), int: [], cm: 0, cmSem: 0, n: 0, cons: 0, plv: 0, gor: 0, pag: {} }); return acc.get(k); };
     const usadas = new Set();
     // A AppBarber pode escrever o nome do profissional diferente na agenda e na comanda
     // (ex.: "Izaque Macedo" x "Izaquias Macedo"). Liga os dois pelo agendamento da comanda e usa o nome da agenda.
@@ -318,6 +318,13 @@ async function main() {
       const d = inv.d || dia((lista.find((a) => String(a.invoice_code) === c) || {}).scheduling_start);
       if (!d || d < iso(ini)) continue;
       for (const g of inv.gj || []) if (g.p) add(nomeDe(g.p), d).gor += g.v;
+      // Formas de pagamento: divididas entre os profissionais da comanda, na proporção do valor de cada um (com a gorjeta).
+      if (inv.pg && inv.pg.length) {
+        const pesos = new Map(), soma = (p, v) => { if (p && v > 0) pesos.set(nomeDe(p), (pesos.get(nomeDe(p)) || 0) + v); };
+        for (const it of inv.itens) soma(it.p, it.v); for (const g of inv.gj || []) soma(g.p, g.v);
+        const tot = [...pesos.values()].reduce((t, v) => t + v, 0);
+        if (tot > 0) for (const [p, w] of pesos) { const x = add(p, d); for (const [n, v] of inv.pg) x.pag[n] = (x.pag[n] || 0) + v * w / tot; }
+      }
       for (const it of inv.itens) {
         if (!it.p) continue;
         if (it.prod && consumo(it)) { add(nomeDe(it.p), d).cons += it.v; continue; } // geladeira/bar: não é faturamento do profissional (guardado para conferência)
@@ -338,6 +345,7 @@ async function main() {
       data: x.d, barbeiro: NOMES[x.nome] || x.nome,
       faturamento: Math.round(x.fat * 100) / 100, servicos: x.serv, clientes: x.cli.size, venda_produtos: x.prod,
       valor_servicos: Math.round(x.sv * 100) / 100, valor_produtos: Math.round(x.pv * 100) / 100,
+      ...(Object.keys(x.pag).length ? { pagamentos_detalhe: Object.fromEntries(Object.entries(x.pag).map(([n, v]) => [n, Math.round(v * 100) / 100]).filter(([, v]) => v > 0)) } : {}),
       servicos_detalhe: Object.fromEntries(Object.entries(x.svc).map(([n, a]) => [n, [a[0], Math.round(a[1] * 100) / 100]])),
       maior_comanda: Math.round(Math.max(0, ...x.com.values()) * 100) / 100,
       ...(x.int.length ? { horas_ocupadas: horasJuntas(x.int) } : {}),
@@ -387,12 +395,13 @@ async function main() {
     const m = pedido.match(/^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})/); if (!m) return;
     const [, de, ate] = m, cods = new Set(Object.keys(cache).filter((c) => cache[c].d && cache[c].d >= de && cache[c].d <= ate));
     for (const a of lista) { const d0 = dia(a.scheduling_start); if (a.invoice_code && d0 >= de && d0 <= ate) cods.add(String(a.invoice_code)); }
-    const porProf = {}, mudaram = [], chaves = {}, R = (v) => Math.round(v * 100) / 100; let lidasD = 0, semProf = 0, naoLidas = 0;
+    const porProf = {}, mudaram = [], chaves = {}, R = (v) => Math.round(v * 100) / 100; let lidasD = 0, semProf = 0, naoLidas = 0, camposPg = null;
     const P = (n) => (porProf[n] = porProf[n] || { antes: 0, depois: 0, cashback: 0, gorjeta: 0, consumo: 0, abertas: 0 });
     for (const c of [...cods].slice(0, 220)) {
       const rr = await getExato(`${BASE}/v1/invoice/${encodeURIComponent(c)}?establishment_code=${encodeURIComponent(cfg.codigo_estabelecimento)}`, HDR).catch((e) => ({ ok: false, status: 0, text: e.message }));
       if (rr.status === 429) break; if (!rr.ok) { naoLidas++; continue; }
       const inv = (JSON.parse(rr.text).data) || {}, novo = montarComanda(inv, c), velho = cache[c]; lidasD++;
+      if (!camposPg && novo.pago) camposPg = { comanda: c, campos: camposPagamento(inv), formas: novo.pg };
       for (const it of inv.items || []) {
         for (const k of Object.keys(it)) if (/disc|desc|cashback|tip|total|value|price/i.test(k) && !/descri/i.test(k)) chaves[k] = R((chaves[k] || 0) + (num(it[k]) || 0));
         const n = String(it.employee_name || "").trim();
@@ -412,7 +421,7 @@ async function main() {
     }
     salvarCache(cache);
     for (const x of Object.values(porProf)) for (const k of Object.keys(x)) x[k] = R(x[k]);
-    writeFileSync(ARQ, JSON.stringify({ pedido, de, ate, comandas: cods.size, lidas: lidasD, nao_lidas: naoLidas, sem_profissional: R(semProf), por_profissional: porProf, mudaram: mudaram.slice(0, 80), total_mudaram: mudaram.length, campos_de_valor: chaves }));
+    writeFileSync(ARQ, JSON.stringify({ pedido, de, ate, comandas: cods.size, lidas: lidasD, nao_lidas: naoLidas, sem_profissional: R(semProf), por_profissional: porProf, mudaram: mudaram.slice(0, 80), total_mudaram: mudaram.length, campos_de_valor: chaves, pagamento: camposPg }));
     log(`Diagnóstico ${de} a ${ate}: ${lidasD} comandas relidas, ${mudaram.length} diferentes da leitura guardada.`);
   }
   const itens = comRetencao(calc());
@@ -493,6 +502,9 @@ async function main() {
   const diaDe = new Map(lista.map((a) => [String(a.invoice_code), dia(a.scheduling_start) || ""]));
   const desde = iso(new Date(hoje.getFullYear(), hoje.getMonth() - (hoje.getDate() <= 3 ? 1 : 0), 1));
   for (let i = faltam.length - 1; i >= 0; i--) if ((diaDe.get(faltam[i]) || "") < desde) faltam.splice(i, 1);
+  // Comandas pagas lidas antes da versão 3.9 não têm a forma de pagamento: relê aos poucos (20 por vez) as do mês atual.
+  const mesIni = iso(new Date(hoje.getFullYear(), hoje.getMonth(), 1)), jaVai = new Set(faltam);
+  faltam.push(...codigos.filter((c) => !jaVai.has(c) && cache[c] && cache[c].final && cache[c].pago && !cache[c].pv && (cache[c].d || diaDe.get(c) || "") >= mesIni).slice(0, 20));
   // Mais novas primeiro.
   faltam.sort((a, b) => (diaDe.get(b) || "").localeCompare(diaDe.get(a) || ""));
   // Durante a carga inicial, as sincronizações agendadas não leem comandas (para não passar do limite da AppBarber).
@@ -507,6 +519,43 @@ async function main() {
   const semAcento = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
   const FORA = (Array.isArray(cfg.comanda_excluir) ? cfg.comanda_excluir : []).map(semAcento).filter((t) => t.length >= 3);
   function comandaFora(inv) { return FORA.length > 0 && (inv.itens || []).some((it) => { const n = semAcento(it.sn || it.nm); return n && FORA.some((t) => n.includes(t)); }); }
+  // Formas de pagamento da comanda (para o relatório de taxas da maquininha): [[nome da forma na AppBarber, valor]].
+  // A AppBarber pode mandar uma lista de pagamentos ou só a forma da comanda; os dois jeitos são aceitos.
+  const PAGK = /pay|pagamento|forma/i;
+  function nomeForma(o, soPagamento) {
+    for (const k of ["payment_type_description", "payment_type_name", "payment_description", "payment_name", "payment_method", "payment_type", ...(soPagamento ? [] : ["description", "name", "type"])]) { const v = o[k]; if (typeof v === "string" && v.trim() && !/^\d+$/.test(v.trim())) return v.trim().slice(0, 60); }
+    for (const [k, v] of Object.entries(o)) if (PAGK.test(k) && /(desc|name|nome)/i.test(k) && typeof v === "string" && v.trim()) return v.trim().slice(0, 60);
+    const cod = o.payment_type_code ?? o.payment_code ?? (soPagamento ? undefined : o.code);
+    return cod != null && String(cod).trim() !== "" ? "Forma " + String(cod).trim() : "";
+  }
+  function parcelasDe(o) { for (const [k, v] of Object.entries(o)) if (/install|parcel/i.test(k) && Number(v) > 1 && Number(v) <= 24) return Number(v); return 1; }
+  function valorDe(o) {
+    for (const k of ["payment_value", "paid_value", "payed_value", "value", "amount", "valor"]) if (num(o[k]) > 0) return num(o[k]);
+    for (const [k, v] of Object.entries(o)) if (/value|valor|amount/i.test(k) && typeof v !== "object" && num(v) > 0) return num(v);
+    return 0;
+  }
+  function pagamentosDe(inv) {
+    const out = new Map(), add = (n, v, p) => { if (!n || !(v > 0)) return; const k = n + (p > 1 ? ` (${p}x)` : ""); out.set(k, (out.get(k) || 0) + v); };
+    for (const [k, v] of Object.entries(inv)) {
+      if (k === "items" || !Array.isArray(v) || !PAGK.test(k)) continue;
+      for (const o of v) if (o && typeof o === "object") add(nomeForma(o, false), valorDe(o), parcelasDe(o));
+    }
+    if (!out.size) {
+      const n = nomeForma(inv, true);
+      const tot = num(inv.invoice_payed_value) || num(inv.invoice_value) || (inv.items || []).filter((it) => Number(it.product_is_cashback) !== 1).reduce((t, it) => t + num(it.item_value), 0);
+      add(n, tot, parcelasDe(Object.fromEntries(Object.entries(inv).filter(([k]) => PAGK.test(k) || /install|parcel/i.test(k)))));
+    }
+    return [...out].map(([n, v]) => [n, Math.round(v * 100) / 100]);
+  }
+  // Campos de pagamento de uma comanda (diagnóstico; sem dados de clientes).
+  function camposPagamento(inv) {
+    const SENS = /client|person|customer|phone|fone|cpf|email|mail|document|doc|birth|nasc|address|endere/i, o = {};
+    for (const [k, v] of Object.entries(inv)) {
+      if (k === "items" || SENS.test(k) || !/pay|pag|forma|install|parcel|card|cart|band|flag|brand|nsu|acquir|machine|maquin/i.test(k)) continue;
+      o[k] = Array.isArray(v) ? v.slice(0, 3).map((x) => (x && typeof x === "object" ? Object.fromEntries(Object.entries(x).filter(([kk]) => !SENS.test(kk)).map(([kk, vv]) => [kk, typeof vv === "object" ? "{…}" : String(vv).slice(0, 40)])) : String(x).slice(0, 40))) : typeof v === "object" && v ? "{…}" : String(v ?? "").slice(0, 40);
+    }
+    return o;
+  }
   function montarComanda(inv, c) {
       const d = dia(inv.invoice_date) || null;
       const pago = num(inv.invoice_payed_value) > 0 || !!inv.payment_type_code;
@@ -515,7 +564,7 @@ async function main() {
       // Gorjetas (fora do faturamento, mas a AppBarber soma no "Total realizado"): guardadas para conferência.
       const gj = (inv.items || []).filter((it) => Number(it.product_is_tip) === 1).map((it) => ({ p: String(it.employee_name || "").trim(), v: num(it.item_value) })).filter((x) => x.v);
       return {
-        ...(gj.length ? { gj } : {}), d, cli: String(inv.person_code || inv.person_name || c), final: pago || !!antiga, pago: pago || undefined, lida: Date.now(), h: 3, pl: ehPlano(inv) || undefined,
+        ...(gj.length ? { gj } : {}), ...(pago ? { pg: pagamentosDe(inv) } : {}), pv: 1, d, cli: String(inv.person_code || inv.person_name || c), final: pago || !!antiga, pago: pago || undefined, lida: Date.now(), h: 3, pl: ehPlano(inv) || undefined,
         itens: itensV.map((it) => ({ pl: itemPlano(it) || undefined,
           p: String(it.employee_name || "").trim(), ag: it.scheduling_code ? String(it.scheduling_code) : undefined, ini: minutos(it.scheduling_start) ?? undefined, fim: minutos(it.scheduling_end) ?? undefined, v: num(it.item_value), q: Number(it.item_quantity) || 1, prod: !!it.product_code && !it.service_code, pc: it.product_code,
           // Comissão do profissional nesse item, como a AppBarber calculou (sem o campo: fica de fora e o dia não manda comissão).
