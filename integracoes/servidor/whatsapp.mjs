@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.2";
+const VERSAO = "16.3";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -659,6 +659,9 @@ async function atualizar(forcar = false, empresas = []) {
     // A Sofia (sofia.mjs) atualiza junto.
     const rs = await fetch(`${SITE}/integracoes/servidor/sofia.mjs?v=${Date.now()}`, { cache: "no-store" });
     if (rs.ok) { const ns = await rs.text(), ts = join(DIR, "sofia.novo.mjs"); writeFileSync(ts, ns); if (ns.length > 1000 && spawnSync(process.execPath, ["--check", ts]).status === 0) renameSync(ts, join(DIR, "sofia.mjs")); else rmSync(ts, { force: true }); }
+    // O WhatsApp das empresas conectado pelo app (empresas-wa.mjs) também.
+    const re = await fetch(`${SITE}/integracoes/servidor/empresas-wa.mjs?v=${Date.now()}`, { cache: "no-store" }).catch(() => null);
+    if (re && re.ok) { const ne = await re.text(), te = join(DIR, "empresas-wa.novo.mjs"); writeFileSync(te, ne); if (ne.length > 1000 && spawnSync(process.execPath, ["--check", te]).status === 0) renameSync(te, join(DIR, "empresas-wa.mjs")); else rmSync(te, { force: true }); }
     // O agente de tráfego (trafego.mjs) também.
     const rt = await fetch(`${SITE}/integracoes/servidor/trafego.mjs?v=${Date.now()}`, { cache: "no-store" }).catch(() => null);
     if (rt && rt.ok) { const nt = await rt.text(), tt = join(DIR, "trafego.novo.mjs"); writeFileSync(tt, nt); if (nt.length > 1000 && spawnSync(process.execPath, ["--check", tt]).status === 0) renameSync(tt, join(DIR, "trafego.mjs")); else rmSync(tt, { force: true }); }
@@ -1000,6 +1003,14 @@ if (arg("--teste") !== null) {
   console.log("Mensagem de teste enviada."); await espera(2000); process.exit(0);
 }
 log(`Lembretes no WhatsApp ${VERSAO} iniciado (número da ${CLI ? "agenda dos clientes" : "equipe"}).`);
+// WhatsApp de cada empresa conectado pelo app (QR code na tela): roda no serviço da equipe (um só por servidor).
+if (!CLI) {
+  try {
+    if (!existsSync(join(DIR, "empresas-wa.mjs"))) { const r = await fetch(`${SITE}/integracoes/servidor/empresas-wa.mjs?v=${Date.now()}`, { cache: "no-store" }); const t = r.ok ? await r.text() : ""; if (t.length > 1000) writeFileSync(join(DIR, "empresas-wa.mjs"), t); }
+    const EW = await import("./empresas-wa.mjs");
+    EW.iniciarEmpresasWa({ dir: DIR, log, api, baileys: await import("baileys"), pino });
+  } catch (e) { log("WhatsApp das empresas indisponível: " + e.message); }
+}
 if (!CLI) {
   if (existsSync(join(AUTH, "creds.json"))) conectar().then((ok) => { if (ok) avisarConectado = true; });
   else log(`Sem número conectado: rode ${CMD} no servidor.`);

@@ -4201,3 +4201,7 @@ body:has(.cmd-foot) .fab, body:has(.ag-hor) .fab, body:has(.nb-wrap) .fab { disp
 .ag-ev[data-arrasta] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .ag-ev.ag-arrastando { z-index: 6; opacity: .92; box-shadow: 0 6px 18px rgba(0,0,0,.35); outline: 2px solid var(--accent); cursor: grabbing; }
 .ag-ev.ag-enc { border-left-style: dashed; }
+.wa-qr { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; margin: 6px 0 10px; }
+.wa-qr-img { background: #fff; padding: 6px; border-radius: 12px; width: min(260px, 100%); flex: 0 0 auto; }
+.wa-qr-img svg { display: block; width: 100%; height: auto; }
+.wa-qr-passos { margin: 0; padding-left: 20px; flex: 1 1 220px; font-size: 14px; line-height: 1.5; }

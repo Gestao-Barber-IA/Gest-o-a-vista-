@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-10-whatsapp-qr', date: '2026-12-10', title: 'Conectar o WhatsApp do salão pelo QR code', items: [
+    ['novo', 'Integração & API › WhatsApp do salão: toque em Conectar WhatsApp e leia o QR code com o celular do salão (WhatsApp › Aparelhos conectados › Conectar um aparelho), como no WhatsApp Web.'],
+    ['novo', 'Conectado, o código de confirmação do cadastro no link de agendamento e as confirmações de horário saem por esse número. Dá para desconectar pelo mesmo cartão.']] },
   { id: '2026-12-10-agenda-arrastar-encaixe', date: '2026-12-10', title: 'Agenda: arrastar horário e encaixe', items: [
     ['novo', 'Agenda: arraste um horário para cima ou para baixo para mudar a hora. No celular, segure o horário um instante e arraste.'],
     ['novo', 'Encaixe: se já tiver cliente naquele horário, o sistema pergunta se você quer deixar os dois ao mesmo tempo. Os dois aparecem lado a lado na coluna do profissional.'],

@@ -211,6 +211,13 @@ Deno.serve(async (req) => {
     }
     return json({ mensagens: [] });
   }
+  // WhatsApp do salão conectado pelo app (QR code na tela): empresas que o servidor deve manter conectadas ou conectar agora.
+  if (req.method === "GET" && url.searchParams.get("acao") === "wa_app_lista") {
+    const { data } = await db.from("integrations").select("company_id, wa_app_estado, wa_app_em").in("wa_app_estado", ["pedido", "qr", "conectado", "sair"]);
+    const { data: cos } = await db.from("companies").select("id, name").in("id", (data || []).map((x: any) => x.company_id));
+    const nome = new Map((cos || []).map((c: any) => [c.id, c.name]));
+    return json({ empresas: (data || []).map((x: any) => ({ company_id: x.company_id, estado: x.wa_app_estado, em: x.wa_app_em, nome: nome.get(x.company_id) || "" })) });
+  }
   // Web app de agendamento: mensagens para mandar pelo WhatsApp (código de verificação e confirmação do horário).
   if (req.method === "GET" && url.searchParams.get("acao") === "saida_espera") {
     const ids = String(url.searchParams.get("empresas") || "").split(",").filter((x) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, 20);
@@ -278,7 +285,7 @@ Deno.serve(async (req) => {
   if (req.method === "GET" && url.searchParams.get("acao") === "lembretes") {
     const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
     const { data: ints, error } = await db.from("integrations")
-      .select("company_id, est_code, api_key, branch_code, pl_sem, oa_on, oa_daily, oa_text, cl_lead_pm, cl_pm_from, in_on, in_daily, in_min, in_beneficio, in_premio, in_text, ig_on, ig_token, rm_pedido, rv_pedido, fc_agenda, srv_update_req, srv_update_done, bo_on, bo_hour, bo_phone, bo_sent_on, bo_force, ia_report_phone, ac_status, cf_status, ac_on, ac_limit, ac_daily, ac_days, ac_text, pl_on, pl_chat, pl_daily, pl_days, pl_plans, pl_text, cf_on, cf_hour, cf_second, cf_before, cf_text, cf_text2, fv_on, fv_per, fv_daily, fv_lead, fv_days, fv_text, wa_on, wa_hour, wa_min, wa_text, cl_on, cl_lead, cl_text, cl_reply, cl_numero, fb_on, fb_text, fb_reply, fb_pro_text, wb_on, wb_daily, wb_min_days, wb_max_days, wb_text, wb_gift, wb_gift_done, cl_status, cl_status_at, rt_on, rt_daily, rt_lead, rt_text, tt_on, tt_notify, tt_days, upsell, bd_on, bd_text, ia_on, ia_name, ia_model, ia_hours, ia_pause, ia_notes, ia_report_phone, ia_alert_phone, fb_dono, ia_arts, names, rs_on, rs_dia, rs_hora, rs_sem, rs_teste_req, rs_teste_done, ga_on, ga_customer, ga_teto, ga_auto, ga_pedido").or("wa_on.eq.true,cl_on.eq.true,fb_on.eq.true,wb_on.eq.true,rt_on.eq.true,tt_on.eq.true,bd_on.eq.true,ia_on.eq.true,ga_on.eq.true");
+      .select("company_id, wa_app_estado, est_code, api_key, branch_code, pl_sem, oa_on, oa_daily, oa_text, cl_lead_pm, cl_pm_from, in_on, in_daily, in_min, in_beneficio, in_premio, in_text, ig_on, ig_token, rm_pedido, rv_pedido, fc_agenda, srv_update_req, srv_update_done, bo_on, bo_hour, bo_phone, bo_sent_on, bo_force, ia_report_phone, ac_status, cf_status, ac_on, ac_limit, ac_daily, ac_days, ac_text, pl_on, pl_chat, pl_daily, pl_days, pl_plans, pl_text, cf_on, cf_hour, cf_second, cf_before, cf_text, cf_text2, fv_on, fv_per, fv_daily, fv_lead, fv_days, fv_text, wa_on, wa_hour, wa_min, wa_text, cl_on, cl_lead, cl_text, cl_reply, cl_numero, fb_on, fb_text, fb_reply, fb_pro_text, wb_on, wb_daily, wb_min_days, wb_max_days, wb_text, wb_gift, wb_gift_done, cl_status, cl_status_at, rt_on, rt_daily, rt_lead, rt_text, tt_on, tt_notify, tt_days, upsell, bd_on, bd_text, ia_on, ia_name, ia_model, ia_hours, ia_pause, ia_notes, ia_report_phone, ia_alert_phone, fb_dono, ia_arts, names, rs_on, rs_dia, rs_hora, rs_sem, rs_teste_req, rs_teste_done, ga_on, ga_customer, ga_teto, ga_auto, ga_pedido").or("wa_on.eq.true,cl_on.eq.true,fb_on.eq.true,wb_on.eq.true,rt_on.eq.true,tt_on.eq.true,bd_on.eq.true,ia_on.eq.true,ga_on.eq.true");
     if (error) return json({ erro: error.message }, 500);
     const { data: agc } = await db.from("ag_config").select("company_id, ativo");
     const agOn = new Set((agc || []).filter((x: any) => x.ativo).map((x: any) => x.company_id)), agUsa = new Set((agc || []).map((x: any) => x.company_id));
@@ -383,7 +390,8 @@ Deno.serve(async (req) => {
         trafego: i.ga_on ? { cliente: String(i.ga_customer || "").replace(/\D/g, "") || null, teto: Math.max(50, Math.min(100000, Number(i.ga_teto) || 2000)),
           auto: i.ga_auto && typeof i.ga_auto === "object" ? i.ga_auto : {}, pedido: i.ga_pedido || null,
           desfazer: ((await db.from("ads_acoes").select("id, desfazer").eq("company_id", i.company_id).eq("status", "desfazer").limit(20)).data || []) } : null,
-        agendaApp: agOn.has(i.company_id), // web app de agendamento: o servidor manda os códigos e confirmações pelo WhatsApp
+        agendaApp: agOn.has(i.company_id) && !["pedido", "qr", "conectado"].includes(String(i.wa_app_estado || "")), // (empresa com o WhatsApp conectado pelo app usa a sessão própria)
+        // web app de agendamento: o servidor manda os códigos e confirmações pelo WhatsApp
         instagram: i.ig_on && i.ig_token && i.ia_on ? { ligado: true } : null, // a atendente IA responde o Direct
         // "Gerar a análise agora" pelo app: rm_pedido = "AAAA-MM@quando" (o "quando" separa um pedido do outro).
         // Revisão das conversas de um dia (pedido do gestor): rv_pedido = "AAAA-MM-DD@quando".
@@ -601,6 +609,20 @@ Deno.serve(async (req) => {
         if (!x || !x.ref) continue;
         await db.from("ia_eventos").update({ compareceu: !!x.ok }).eq("company_id", b.company_id).eq("ref", String(x.ref).slice(0, 80));
       }
+      return json({ ok: true });
+    }
+    if (b.acao === "wa_app_evento") {
+      const agora = new Date().toISOString(), t = String(b.tipo || "");
+      const { data: it } = await db.from("integrations").select("wa_app_estado").eq("company_id", b.company_id).maybeSingle();
+      const est = String(it?.wa_app_estado || "desligado");
+      let up: Record<string, unknown> | null = null;
+      if (t === "qr" && ["pedido", "qr"].includes(est)) up = { wa_app_estado: "qr", wa_app_qr: String(b.qr || "").slice(0, 1000), wa_app_qr_em: agora, wa_app_msg: null };
+      else if (t === "conectado" && est !== "sair" && est !== "desligado") up = { wa_app_estado: "conectado", wa_app_qr: null, wa_app_numero: String(b.numero || "").replace(/\D/g, "").slice(0, 15) || null, wa_app_msg: null, ws_seen_at: agora };
+      else if (t === "expirou" && ["pedido", "qr"].includes(est)) up = { wa_app_estado: "desligado", wa_app_qr: null, wa_app_msg: "O QR code venceu sem ser lido. Toque em Conectar WhatsApp de novo." };
+      else if (t === "desconectado" && est === "conectado") up = { wa_app_estado: "desconectado", wa_app_qr: null, wa_app_msg: String(b.msg || "O WhatsApp foi desconectado no celular.").slice(0, 200) };
+      else if (t === "saiu") up = { wa_app_estado: "desligado", wa_app_qr: null, wa_app_numero: null, wa_app_msg: null };
+      else if (t === "erro") up = { wa_app_msg: String(b.msg || "").slice(0, 200) };
+      if (up) await db.from("integrations").update({ ...up, wa_app_em: agora }).eq("company_id", b.company_id);
       return json({ ok: true });
     }
     if (b.acao === "saida_ok") {

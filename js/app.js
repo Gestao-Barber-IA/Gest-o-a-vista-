@@ -4589,6 +4589,7 @@ ${rows.length ? '' : emptyBarbers()}
     ['passo', 'Passo a passo da integração', 'book', 'Como ligar a AppBarber ou outro sistema', () => apiTutorial(), 'agenda'],
     ['sync', it => it.est_code ? 'Sincronização AppBarber' : it.gendo_sub ? 'Sincronização Gendo' : 'Sincronização com o sistema', 'plug', it => it.est_code ? 'Atendimentos e comandas da AppBarber entram sozinhos, e os créditos da API' : it.gendo_sub ? 'Conexão com o Gendo, o sistema de agenda da empresa' : 'Atendimentos e comandas entram sozinhos do sistema de agenda que você usa', () => autoSyncCard() + abCard(), 'agenda',
       it => !it.est_code && it.gendo_sub ? (/^ok/.test(it.gendo_status || '') ? ['Conectado', 'chip-ok'] : /^erro/.test(it.gendo_status || '') ? ['Com erro', 'chip-bad'] : ['Falta testar', '']) : !it.est_code ? ['Desligada', ''] : it.active === false ? ['Pausada', ''] : /^erro/.test(String(it.last_status || '')) ? ['Com erro', 'chip-bad'] : (abCred(it) || {}).nivel === 'zero' ? ['Sem créditos', 'chip-bad'] : (abCred(it) || {}).nivel === 'baixo' ? ['Créditos acabando', 'chip-bad'] : ['Funcionando', 'chip-ok']],
+    ['whatsapp', 'WhatsApp do salão', 'phone', 'Conecte o número lendo o QR code', () => waAppCard(), 'whats', it => it.wa_app_estado === 'conectado' ? ['Conectado', 'chip-ok'] : it.wa_app_estado === 'desconectado' ? ['Desconectado', 'chip-bad'] : ['pedido', 'qr'].includes(it.wa_app_estado) ? ['Conectando…', ''] : ['Desligado', '']],
     ['ia', 'Atendente IA (Sofia)', 'chat', 'Responde e agenda pelo WhatsApp da barbearia', () => iaCard(), 'whats', it => intSt(it.ia_on, it.ia_status)],
     ['clientes', 'Lembrete de agendamento', 'bell', 'Aviso do horário para o cliente no WhatsApp', () => clRemindCard(), 'whats', it => intSt(it.cl_on, it.cl_status)],
     ['confirmacao', 'Confirmação de presença', 'checksq', 'Pedido na véspera para evitar faltas', () => cfCard(), 'whats', it => intSt(it.cf_on, it.cf_status)],
@@ -5716,6 +5717,38 @@ Content-Type: application/json</pre>
         <button type="button" class="btn btn-sm" data-action="iaArtDel" data-i="${i}" ${ui.iaBusy ? 'disabled' : ''}>${icon('trash')} Tirar esta arte</button></div></div>`).join('')}
       ${arts.length < 6 ? `<label class="btn btn-sm" style="cursor:pointer;justify-self:start">${icon('upload')} ${arts.length ? 'Adicionar outra arte' : 'Adicionar arte (ex.: planos mensais)'}<input type="file" accept="image/*" hidden data-change="iaArtAdd" ${ui.iaBusy ? 'disabled' : ''}></label>` : ''}
     </div>`;
+  }
+  // WhatsApp do salão conectado pelo app: o servidor do sistema abre uma sessão da empresa e manda o QR code para esta tela.
+  let qrLib = null;
+  const qrCarregar = () => qrLib || (qrLib = new Promise((ok, no) => { if (window.qrcode) return ok(window.qrcode); const sc = document.createElement('script'); sc.src = 'js/vendor/qrcode.js'; sc.onload = () => ok(window.qrcode); sc.onerror = () => { qrLib = null; no(new Error('qr')); }; document.head.appendChild(sc); }));
+  const foneBonito = n => { const d = String(n || '').replace(/\D/g, ''), l = d.startsWith('55') && d.length >= 12 ? d.slice(2) : d; return l.length === 11 ? `(${l.slice(0, 2)}) ${l.slice(2, 7)}-${l.slice(7)}` : l.length === 10 ? `(${l.slice(0, 2)}) ${l.slice(2, 6)}-${l.slice(6)}` : d; };
+  function waAppCard() {
+    const it = (Cloud.enabled ? ui.integ : state.integ) || {}, est = it.wa_app_estado || 'desligado', fazendo = ['pedido', 'qr'].includes(est);
+    // Enquanto conecta, confere a cada 3 segundos (o QR code muda a cada ~20 s).
+    clearTimeout(ui.waAppT);
+    if (fazendo && Cloud.enabled) ui.waAppT = setTimeout(() => { if (ui.intSec !== 'whatsapp' || location.hash !== '#configuracoes') return; Cloud.integ.get().then(r => { if (r) { ui.integ = r; render(); } }).catch(() => {}); }, 3000);
+    let qrHtml = '';
+    if (est === 'qr' && it.wa_app_qr) {
+      if (window.qrcode) { try { const q = window.qrcode(0, 'L'); q.addData(it.wa_app_qr); q.make(); qrHtml = q.createSvgTag({ cellSize: 5, margin: 4, scalable: true }); } catch (e) { qrHtml = ''; } }
+      else qrCarregar().then(() => render()).catch(() => {});
+    }
+    const espera = est === 'pedido' && it.wa_app_em && Date.now() - Date.parse(it.wa_app_em) > 45000;
+    const corpo = est === 'conectado' ? `<div class="as-status"><span class="chip chip-ok">Conectado</span><p class="as-msg">Número: <b>${esc(foneBonito(it.wa_app_numero))}</b></p></div>
+        <p class="section-note">Os códigos de confirmação do cadastro e as confirmações de horário da agenda online saem por este número. As conversas não são lidas nem guardadas pelo sistema.</p>
+        <div class="btn-row"><button class="btn btn-sm ${ui.confirm === 'waAppSair' ? 'btn-danger' : ''}" type="button" data-action="waAppSair">${ui.confirm === 'waAppSair' ? 'Confirmar: desconectar' : 'Desconectar WhatsApp'}</button></div>`
+      : est === 'qr' ? `<div class="wa-qr">${qrHtml ? `<div class="wa-qr-img" role="img" aria-label="QR code para conectar o WhatsApp">${qrHtml}</div>` : '<p class="muted">Carregando o QR code…</p>'}
+        <ol class="wa-qr-passos"><li>No celular com o WhatsApp do salão, abra o <b>WhatsApp</b>.</li><li>Toque em <b>⋮ Mais opções</b> (Android) ou <b>Configurações</b> (iPhone) › <b>Aparelhos conectados</b>.</li><li>Toque em <b>Conectar um aparelho</b> e aponte a câmera para este código.</li></ol>
+        <p class="muted as-msg">O código muda sozinho a cada 20 segundos. Depois de ler, aguarde: esta tela mostra <b>Conectado</b>.</p></div>
+        <div class="btn-row"><button class="btn btn-sm" type="button" data-action="waAppSair">Cancelar</button></div>`
+      : est === 'pedido' ? `<p class="muted">${espera ? 'O servidor ainda não respondeu. Ele confere os pedidos a cada poucos segundos; se demorar mais de 2 minutos, fale com o suporte.' : 'Gerando o QR code… (alguns segundos)'}</p><div class="btn-row"><button class="btn btn-sm" type="button" data-action="waAppSair">Cancelar</button></div>`
+      : `${it.wa_app_msg ? `<p class="form-msg">${esc(it.wa_app_msg)}</p>` : ''}<p class="section-note">Conecte o WhatsApp do salão lendo um QR code, como no WhatsApp Web. Por ele saem o código de confirmação que a cliente recebe ao se cadastrar no link de agendamento e as confirmações de horário.</p>
+        <div class="btn-row"><button class="btn btn-primary" type="button" data-action="waAppConectar">${icon('phone')} Conectar WhatsApp</button></div>${!Cloud.enabled ? '<p class="muted as-msg">Na demonstração o QR code não é gerado.</p>' : ''}`;
+    return `<section class="section card as-card"><h2 class="section-title">${icon('phone')} WhatsApp do salão</h2>${corpo}</section>`;
+  }
+  function waAppSalvar(row, msg) {
+    const cur = (Cloud.enabled ? ui.integ : state.integ) || {};
+    if (!Cloud.enabled) { state.integ = { ...cur, ...row }; save(); if (msg) toast(msg); return render(); }
+    return Cloud.integ.save(row).then(r => { ui.integ = r || { ...cur, ...row }; if (msg) toast(msg); render(); }).catch(e => toast(Cloud.message(e), 5000, 'alert'));
   }
   function iaArtsSave(arts, msg) {
     const cur = (Cloud.enabled ? ui.integ : state.integ) || {}, row = { ia_arts: arts };
@@ -12280,6 +12313,10 @@ Content-Type: application/json</pre>
       render();
     },
     syncSis(el) { ui.syncSis = el.dataset.s || ''; render(); },
+    waAppConectar() { qrCarregar().catch(() => {}); waAppSalvar({ wa_app_estado: 'pedido', wa_app_qr: null, wa_app_msg: null, wa_app_em: new Date().toISOString() }); },
+    waAppSair() { const it = (Cloud.enabled ? ui.integ : state.integ) || {};
+      if (it.wa_app_estado === 'conectado' && ui.confirm !== 'waAppSair') { ui.confirm = 'waAppSair'; return render(); }
+      ui.confirm = null; waAppSalvar(it.wa_app_estado === 'conectado' ? { wa_app_estado: 'sair', wa_app_em: new Date().toISOString() } : { wa_app_estado: 'desligado', wa_app_qr: null, wa_app_em: new Date().toISOString() }, it.wa_app_estado === 'conectado' ? 'Desconectando o WhatsApp…' : ''); },
     async gendoImportar() { const d = (document.getElementById('gendo-desde') || {}).value || iso(new Date()); ui.gendoDesde = d;
       try { await Cloud.gendo.importar(d); toast('Importação do Gendo começou.'); } catch (e) { return toast(Cloud.message ? Cloud.message(e) : String(e.message || e)); }
       const ver = async k => { ui.integ = await Cloud.integ.get().catch(() => ui.integ) || ui.integ; render(); const g = (ui.integ || {}).gendo_import || {}; if (g.estado === 'rodando' && k < 60) setTimeout(() => ver(k + 1), 5000); else if (g.estado === 'ok') toast('Importação do Gendo concluída.'); };
