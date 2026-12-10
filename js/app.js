@@ -6640,7 +6640,7 @@ Content-Type: application/json</pre>
     const cur = planById(b.plan_id);
     const statusChip = `<span class="chip ${b.access === 'blocked' ? 'chip-bad' : b.access === 'trial' || b.status === 'canceled' ? 'chip-warn' : 'chip-ok'}">${STATUS_TXT[b.status] || b.status}</span>`;
     let summary = '';
-    if (b.status === 'courtesy') summary = `Acesso cortesia${b.paid_until ? ` até ${fmtDate(b.paid_until)}` : ''}.`;
+    if (b.status === 'courtesy') summary = `${cur ? `Plano <b>${esc(cur.name)}</b> liberado como cortesia` : 'Acesso cortesia'}${b.paid_until && b.paid_until < '2099-01-01' ? ` até ${fmtDate(b.paid_until)}` : b.paid_until ? ', sem prazo' : ''}.`;
     else if (b.access === 'trial' && b.status === 'trial') summary = `Teste grátis até ${fmtDate(b.trial_ends_at)} (${daysLeft(b.trial_ends_at)} dia(s)). No teste, os resultados são lançados à mão; a integração por API faz parte dos planos pagos.`;
     else if (b.status === 'pending') summary = `Plano ${esc(cur ? cur.name : '')} escolhido. A 1ª cobrança vence em ${fmtDate(b.access === 'trial' ? b.trial_ends_at : new Date())}.`;
     else if (b.status === 'active') summary = `Plano ${esc(cur ? cur.name : '')}, pago até ${fmtDate(b.paid_until)}. A próxima cobrança chega por e-mail${state.company.phone ? ' e WhatsApp' : ''}.`;
@@ -6775,8 +6775,9 @@ Content-Type: application/json</pre>
             ${c.approved === false ? `<button class="btn btn-sm btn-primary" data-action="adminApprove" data-id="${esc(c.id)}">${icon('check')} Aprovar</button>` : ''}
             <button class="btn btn-sm" data-action="adminTrial" data-id="${esc(c.id)}">+7 dias de teste</button>
             <button class="btn btn-sm" data-action="adminCourtesy" data-id="${esc(c.id)}">Cortesia 30 dias</button>
+            <button class="btn btn-sm ${ui.admPlano === c.id ? 'btn-primary' : ''}" data-action="adminPlanoAbrir" data-id="${esc(c.id)}" aria-expanded="${ui.admPlano === c.id}">${icon('crown')} Liberar plano</button>
             ${c.access === 'blocked' ? '' : `<button class="btn btn-sm btn-danger" data-action="adminBlock" data-id="${esc(c.id)}">${ui.confirm === 'blk' + c.id ? 'Confirmar bloqueio' : 'Bloquear'}</button>`}
-          </div></li>`).join('') || '<li class="card muted">Nenhuma barbearia neste filtro.</li>'}</ul>
+          </div>${ui.admPlano === c.id ? adminPlanoForm(c, plans) : ''}</li>`).join('') || '<li class="card muted">Nenhuma barbearia neste filtro.</li>'}</ul>
       </section>
       <section class="section card">
         <h2 class="section-title">Planos e preços</h2>
@@ -12248,6 +12249,7 @@ Content-Type: application/json</pre>
       const d = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
       await adminDo(el.dataset.id, { sub_status: 'courtesy', paid_until: d }, 'Cortesia de 30 dias aplicada.');
     },
+    adminPlanoAbrir(el) { ui.admPlano = ui.admPlano === el.dataset.id ? null : el.dataset.id; render(); },
     async adminBlock(el) {
       if (ui.confirm !== 'blk' + el.dataset.id) { ui.confirm = 'blk' + el.dataset.id; render(); return; }
       ui.confirm = null;
@@ -12496,6 +12498,20 @@ Content-Type: application/json</pre>
     },
   };
 
+  // Painel SaaS: libera um plano para a empresa sem assinatura (fica como cortesia, com o limite e os recursos do plano).
+  function adminPlanoForm(c, plans) {
+    const cur = c.sub_status === 'courtesy' ? c.plan_id : '';
+    return `<form class="form adm-plano" data-form="adminPlano" data-id="${esc(c.id)}" novalidate>
+      <p class="section-note">A empresa passa a usar o plano escolhido sem pagar e sem assinar (aparece como “Cortesia”). Para cobrar depois, é só ela assinar em Assinatura quando a liberação acabar.</p>
+      <div class="grid-2">
+        <label class="field"><span>Plano</span><select class="input" name="plano">${plans.map(p => `<option value="${esc(p.id)}" ${(cur || c.plan_id || 'profissional') === p.id ? 'selected' : ''}>${esc(p.name)} (${p.max_barbers === null ? 'ilimitado' : `até ${p.max_barbers}`})</option>`).join('')}</select></label>
+        <label class="field"><span>Por quanto tempo</span><select class="input" name="prazo">
+          ${[['30', '30 dias'], ['90', '3 meses'], ['180', '6 meses'], ['365', '1 ano'], ['sem', 'Sem prazo']].map(([v, t]) => `<option value="${v}" ${v === '30' ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      </div>
+      <p class="form-msg" data-msg></p>
+      <div class="btn-row"><button class="btn btn-sm btn-primary" type="submit">${icon('check')} Liberar plano</button><button class="btn btn-sm" type="button" data-action="adminPlanoAbrir" data-id="${esc(c.id)}">Cancelar</button></div>
+    </form>`;
+  }
   async function adminDo(id, patch, msg) {
     try { await Cloud.admin.update(id, patch); toast(msg); ui.adminData = null; render(); }
     catch (e) { toast(Cloud.message(e)); }
@@ -12685,6 +12701,14 @@ Content-Type: application/json</pre>
       setMsg(f, 'Trocando…', true);
       try { await Cloud.billingAction('trocar', { plan_id: plan.value }); await loadCloud(); toast('Plano trocado.'); render(); }
       catch (e) { setMsg(f, e.message); }
+    },
+    async adminPlano(f) {
+      const c = (ui.adminData.list || []).find(x => x.id === f.dataset.id), p = (ui.adminData.plans || []).find(x => x.id === val(f, 'plano'));
+      if (!c || !p) return setMsg(f, 'Escolha o plano.');
+      const pz = val(f, 'prazo'), ate = pz === 'sem' ? '2099-12-31' : iso(new Date(Date.now() + Number(pz) * 86400000));
+      const lim = p.max_barbers !== null && c.barbers > p.max_barbers ? ` Atenção: ela tem ${c.barbers} profissionais e o ${p.name} permite ${p.max_barbers}; não vai conseguir ativar novos.` : '';
+      ui.admPlano = null;
+      await adminDo(c.id, { plan_id: p.id, sub_status: 'courtesy', paid_until: ate, ...(c.approved === false ? { approved: true } : {}) }, `Plano ${p.name} liberado para ${c.name}${pz === 'sem' ? ' sem prazo' : ` até ${fmtDate(ate)}`}.${lim}`);
     },
     async adminPlans(f) {
       try {
