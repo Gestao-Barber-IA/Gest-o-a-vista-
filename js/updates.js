@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-10-webapp-tema', date: '2026-12-10', title: 'Link de agendamento: modo dia ou noite', items: [
+    ['novo', 'Agenda › Configurar › Web app do cliente › Aparência: escolha Modo noite (fundo escuro), Modo dia (fundo claro) ou Automático (segue o celular do cliente). As cores do seu logo continuam valendo nos dois modos.'],
+    ['melhoria', 'Para salões, o link de agendamento agora fala "o salão" em vez de "a barbearia".']] },
   { id: '2026-12-10-servicos-categorias', date: '2026-12-10', title: 'Serviços por categoria no link de agendamento', items: [
     ['novo', 'No link de agendamento, os serviços aparecem separados por categoria (ex.: Depilação, Cabelo, Sobrancelha). O cliente toca na categoria para abrir; a busca procura em todas.'],
     ['novo', 'Cadastros › Serviços: novo campo Categoria em cada serviço. Na agenda, a lista de serviços também vem agrupada.'],
