@@ -4575,7 +4575,7 @@ ${rows.length ? '' : emptyBarbers()}
     const it = (Cloud.enabled ? ui.integ : state.integ) || {};
     const sec = INT_SECS.find(x => x[0] === ui.intSec);
     if (sec) return `<div class="int-back"><button type="button" class="btn btn-sm" data-action="intSec" data-s="">${icon('left')} Integrações</button></div>${sec[4](ex)}`;
-    const tiles = g => INT_SECS.filter(x => x[5] === g && (x[0] === 'api' || x[0] === 'passo' || (x[0] === 'memoria' ? isGestor(currentUser()) : x[4](ex)))).map(([k, t, ic, d, , , stf]) => { const st = stf ? stf(it) : null;
+    const tiles = g => INT_SECS.filter(x => x[5] === g && (x[0] === 'api' || x[0] === 'passo' || (x[0] === 'memoria' ? isGestor(currentUser()) : x[4](ex)))).map(([k, t0, ic, d0, , , stf]) => { const st = stf ? stf(it) : null, t = typeof t0 === 'function' ? t0(it) : t0, d = typeof d0 === 'function' ? d0(it) : d0;
       return `<button type="button" class="int-tile" data-action="intSec" data-s="${k}"><span class="int-ic">${icon(ic)}</span><span class="int-tx"><b>${t.replace('Sofia', iaNome())}</b><small>${d.replace('Sofia', iaNome())}</small>${st ? `<span class="chip ${st[1]}">${st[0]}</span>` : ''}</span>${icon('right')}</button>`; }).join('');
     return `<p class="section-note int-intro">Escolha o que você quer configurar:</p>${INT_GRUPOS.map(([g, nome]) => { const h = tiles(g); return h ? `<h3 class="int-grp">${nome}</h3><div class="int-grid">${h}</div>` : ''; }).join('')}`;
   }
@@ -4587,7 +4587,7 @@ ${rows.length ? '' : emptyBarbers()}
   const intSt = (on, st, extra) => !on ? ['Desligado', ''] : /^erro/.test(String(st || '')) ? ['Com erro', 'chip-bad'] : /^desconectado/.test(String(st || '')) ? ['Desconectado', 'chip-bad'] : extra || ['Ligado', 'chip-ok'];
   const INT_SECS = [
     ['passo', 'Passo a passo da integração', 'book', 'Como ligar a AppBarber ou outro sistema', () => apiTutorial(), 'agenda'],
-    ['sync', 'Sincronização AppBarber', 'plug', 'Atendimentos e comandas entram sozinhos, e os créditos da API', () => autoSyncCard() + abCard(), 'agenda',
+    ['sync', it => it.est_code ? 'Sincronização AppBarber' : 'Sincronização com o sistema', 'plug', it => it.est_code ? 'Atendimentos e comandas da AppBarber entram sozinhos, e os créditos da API' : 'Atendimentos e comandas entram sozinhos do sistema de agenda que você usa', () => autoSyncCard() + abCard(), 'agenda',
       it => !it.est_code ? ['Desligada', ''] : it.active === false ? ['Pausada', ''] : /^erro/.test(String(it.last_status || '')) ? ['Com erro', 'chip-bad'] : (abCred(it) || {}).nivel === 'zero' ? ['Sem créditos', 'chip-bad'] : (abCred(it) || {}).nivel === 'baixo' ? ['Créditos acabando', 'chip-bad'] : ['Funcionando', 'chip-ok']],
     ['ia', 'Atendente IA (Sofia)', 'chat', 'Responde e agenda pelo WhatsApp da barbearia', () => iaCard(), 'whats', it => intSt(it.ia_on, it.ia_status)],
     ['clientes', 'Lembrete de agendamento', 'bell', 'Aviso do horário para o cliente no WhatsApp', () => clRemindCard(), 'whats', it => intSt(it.cl_on, it.cl_status)],
@@ -5773,6 +5773,15 @@ Content-Type: application/json</pre>
     if (it.erro) return '';
     const ip = (window.GB_CONFIG || {}).syncIp || '';
     const when = d => new Date(d).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    // Sem sistema conectado: primeiro escolhe qual sistema a empresa usa; o nome dele só aparece depois.
+    if (!it.est_code && ui.syncSis !== 'appbarber') return `<section class="section card as-card">
+      <h2 class="section-title">${icon('plug')} Sincronização com o sistema</h2>
+      <p class="section-note">Os atendimentos e as comandas entram sozinhos do sistema de agenda que a empresa usa, sem lançar à mão. Qual é o seu sistema?</p>
+      <div class="btn-row"><button class="btn ${ui.syncSis === 'appbarber' ? 'btn-primary' : ''}" type="button" data-action="syncSis" data-s="appbarber">AppBarber</button>
+        <button class="btn ${ui.syncSis === 'outro' ? 'btn-primary' : ''}" type="button" data-action="syncSis" data-s="outro">Outro sistema</button></div>
+      ${ui.syncSis === 'outro' ? `<p class="section-note">Com outro sistema, o suporte dele manda os números pela API do ${esc(B().name)}. Em <b>Passo a passo da integração</b> tem um guia pronto para enviar ao suporte, e a chave fica em <b>API e importação</b>.</p>
+        <div class="btn-row"><button class="btn btn-sm" type="button" data-action="intSec" data-s="passo">${icon('book')} Passo a passo da integração</button><button class="btn btn-sm" type="button" data-action="intSec" data-s="api">${icon('file')} API e importação</button></div>` : ''}
+      <p class="section-note">Sem integração, o sistema funciona normalmente: a agenda, as comandas e os lançamentos são feitos aqui mesmo.</p></section>`;
     const st = String(it.last_status || ''), bad = /^erro/.test(st), on = !!it.est_code && it.active !== false;
     const status = !it.est_code ? '<span class="chip">Desligada</span>'
       : it.active === false ? '<span class="chip">Pausada</span>'
@@ -5787,6 +5796,7 @@ Content-Type: application/json</pre>
         <li>Preencha abaixo e salve. Em até 15 minutos os números começam a entrar.</li>
         ${on ? '<li>Se o computador da barbearia ainda roda a sincronização antiga, pode desinstalar: o servidor assume.</li>' : ''}
       </ol>
+      ${!it.est_code ? `<p class="section-note"><button class="link-btn" type="button" data-action="syncSis" data-s="">Usa outro sistema? Trocar</button></p>` : ''}
       <form class="form" data-form="autoSync" novalidate>
         <div class="grid-2">
           <label class="field"><span>Código do estabelecimento na AppBarber *</span><input class="input" name="est" inputmode="numeric" value="${esc(it.est_code || '')}" placeholder="Ex.: 17820245"></label>
@@ -12183,6 +12193,7 @@ Content-Type: application/json</pre>
       ui.iaRes = el.dataset.p === 'per' ? { p: 'per', de: ant.de || iso(new Date(h.getFullYear(), h.getMonth(), 1)), ate: ant.ate || iso(h) } : { p: el.dataset.p, de: ant.de, ate: ant.ate };
       render();
     },
+    syncSis(el) { ui.syncSis = el.dataset.s || ''; render(); },
     intSec(el) { ui.intSec = el.dataset.s || ''; ui.confirm = null; render(); window.scrollTo(0, 0); },
     pdLayout(el) { state.theme = { ...pdTheme(), layout: el.dataset.v }; save(); render(); toast('Formato do escudo: ' + (PD_LAYOUTS.find(l => l.k === el.dataset.v) || {}).n + '.'); },
     pdAutoToggle(el) {

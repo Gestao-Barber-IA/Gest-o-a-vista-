@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-10-sync-generico', date: '2026-12-10', title: 'Sincronização com o sistema', items: [
+    ['melhoria', 'Integração & API: o cartão agora se chama Sincronização com o sistema. Primeiro você escolhe o sistema que usa (AppBarber ou outro); o nome do sistema aparece no cartão depois de conectado.'],
+    ['melhoria', 'Com outro sistema, o cartão leva direto ao Passo a passo (guia para o suporte) e à chave da API.']] },
   { id: '2026-12-10-admin-liberar-plano', date: '2026-12-10', title: 'Painel do SaaS: liberar plano sem assinatura', items: [
     ['novo', 'Painel do SaaS: botão Liberar plano em cada empresa. Escolha Essencial, Profissional ou Premium e o prazo (30 dias, 3 meses, 6 meses, 1 ano ou sem prazo). A empresa usa o plano como cortesia, sem assinar.'],
     ['melhoria', 'Na tela Assinatura da empresa aparece qual plano foi liberado e até quando.']] },
