@@ -232,6 +232,9 @@
     testar: async () => { const { data, error } = await c.functions.invoke('gendo', { body: { acao: 'testar' } });
       if (error) { let msg = error.message; try { const b = await error.context.json(); if (b && b.erro) msg = b.erro; } catch (e) { /* mensagem padrão */ } throw new Error(msg); }
       if (data && data.erro) throw new Error(data.erro); return data; },
+    importar: async desde => { const { data, error } = await c.functions.invoke('gendo', { body: { acao: 'importar', desde } });
+      if (error) { let msg = error.message; try { const b = await error.context.json(); if (b && b.erro) msg = b.erro; } catch (e) { /* mensagem padrão */ } throw new Error(msg); }
+      if (data && data.erro) throw new Error(data.erro); return data; },
   };
   Cloud.integ = {
     get: async () => RES(await c.from('integrations').select('*').eq('company_id', Cloud.companyId).maybeSingle()),
@@ -293,6 +296,8 @@
     clientesBuscar: async q => (await RPC('ag_clientes_buscar', { p_q: String(q || '') })) || [],
     clienteNovo: async row => RPC('ag_cliente_novo', { p_nome: row.nome, p_sobrenome: row.sobrenome || '', p_fone: row.fone }),
     historico: async (cid, agId) => (await RPC('ag_historico', { p_cliente: cid || null, p_ag: agId || null })) || [],
+    // Resumo do cliente no sistema anterior (ex.: importado do Gendo).
+    antes: async cid => { try { return await RPC('ag_cli_antes', { p_cliente: cid }); } catch { return null; } },
     buscar: async q => (await RPC('ag_buscar', { p_q: String(q || '') })) || [],
     bloqDel: async id => RPC('ag_bloq_tirar', { p_id: id }),
     pedidos: async () => (await RPC('ag_bloq_pedidos_lista')) || [],

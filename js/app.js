@@ -5764,6 +5764,16 @@ Content-Type: application/json</pre>
       </form></section>`;
   }
   // Gendo: endereço (subdomínio) e token da API, guardados no servidor; o teste confere a conexão e o formato dos dados.
+  // Migração do Gendo: traz os clientes (com o histórico de cada um) e lança na agenda os horários já marcados.
+  function gendoImportHtml(it) {
+    const g = it.gendo_import || {}, rod = g.estado === 'rodando' && Date.now() - Date.parse(g.em || 0) < 10 * 60000, n = v => nf0.format(Number(v) || 0);
+    const res = g.estado === 'ok' && !g.seco ? `<p class="muted as-msg">Última importação em ${new Date(g.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}: ${n((g.clientes_novos || 0) + (g.clientes_atualizados || 0))} clientes e ${n(g.agenda_lancados)} horários lançados na agenda${g.agenda_ja_existiam ? ` (${n(g.agenda_ja_existiam)} já estavam)` : ''}${g.agenda_conflitos ? `. ${n(g.agenda_conflitos)} horário${g.agenda_conflitos > 1 ? 's' : ''} não ${g.agenda_conflitos > 1 ? 'entraram' : 'entrou'} porque bate com outro da mesma profissional: ${(g.agenda_conflitos_lista || []).map(x => `${dBR(x.data).slice(0, 5)} às ${x.hora}`).join(', ')}` : ''}${g.agenda_sem_profissional ? `. ${n(g.agenda_sem_profissional)} sem profissional com o mesmo nome aqui` : ''}.</p>`
+      : g.estado === 'erro' ? `<p class="form-msg">A importação parou: ${esc(g.erro || '')}</p>` : '';
+    return `<div class="gendo-imp"><h3>Trazer os dados do Gendo</h3>
+      <p class="section-note">Traz o cadastro de todos os clientes com o histórico de cada um (visitas, faltas, serviços mais feitos, dia e horário preferidos) e lança na agenda os horários já marcados a partir da data escolhida, na profissional de mesmo nome. Não traz faturamento. Pode repetir: nada é duplicado.</p>
+      <div class="btn-row"><label class="field" style="margin:0"><span>Horários a partir de</span><input class="input" type="date" id="gendo-desde" value="${esc(ui.gendoDesde || iso(new Date()))}"></label>
+        <button class="btn" type="button" data-action="gendoImportar" ${rod ? 'disabled' : ''}>${icon('download')} ${rod ? 'Importando…' : 'Importar do Gendo'}</button></div>${rod ? '<p class="muted as-msg">Importando… pode levar alguns minutos. Esta tela atualiza sozinha.</p>' : res}</div>`;
+  }
   function gendoCard(it) {
     const st = String(it.gendo_status || ''), quando = it.gendo_testado_em ? new Date(it.gendo_testado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
     const chip = !it.gendo_sub ? '<span class="chip">Não conectado</span>' : /^ok/.test(st) ? '<span class="chip chip-ok">Conexão funcionando</span>' : /^erro/.test(st) ? '<span class="chip chip-bad">Com erro</span>' : '<span class="chip">Falta testar a conexão</span>';
@@ -5778,6 +5788,7 @@ Content-Type: application/json</pre>
         <p class="form-msg" data-msg></p>
         <div class="btn-row"><button class="btn btn-primary" type="submit">${icon('check')} Salvar</button>${it.gendo_sub && it.gendo_token ? `<button class="btn" type="button" data-action="gendoTestar" ${ui.gendoTestando ? 'disabled' : ''}>${icon('signal')} ${ui.gendoTestando ? 'Testando…' : 'Testar conexão'}</button>` : ''}</div>
       </form>
+      ${/^ok/.test(st) ? gendoImportHtml(it) : ''}
       <p class="section-note">Depois do teste aprovado, a busca automática dos atendimentos e das comandas do Gendo é ligada pela equipe do ${esc(B().name)} e o cartão passa a mostrar <b>Funcionando</b>. Até lá, os números podem ser lançados à mão.</p>
       <p class="section-note"><button class="link-btn" type="button" data-action="syncSis" data-s="escolher">Usa outro sistema? Trocar</button></p></section>`;
   }
@@ -8117,6 +8128,7 @@ Content-Type: application/json</pre>
       clientesBuscar: q => { const ws = agSemAc(q).split(/\s+/).filter(Boolean), dg = agFone(q); return Promise.resolve(L().clientes.filter(c => (dg.length >= 3 && c.fone.includes(dg)) || (ws.length && ws.every(w => agSemAc(c.nome + ' ' + c.sobrenome).includes(w)))).slice(0, 8)); },
       clienteNovo: row => { const l = L().clientes, ja = l.find(c => c.fone === row.fone); if (ja) return Promise.resolve(ja); const c = { ...row, id: id(), email: '', criado_em: new Date().toISOString() }; l.push(c); return ok(c); },
       avaliacoes: () => Promise.resolve(L().avs || []), avOcultar: (id, v) => { const x = (L().avs || []).find(a => a.id === id); if (x) x.oculto = v; return ok(); },
+      antes: cid => Promise.resolve((L().clientes.find(c => c.id === cid) || {}).historico || null),
       historico: (cid, fone) => Promise.resolve(L().ags.filter(x => x.cliente_id === cid || (fone && x.cliente_fone === fone)).sort((a, b) => (a.inicio < b.inicio ? 1 : -1)).slice(0, 40)),
       buscar: q => { const ws = agSemAc(q).split(/\s+/).filter(Boolean), dg = agFone(q), desde = new Date(Date.now() - 30 * 86400000).toISOString();
         return Promise.resolve(L().ags.filter(x => x.inicio >= desde && ((dg.length >= 3 && String(x.cliente_fone).includes(dg)) || (ws.length && ws.every(w => agSemAc(x.cliente_nome).includes(w))))).sort((a, b) => (a.inicio < b.inicio ? -1 : 1)).slice(0, 20)); },
@@ -8302,6 +8314,18 @@ Content-Type: application/json</pre>
   const agPartes = (pag, valor) => { const g = pag || {}; return Array.isArray(g.partes) && g.partes.length ? g.partes : g.forma && g.forma !== 'misto' ? [{ forma: g.forma, valor: (Number(valor) || 0) + (Number(g.gorjeta) || 0) }] : []; };
   const agPagTxt = (pag, valor) => { const l = agPartes(pag, valor); if (!l.length) return ''; const g = Number((pag || {}).gorjeta) || 0;
     return (l.length === 1 ? AG_FORMAS[l[0].forma] + (l[0].parcelas > 1 ? ` em ${l[0].parcelas}x` : '') : l.map(x => `${AG_FORMAS[x.forma]} ${money2(Number(x.valor) || 0)}${x.parcelas > 1 ? ` (${x.parcelas}x)` : ''}`).join(' + ')) + (g ? ` · gorjeta ${money2(g)}` : ''); };
+  // Comportamento do cliente no sistema anterior (importado do Gendo): visitas, faltas, serviços, dia e horário preferidos.
+  function antesHtml(h) {
+    if (!h || !(Number(h.visitas) || Number(h.faltas) || Number(h.cancelamentos) || (h.servicos || []).length)) return '';
+    const n = (v, um, var_) => `${v} ${v === 1 ? um : var_}`, it = [];
+    if (Number(h.visitas)) it.push(`<b>${n(Number(h.visitas), 'visita', 'visitas')}</b>${h.primeira ? ` desde ${dBR(h.primeira)}` : ''}${h.ultima ? ` · última em ${dBR(h.ultima)}` : ''}`);
+    if (Number(h.intervalo_dias)) it.push(`Voltava a cada ~<b>${h.intervalo_dias} dias</b>`);
+    const per = { 'manhã': 'de manhã', tarde: 'à tarde', noite: 'à noite' }[h.periodo] || '', dia = { dom: 'domingo', seg: 'segunda', ter: 'terça', qua: 'quarta', qui: 'quinta', sex: 'sexta', 'sáb': 'sábado' }[h.dia_semana] || '';
+    if (dia || per) it.push(`Costuma vir ${[dia ? 'na ' + dia.replace('na sábado', 'no sábado') : '', per].filter(Boolean).join(' ').replace('na sábado', 'no sábado').replace('na domingo', 'no domingo')}${h.horario ? ` (por volta das ${h.horario})` : ''}`);
+    if ((h.servicos || []).length) it.push('Mais feitos: ' + h.servicos.slice(0, 3).map(x => `${esc(x.nome)} (${x.n})`).join(', '));
+    if (Number(h.faltas) || Number(h.cancelamentos)) it.push([Number(h.faltas) ? `<b class="ag-falta">${n(Number(h.faltas), 'falta', 'faltas')}</b>` : '', Number(h.cancelamentos) ? n(Number(h.cancelamentos), 'cancelamento', 'cancelamentos') : ''].filter(Boolean).join(' · '));
+    return `<div class="ag-ret ag-antes"><span>Histórico no ${h.origem === 'gendo' ? 'Gendo' : 'sistema anterior'}</span><ul>${it.map(x => `<li>${x}</li>`).join('')}</ul></div>`;
+  }
   // Ficha do cliente: últimos atendimentos, retorno (dias desde o último) e frequência (a partir de 3 visitas).
   function agFicha(c) {
     const h = (ui.ag.hist || {})[c.id];
@@ -8315,10 +8339,10 @@ Content-Type: application/json</pre>
     let freq = 'poucas visitas para calcular';
     if (vis.length >= 3) { const v = vis.slice(0, 10), gaps = []; for (let i = 0; i < v.length - 1; i++) gaps.push((new Date(v[i].inicio) - new Date(v[i + 1].inicio)) / 86400000); freq = `volta a cada ~${Math.max(1, Math.round(gaps.reduce((t, g) => t + g, 0) / gaps.length))} dias`; }
     const so = !agP('cl_historico');
-    return `<div class="ag-ficha"><b class="ag-ficha-t">${vis.length ? `${so ? 'Seus últimos' : 'Últimos'} ${Math.min(3, vis.length)} atendimentos${so ? ' com este cliente' : ''}` : 'Histórico'}</b>${vis.length ? `<ul>${vis.slice(0, 3).map(linha).join('')}</ul>` : `<p class="muted">${so ? 'Nenhum atendimento seu com este cliente.' : 'Primeira vez na agenda.'}</p>`}
+    return `<div class="ag-ficha"><b class="ag-ficha-t">${vis.length ? `${so ? 'Seus últimos' : 'Últimos'} ${Math.min(3, vis.length)} atendimentos${so ? ' com este cliente' : ''}` : 'Histórico'}</b>${vis.length ? `<ul>${vis.slice(0, 3).map(linha).join('')}</ul>` : `<p class="muted">${so ? 'Nenhum atendimento seu com este cliente.' : (ui.ag.antes || {})[c.id] ? 'Ainda sem atendimentos por aqui.' : 'Primeira vez na agenda.'}</p>`}
       ${prox ? `<p class="ag-prox">Próximo: <b>${new Date(prox.inicio).toLocaleDateString('pt-BR')} às ${agHm(agMinOf(prox.inicio))}</b></p>` : ''}
       ${(ui.ag.saldos || {})[c.id] ? `<p class="ag-prox">💰 Crédito de cashback: <b>${money2(ui.ag.saldos[c.id])}</b></p>` : ''}
-      <div class="ag-ret"><span>Retorno e frequência</span><p>${vis.length ? `Último atendimento há <b>${dias(vis[0].inicio)} dia${dias(vis[0].inicio) === 1 ? '' : 's'}</b> · ` : ''}${freq}${faltas ? ` · <b class="ag-falta">${faltas} falta${faltas === 1 ? '' : 's'}</b>` : ''}</p></div></div>`;
+      <div class="ag-ret"><span>Retorno e frequência</span><p>${vis.length ? `Último atendimento há <b>${dias(vis[0].inicio)} dia${dias(vis[0].inicio) === 1 ? '' : 's'}</b> · ` : ''}${freq}${faltas ? ` · <b class="ag-falta">${faltas} falta${faltas === 1 ? '' : 's'}</b>` : ''}</p></div>${antesHtml((ui.ag.antes || {})[c.id])}</div>`;
   }
   function agForm(e, profs) {
     if (ui.ag.cmd && ui.ag.cmd.id === e.id) return agComanda(e);
@@ -8971,13 +8995,14 @@ Content-Type: application/json</pre>
     const linha = x => { const ab = C.ab === x.id;
       return `<li class="cad-cli ${ab ? 'on' : ''}"><button type="button" class="cad-cli-h" data-action="cadCliAbrir" data-id="${esc(x.id)}" aria-expanded="${ab}">
         <span class="ag-cli-ini" aria-hidden="true">${esc(String(x.nome || '?')[0].toUpperCase())}</span>
-        <span class="cad-cli-t"><b>${esc(x.nome)} ${esc(x.sobrenome || '')}</b><small class="muted">final ${esc(x.final || '')} · ${x.visitas ? `${x.visitas} visita${x.visitas > 1 ? 's' : ''} · última ${dBR(x.ultima)}` : 'sem visitas finalizadas'}${x.nascimento ? ' · 🎂 ' + dBR(x.nascimento).slice(0, 5) : ''}</small></span>${icon(ab ? 'up' : 'down')}</button>
+        <span class="cad-cli-t"><b>${esc(x.nome)} ${esc(x.sobrenome || '')}</b><small class="muted">final ${esc(x.final || '')} · ${(() => { const h = x.historico || {}, nv = (Number(x.visitas) || 0) + (Number(h.visitas) || 0), ul = [x.ultima ? String(x.ultima).slice(0, 10) : '', h.ultima || ''].sort().pop(); return nv ? `${nv} visita${nv > 1 ? 's' : ''}${ul ? ' · última ' + dBR(ul) : ''}` : 'sem visitas finalizadas'; })()}${x.nascimento ? ' · 🎂 ' + dBR(x.nascimento).slice(0, 5) : ''}</small></span>${icon(ab ? 'up' : 'down')}</button>
         ${ab ? `<form class="form cad-cli-f" data-form="cadCli" data-id="${esc(x.id)}" novalidate><div class="grid-2">
           <label class="field"><span>Nome</span><input class="input" name="nome" maxlength="40" value="${esc(x.nome)}"></label>
           <label class="field"><span>Sobrenome</span><input class="input" name="sobrenome" maxlength="60" value="${esc(x.sobrenome || '')}"></label>
           <label class="field"><span>E-mail</span><input class="input" name="email" type="email" maxlength="120" value="${esc(x.email || '')}"></label>
           <label class="field"><span>Aniversário</span><input class="input" name="nascimento" type="date" value="${esc(x.nascimento || '')}"></label>
           <label class="field" style="grid-column:1/-1"><span>Observações</span><textarea class="input" name="obs" rows="2" maxlength="500">${esc(x.obs || '')}</textarea></label></div>
+          ${antesHtml(x.historico)}
           <p class="section-note">Cliente desde ${dBR(x.criado_em)}${x.verificado ? ' · WhatsApp confirmado' : ''}. O telefone não é editado aqui.</p>
           <p class="form-msg" data-msg></p><div><button class="btn btn-primary btn-sm" type="submit">${icon('check')} Salvar</button></div></form>` : ''}</li>`; };
     return cadVolta() + online + `<section class="section card"><div class="cad-cli-top"><h2 class="section-title">${icon('idcard')} Clientes ${C.ok ? `<small class="cad-n">${nf0.format(C.total)}</small>` : ''}</h2>${novo}</div>
@@ -9865,7 +9890,8 @@ Content-Type: application/json</pre>
   function agHist(c) {
     const a = ui.ag; a.hist = a.hist || {}; if (!c || !c.id || a.hist[c.id]) return;
     a.saldos = a.saldos || {};
-    Promise.all([AG().historico(c.id, Cloud.enabled ? (a.edit || {}).id : c.fone), AG().saldo(c.id).catch(() => 0)]).then(([l, sd]) => { a.saldos[c.id] = Number(sd) || 0; a.hist[c.id] = l || []; render(); }).catch(() => { a.hist[c.id] = []; render(); });
+    a.antes = a.antes || {};
+    Promise.all([AG().historico(c.id, Cloud.enabled ? (a.edit || {}).id : c.fone), AG().saldo(c.id).catch(() => 0), AG().antes ? AG().antes(c.id).catch(() => null) : null]).then(([l, sd, an]) => { a.saldos[c.id] = Number(sd) || 0; a.antes[c.id] = an || null; a.hist[c.id] = l || []; render(); }).catch(() => { a.hist[c.id] = []; render(); });
   }
   // Busca com espera curta enquanto digita: preenche só a lista (sem redesenhar a tela, para não perder o cursor).
   let agBuscaT = 0;
@@ -12214,6 +12240,10 @@ Content-Type: application/json</pre>
       render();
     },
     syncSis(el) { ui.syncSis = el.dataset.s || ''; render(); },
+    async gendoImportar() { const d = (document.getElementById('gendo-desde') || {}).value || iso(new Date()); ui.gendoDesde = d;
+      try { await Cloud.gendo.importar(d); toast('Importação do Gendo começou.'); } catch (e) { return toast(Cloud.message ? Cloud.message(e) : String(e.message || e)); }
+      const ver = async k => { ui.integ = await Cloud.integ.get().catch(() => ui.integ) || ui.integ; render(); const g = (ui.integ || {}).gendo_import || {}; if (g.estado === 'rodando' && k < 60) setTimeout(() => ver(k + 1), 5000); else if (g.estado === 'ok') toast('Importação do Gendo concluída.'); };
+      ver(0); },
     async gendoTestar() { if (ui.gendoTestando) return; ui.gendoTestando = true; render();
       try { const r = await Cloud.gendo.testar(); ui.integ = await Cloud.integ.get() || ui.integ; toast(r.ok ? 'Conexão com o Gendo funcionando.' : 'O Gendo não aceitou a conexão. Veja a mensagem no cartão.'); }
       catch (e) { toast(Cloud.message ? Cloud.message(e) : String(e.message || e)); }
