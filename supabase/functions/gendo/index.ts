@@ -161,7 +161,7 @@ async function importar(db: any, cid: string, sub: string, tok: string, desde: s
   const det = new Map((await todas("/servicos")).map((x: any) => [String(x.id), x]));
   const exped = (await get("/responsaveis-calendario-expediente"))?.data || [];
   const servG: any[] = []; let ordem = 0;
-  for (const c of cats) for (const sv of c.servicos || []) { const d: any = det.get(String(sv.id)) || {}; servG.push({ gid: String(sv.id), cat: String(c.id), nome: String(d.nome || sv.servico || "").trim().replace(/\s+/g, " ").slice(0, 80), duracao: Math.max(5, Math.min(600, Number(d.tempo) || 30)), preco: Math.round((Number(d.valor) || 0) * 100) / 100, ativo: d.published === undefined ? true : String(d.published) === "1", online: String(d.agendamento_online ?? "1") === "1", descricao: String(d.descricao || "").slice(0, 300), ordem: ordem++ }); }
+  for (const c of cats) for (const sv of c.servicos || []) { const d: any = det.get(String(sv.id)) || {}; servG.push({ gid: String(sv.id), cat: String(c.id), catNome: String(c.categoria || "").trim().slice(0, 40), nome: String(d.nome || sv.servico || "").trim().replace(/\s+/g, " ").slice(0, 80), duracao: Math.max(5, Math.min(600, Number(d.tempo) || 30)), preco: Math.round((Number(d.valor) || 0) * 100) / 100, ativo: d.published === undefined ? true : String(d.published) === "1", online: String(d.agendamento_online ?? "1") === "1", descricao: String(d.descricao || "").slice(0, 300), ordem: ordem++ }); }
   R.servicos_gendo = servG.length;
   if (seco) return R;
   const { data: svEx } = await db.from("ag_servicos").select("id, nome, gendo_id").eq("company_id", cid);
@@ -172,7 +172,7 @@ async function importar(db: any, cid: string, sub: string, tok: string, desde: s
     if (!sv.nome || svPorG[sv.gid]) continue;
     const ig: any = svPorNome.get(semAcento(sv.nome));
     if (ig && !ig.gendo_id) { await db.from("ag_servicos").update({ gendo_id: sv.gid }).eq("id", ig.id).eq("company_id", cid); svPorG[sv.gid] = ig.id; ig.gendo_id = sv.gid; svLig++; continue; }
-    const { data, error } = await db.from("ag_servicos").insert({ company_id: cid, nome: sv.nome, duracao: sv.duracao, preco: sv.preco, ativo: sv.ativo, online: sv.online, descricao: sv.descricao, ordem: sv.ordem, gendo_id: sv.gid }).select("id").maybeSingle();
+    const { data, error } = await db.from("ag_servicos").insert({ company_id: cid, nome: sv.nome, categoria: sv.catNome, duracao: sv.duracao, preco: sv.preco, ativo: sv.ativo, online: sv.online, descricao: sv.descricao, ordem: sv.ordem, gendo_id: sv.gid }).select("id").maybeSingle();
     if (data) { svPorG[sv.gid] = data.id; svNovos++; } else if (error) R.erro_servico = error.message.slice(0, 100);
   }
   R.servicos_novos = svNovos; R.servicos_ligados = svLig;

@@ -99,6 +99,14 @@ input.cod { text-align:center; letter-spacing:.5em; font-family:"Archivo",sans-s
 .sv .tx { flex:1; min-width:0; } .sv b { display:block; font-size:18px; } .sv .ds { display:block; color:var(--muted); font-size:13px; text-transform:uppercase; letter-spacing:.04em; }
 .sv .pr { display:flex; gap:14px; margin-top:4px; font-size:15px; } .sv .pr .v { color:var(--ok); font-weight:700; } .sv .pr .d { color:var(--muted); }
 .sv .btn { flex:0 0 auto; }
+.cat { border:1px solid var(--line); border-radius:16px; margin:10px 0; background:var(--s1); overflow:hidden; }
+.cath { display:flex; align-items:center; gap:10px; width:100%; padding:15px 16px; background:none; border:0; color:var(--fg); font:inherit; text-align:left; cursor:pointer; }
+.cath .tx { flex:1; min-width:0; } .cath b { display:block; font-size:18px; } .cath small { color:var(--muted); font-size:14px; } .cath .ok { color:var(--ok); font-weight:700; }
+.cath .seta { font-size:18px; color:var(--muted); transition:transform .2s; } .cat.ab .cath .seta { transform:rotate(180deg); }
+.catb { display:none; padding:0 12px 8px; } .cat.ab .catb, .buscando .catb { display:block; }
+.catb .op { margin-left:0; margin-right:0; background:var(--s2); }
+.fixo { position:sticky; bottom:0; padding:10px 0 calc(10px + env(safe-area-inset-bottom)); background:linear-gradient(transparent, var(--bg) 30%); margin-top:8px; z-index:3; }
+.fixo .btn { width:100%; margin:0; }
 .coracao { background:none; border:0; color:var(--muted); cursor:pointer; padding:6px; } .coracao.on { color:var(--bad); }
 .coracao svg { width:26px; height:26px; fill:none; stroke:currentColor; stroke-width:2; } .coracao.on svg { fill:currentColor; }
 .det div { display:flex; gap:12px; padding:12px 0; border-bottom:1px solid var(--line); } .det div:last-child { border:0; }
@@ -315,7 +323,8 @@ body.sem-nav nav.bn { display:none; }
       pinta('<div class="hero" style="' + (capa ? 'background-image:url(\'' + esc(capa).replace(/'/g, '%27') + '\')' : '') + '"><div class="topo"><button class="circ" data-a="tab" data-t="inicio" aria-label="Voltar">' + I.voltar + '</button>' + (mp ? '<a class="circ" href="' + esc(mp) + '" target="_blank" rel="noopener" aria-label="Abrir no mapa">' + I.mapa + '</a>' : '') + '</div>' +
         '<h1>' + esc(info.nome) + (u ? ' · ' + esc(u.nome) : '') + '</h1>' + (end ? '<p>' + esc(end) + '</p>' : '') + '</div>' +
         '<div class="abas" role="tablist">' + abas.map(function (x) { return '<button class="aba' + (x[0] === aba ? ' on' : '') + '" role="tab" aria-selected="' + (x[0] === aba) + '" data-a="lojaAba" data-t="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' + corpo + rodape(), true);
-      var b = $('bsv'); if (b) { b.value = st.busca || ''; b.addEventListener('input', function () { st.busca = b.value; var q = b.value.toLowerCase(); [].forEach.call(m.querySelectorAll('.sv'), function (x) { x.hidden = q && x.dataset.n.indexOf(q) < 0; }); }); }
+      var b = $('bsv'); if (b) { b.value = st.busca || ''; b.addEventListener('input', function () { st.busca = b.value; var q = b.value.toLowerCase(); [].forEach.call(m.querySelectorAll('.sv'), function (x) { x.hidden = q && x.dataset.n.indexOf(q) < 0; });
+        var l = $('svl'); if (l) { l.classList.toggle('buscando', !!q); [].forEach.call(l.querySelectorAll('.cat'), function (c) { c.hidden = !!q && !c.querySelector('.sv:not([hidden])'); }); } }); if (b.value) b.dispatchEvent(new Event('input')); }
     },
     favoritos: function () {
       var c = eu.cliente;
@@ -353,11 +362,14 @@ body.sem-nav nav.bn { display:none; }
           .catch(function (er) { f.querySelector('button').disabled = false; f.cod.value = ''; msg(er.message); }); });
     },
     // ---------- Agendar ----------
-    servicos: function () {
-      var dur = duracao(), val = valor();
-      pinta(passos(1) + voltarBtn('sair_fluxo', 'Cancelar') + '<h1>Qual serviço?</h1><p class="sub">Pode escolher mais de um.</p>' + (info.servicos.length ? info.servicos.map(function (s) { var on = st.sel.indexOf(s.id) >= 0;
-        return '<button class="op' + (on ? ' on' : '') + '" data-a="serv" data-id="' + esc(s.id) + '" aria-pressed="' + on + '">' + iconeDe(s) + '<span class="tx"><b>' + esc(s.nome) + '</b><small>' + (s.descricao ? esc(s.descricao) + ' · ' : '') + s.duracao + ' min' + (s.preco ? ' · ' + reais(s.preco) : '') + '</small></span><span class="ck">' + (on ? '✓' : '') + '</span></button>'; }).join('') : '<p class="vazio">Nenhum serviço disponível online.</p>') +
-        '<button class="btn pri" data-a="aProf"' + (st.sel.length ? '' : ' disabled') + '>Continuar' + (st.sel.length ? ' · ' + dur + ' min' + (val ? ' · ' + reais(val) : '') : '') + '</button>');
+    servicos: function (manter) {
+      var dur = duracao(), val = valor(), y = window.scrollY;
+      // Com a profissional já escolhida, só os serviços que ela faz.
+      var pf = st.prof && info.profissionais.filter(function (p) { return p.id === st.prof; })[0], lista = pf && pf.servicos.length ? info.servicos.filter(function (s) { return pf.servicos.indexOf(s.id) >= 0 || st.sel.indexOf(s.id) >= 0; }) : info.servicos;
+      pinta(passos(1) + voltarBtn('sair_fluxo', 'Cancelar') + '<h1>Qual serviço?</h1><p class="sub">Pode escolher mais de um.' + (grupos(lista).length > 1 ? ' Toque na categoria para ver os serviços.' : '') + '</p>' + (lista.length ? porCategoria(lista, function (s) { var on = st.sel.indexOf(s.id) >= 0;
+        return '<button class="op' + (on ? ' on' : '') + '" data-a="serv" data-id="' + esc(s.id) + '" aria-pressed="' + on + '">' + iconeDe(s) + '<span class="tx"><b>' + esc(s.nome) + '</b><small>' + (s.descricao ? esc(s.descricao) + ' · ' : '') + s.duracao + ' min' + (s.preco ? ' · ' + reais(s.preco) : '') + '</small></span><span class="ck">' + (on ? '✓' : '') + '</span></button>'; }, true) : '<p class="vazio">Nenhum serviço disponível online.</p>') +
+        '<div class="fixo"><button class="btn pri" data-a="aProf"' + (st.sel.length ? '' : ' disabled') + '>Continuar' + (st.sel.length ? ' · ' + st.sel.length + ' serviço' + (st.sel.length > 1 ? 's' : '') + ' · ' + dur + ' min' + (val ? ' · ' + reais(val) : '') : '') + '</button></div>', false, manter);
+      if (manter) window.scrollTo(0, y);
     },
     prof: function () {
       var fav = eu && eu.cliente.favorito, ps = profsDaUnidade().filter(function (p) { return !p.servicos.length || st.sel.every(function (id) { return p.servicos.indexOf(id) >= 0; }); })
@@ -469,8 +481,8 @@ body.sem-nav nav.bn { display:none; }
   // Abas da página da barbearia.
   var ABAS = {
     servicos: function () {
-      return '<input class="busca" id="bsv" type="search" placeholder="Pesquisar serviço…" aria-label="Pesquisar serviço">' + (info.servicos.length ? info.servicos.map(function (s) {
-        return '<div class="sv" data-n="' + esc(s.nome.toLowerCase()) + '">' + iconeDe(s) + '<div class="tx"><b>' + esc(s.nome) + '</b>' + (s.descricao ? '<span class="ds">' + esc(s.descricao) + '</span>' : '') + '<div class="pr">' + (s.preco ? '<span class="v">' + reais(s.preco) + '</span>' : '') + '<span class="d">◷ ' + s.duracao + ' min</span></div></div><button class="btn pri sm" data-a="agServ" data-id="' + esc(s.id) + '">Agendar</button></div>'; }).join('') : '<p class="vazio">Nenhum serviço disponível online.</p>');
+      return '<input class="busca" id="bsv" type="search" placeholder="Pesquisar serviço…" aria-label="Pesquisar serviço">' + (info.servicos.length ? '<div id="svl">' + porCategoria(info.servicos, function (s) {
+        return '<div class="sv" data-n="' + esc(s.nome.toLowerCase()) + '">' + iconeDe(s) + '<div class="tx"><b>' + esc(s.nome) + '</b>' + (s.descricao ? '<span class="ds">' + esc(s.descricao) + '</span>' : '') + '<div class="pr">' + (s.preco ? '<span class="v">' + reais(s.preco) + '</span>' : '') + '<span class="d">◷ ' + s.duracao + ' min</span></div></div><button class="btn pri sm" data-a="agServ" data-id="' + esc(s.id) + '">Agendar</button></div>'; }) + '</div>' : '<p class="vazio">Nenhum serviço disponível online.</p>');
     },
     profissionais: function () {
       var fav = eu && eu.cliente.favorito, ps = profsDaUnidade();
@@ -515,6 +527,15 @@ body.sem-nav nav.bn { display:none; }
       (r.produtos && r.produtos.length ? '<div><span>Reservado</span><b>' + esc(r.produtos.join(', ')) + '</b></div>' : '') +
       '<div class="tot"><span>Investimento</span><b>' + reais(r.total) + '</b></div></div>';
   }
+  // Serviços agrupados por categoria (na ordem do cadastro). Sem categorias: uma lista só.
+  function grupos(l) { var g = [], ix = {}; l.forEach(function (x) { var c = x.categoria || ''; if (!(c in ix)) { ix[c] = g.length; g.push([c, []]); } g[ix[c]][1].push(x); });
+    var semCat = g.filter(function (x) { return !x[0]; })[0]; g = g.filter(function (x) { return x[0]; }); if (semCat) g.push(['Outros', semCat[1]]); return g; }
+  function porCategoria(l, item, escolhidos) {
+    var g = grupos(l); if (g.length <= 1) return l.map(item).join('');
+    st.catAb = st.catAb || {};
+    return g.map(function (x) { var c = x[0], it = x[1], n = escolhidos ? it.filter(function (s) { return st.sel.indexOf(s.id) >= 0; }).length : 0, ab = c in st.catAb ? st.catAb[c] : n > 0;
+      return '<section class="cat' + (ab ? ' ab' : '') + '"><button class="cath" type="button" data-a="cat" data-c="' + esc(c) + '" aria-expanded="' + ab + '"><span class="tx"><b>' + esc(c) + '</b><small>' + it.length + ' serviço' + (it.length > 1 ? 's' : '') + (n ? ' · <span class="ok">' + n + ' escolhido' + (n > 1 ? 's' : '') + '</span>' : '') + '</small></span><span class="seta" aria-hidden="true">▾</span></button><div class="catb">' + it.map(item).join('') + '</div></section>'; }).join('');
+  }
   function servPor(id) { return info.servicos.filter(function (s) { return s.id === id; })[0]; }
   function duracao() { return st.sel.reduce(function (t, id) { var s = servPor(id); return t + (s ? s.duracao : 0); }, 0); }
   function valor() { return st.sel.reduce(function (t, id) { var s = servPor(id); return t + (s ? s.preco : 0); }, 0); }
@@ -548,7 +569,8 @@ body.sem-nav nav.bn { display:none; }
     if (a === 'agServ') return comecar({ sel: [b.dataset.id] });
     if (a === 'agProf') return comecar({ prof: b.dataset.id });
     if (a === 'repetir') { var r = eu && eu.agendamentos.filter(function (x) { return x.id === b.dataset.id; })[0]; if (!r) return; return comecar({ sel: r.servico_ids, prof: r.profissional_id }); }
-    if (a === 'serv') { var i = st.sel.indexOf(b.dataset.id); if (i >= 0) st.sel.splice(i, 1); else st.sel.push(b.dataset.id); return TELAS.servicos(); }
+    if (a === 'serv') { var i = st.sel.indexOf(b.dataset.id); if (i >= 0) st.sel.splice(i, 1); else st.sel.push(b.dataset.id); return TELAS.servicos(true); }
+    if (a === 'cat') { var sc = b.closest('.cat'), ab = !sc.classList.contains('ab'); st.catAb = st.catAb || {}; st.catAb[b.dataset.c] = ab; sc.classList.toggle('ab', ab); b.setAttribute('aria-expanded', ab); return; }
     if (a === 'aServ') return ir('servicos');
     if (a === 'aProf') { if (st.profFixo) { st.porDia = {}; st.data = null; st.mes = null; return ir('dia'); } return ir('prof'); }
     if (a === 'prof') { st.prof = b.dataset.id || null; st.porDia = {}; st.data = null; st.mes = null; return ir('dia'); }
