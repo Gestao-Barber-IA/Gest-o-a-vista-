@@ -4198,3 +4198,6 @@ body:has(.cmd-foot) .fab, body:has(.ag-hor) .fab, body:has(.nb-wrap) .fab { disp
 .gendo-imp { margin: 14px 0 6px; padding: 12px; border: 1px solid var(--line, rgba(127,127,127,.25)); border-radius: 12px; }
 .gendo-imp h3 { margin: 0 0 4px; font-size: 15px; }
 .gendo-imp .btn-row { align-items: flex-end; flex-wrap: wrap; }
+.ag-ev[data-arrasta] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.ag-ev.ag-arrastando { z-index: 6; opacity: .92; box-shadow: 0 6px 18px rgba(0,0,0,.35); outline: 2px solid var(--accent); cursor: grabbing; }
+.ag-ev.ag-enc { border-left-style: dashed; }
