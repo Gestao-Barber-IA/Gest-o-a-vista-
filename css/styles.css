@@ -4172,3 +4172,21 @@ body:has(.cmd-foot) .fab, body:has(.ag-hor) .fab, body:has(.nb-wrap) .fab { disp
 @media (min-width: 760px) { .fin-mapa .ag-mini, .fin-txf .ag-mini { flex: 1 1 140px; } }
 .fin-dre.fin-prec th { letter-spacing: 0; padding: 4px 3px; font-size: .72rem; }
 @media (max-width: 420px) { .fin-dre.fin-prec { font-size: .8rem; } .fin-in { width: 60px; } }
+
+/* Configurações › Horário de funcionamento por dia da semana */
+.oc-semana { border: 0; padding: 0; margin: 6px 0 0; display: grid; gap: 8px; }
+.oc-semana legend { font-weight: 700; margin-bottom: 4px; padding: 0; }
+.oc-semana > small { display: block; margin-bottom: 4px; }
+.oc-dia { display: grid; grid-template-columns: minmax(100px, 1.1fr) 1fr 1fr; gap: 10px; align-items: end; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; }
+.oc-dia .check { align-self: center; margin: 0; }
+.oc-dia .field { margin: 0; }
+.oc-dia .field > span { font-size: .75rem; }
+.oc-dia .input { min-width: 0; }
+.oc-dia .oc-fech { display: none; font-style: normal; color: var(--muted); align-self: center; grid-column: 2 / 4; }
+.oc-dia.off { opacity: .75; }
+.oc-dia.off .field { display: none; }
+.oc-dia.off .oc-fech { display: block; }
+.oc-semana > .btn { justify-self: start; }
+@media (max-width: 420px) { .oc-dia { grid-template-columns: 1fr 1fr; } .oc-dia .check { grid-column: 1 / -1; } .oc-dia .oc-fech { grid-column: 1 / -1; } }
+.oc-dia .check { border: 0; padding: 0; }
+.oc-semana { max-width: 680px; }

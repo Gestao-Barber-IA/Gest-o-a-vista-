@@ -42,7 +42,8 @@
   function mins(h) { var a = String(h).split(':'); return Number(a[0]) * 60 + Number(a[1]); }
   function hhmm(m) { return pad(Math.floor(m / 60)) + ':' + pad(m % 60); }
   function quando(dia, m) { var a = dia.split('-'); return new Date(Number(a[0]), Number(a[1]) - 1, Number(a[2]), Math.floor(m / 60), m % 60).toISOString(); }
-  function ocup(x) { var o = x.s.ocupCfg || {}; return { abre: /^\d\d:\d\d$/.test(o.open || '') ? o.open : '09:00', fecha: /^\d\d:\d\d$/.test(o.close || '') ? o.close : '20:00', fech: Array.isArray(o.closed) ? o.closed.map(Number) : [0] }; }
+  function ocup(x) { var o = x.s.ocupCfg || {}; return { abre: /^\d\d:\d\d$/.test(o.open || '') ? o.open : '09:00', fecha: /^\d\d:\d\d$/.test(o.close || '') ? o.close : '20:00', fech: Array.isArray(o.closed) ? o.closed.map(Number) : [0], dias: o.dias || {} }; }
+  function hDia(O, dow) { var d = O.dias[dow]; return Array.isArray(d) && /^\d\d:\d\d$/.test(d[0] || '') && /^\d\d:\d\d$/.test(d[1] || '') ? [d[0], d[1]] : [O.abre, O.fecha]; }
   // Movimento de mentira (para a agenda não parecer vazia): blocos ocupados fixos por profissional e dia.
   function rnd(t) { var h = 2166136261; for (var i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 1000) / 1000; }
   function ocupados(x, pid, dia, ignorar) {
@@ -50,11 +51,11 @@
     v.ags.concat(v.bloqs).forEach(function (a) { if (a.id === ignorar || (a.barber_id && a.barber_id !== pid) || ['cancelado', 'faltou'].indexOf(a.status) >= 0) return;
       var i = new Date(a.inicio), f = new Date(a.fim); if (!(i < fim && f > ini)) return;
       out.push([i < ini ? 0 : i.getHours() * 60 + i.getMinutes(), f > fim ? 1440 : f.getHours() * 60 + f.getMinutes()]); });
-    for (var t = mins(O.abre); t + 40 <= mins(O.fecha); t += 40) if (rnd(pid + dia + t) < 0.33) out.push([t, t + 40]);
+    var hd = hDia(O, new Date(dia + 'T12:00:00').getDay()); for (var t = mins(hd[0]); t + 40 <= mins(hd[1]); t += 40) if (rnd(pid + dia + t) < 0.33) out.push([t, t + 40]);
     return out;
   }
   function livres(x, p, dia, dur) {
-    var O = ocup(x), cfg = L(x.s).cfg, dow = new Date(dia + 'T12:00:00').getDay(), faixas = p.horarios && Array.isArray(p.horarios[dow]) ? p.horarios[dow] : O.fech.indexOf(dow) >= 0 ? [] : [[O.abre, O.fecha]];
+    var O = ocup(x), cfg = L(x.s).cfg, dow = new Date(dia + 'T12:00:00').getDay(), faixas = p.horarios && Array.isArray(p.horarios[dow]) ? p.horarios[dow] : O.fech.indexOf(dow) >= 0 ? [] : [hDia(O, dow)];
     var passo = Math.max(5, Number(cfg.passo) || 20), agora = new Date(), desde = dia === hoje() ? agora.getHours() * 60 + agora.getMinutes() + (Number(cfg.antecedencia) || 0) : 0, oc = ocupados(x, p.id, dia), r = [];
     faixas.forEach(function (f) { for (var t = Math.ceil(mins(f[0]) / passo) * passo; t + dur <= mins(f[1]); t += passo) { if (t < desde) continue; if (oc.some(function (o) { return t < o[1] && t + dur > o[0]; })) continue; r.push(t); } });
     return r;
@@ -70,7 +71,7 @@
     var esc = (Array.isArray(d.servicos) ? d.servicos : []).map(porId).filter(Boolean), dur = esc.reduce(function (t, s) { return t + (Number(s.duracao) || 30); }, 0);
     var profsDe = function (prefer) { return ps.filter(function (p) { return (!prefer || p.id === prefer) && (!p.servicos.length || esc.every(function (s) { return p.servicos.indexOf(s.id) >= 0; })); }); };
     if (acao === 'info') return Promise.resolve({ ok: true, demo: true, empresa: 'demo', slug: '', teste: false, nome: (x.s.company || {}).name || 'Demonstração', logo: '', marca: x.s.brand || marca || 'barber',
-      aviso: cfg.aviso || '', dias_max: Number(cfg.dias_max) || 30, cancelar_horas: Number(cfg.cancelar_horas) || 0, hoje: H, fechados: O.fech, abre: O.abre, fecha: O.fecha, chegar_antes: 10, tem_cupom: false, cashback: null,
+      aviso: cfg.aviso || '', dias_max: Number(cfg.dias_max) || 30, cancelar_horas: Number(cfg.cancelar_horas) || 0, hoje: H, fechados: O.fech, abre: O.abre, fecha: O.fecha, semana: [0, 1, 2, 3, 4, 5, 6].filter(function (d) { return O.fech.indexOf(d) < 0; }).reduce(function (m, d) { m[d] = hDia(O, d); return m; }, {}), chegar_antes: 10, tem_cupom: false, cashback: null,
       capa: '', banners: [], endereco: 'Rua da Demonstração, 100 · Centro', mapa: '', whatsapp: '', instagram: '', faq: [{ p: 'Isto é uma demonstração?', r: 'Sim. Nada é enviado e o código de confirmação é sempre 1234. Os horários marcados aparecem na Agenda da demonstração do sistema, neste mesmo navegador.' }],
       termos: '', planos: (Array.isArray(x.s.planCatalog) ? x.s.planCatalog : []).filter(function (q) { return q && q.n; }).map(function (q) { return { id: q.id, nome: q.n, valor: Number(q.v) || 0, desc: '' }; }),
       unidades: [], avaliacoes: null, servicos: sv.map(function (s) { return { id: s.id, nome: s.nome, duracao: Number(s.duracao) || 30, preco: Number(s.preco) || 0, icone: s.icone || '', descricao: s.descricao || '', sem_tempo: !!s.extra_sem_tempo }; }),

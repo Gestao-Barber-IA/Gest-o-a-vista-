@@ -140,7 +140,7 @@
   const score = v => (v === null || v === undefined ? '—' : nf1.format(v));
 
   // ---------- Ajuda "?": explicação de regras e indicadores (mouse no computador, toque no celular) ----------
-  const ocupTipText = () => { const c = GB.ocupCfgOf(state), h = GB.hoursPerDay(c); return `Horas em comandas finalizadas ÷ horas da agenda no período. Hoje, 100% = ${nf1.format(h)} h por dia (${c.open} às ${c.close}, menos ${c.lunch} min de almoço) × ${c.days} dias = ${nf0.format(h * c.days)} h no mês. As ausências do barbeiro (férias, atestado) descontam da capacidade. Atendimentos antes da abertura, depois do fechamento ou no almoço compensam horários vagos; quem passa da capacidade fica acima de 100%. No mês em andamento, a capacidade cresce dia a dia.`; };
+  const ocupTipText = () => { const c = GB.ocupCfgOf(state), h = GB.hoursPerDay(c); return `Horas em comandas finalizadas ÷ horas da agenda no período. Hoje, 100% = ${nf1.format(h)} h por dia (${ocupTxt(c)}, menos ${c.lunch} min de almoço) × ${c.days} dias = ${nf0.format(h * c.days)} h no mês. As ausências do barbeiro (férias, atestado) descontam da capacidade. Atendimentos antes da abertura, depois do fechamento ou no almoço compensam horários vagos; quem passa da capacidade fica acima de 100%. No mês em andamento, a capacidade cresce dia a dia.`; };
   const TIPS = {
     fat: ['Faturamento', 'Soma do valor dos atendimentos do barbeiro no período. Quanto maior, melhor.'],
     check: ['Checklist Agenda Cheia', 'Pontos das ações do checklist (stories, posts, abordagens, convites…). Cada ação só pontua depois que a prova (foto ou print) é aprovada pela gestão. As fotos são apagadas em 7 dias; os pontos continuam.'],
@@ -1582,6 +1582,7 @@
     configuracoes: { t: 'Configurações', ic: 'gear', gestor: 1, steps: [
       'Empresa: nome, CNPJ, telefone, e-mail, logo e o tipo de negócio. Ali também fica a Cópia dos seus dados.',
       'Indicadores e metas: ligue ou desligue indicadores, mude os pesos, defina as metas mensais da equipe, a regra da taxa de ocupação e o Pódio surpresa.',
+      'Horário de funcionamento (em Indicadores e metas): marque os dias em que abre e preencha a abertura e o fechamento de cada um. Ex.: segunda a sexta das 9h às 19h (use Copiar o horário de segunda) e sábado das 9h às 18h. Salve em Salvar regra.',
       'Integração & API: a chave para o seu sistema de agenda mandar os números sozinho e o teste de importação.',
       'Dados: onde os dados ficam salvos e a situação da nuvem.',
     ], tips: ['Mudou um peso? O ranking recalcula na hora.', 'Baixe a Cópia dos seus dados uma vez por mês e guarde num lugar seguro.'] },
@@ -2509,7 +2510,7 @@
       metas: JSON.stringify(INDICATORS.map(i => [i.key, GB.goalFor(state, '', i.key)])),
       self: JSON.stringify([...selfCfg()].sort()),
       com: JSON.stringify({ ...c, pctBy: null }),
-      ocup: JSON.stringify([oc.open, oc.close, oc.lunch, oc.days]),
+      ocup: JSON.stringify([oc.open, oc.close, oc.lunch, oc.days, oc.closed || null, oc.dias || null]),
       pop: JSON.stringify((pop.items || []).map(x => [x.title, x.pts, x.target])),
       pops: JSON.stringify(popsList().map(x => x.title || x.t || x.id)),
       precos: JSON.stringify(popsList('precos').map(x => [x.id, x.name, (x.steps || []).length, x.at])),
@@ -2522,7 +2523,7 @@
     metas: () => ['Metas mensais da equipe', 'Novas metas do mês: ' + listTxt(GB.visibleInds(state).map(i => `${i.label} ${fmtGoal(i, GB.goalFor(state, '', i.key))}`)) + '.'],
     self: () => { const f = selfCfg(); return ['Lançamento dos próprios números', f.length ? 'Agora você pode lançar seus próprios números em Lançamentos: ' + f.map(lbl).join(', ') + '.' : 'O lançamento dos próprios números foi desligado. Os números passam a ser lançados pela gestão.']; },
     com: () => { const c = comCfg(); return ['Comissões e prêmios', 'Regras atuais: ' + listTxt([c.pct > 0 && `comissão de ${nf1.format(c.pct)}% do faturamento`, c.plano > 0 && `${money0(c.plano)} por plano vendido`, c.prod > 0 && `${money0(c.prod)} por produto vendido`, [1, 2, 3].some(n => c.pos[n] > 0) && `pódio: ${[1, 2, 3].map(n => `${n}º ${money0(c.pos[n])}`).join(', ')}`, c.mvp > 0 && `MVP ${money0(c.mvp)}`, c.dest > 0 && `Destaque ${money0(c.dest)}`, c.meta > 0 && `bater a meta ${money0(c.meta)}`, c.pen > 0 && `penalidade de ${nf1.format(c.pen)}% por ocorrência`]) + '.']; },
-    ocup: () => { const oc = GB.ocupCfgOf(state); return ['Regra da taxa de ocupação', `Agora 100% de ocupação = ${nf1.format(GB.hoursPerDay(oc))} h por dia (${oc.open} às ${oc.close}${Number(oc.lunch) ? `, ${oc.lunch} min de almoço` : ''}) × ${oc.days} dias no mês.`]; },
+    ocup: () => { const oc = GB.ocupCfgOf(state); return ['Regra da taxa de ocupação', `Agora 100% de ocupação = ${nf1.format(GB.hoursPerDay(oc))} h por dia (${ocupTxt(oc)}${Number(oc.lunch) ? `, ${oc.lunch} min de almoço` : ''}) × ${oc.days} dias no mês.`]; },
     pop: () => ['Checklist Agenda Cheia', 'Itens e pontos do checklist: ' + listTxt(GB.popItemsFor(GB.popCfgOf(state)).map(x => `${x.title} (${x.pts} pt${x.pts == 1 ? '' : 's'})`)) + '.'],
     btipos: () => { const l = Array.isArray(state.bonusTypes) ? state.bonusTypes : []; return ['Tipos de bônus da empresa', l.length ? 'Os bônus da empresa foram atualizados. Confira em Bônus › Tipos de bônus da empresa: ' + l.map(x => x.nome + (x.premio ? ` (${x.premio})` : '')).slice(0, 8).join('; ') + '.' : 'Os tipos de bônus da empresa foram retirados.']; },
     precos: () => ['Tabela de Preços e Planos', 'A tabela de preços e planos foi atualizada. Confira em Tabela de Preços e Planos: ' + popsList('precos').map(x => x.name).filter(Boolean).slice(0, 8).join(', ') + '.'],
@@ -3987,7 +3988,7 @@ ${rows.length ? '' : emptyBarbers()}
   const nbPassos = n => ['dados', 'docs', ...(n.d.recep || n.externa ? [] : ['servicos', 'horarios']), 'acesso'];
   function nbHorPadrao() {
     const oc = GB.ocupCfgOf(state), fech = Array.isArray(oc.closed) ? oc.closed.map(Number) : [0], h = {};
-    for (const dw of [0, 1, 2, 3, 4, 5, 6]) h[dw] = fech.includes(dw) ? [] : [[oc.open || '09:00', oc.close || '19:00']];
+    for (const dw of [0, 1, 2, 3, 4, 5, 6]) { const x = GB.ocupDia(oc, dw); h[dw] = x ? [x] : []; }
     return h;
   }
   // Sem bid: cadastro novo. Com bid: edita quem já está na equipe (mesmos passos, já preenchidos).
@@ -4523,13 +4524,17 @@ ${rows.length ? '' : emptyBarbers()}
         <p class="section-note">Ocupação = horas em comandas finalizadas ÷ horas da agenda no mês. Hoje, 100% = <b class="num">${nf1.format(oh)} h por dia × ${oc.days} dias = ${nf0.format(oh * oc.days)} h no mês</b>. Atendimentos antes da abertura, depois do fechamento ou no almoço compensam horários vagos; quem passa da capacidade fica acima de 100%. No mês em andamento a capacidade cresce dia a dia, e as ausências de cada barbeiro (férias, atestado) são lançadas em Lançamentos.</p>
         <form class="form" data-form="ocup" novalidate>
           <div class="grid-2">
-            <label class="field"><span>Abertura da agenda</span><input class="input" type="time" id="oc-open" name="open" value="${esc(oc.open)}"></label>
-            <label class="field"><span>Fechamento da agenda</span><input class="input" type="time" id="oc-close" name="close" value="${esc(oc.close)}"></label>
             <label class="field"><span>Almoço (minutos)</span><input class="input num" type="number" id="oc-lunch" name="lunch" min="0" max="240" step="5" value="${oc.lunch}"></label>
             <label class="field"><span>Dias trabalhados no mês</span><input class="input num" type="number" id="oc-days" name="days" min="1" max="31" step="1" value="${oc.days}"></label>
           </div>
-          <fieldset class="field cl-num"><span>Dias em que a barbearia fecha</span><small class="muted">Nesses dias a integração não consulta a AppBarber (cada consulta gasta crédito) e não sai lembrete no WhatsApp.</small>
-            <div class="oc-days">${['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'].map((d, i) => `<label class="chip-check"><input type="checkbox" name="closed" value="${i}" ${(oc.closed || []).includes(i) ? 'checked' : ''}><span>${d}</span></label>`).join('')}</div>
+          <fieldset class="field oc-semana"><legend>Dias e horários de funcionamento</legend>
+            <small class="muted">Desmarque os dias em que fecha. Cada dia pode ter o seu horário (ex.: segunda a sexta das 9h às 19h e sábado das 9h às 18h). Nos dias fechados a integração não consulta a AppBarber (cada consulta gasta crédito) e não sai lembrete no WhatsApp.</small>
+            ${[1, 2, 3, 4, 5, 6, 0].map(dw => { const h = GB.ocupDia(oc, dw), v = h || GB.ocupDia({ ...oc, closed: [] }, dw);
+              return `<div class="oc-dia${h ? '' : ' off'}"><label class="check"><input type="checkbox" name="od_${dw}" ${h ? 'checked' : ''} data-oc-dia><span><b>${OC_DIAS[dw]}</b></span></label>
+                <label class="field"><span>Abre</span><input class="input" type="time" name="oa_${dw}" value="${esc(v[0])}" aria-label="Abertura ${OC_DIAS[dw]}"></label>
+                <label class="field"><span>Fecha</span><input class="input" type="time" name="of_${dw}" value="${esc(v[1])}" aria-label="Fechamento ${OC_DIAS[dw]}"></label>
+                <em class="oc-fech">Fechado</em></div>`; }).join('')}
+            <button class="btn btn-sm" type="button" data-action="ocCopiaSeg">${icon('copy')} Copiar o horário de segunda para terça a sexta</button>
           </fieldset>
           ${ocupByBarber(oc)}
           <p class="form-msg" data-msg></p>
@@ -5792,6 +5797,15 @@ Content-Type: application/json</pre>
         <p class="form-msg" data-msg></p>
         <div><button class="btn btn-primary" type="submit">${icon('check')} Salvar</button></div>
       </form></section>`;
+  }
+  const OC_DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+  // "Seg a sex 09:00–19:00 · Sáb 09:00–18:00" (dias seguidos com o mesmo horário ficam juntos).
+  function ocupTxt(oc) {
+    const ab = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'], g = [];
+    for (const dw of [1, 2, 3, 4, 5, 6, 0]) { const h = GB.ocupDia(oc, dw); if (!h) { g.push(null); continue; } const k = h.join('–'), u = g[g.length - 1];
+      if (u && u.k === k) u.ate = dw; else g.push({ k, de: dw, ate: dw }); }
+    const t = g.filter(Boolean).map(x => (x.de === x.ate ? ab[x.de] : `${ab[x.de]} a ${ab[x.ate]}`) + ' ' + x.k);
+    const t2 = t.join(' · '); return t2 ? t2.charAt(0).toUpperCase() + t2.slice(1) : 'fechado todos os dias';
   }
   // Configurações › Regra da taxa de ocupação: horário próprio de cada profissional (vazio = o da empresa).
   function ocupByBarber(oc) {
@@ -8087,7 +8101,7 @@ Content-Type: application/json</pre>
   function agFaixasDia(p, dia) {
     const dow = fromIso(dia).getDay(), h = (p.horarios || {})[dow], oc = GB.ocupCfgOf(state);
     if (Array.isArray(h)) return h;
-    return (Array.isArray(oc.closed) ? oc.closed.map(Number) : [0]).includes(dow) ? [] : [[oc.open || '09:00', oc.close || '20:00']];
+    const x = GB.ocupDia(oc, dow); return x ? [x] : [];
   }
   // Metas do dia: meta de faturamento do mês ÷ dias de trabalho. Realizado: com a AppBarber, os lançamentos do dia
   // (vêm da sincronização); sem API, os horários finalizados na agenda própria.
@@ -8157,7 +8171,7 @@ Content-Type: application/json</pre>
     return `<section class="section card"><h2 class="section-title">${icon('clock')} Meu horário na agenda · ${esc(b.name)}</h2>
       <form class="form" data-form="agMeuSalvar" novalidate>
         ${agP('meu_horario') ? `<p class="section-note">Escreva as faixas de cada dia, como <b>09:00-12:00, 13:00-20:00</b>. Em branco = folga.</p>
-        <div class="ag-semana">${[1, 2, 3, 4, 5, 6, 0].map(dw => { const f = (p.horarios || {})[dw], pad = (Array.isArray(oc.closed) ? oc.closed.map(Number) : [0]).includes(dw) ? '' : `${oc.open}-${oc.close}`;
+        <div class="ag-semana">${[1, 2, 3, 4, 5, 6, 0].map(dw => { const f = (p.horarios || {})[dw], pad = GB.ocupDia(oc, dw) ? GB.ocupDia(oc, dw).join('-') : '';
           return `<label class="field"><span>${AG_DIAS[dw]}</span><input class="input" name="h${dw}" value="${esc(Array.isArray(f) ? agFaixasTxt(f) : temH ? '' : pad)}" placeholder="folga"></label>`; }).join('')}</div>` : ''}
         ${agP('meus_servicos') && servs.length ? `<fieldset class="field"><legend>Serviços que faço (nenhum marcado = todos)</legend><div class="ag-servs">${servs.map(s => `<label class="check ag-serv"><input type="checkbox" name="serv" value="${esc(s.id)}" ${ss.has(s.id) ? 'checked' : ''}><span>${esc(s.nome)}</span></label>`).join('')}</div></fieldset>` : ''}
         <p class="form-msg" data-msg></p><div><button class="btn btn-primary btn-sm" type="submit">${icon('check')} Salvar</button></div>
@@ -8427,12 +8441,12 @@ Content-Type: application/json</pre>
     const sv = agServSec();
     const by = new Map((a.profs || []).map(p => [p.barber_id, p]));
     const pr = `<section class="section card"><h2 class="section-title">${icon('users')} Profissionais e horários</h2>
-      <p class="section-note">Escreva as faixas de cada dia, como <b>09:00-12:00, 13:00-20:00</b>. Em branco = folga. Sem horário salvo, vale o horário da empresa (${esc(oc.open)} às ${esc(oc.close)}).</p>
+      <p class="section-note">Escreva as faixas de cada dia, como <b>09:00-12:00, 13:00-20:00</b>. Em branco = folga. Sem horário salvo, vale o horário da empresa (${esc(ocupTxt(oc))}).</p>
       ${state.barbers.filter(b => b.active !== false).map(b => { const p = by.get(b.id) || { ativo: !isRecep(b.id), online: true, servicos: [], horarios: {} }, temH = Object.keys(p.horarios || {}).length, ss = new Set(p.servicos || []);
         return `<details class="ag-pr"><summary><b>${esc(b.name)}</b> <small class="muted">${p.ativo ? (p.online ? 'na agenda e no app' : 'só na agenda') : 'fora da agenda'}${temH ? '' : ' · horário da empresa'}</small></summary>
         <form class="form" data-form="agProfSalvar" data-b="${esc(b.id)}" novalidate>
           <div class="grid-2"><label class="check"><input type="checkbox" name="ativo" ${p.ativo ? 'checked' : ''}><span><b>Atende pela agenda</b></span></label><label class="check"><input type="checkbox" name="online" ${p.online !== false ? 'checked' : ''}><span><b>Aparece no web app</b></span></label></div>
-          <div class="ag-semana">${[1, 2, 3, 4, 5, 6, 0].map(dw => { const f = (p.horarios || {})[dw], pad = (Array.isArray(oc.closed) ? oc.closed.map(Number) : [0]).includes(dw) ? '' : `${oc.open}-${oc.close}`;
+          <div class="ag-semana">${[1, 2, 3, 4, 5, 6, 0].map(dw => { const f = (p.horarios || {})[dw], pad = GB.ocupDia(oc, dw) ? GB.ocupDia(oc, dw).join('-') : '';
             return `<label class="field"><span>${AG_DIAS[dw]}</span><input class="input" name="h${dw}" value="${esc(Array.isArray(f) ? agFaixasTxt(f) : temH ? '' : pad)}" placeholder="folga"></label>`; }).join('')}</div>
           ${servs.length ? `<fieldset class="field"><legend>Serviços que faz (nenhum marcado = todos)</legend><div class="ag-servs">${servs.map(s => `<label class="check ag-serv"><input type="checkbox" name="serv" value="${esc(s.id)}" ${ss.has(s.id) ? 'checked' : ''}><span>${esc(s.nome)}</span></label>`).join('')}</div></fieldset>` : ''}
           <p class="form-msg" data-msg></p><div><button class="btn btn-primary btn-sm" type="submit">${icon('check')} Salvar ${esc(b.name.split(' ')[0])}</button></div>
@@ -11416,7 +11430,7 @@ Content-Type: application/json</pre>
     nbVoltar() { if (!ui.nb) return; if (ui.nb.passo === 'dados') { ui.nb = null; render(); } else { if (ui.nb.passo === 'horarios') nbLerHor(); if (ui.nb.passo === 'docs') nbLerDocs(); nbIr(-1); } },
     nbModo(el) { if (!ui.nb) return; ui.nb.modo = el.dataset.m === 'manual' ? 'manual' : 'auto'; if (ui.nb.modo === 'manual' && !ui.nb.servs.length) ui.nb.servs = (ui.nb.servicos || []).map(s => s.id); render(); },
     nbSv(el) { const n = ui.nb; if (!n) return; const id = el.dataset.id; n.servs = n.servs.includes(id) ? n.servs.filter(x => x !== id) : [...n.servs, id]; render(); },
-    nbDia(el) { const n = ui.nb; if (!n) return; nbLerHor(); const dw = +el.dataset.d, oc = GB.ocupCfgOf(state); n.horarios[dw] = (n.horarios[dw] || []).length ? [] : [[oc.open || '09:00', oc.close || '19:00']]; render(); },
+    nbDia(el) { const n = ui.nb; if (!n) return; nbLerHor(); const dw = +el.dataset.d, oc = GB.ocupCfgOf(state); n.horarios[dw] = (n.horarios[dw] || []).length ? [] : [GB.ocupDia({ ...oc, closed: [] }, dw)]; render(); },
     // Horário de almoço: liga com 12:00-13:00 (ou o meio do expediente) e desliga juntando de novo entrada e saída.
     nbAlmoco(el) { const n = ui.nb; if (!n) return; nbLerHor(); const dw = +el.dataset.d, fx = n.horarios[dw] || []; if (!fx.length) return;
       if (fx.length > 1) n.horarios[dw] = [[fx[0][0], fx[fx.length - 1][1]]];
@@ -12373,6 +12387,9 @@ Content-Type: application/json</pre>
       if (ui.confirm !== 'reveal') { ui.confirm = 'reveal'; render(); return; }
       ui.confirm = null; markRevealed(el.dataset.ym); toast('Pódio liberado: a equipe já vê as colocações no app.'); render();
     },
+    ocCopiaSeg(el) { const f = el.closest('form'); if (!f) return; const on = f.elements.od_1.checked, a = f.elements.oa_1.value, z = f.elements.of_1.value;
+      for (const dw of [2, 3, 4, 5]) { f.elements[`od_${dw}`].checked = on; f.elements[`oa_${dw}`].value = a; f.elements[`of_${dw}`].value = z; f.elements[`od_${dw}`].closest('.oc-dia').classList.toggle('off', !on); }
+      toast('Horário de segunda copiado para terça a sexta. Salve para valer.'); },
     defaultOcup() { state.ocupCfg = null; save(); toast('Regra de ocupação padrão restaurada.'); render(); },
     defaultGoals() { state.goals = { ...(state.goals || {}), team: { ...GB.DEFAULT_GOALS } }; save(); toast('Metas padrão restauradas.'); render(); },
 
@@ -13103,7 +13120,19 @@ Content-Type: application/json</pre>
       syncPlanCount(bid, ym, date); ui.planForm = null; save(); toast(`Plano de ${nome.split(' ')[0]} registrado.`); render();
     },
     ocup(f) {
-      const open = val(f, 'open'), close = val(f, 'close');
+      // Semana: dias abertos com o horário de cada um. O horário que mais se repete vira o padrão; os outros ficam em "dias".
+      const sem = {}, closed = [];
+      for (const dw of [0, 1, 2, 3, 4, 5, 6]) {
+        if (!f.elements[`od_${dw}`].checked) { closed.push(dw); continue; }
+        const a = val(f, `oa_${dw}`), z = val(f, `of_${dw}`);
+        if (!/^\d{2}:\d{2}$/.test(a) || !/^\d{2}:\d{2}$/.test(z)) return setMsg(f, `Informe a abertura e o fechamento de ${OC_DIAS[dw].toLowerCase()}.`);
+        if (z <= a) return setMsg(f, `${OC_DIAS[dw]}: o fechamento precisa ser depois da abertura.`);
+        sem[dw] = [a, z];
+      }
+      if (closed.length === 7) return setMsg(f, 'Deixe pelo menos um dia aberto.');
+      const cont = {}; for (const dw of [1, 2, 3, 4, 5, 6, 0]) if (sem[dw]) { const k = sem[dw].join('|'); cont[k] = (cont[k] || 0) + 1; }
+      const [open, close] = Object.keys(cont).sort((x, y) => cont[y] - cont[x])[0].split('|');
+      const dias = {}; for (const dw in sem) if (sem[dw][0] !== open || sem[dw][1] !== close) dias[dw] = sem[dw];
       // Horário diferente por profissional (campos vazios = horário da empresa).
       const by = {};
       for (const b of state.barbers) {
@@ -13119,13 +13148,11 @@ Content-Type: application/json</pre>
       if (!/^\d{2}:\d{2}$/.test(open) || !/^\d{2}:\d{2}$/.test(close)) return setMsg(f, 'Informe a abertura e o fechamento da agenda.');
       if (!Number.isFinite(lunch) || lunch < 0 || lunch > 240) return setMsg(f, 'O almoço deve ficar entre 0 e 240 minutos.');
       if (!Number.isInteger(days) || days < 1 || days > 31) return setMsg(f, 'Os dias trabalhados devem ficar entre 1 e 31.');
-      const cfg = { open, close, lunch, days };
-      const closed = [...f.querySelectorAll('input[name=closed]:checked')].map(x => Number(x.value));
-      if (closed.length === 7) return setMsg(f, 'Deixe pelo menos um dia aberto.');
-      if (closed.length) cfg.closed = closed;
-      if (GB.hoursPerDay(cfg) <= 0) return setMsg(f, 'O fechamento precisa ser depois da abertura, descontado o almoço.');
+      const cfg = { open, close, lunch, days, closed };
+      if (Object.keys(dias).length) cfg.dias = dias;
+      if ([0, 1, 2, 3, 4, 5, 6].some(dw => sem[dw] && GB.hoursPerDay({ open: sem[dw][0], close: sem[dw][1], lunch }) <= 0)) return setMsg(f, 'Em algum dia o horário é menor que o almoço. Confira os horários ou o almoço.');
       if (Object.keys(by).length) cfg.by = by;
-      state.ocupCfg = cfg; save(); toast(`Horários salvos: 100% = ${nf0.format(GB.hoursPerDay(cfg) * days)} h no mês${Object.keys(by).length ? ` (e ${Object.keys(by).length} profissional${Object.keys(by).length > 1 ? 'is' : ''} com horário próprio)` : ''}.`); render();
+      state.ocupCfg = cfg; save(); toast(`Horários salvos (${ocupTxt(cfg)}): 100% = ${nf0.format(GB.hoursPerDay(cfg) * days)} h no mês${Object.keys(by).length ? ` (e ${Object.keys(by).length} profissional${Object.keys(by).length > 1 ? 'is' : ''} com horário próprio)` : ''}.`); render();
     },
     async popsNew(f) {
       if (!isGestor(currentUser())) return;
@@ -14110,6 +14137,7 @@ Content-Type: application/json</pre>
     if (e.target.matches && e.target.matches('[data-ag-maq]')) { agCmdLer(); render(); return; }
     if (e.target.matches && e.target.matches('[data-fin-tx]')) { const E = e.target.form.elements; ui.finP.txNovo = { ...(ui.finP.txNovo || {}), maq: E.maq.value, forma: E.forma.value }; render(); return; }
     if (e.target.matches && e.target.matches('[data-par-perfil]')) { const bid = e.target.dataset.parPerfil; ui.par.draft = { ...(ui.par.draft || {}), [bid]: { perfil: e.target.value, p: {} } }; ui.par.aberto = bid; render(); return; }
+    if (e.target.matches && e.target.matches('[data-oc-dia]')) { const r = e.target.closest('.oc-dia'); if (r) r.classList.toggle('off', !e.target.checked); }
     if (e.target.matches && e.target.matches('[data-ag-filtro]')) { const v = [...document.querySelectorAll('[data-ag-filtro]:checked')].map(x => x.value), n = document.querySelectorAll('[data-ag-filtro]').length; DB.pref.set('agFiltro', v.length === n ? 'null' : JSON.stringify(v)); render(); const d = document.querySelector('.ag-filtro'); if (d) d.open = true; return; }
     if (e.target.matches && e.target.matches('.ag-form select[name="sv"]')) { const a = ui.ag, ids = [...document.querySelectorAll('.ag-form select[name="sv"]')].map(x => x.value), ss = ids.map(id => a.servicos.find(v => v.id === id)).filter(Boolean);
       const dur = ss.reduce((t, v) => t + (Number(v.duracao) || 0), 0), val = ss.reduce((t, v) => t + (Number(v.preco) || 0), 0), di = document.querySelector('.ag-form [name="dur"]'), tt = document.querySelector('[data-ag-total]');

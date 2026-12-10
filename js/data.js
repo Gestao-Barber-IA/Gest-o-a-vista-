@@ -179,9 +179,15 @@
   const OCUP_DEFAULT = { open: '09:00', close: '20:00', lunch: 60, days: 22 };
   const ocupCfgOf = state => ({ ...OCUP_DEFAULT, ...((state && state.ocupCfg) || {}) });
   // Horário do profissional: o dele, se o dono cadastrou um diferente; senão, o da empresa.
-  const ocupCfgFor = (state, barberId) => { const c = ocupCfgOf(state), o = (c.by || {})[barberId] || {}; const r = { open: c.open, close: c.close, lunch: c.lunch, days: c.days }; for (const k of ['open', 'close', 'lunch', 'days']) if (o[k] !== undefined && o[k] !== '' && o[k] !== null) r[k] = o[k]; return r; };
+  const ocupCfgFor = (state, barberId) => { const c = ocupCfgOf(state), o = (c.by || {})[barberId] || {}; const r = { open: c.open, close: c.close, lunch: c.lunch, days: c.days, closed: c.closed, dias: o.open || o.close ? undefined : c.dias }; for (const k of ['open', 'close', 'lunch', 'days']) if (o[k] !== undefined && o[k] !== '' && o[k] !== null) r[k] = o[k]; return r; };
   const toMin = t => { const [h, m] = String(t || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
-  const hoursPerDay = cfg => Math.max(0, (toMin(cfg.close) - toMin(cfg.open) - Number(cfg.lunch || 0)) / 60);
+  // Horário de um dia da semana (0 = domingo): null se fecha; senão [abre, fecha]. "dias" guarda só os dias com horário diferente do padrão.
+  const ocupDia = (cfg, dow) => { const c = cfg || {}, fech = Array.isArray(c.closed) ? c.closed.map(Number) : [0]; if (fech.includes(Number(dow))) return null;
+    const d = (c.dias || {})[dow]; return Array.isArray(d) && /^\d\d:\d\d$/.test(d[0] || '') && /^\d\d:\d\d$/.test(d[1] || '') && d[1] > d[0] ? [d[0], d[1]] : [c.open || '09:00', c.close || '20:00']; };
+  // Horas por dia da agenda (menos o almoço). Com horário diferente em algum dia, é a média dos dias abertos.
+  const hoursPerDay = cfg => { const um = (a, b) => Math.max(0, (toMin(b) - toMin(a) - Number(cfg.lunch || 0)) / 60);
+    if (!cfg.dias || !Object.keys(cfg.dias).length) return um(cfg.open, cfg.close);
+    const l = [0, 1, 2, 3, 4, 5, 6].map(d => ocupDia(cfg, d)).filter(Boolean); return l.length ? l.reduce((t, h) => t + um(h[0], h[1]), 0) / l.length : 0; };
   function ausOf(state, barberId, ym) {
     const rec = (state.monthly || []).find(m => m.barberId === barberId && m.month === ym);
     return rec && isNum(rec.aus) ? Math.max(0, Number(rec.aus)) : 0;
@@ -1061,5 +1067,5 @@
     return { barberId: best && !tie ? best.id : '', kind, day: iso(d), note: note && !/[.!?]$/.test(note) ? note + '.' : note, sure: { barber: !!best && !tie, kind: kSc > 0 } };
   }
 
-  window.GB = Object.assign(window.GB || {}, { parseDiscVoice, applyCustom, customKeys, indMode, fieldOff, MODE_TXT, extrasOf, normSvc, comboBase, svcPrices, RETIRED, BONUS_INDS, OCUP_DEFAULT, ocupCfgOf, ocupCfgFor, hoursPerDay, ocupCapacity, SUM_KEYS, manualEntries, manualTotal, applyManualTotal, evOk, evLive, popDefault, popCfgOf, popItemPts, popDayPts, popDayMax, popDays, popItemsFor, popRedPen, popPerDay, popRecDays, popWorkDays, validPhone, visibleInds, FIELD_IND, DB, INDICATORS, FIELDS, PERIOD_NAMES, periodRange, computeRanking, aggregate, importEntries, upsertEntry, gapTo, simulate, MONTH_FIELDS, monthRange, addMonths, monthFromIntegration, DEFAULT_GOALS, goalFor, LEVELS, levelOf, isNum, emptyState, passHash, uid, iso, fromIso, hash });
+  window.GB = Object.assign(window.GB || {}, { ocupDia, parseDiscVoice, applyCustom, customKeys, indMode, fieldOff, MODE_TXT, extrasOf, normSvc, comboBase, svcPrices, RETIRED, BONUS_INDS, OCUP_DEFAULT, ocupCfgOf, ocupCfgFor, hoursPerDay, ocupCapacity, SUM_KEYS, manualEntries, manualTotal, applyManualTotal, evOk, evLive, popDefault, popCfgOf, popItemPts, popDayPts, popDayMax, popDays, popItemsFor, popRedPen, popPerDay, popRecDays, popWorkDays, validPhone, visibleInds, FIELD_IND, DB, INDICATORS, FIELDS, PERIOD_NAMES, periodRange, computeRanking, aggregate, importEntries, upsertEntry, gapTo, simulate, MONTH_FIELDS, monthRange, addMonths, monthFromIntegration, DEFAULT_GOALS, goalFor, LEVELS, levelOf, isNum, emptyState, passHash, uid, iso, fromIso, hash });
 })();

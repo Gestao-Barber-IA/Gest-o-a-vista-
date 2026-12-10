@@ -241,6 +241,11 @@ body.sem-nav nav.bn { display:none; }
   function isoLocal(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function dataTxt(iso, longo) { var d = new Date(iso + 'T12:00:00'), hoje = info && info.hoje; if (iso === hoje) return 'hoje'; var am = new Date(hoje + 'T12:00:00'); am.setDate(am.getDate() + 1); if (iso === isoLocal(am)) return 'amanhã';
     return (longo ? DIASL : DIAS)[d.getDay()] + ', ' + String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0'); }
+  // "seg a sex 09:00 às 19:00<br>sáb 09:00 às 18:00" (com horário diferente em algum dia) ou "09:00 às 20:00".
+  function horarioTxt() { var sem = info.semana || {}, g = [];
+    [1, 2, 3, 4, 5, 6, 0].forEach(function (d) { var h = sem[d]; if (!Array.isArray(h)) { g.push(null); return; } var k = h[0] + ' às ' + h[1], u = g[g.length - 1]; if (u && u.k === k) u.ate = d; else g.push({ k: k, de: d, ate: d }); });
+    g = g.filter(Boolean); if (g.length <= 1) return esc(g.length ? g[0].k : info.abre + ' às ' + info.fecha);
+    return g.map(function (x) { return esc((x.de === x.ate ? DIAS[x.de] : DIAS[x.de] + ' a ' + DIAS[x.ate]) + ' ' + x.k); }).join('<br>'); }
   function testeAviso() { if (DEMO) return '<div class="aviso"><b>Demonstração.</b> Nada é enviado ao cliente; o código de confirmação é <b>1234</b>. O que você marcar aparece na Agenda da demonstração do sistema, neste mesmo navegador.</div>';
     return info && info.teste ? '<div class="aviso"><b>Modo de teste.</b> Os horários marcados aqui ainda não valem na agenda oficial da barbearia.</div>' : ''; }
   function voltarBtn(a, t) { var aba = a === 'tab' ? ({ 'Menu': 'menu', 'Agendamentos': 'agendamentos' }[t] || 'inicio') : ''; return '<button class="voltar" data-a="' + a + '"' + (aba ? ' data-t="' + aba + '"' : '') + '>‹ ' + esc(t || 'Voltar') + '</button>'; }
@@ -474,7 +479,7 @@ body.sem-nav nav.bn { display:none; }
     detalhes: function (u) {
       var end = u ? u.endereco : info.endereco, mp = mapaDe(u), z = zap('Olá! Vim pelo app de agendamento.'), fech = info.fechados.map(function (d) { return DIASL[d]; });
       return '<div class="card det">' + (end ? '<div><span>Endereço</span><b>' + esc(end) + (mp ? '<br><a href="' + esc(mp) + '" target="_blank" rel="noopener">Abrir no mapa</a>' : '') + '</b></div>' : '') +
-        '<div><span>Horário</span><b>' + esc(info.abre) + ' às ' + esc(info.fecha) + (fech.length ? '<br><small>Fechado: ' + esc(fech.join(', ')) + '</small>' : '') + '</b></div>' +
+        '<div><span>Horário</span><b>' + horarioTxt() + (fech.length ? '<br><small>Fechado: ' + esc(fech.join(', ')) + '</small>' : '') + '</b></div>' +
         (z ? '<div><span>WhatsApp</span><b><a href="' + esc(z) + '" target="_blank" rel="noopener">Chamar no WhatsApp</a></b></div>' : '') +
         (info.instagram ? '<div><span>Instagram</span><b><a href="https://instagram.com/' + esc(info.instagram) + '" target="_blank" rel="noopener">@' + esc(info.instagram) + '</a></b></div>' : '') + '</div>';
     },
