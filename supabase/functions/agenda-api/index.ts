@@ -29,6 +29,10 @@ async function hmac(chaveSecreta: string, texto: string) {
 }
 const igual = (a: string, b: string) => { if (a.length !== b.length) return false; let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0; };
 
+// Horário da empresa num dia da semana (Configurações): "dias" guarda os dias com horário diferente do padrão.
+const diaHor = (o: any, dow: number): [string, string] => { const d = ((o && o.dias) || {})[dow], ok = (v: unknown) => typeof v === "string" && /^\d{2}:\d{2}$/.test(v);
+  return Array.isArray(d) && ok(d[0]) && ok(d[1]) && d[1] > d[0] ? [d[0], d[1]] : [ok(o && o.open) ? o.open : "09:00", ok(o && o.close) ? o.close : "20:00"]; };
+
 Deno.serve(async (req) => {
   const url = new URL(req.url), rota = url.pathname.replace(/^.*\/agenda-api/, "") || "/";
   const k = String(req.headers.get("x-api-key") || ""), [empresa, assin] = k.split(".");
@@ -49,7 +53,7 @@ Deno.serve(async (req) => {
     return (bs || []).filter((b: any) => b.active !== false).map((b: any) => ({ ...(by.get(b.id) || { barber_id: b.id, ativo: !/recep/i.test(b.role || ""), servicos: [], horarios: {} }), nome: b.name, codigo: Number(b.ag_codigo) }))
       .filter((p: any) => p.ativo);
   };
-  const faixasDe = (p: any, dia: string): [string, string][] => { const dow = new Date(dia + "T12:00:00Z").getUTCDay(), h = (p.horarios || {})[dow]; return Array.isArray(h) ? h : fech.includes(dow) ? [] : [[padrao.open, padrao.close]]; };
+  const faixasDe = (p: any, dia: string): [string, string][] => { const dow = new Date(dia + "T12:00:00Z").getUTCDay(), h = (p.horarios || {})[dow]; return Array.isArray(h) ? h : fech.includes(dow) ? [] : [diaHor(o, dow)]; };
   async function ocupacao(dia: string) {
     const ini = quando(dia, 0), fim = quando(dia, 24 * 60 - 1);
     const [{ data: ags }, { data: bls }] = await Promise.all([

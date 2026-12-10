@@ -371,7 +371,10 @@ Deno.serve(async (req) => {
         brand: co.settings?.brand || "barber", popCfg: co.settings?.pop || null,
         // Horário de funcionamento (Configurações): fora dele e nos dias fechados não consulta a AppBarber nem manda lembrete.
         horario: (() => { const o = co.settings?.ocup || {}, ok = (v: unknown, d: string) => (typeof v === "string" && /^\d{2}:\d{2}$/.test(v) ? v : d);
-          return { abertura: ok(o.open, "09:00"), fechamento: ok(o.close, "20:00"), fechados: Array.isArray(o.closed) ? o.closed.map(Number) : [] }; })(),
+          // abertura/fechamento = os de hoje (São Paulo); "semana" tem o horário de cada dia aberto (sábado pode fechar mais cedo).
+          const fechados = Array.isArray(o.closed) ? o.closed.map(Number) : [], dia = (d: number) => { const x = (o.dias || {})[d]; return Array.isArray(x) && ok(x[0], "") && ok(x[1], "") ? [x[0], x[1]] : [ok(o.open, "09:00"), ok(o.close, "20:00")]; };
+          const hoje = dia(new Date(Date.now() - 3 * 3600000).getUTCDay()), semana: Record<number, string[]> = {}; for (let d = 0; d < 7; d++) if (!fechados.includes(d)) semana[d] = dia(d);
+          return { abertura: hoje[0], fechamento: hoje[1], fechados, semana }; })(),
         barbers: (barbers || []).filter((b) => b.active !== false).map((b) => ({ id: b.id, name: b.name, phone: fone.get(String(b.id)) || "", ...(fid.has(String(b.id)) ? { fid: fid.get(String(b.id)) } : {}) })),
         pop: (pop || []).map((r) => ({ barberId: r.barber_id, day: r.day, ...(r.data || {}) })),
         entries: (entries || []).map((e) => ({ barberId: e.barber_id, date: e.date, source: e.source, ...(e.data || {}) })),

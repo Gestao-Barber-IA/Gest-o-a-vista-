@@ -40,7 +40,9 @@ Deno.serve(async (req) => {
     const o = (c?.settings as any)?.ocup || {};
     const hm = (v: unknown, d: string) => (typeof v === "string" && /^\d{2}:\d{2}$/.test(v) ? v : d);
     // Janela de busca: a abertura mais cedo e o fechamento mais tarde entre a empresa e os profissionais com horário próprio.
-    let ab = hm(o.open, "09:00"), fe = hm(o.close, "20:00");
+    // Hoje (São Paulo) com o horário do dia, se for diferente do padrão (ex.: sábado até as 18h).
+    const dowSP = new Date(Date.now() - 3 * 3600000).getUTCDay(), dH = ((o.dias || {}) as any)[dowSP];
+    let ab = hm(Array.isArray(dH) ? dH[0] : o.open, hm(o.open, "09:00")), fe = hm(Array.isArray(dH) ? dH[1] : o.close, hm(o.close, "20:00"));
     for (const h of Object.values((o.by || {}) as Record<string, any>)) {
       if (h && typeof h.open === "string" && /^\d{2}:\d{2}$/.test(h.open) && h.open < ab) ab = h.open;
       if (h && typeof h.close === "string" && /^\d{2}:\d{2}$/.test(h.close) && h.close > fe) fe = h.close;

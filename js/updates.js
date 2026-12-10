@@ -2,6 +2,11 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-10-horario-por-dia', date: '2026-12-10', title: 'Horário de funcionamento por dia da semana', items: [
+    ['novo', 'Configurações › Indicadores e metas › Horário de funcionamento: cada dia da semana tem a sua abertura e o seu fechamento (ex.: segunda a sexta das 9h às 19h e sábado das 9h às 18h). Desmarque os dias em que fecha.'],
+    ['novo', 'Botão para copiar o horário de segunda para terça a sexta.'],
+    ['melhoria', 'A agenda, o web app do cliente, a Sofia, os lembretes e a busca na AppBarber seguem o horário de cada dia. A taxa de ocupação usa a média de horas dos dias abertos.'],
+    ['correcao', 'Agora dá para marcar a empresa aberta todos os dias (antes, sem nenhum dia fechado, o domingo continuava fechado).']] },
   { id: '2026-12-10-ag-demo-app', date: '2026-12-10', title: 'Web app do cliente na demonstração', items: [
     ['novo', 'Na demonstração, Agenda › Configurar mostra o link do web app do cliente com Copiar e Abrir. Ele abre o app como o cliente vê, com os profissionais e serviços da demonstração.'],
     ['novo', 'Para entrar no app da demonstração, use qualquer WhatsApp e o código 1234. Nada é enviado.'],

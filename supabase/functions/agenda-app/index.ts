@@ -25,11 +25,14 @@ const diaDe = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Ame
 const quando = (data: string, m: number) => `${data}T${hhmm(m)}:00-03:00`;
 const DIAS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 
+// Horário da empresa num dia da semana (Configurações): "dias" guarda os dias com horário diferente do padrão.
+const diaHor = (o: any, dow: number): [string, string] => { const d = ((o && o.dias) || {})[dow], ok = (v: unknown) => typeof v === "string" && /^\d{2}:\d{2}$/.test(v);
+  return Array.isArray(d) && ok(d[0]) && ok(d[1]) && d[1] > d[0] ? [d[0], d[1]] : [ok(o && o.open) ? o.open : "09:00", ok(o && o.close) ? o.close : "20:00"]; };
 // Horários livres de um profissional num dia (mesma regra do app da equipe).
 function livres(p: any, data: string, dur: number, ocupados: [number, number][], cfg: any, fech: number[], padrao: any, desde: number) {
   const dow = new Date(data + "T12:00:00Z").getUTCDay();
   let faixas: [string, string][] = Array.isArray((p.horarios || {})[dow]) ? p.horarios[dow] : null as any;
-  if (!faixas) faixas = fech.includes(dow) ? [] : [[padrao.open, padrao.close]];
+  if (!faixas) faixas = fech.includes(dow) ? [] : [diaHor(padrao, dow)];
   const passo = Math.max(5, Number(cfg.passo) || 20), out: number[] = [];
   for (const [a, b] of faixas) {
     const ini = mins(a), fim = mins(b);
@@ -66,7 +69,7 @@ Deno.serve(async (req) => {
   ]);
   const pago = co && ["active", "courtesy", "canceled"].includes(co.sub_status) && (co.paid_until ? new Date(co.paid_until + "T23:59:59Z").getTime() + 86400000 : 0) >= Date.now();
   if (!co || !cfg0 || !cfg0.ativo || !pago) return erro("O agendamento online desta barbearia não está ligado.", 403);
-  const cfg = cfg0, o = (co.settings || {}).ocup || {}, padrao = { open: typeof o.open === "string" ? o.open : "09:00", close: typeof o.close === "string" ? o.close : "20:00" };
+  const cfg = cfg0, o = (co.settings || {}).ocup || {}, padrao = { open: typeof o.open === "string" ? o.open : "09:00", close: typeof o.close === "string" ? o.close : "20:00", dias: o.dias || null };
   const fech = Array.isArray(o.closed) ? o.closed.map(Number) : [0];
 
   // Sessão do cliente
@@ -98,7 +101,7 @@ Deno.serve(async (req) => {
     const nomeP = new Map(profs.map((p: any) => [p.barber_id, p.nome]));
     const notas = (avs || []), media = notas.length ? Math.round(notas.reduce((t: number, a: any) => t + a.nota, 0) / notas.length * 10) / 10 : 0;
     return json({ ok: true, empresa, slug: cfg.slug || "", teste: !!(ext && ext.est_code && ext.active !== false), nome: co.name, logo: url(co.logo), marca: st.brand || "barber", aviso: cfg.aviso || "", dias_max: cfg.dias_max, cancelar_horas: cfg.cancelar_horas, hoje: hojeSP(), fechados: fech,
-      abre: padrao.open, fecha: padrao.close, chegar_antes: Number(cfg.chegar_antes) || 0, tem_cupom: (nCupons || 0) > 0,
+      abre: padrao.open, fecha: padrao.close, semana: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].filter((d) => !fech.includes(d)).map((d) => [d, diaHor(padrao, d)])), chegar_antes: Number(cfg.chegar_antes) || 0, tem_cupom: (nCupons || 0) > 0,
       cashback: (cfg.cashback || {}).ativo && Number((cfg.cashback || {}).pct) > 0 ? { pct: Number(cfg.cashback.pct), minimo: Number(cfg.cashback.minimo) || 0, validade: Number(cfg.cashback.validade) || 0 } : null, capa: url(cfg.capa), banners: (Array.isArray(cfg.banners) ? cfg.banners : []).map((x: any) => url(x && x.url)).filter(Boolean).slice(0, 8),
       endereco: limpo(cfg.endereco, 200), mapa: url(cfg.mapa), whatsapp: so(cfg.whatsapp).slice(0, 13), instagram: limpo(cfg.instagram, 60).replace(/^@/, "").replace(/[^\w.]/g, ""),
       faq: (Array.isArray(cfg.faq) ? cfg.faq : []).filter((x: any) => x && x.p && x.r).slice(0, 30).map((x: any) => ({ p: limpo(x.p, 200), r: String(x.r).replace(/[<>]/g, "").slice(0, 1500) })),

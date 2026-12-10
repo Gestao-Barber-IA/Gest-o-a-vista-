@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.7";
+export const SOFIA_VERSAO = "13.8";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -322,8 +322,15 @@ export function textoHorario(h) {
   const nomes = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"], fech = (h.fechados || []).map(Number);
   const abertos = [1, 2, 3, 4, 5, 6, 0].filter((d) => !fech.includes(d));
   const seguidos = abertos.length > 1 && abertos.every((d, i) => i === 0 || d === (abertos[i - 1] + 1) % 7);
+  // Com horário diferente em algum dia (ex.: sábado até as 18h): "segunda a sexta, das 09:00 às 19:00; sábado, das 09:00 às 18:00".
+  const sem = h.semana || {}, chave = (d) => (Array.isArray(sem[d]) ? sem[d].join("-") : ""), grupos = [];
+  if (abertos.some((d) => chave(d) && chave(d) !== chave(abertos[0]))) {
+    for (const d of abertos) { const u = grupos.at(-1); if (u && u.k === chave(d) && (u.ate + 1) % 7 === d) u.ate = d; else grupos.push({ k: chave(d), de: d, ate: d }); }
+    return grupos.map((g) => `${g.de === g.ate ? nomes[g.de] : `${nomes[g.de]} a ${nomes[g.ate]}`}, das ${g.k.replace("-", " às ")}`).join("; ") + (fech.length ? ` (fechado: ${fech.map((d) => nomes[d]).join(", ")})` : "");
+  }
   const dias = abertos.length === 7 ? "todos os dias" : seguidos ? `de ${nomes[abertos[0]]} a ${nomes[abertos.at(-1)]}` : abertos.map((d) => nomes[d]).join(", ");
-  return `${dias}, das ${h.abertura} às ${h.fechamento}${fech.length ? ` (fechado: ${fech.map((d) => nomes[d]).join(", ")})` : ""}`;
+  const [ha, hf] = Array.isArray(sem[abertos[0]]) ? sem[abertos[0]] : [h.abertura, h.fechamento];
+  return `${dias}, das ${ha} às ${hf}${fech.length ? ` (fechado: ${fech.map((d) => nomes[d]).join(", ")})` : ""}`;
 }
 
 export function promptSistema({ nome, barbearia, notas, brand, artes = [], horario = null, upsell = [], equipe = [], aniversario = "", numero = "" }) {
