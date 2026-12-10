@@ -8334,7 +8334,9 @@ Content-Type: application/json</pre>
     if (ini >= fim) { ini = 9 * 60; fim = 20 * 60; }
     ini = Math.floor(ini / 60) * 60; fim = Math.ceil(fim / 60) * 60;
     // Grade no intervalo da agenda (ex.: de 10 em 10 minutos): cada linha com pelo menos 22 px.
-    const passo = Math.max(5, Number(a.cfg.passo) || 20), PX = Math.max(1.4, 22 / passo), top = m => ((m - ini) * PX).toFixed(1);
+    // Zoom da agenda (botões − e +): preferência de cada aparelho. Aumenta a altura dos horários e o tamanho da letra.
+    const Z = agZoom(), F = Math.max(0.85, Math.min(1.6, Z));
+    const passo = Math.max(5, Number(a.cfg.passo) || 20), PX = Math.max(1.4, 22 / passo) * Z, top = m => ((m - ini) * PX).toFixed(1);
     const horas = []; for (let m = ini; m < fim; m += passo) horas.push(`<span class="ag-h${m % 60 ? ' ag-hm' : ''}" style="top:${top(m)}px">${agHm(m)}</span>`);
     const agora = dia === hoje ? new Date().getHours() * 60 + new Date().getMinutes() : -1;
     const grade = `--ag-row:${(passo * PX).toFixed(2)}px;--ag-hora:${(60 * PX).toFixed(2)}px;height:${((fim - ini) * PX).toFixed(0)}px`;
@@ -8351,8 +8353,8 @@ Content-Type: application/json</pre>
       if (grupo.length) fecha();
       const arrasta = x => (agDono() || agP('remarcar')) && ['agendado', 'confirmado'].includes(x.status);
       const ev = evl.map(({ x, s, e, lane, n }) => { const h = (e - s) * PX, lado = n > 1 ? `;left:calc(3px + (100% - 6px) * ${lane} / ${n});right:auto;width:calc((100% - 6px) / ${n} - 2px)` : '';
-        return `<button type="button" class="ag-ev ag-st-${esc(x.status)}${x.encaixe ? ' ag-enc' : ''}${h <= 34 ? ' ag-ev-1' : ''}" style="top:${top(s)}px;height:${Math.max(18, h - 2).toFixed(1)}px${lado}" data-action="agAbrir" data-id="${esc(x.id)}"${arrasta(x) ? ` data-arrasta="1" data-s="${s}" data-dur="${e - s}"` : ''}>
-          <b>${agHm(s)} ${esc(x.cliente_nome || 'Cliente')}</b>${(x.servicos || []).length ? `<small>${esc((x.servicos || []).map(s => s.nome).join(' + '))}</small>` : ''}${h > 52 ? `<small>${AG_ST[x.status] || ''}${x.origem && x.origem !== 'equipe' ? ' · ' + AG_OR[x.origem] : ''}</small>` : ''}</button>`; });
+        return `<button type="button" class="ag-ev ag-st-${esc(x.status)}${x.encaixe ? ' ag-enc' : ''}${h <= 34 * F ? ' ag-ev-1' : ''}" style="top:${top(s)}px;height:${Math.max(18, h - 2).toFixed(1)}px${lado}" data-action="agAbrir" data-id="${esc(x.id)}"${arrasta(x) ? ` data-arrasta="1" data-s="${s}" data-dur="${e - s}"` : ''}>
+          <b>${agHm(s)} ${esc(x.cliente_nome || 'Cliente')}</b>${(x.servicos || []).length ? `<small>${esc((x.servicos || []).map(s => s.nome).join(' + '))}</small>` : ''}${h > 52 * F ? `<small>${AG_ST[x.status] || ''}${x.origem && x.origem !== 'equipe' ? ' · ' + AG_OR[x.origem] : ''}</small>` : ''}</button>`; });
       const n = a.ags.filter(x => x.barber_id === b.id && agAtivo(x)), mt = agMetaDia(b.id, dia), rl = agReal([b.id], dia);
       const din = verDinheiro || b.id === meuId;
       const sub = mt > 0 && din ? `<small class="num">${money0(rl)} / ${money0(mt)}</small>${agBarra(rl, mt)}` : `<small>${n.length} horário${n.length === 1 ? '' : 's'}${n.length && din ? ' · ' + money0(n.reduce((s, x) => s + (Number(x.valor) || 0), 0)) : ''}</small>`;
@@ -8362,12 +8364,15 @@ Content-Type: application/json</pre>
     const canc = a.ags.filter(x => x.status === 'cancelado');
     const tot = a.ags.filter(agAtivo);
     return nav + form + `<section class="section card ag-wrap">
-      <p class="ag-resumo"><b>${tot.length}</b> horário${tot.length === 1 ? '' : 's'}${verDinheiro || todos.length === 1 ? ` · <b>${money0(tot.reduce((s, x) => s + (Number(x.valor) || 0), 0))}</b>` : ''} marcados${canc.length ? ` · ${canc.length} cancelado${canc.length === 1 ? '' : 's'}` : ''}</p>
-      <div class="ag-grade" role="region" aria-label="Agenda do dia" tabindex="0"><div class="ag-horas" style="${grade}">${horas.join('')}</div>${cols}</div>
+      <div class="ag-resumo-l"><p class="ag-resumo"><b>${tot.length}</b> horário${tot.length === 1 ? '' : 's'}${verDinheiro || todos.length === 1 ? ` · <b>${money0(tot.reduce((s, x) => s + (Number(x.valor) || 0), 0))}</b>` : ''} marcados${canc.length ? ` · ${canc.length} cancelado${canc.length === 1 ? '' : 's'}` : ''}</p>
+      <div class="ag-zoom" role="group" aria-label="Tamanho da agenda"><button type="button" class="icon-btn" data-action="agZoom" data-z="-1" aria-label="Diminuir a agenda" ${Z <= AG_ZOOM[0] ? 'disabled' : ''}>−</button><button type="button" class="ag-zoom-v" data-action="agZoom" data-z="0" title="Voltar ao tamanho normal">${Math.round(Z * 100)}%</button><button type="button" class="icon-btn" data-action="agZoom" data-z="1" aria-label="Aumentar a agenda" ${Z >= AG_ZOOM[AG_ZOOM.length - 1] ? 'disabled' : ''}>+</button></div></div>
+      <div class="ag-grade" role="region" aria-label="Agenda do dia" tabindex="0" style="--ag-f:${F}"><div class="ag-horas" style="${grade}">${horas.join('')}</div>${cols}</div>
       <p class="section-note">${agP('criar') || agP('criar_outros') ? 'Toque num espaço vazio para marcar ou num horário para ver, remarcar ou mudar o status. Para mudar a hora, arraste o horário para cima ou para baixo (no celular, segure um instante antes de arrastar).' : 'Toque num horário para ver os detalhes.'}</p>
       ${canc.length ? `<details class="ag-canc"><summary>Cancelados do dia (${canc.length})</summary><ul>${canc.map(x => `<li><button type="button" class="link-btn" data-action="agAbrir" data-id="${esc(x.id)}">${agHm(agMinOf(x.inicio))} ${esc(x.cliente_nome)} · ${esc((barberById(x.barber_id) || {}).name || '')}</button>${x.obs ? ` <small class="muted">${esc(x.obs)}</small>` : ''}</li>`).join('')}</ul></details>` : ''}
     </section>`;
   }
+  const AG_ZOOM = [0.7, 0.85, 1, 1.25, 1.5, 1.75, 2];
+  function agZoom() { const z = Number(DB.pref.get('agZoom', '1')); return AG_ZOOM.includes(z) ? z : 1; }
   // Faixa da semana (domingo a sábado) com o dia escolhido em destaque.
   function agSemana(dia, hoje) {
     const d0 = fromIso(dia); d0.setDate(d0.getDate() - d0.getDay());
@@ -12258,6 +12263,13 @@ Content-Type: application/json</pre>
     },
     agCmdParteDel(el) { agCmdLer(); const c = ui.ag.cmd; c.partes.splice(Number(el.dataset.i), 1); if (!c.partes.length) c.partes = [{ forma: '', valor: 0, parcelas: 1 }]; render(); },
     agEditar() { agLerForm(); const e = ui.ag.edit; if (!e) return; e.editar = !e.editar; ui.confirm = null; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
+    agZoom(el) { const d = Number(el.dataset.z), i = AG_ZOOM.indexOf(agZoom()), z = d ? AG_ZOOM[Math.max(0, Math.min(AG_ZOOM.length - 1, i + d))] : 1;
+      // Mantém na tela o mesmo trecho do dia que a pessoa estava vendo.
+      const b = document.querySelector('.ag-body'), g = document.querySelector('.ag-grade'), sl = g ? g.scrollLeft : 0, meio = innerHeight / 2;
+      const min = b ? (meio - b.getBoundingClientRect().top) / Number(b.dataset.px) : null;
+      DB.pref.set('agZoom', String(z)); render();
+      const g2 = document.querySelector('.ag-grade'), b2 = document.querySelector('.ag-body'); if (g2) g2.scrollLeft = sl;
+      if (b2 && min !== null) window.scrollBy(0, b2.getBoundingClientRect().top + min * Number(b2.dataset.px) - meio); },
     agDiaSet(el) { const a = ui.ag; a.dia = el.dataset.d; a.edit = a.bloq = null; render(); },
     agPessoa(el) { ui.ag.pessoa = el.dataset.b || null; render(); },
     agCmdSair() { ui.ag.cmd = null; render(); },

@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-10-agenda-zoom', date: '2026-12-10', title: 'Agenda: aumentar ou diminuir', items: [
+    ['novo', 'Agenda do dia: botões − e + acima da grade aumentam ou diminuem os horários e a letra (de 70% a 200%). Toque no número para voltar ao normal.'],
+    ['novo', 'Cada pessoa escolhe o tamanho no próprio celular ou computador, e ele fica guardado para as próximas vezes.']] },
   { id: '2026-12-10-agenda-curtos', date: '2026-12-10', title: 'Agenda: serviço aparece nos horários curtos', items: [
     ['correcao', 'Horários curtos (20 ou 30 minutos) agora mostram o serviço ao lado do nome da cliente, em vez de só o nome.'],
     ['correcao', 'Horários trazidos do Gendo sem valor passaram a usar o preço do serviço no catálogo, e o total marcado do dia fica certo.']] },
