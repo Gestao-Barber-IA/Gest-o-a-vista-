@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-10-gendo-conexao', date: '2026-12-10', title: 'Conexão com o Gendo', items: [
+    ['novo', 'Integração & API › Sincronização com o sistema: nova opção Gendo. Informe o endereço do seu Gendo e o token da API e toque em Testar conexão.'],
+    ['novo', 'O token fica guardado no servidor e só aparecem os 4 últimos caracteres.']] },
   { id: '2026-12-10-sync-generico', date: '2026-12-10', title: 'Sincronização com o sistema', items: [
     ['melhoria', 'Integração & API: o cartão agora se chama Sincronização com o sistema. Primeiro você escolhe o sistema que usa (AppBarber ou outro); o nome do sistema aparece no cartão depois de conectado.'],
     ['melhoria', 'Com outro sistema, o cartão leva direto ao Passo a passo (guia para o suporte) e à chave da API.']] },
