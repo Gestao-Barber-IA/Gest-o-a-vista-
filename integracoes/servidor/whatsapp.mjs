@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.3";
+const VERSAO = "16.4";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -1003,8 +1003,9 @@ if (arg("--teste") !== null) {
   console.log("Mensagem de teste enviada."); await espera(2000); process.exit(0);
 }
 log(`Lembretes no WhatsApp ${VERSAO} iniciado (número da ${CLI ? "agenda dos clientes" : "equipe"}).`);
-// WhatsApp de cada empresa conectado pelo app (QR code na tela): roda no serviço da equipe (um só por servidor).
-if (!CLI) {
+// WhatsApp de cada empresa conectado pelo app (QR code na tela): roda no serviço dos clientes (um só por servidor;
+// é o que atende na hora o botão "Atualizar servidor agora").
+if (CLI && !process.env.GBIA_SEM_EMPRESAS_WA) {
   try {
     if (!existsSync(join(DIR, "empresas-wa.mjs"))) { const r = await fetch(`${SITE}/integracoes/servidor/empresas-wa.mjs?v=${Date.now()}`, { cache: "no-store" }); const t = r.ok ? await r.text() : ""; if (t.length > 1000) writeFileSync(join(DIR, "empresas-wa.mjs"), t); }
     const EW = await import("./empresas-wa.mjs");
