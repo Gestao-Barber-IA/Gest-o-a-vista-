@@ -4205,3 +4205,6 @@ body:has(.cmd-foot) .fab, body:has(.ag-hor) .fab, body:has(.nb-wrap) .fab { disp
 .wa-qr-img { background: #fff; padding: 6px; border-radius: 12px; width: min(260px, 100%); flex: 0 0 auto; }
 .wa-qr-img svg { display: block; width: 100%; height: auto; }
 .wa-qr-passos { margin: 0; padding-left: 20px; flex: 1 1 220px; font-size: 14px; line-height: 1.5; }
+.ag-sv > .ag-cat { flex: 0 1 170px; }
+.ag-svcat { margin: 14px 0 2px; font-size: 15px; font-family: var(--font-display); letter-spacing: .04em; text-transform: uppercase; }
+.ag-svcat:first-child { margin-top: 0; }

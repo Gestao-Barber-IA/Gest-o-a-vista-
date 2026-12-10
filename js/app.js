@@ -8435,7 +8435,8 @@ Content-Type: application/json</pre>
       <button type="button" class="link-btn" data-action="agCliBuscar">Buscar cliente já cadastrado</button>`;
     else cli = `<label class="field"><span>Cliente</span><input class="input" type="search" data-ag-cli-q placeholder="Buscar por nome ou telefone" autocomplete="off" value="${esc(e.q || '')}"></label><div id="ag-cli-res" class="ag-res" aria-live="polite"></div>
       <button type="button" class="btn btn-sm ag-cli-novo" data-action="agCliNovo">${icon('plus')} ${agP('cl_cadastrar') ? 'Cadastrar novo cliente' : 'Cliente sem cadastro (só o nome)'}</button>`;
-    const opts = id => `<option value="">Selecione um serviço</option>${servs.map(s => `<option value="${esc(s.id)}" ${s.id === id ? 'selected' : ''}>${esc(s.nome)} · ${s.duracao} min · ${money0(Number(s.preco) || 0)}</option>`).join('')}`;
+    const op1 = (s, id) => `<option value="${esc(s.id)}" ${s.id === id ? 'selected' : ''}>${esc(s.nome)} · ${s.duracao} min · ${money0(Number(s.preco) || 0)}</option>`, gsv = agSvGrupos(servs);
+    const opts = id => `<option value="">Selecione um serviço</option>${gsv.length > 1 ? gsv.map(([c, l]) => `<optgroup label="${esc(c || 'Outros')}">${l.map(s => op1(s, id)).join('')}</optgroup>`).join('') : servs.map(s => op1(s, id)).join('')}`;
     return `<section class="section card ag-form"><h2 class="section-title">${icon(novo ? 'plus' : 'edit')} ${novo ? 'Novo agendamento' : 'Horário de ' + esc(e.cliente_nome || 'cliente')}</h2>
       ${!novo ? `<p class="section-note"><span class="chip ag-chip-${esc(e.status)}">${AG_ST[e.status] || e.status}</span> ${AG_OR[e.origem] ? 'Marcado por: ' + AG_OR[e.origem] : ''}${e.status === 'finalizado' && agPagTxt(e.pagamento, e.valor) ? ` · <b>Pago: ${money2(Number(e.valor) || 0)} · ${esc(agPagTxt(e.pagamento, e.valor))}</b>` : ''}${fone4 ? ` · WhatsApp final ${esc(fone4)}` : ''}</p>
       ${lock ? `<p class="section-note">${icon('lock')} Comanda finalizada. Só o dono pode reabrir ou cancelar.</p>` : `<div class="btn-row ag-sts">${['confirmado', 'chegou', 'finalizado', 'faltou'].filter(s => s !== 'faltou' || agP('falta')).filter(s => s !== 'finalizado' || agP('cm_lancar') || agP('cm_finalizar')).map(s => `<button type="button" class="btn btn-sm ${e.status === s ? 'btn-primary' : ''}" data-action="agStatus" data-s="${s}">${s === 'finalizado' && !agFin(e) ? 'Comanda' : AG_ST[s]}</button>`).join('')}
@@ -8517,12 +8518,15 @@ Content-Type: application/json</pre>
     const a = ui.ag, h = iso(new Date()), f = fromIso(h); f.setDate(f.getDate() + 14);
     AG().bloqueios(agAt(h, 0), agAt(iso(f), 0)).then(l => { a.bloqLista = l || []; render(); }).catch(() => { a.bloqLista = []; render(); });
   }
+  // Serviços por categoria, na ordem do cadastro (a categoria aparece onde está o primeiro serviço dela).
+  const agSvGrupos = l => { const g = new Map(); for (const s of l) { const c = String(s.categoria || '').trim(); if (!g.has(c)) g.set(c, []); g.get(c).push(s); } const out = [...g].filter(([c]) => c); if (g.has('')) out.push(['', g.get('')]); return out; };
   function agServSec() {
-    const servs = ui.ag.servicos || [];
+    const servs = ui.ag.servicos || [], cats = [...new Set(servs.map(s => String(s.categoria || '').trim()).filter(Boolean))];
     return `<section class="section card"><h2 class="section-title">${icon('scissors')} Serviços</h2>
-      <p class="section-note">A duração define o tamanho do horário na agenda. "No app" = aparece para o cliente marcar sozinho.</p>
-      ${servs.length ? `<div class="ag-svlist">${servs.map(s => `<form class="ag-sv" data-form="agServSalvar" data-id="${esc(s.id)}" novalidate>
+      <p class="section-note">A duração define o tamanho do horário na agenda. "No app" = aparece para o cliente marcar sozinho. A <b>categoria</b> (ex.: Depilação, Cabelo, Sobrancelha) agrupa os serviços no link de agendamento.</p>
+      ${servs.length ? `<div class="ag-svlist">${agSvGrupos(servs).map(([cat, l]) => `${cats.length ? `<h3 class="ag-svcat">${esc(cat || 'Sem categoria')} <small class="muted">${l.length}</small></h3>` : ''}${l.map(s => `<form class="ag-sv" data-form="agServSalvar" data-id="${esc(s.id)}" novalidate>
         <input class="input" name="nome" maxlength="60" value="${esc(s.nome)}" aria-label="Nome do serviço">
+        <input class="input ag-cat" name="categoria" maxlength="40" list="ag-cats" value="${esc(s.categoria || '')}" placeholder="Categoria (ex.: Cabelo)" aria-label="Categoria de ${esc(s.nome)}">
         <label class="ag-mini"><span>min</span><input class="input num" type="number" name="duracao" min="5" max="600" step="5" value="${s.duracao}"></label>
         <label class="ag-mini"><span>R$</span><input class="input num" type="number" name="preco" min="0" step="0.01" value="${Number(s.preco) || 0}"></label>
         <label class="check ag-mini"><input type="checkbox" name="online" ${s.online !== false ? 'checked' : ''}><span>No app</span></label>
@@ -8532,9 +8536,11 @@ Content-Type: application/json</pre>
         <input class="input ag-desc" name="descricao" maxlength="80" value="${esc(s.descricao || '')}" placeholder="Descrição curta (ex.: até 4 anos)" aria-label="Descrição de ${esc(s.nome)}">
         <button class="icon-btn" type="submit" aria-label="Salvar ${esc(s.nome)}">${icon('check')}</button>
         <button class="icon-btn ${ui.confirm === 'ags' + s.id ? 'btn-danger' : ''}" type="button" data-action="agServDel" data-id="${esc(s.id)}" aria-label="${ui.confirm === 'ags' + s.id ? 'Confirmar: apagar' : 'Apagar'} ${esc(s.nome)}">${ui.confirm === 'ags' + s.id ? icon('check') : icon('trash')}</button>
-      </form>`).join('')}</div>` : '<p class="muted">Nenhum serviço ainda.</p>'}
+      </form>`).join('')}`).join('')}</div>` : '<p class="muted">Nenhum serviço ainda.</p>'}
+      <datalist id="ag-cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
       <form class="ag-sv ag-sv-novo" data-form="agServSalvar" novalidate>
         <input class="input" name="nome" maxlength="60" placeholder="Novo serviço (ex.: Corte)" aria-label="Nome do novo serviço">
+        <input class="input ag-cat" name="categoria" maxlength="40" list="ag-cats" placeholder="Categoria (ex.: Cabelo)" aria-label="Categoria do novo serviço">
         <label class="ag-mini"><span>min</span><input class="input num" type="number" name="duracao" min="5" max="600" step="5" value="40"></label>
         <label class="ag-mini"><span>R$</span><input class="input num" type="number" name="preco" min="0" step="0.01" value="0"></label>
         <label class="check ag-mini"><input type="checkbox" name="online" checked><span>No app</span></label>
@@ -13687,7 +13693,7 @@ Content-Type: application/json</pre>
       const aviso = t => { if (msg && msg.tagName === 'FORM') toast(t); else if (msg) { msg.textContent = t; msg.className = 'form-msg err'; } };
       if (!nome) return aviso('Digite o nome do serviço.');
       if (duracao < 5 || duracao > 600) return aviso('Duração: de 5 a 600 minutos.');
-      const row = { ...(f.dataset.id ? { id: f.dataset.id } : { ordem: ui.ag.servicos.length }), nome, duracao, preco: Math.max(0, preco), online: !!E.online.checked, ativo: E.ativo.type === 'hidden' ? true : !!E.ativo.checked, icone: AG_ICONES.some(([k]) => k === E.icone.value) ? E.icone.value : '', descricao: E.descricao.value.trim().slice(0, 80), extra_sem_tempo: !!(E.extra_sem_tempo && E.extra_sem_tempo.checked) };
+      const row = { ...(f.dataset.id ? { id: f.dataset.id } : { ordem: ui.ag.servicos.length }), nome, duracao, preco: Math.max(0, preco), online: !!E.online.checked, ativo: E.ativo.type === 'hidden' ? true : !!E.ativo.checked, icone: AG_ICONES.some(([k]) => k === E.icone.value) ? E.icone.value : '', ...(E.categoria ? { categoria: E.categoria.value.trim().replace(/\s+/g, ' ').slice(0, 40) } : {}), descricao: E.descricao.value.trim().slice(0, 80), extra_sem_tempo: !!(E.extra_sem_tempo && E.extra_sem_tempo.checked) };
       AG().servSave(row).then(() => { toast(f.dataset.id ? 'Serviço salvo.' : 'Serviço adicionado.'); agCarregar('base'); }).catch(err => aviso(Cloud.message ? Cloud.message(err) : String(err)));
     },
     agProfSalvar(f) {
