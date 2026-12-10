@@ -260,6 +260,15 @@ async function importar(db: any, cid: string, sub: string, tok: string, desde: s
     if (error && /exclu|overlap|conflict|23P01/i.test(error.message + (error.code || ""))) { ({ error } = await db.from("ag_agendamentos").insert({ ...row, encaixe: true })); if (!error) { conflitos++; conflitosL.push({ gendo_id: gid, data: a.data, hora: hi }); } }
     if (error) erros.push("agenda: " + error.message.slice(0, 100)); else lancados++;
   }
+  // Conferência final (só relata, não muda nada): horário lançado daqui que no Gendo foi cancelado ou mudou de dia/hora.
+  { const gAtivo = new Map(futuros.map((a) => [String(a.id), a]));
+    const { data: nossos } = await db.from("ag_agendamentos").select("gendo_id, inicio, cliente_nome, status").eq("company_id", cid).not("gendo_id", "is", null).in("status", ["agendado", "confirmado"]).gte("inicio", desde + "T00:00:00-03:00");
+    const fmt = (d: string) => new Date(d).toLocaleString("sv-SE", { timeZone: "America/Sao_Paulo" }).slice(0, 16);
+    const canc: unknown[] = [], mud: unknown[] = [];
+    for (const n of nossos || []) { const g: any = gAtivo.get(String(n.gendo_id)), aqui = fmt(n.inicio);
+      if (!g) canc.push({ gendo_id: n.gendo_id, quando: aqui, cliente: String(n.cliente_nome || "").split(" ")[0] });
+      else { const la = `${g.data} ${String(g.hora_inicio || "").slice(0, 5)}`; if (la !== aqui) mud.push({ gendo_id: n.gendo_id, aqui, no_gendo: la, cliente: String(n.cliente_nome || "").split(" ")[0] }); } }
+    R.conferencia = { cancelados_no_gendo: canc, mudaram_no_gendo: mud }; }
   R.agenda_lancados = lancados; R.agenda_ja_existiam = repetidos; R.agenda_sem_profissional = semProf; R.agenda_encaixes = conflitos; R.agenda_encaixes_lista = conflitosL.slice(0, 30); R.agenda_sem_cliente = semCliente;
   R.clientes_novos = novos; R.erros = erros.slice(0, 20);
   return R;
