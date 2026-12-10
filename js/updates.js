@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-10-admin-liberar-plano', date: '2026-12-10', title: 'Painel do SaaS: liberar plano sem assinatura', items: [
+    ['novo', 'Painel do SaaS: botão Liberar plano em cada empresa. Escolha Essencial, Profissional ou Premium e o prazo (30 dias, 3 meses, 6 meses, 1 ano ou sem prazo). A empresa usa o plano como cortesia, sem assinar.'],
+    ['melhoria', 'Na tela Assinatura da empresa aparece qual plano foi liberado e até quando.']] },
   { id: '2026-12-10-horario-por-dia', date: '2026-12-10', title: 'Horário de funcionamento por dia da semana', items: [
     ['novo', 'Configurações › Indicadores e metas › Horário de funcionamento: cada dia da semana tem a sua abertura e o seu fechamento (ex.: segunda a sexta das 9h às 19h e sábado das 9h às 18h). Desmarque os dias em que fecha.'],
     ['novo', 'Botão para copiar o horário de segunda para terça a sexta.'],

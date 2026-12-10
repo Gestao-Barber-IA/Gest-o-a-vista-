@@ -4190,3 +4190,5 @@ body:has(.cmd-foot) .fab, body:has(.ag-hor) .fab, body:has(.nb-wrap) .fab { disp
 @media (max-width: 420px) { .oc-dia { grid-template-columns: 1fr 1fr; } .oc-dia .check { grid-column: 1 / -1; } .oc-dia .oc-fech { grid-column: 1 / -1; } }
 .oc-dia .check { border: 0; padding: 0; }
 .oc-semana { max-width: 680px; }
+.adm-row { flex-wrap: wrap; }
+.adm-plano { flex: 1 1 100%; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
