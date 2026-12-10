@@ -167,6 +167,8 @@ async function importar(db: any, cid: string, sub: string, tok: string, desde: s
   const { data: svEx } = await db.from("ag_servicos").select("id, nome, gendo_id").eq("company_id", cid);
   const svPorG: Record<string, string> = {}, svPorNome = new Map((svEx || []).map((x: any) => [semAcento(x.nome), x]));
   for (const x of svEx || []) if (x.gendo_id) svPorG[x.gendo_id] = x.id;
+  // Horário sem valor no Gendo: usa o preço do serviço no catálogo.
+  const precoG: Record<string, number> = {}; for (const sv of servG) if (sv.preco > 0) precoG[sv.gid] = sv.preco;
   let svNovos = 0, svLig = 0;
   for (const sv of servG) {
     if (!sv.nome || svPorG[sv.gid]) continue;
@@ -249,7 +251,7 @@ async function importar(db: any, cid: string, sub: string, tok: string, desde: s
     const ini = new Date(`${a.data}T${hi}:00-03:00`);
     let fim = /^\d{2}:\d{2}$/.test(hf) ? new Date(`${a.data}T${hf}:00-03:00`) : new Date(ini.getTime() + 30 * 60000);
     if (!(fim > ini)) fim = new Date(ini.getTime() + 30 * 60000);
-    const dur = Math.round((fim.getTime() - ini.getTime()) / 60000), valor = Number(a.valor_toral) || 0;
+    const dur = Math.round((fim.getTime() - ini.getTime()) / 60000), valor = Number(a.valor_toral) || precoG[String(a.id_servico || "")] || 0;
     const servicos = [{ id: svPorG[String(a.id_servico || "")] || "gendo_" + String(a.id_servico || "0"), nome: String(a.nome_servico || "Atendimento").trim() || "Atendimento", duracao: dur, preco: valor }];
     const obs = [String(a.comentario || "").trim(), "Importado do Gendo"].filter(Boolean).join(" · ").slice(0, 500);
     const row = { company_id: cid, barber_id: bid, cliente_id: cliId || null, cliente_nome: nomeT || "Cliente", cliente_fone: fone || null, inicio: ini.toISOString(), fim: fim.toISOString(), servicos, valor, status: ATIVOS[String(a.status)], origem: String(a.canal_origem || "") === "webapp" ? "app" : "equipe", obs, gendo_id: gid };
