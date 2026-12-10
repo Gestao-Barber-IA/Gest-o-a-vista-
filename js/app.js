@@ -5819,7 +5819,8 @@ Content-Type: application/json</pre>
           <small class="muted">É a parte que vem antes de <b>.adm.gendo.app</b> no endereço que você usa para entrar no Gendo.</small></label>
         <label class="field"><span>Token da API do Gendo *</span><input class="input" name="token" type="password" autocomplete="off" value="" placeholder="${it.gendo_token ? 'Guardado (…' + esc(String(it.gendo_token).slice(-4)) + '). Deixe vazio para manter' : 'Cole aqui o token gerado no Gendo'}"></label>
         <p class="form-msg" data-msg></p>
-        <div class="btn-row"><button class="btn btn-primary" type="submit">${icon('check')} Salvar</button>${it.gendo_sub && it.gendo_token ? `<button class="btn" type="button" data-action="gendoTestar" ${ui.gendoTestando ? 'disabled' : ''}>${icon('signal')} ${ui.gendoTestando ? 'Testando…' : 'Testar conexão'}</button>` : ''}</div>
+        <div class="btn-row"><button class="btn btn-primary" type="submit">${icon('check')} Salvar</button>${it.gendo_sub && it.gendo_token ? `<button class="btn" type="button" data-action="gendoTestar" ${ui.gendoTestando ? 'disabled' : ''}>${icon('signal')} ${ui.gendoTestando ? 'Testando…' : 'Testar conexão'}</button>` : ''}${it.gendo_sub || it.gendo_token ? `<button class="btn ${ui.confirm === 'gendoSair' ? 'btn-danger' : ''}" type="button" data-action="gendoDesligar">${icon('x')} ${ui.confirm === 'gendoSair' ? 'Confirmar: desconectar' : 'Desconectar'}</button>` : ''}</div>
+        ${ui.confirm === 'gendoSair' ? '<p class="form-msg">Desconectar apaga o endereço e o token do Gendo daqui. Clientes, histórico, serviços e horários já trazidos continuam no sistema. Toque de novo para confirmar.</p>' : ''}
       </form>
       ${/^ok/.test(st) ? gendoImportHtml(it) : ''}
       <p class="section-note">Depois do teste aprovado, a busca automática dos atendimentos e das comandas do Gendo é ligada pela equipe do ${esc(B().name)} e o cartão passa a mostrar <b>Funcionando</b>. Até lá, os números podem ser lançados à mão.</p>
@@ -12340,6 +12341,13 @@ Content-Type: application/json</pre>
       try { await Cloud.gendo.importar(d); toast('Importação do Gendo começou.'); } catch (e) { return toast(Cloud.message ? Cloud.message(e) : String(e.message || e)); }
       const ver = async k => { ui.integ = await Cloud.integ.get().catch(() => ui.integ) || ui.integ; render(); const g = (ui.integ || {}).gendo_import || {}; if (g.estado === 'rodando' && k < 60) setTimeout(() => ver(k + 1), 5000); else if (g.estado === 'ok') toast('Importação do Gendo concluída.'); };
       ver(0); },
+    async gendoDesligar() {
+      if (ui.confirm !== 'gendoSair') { ui.confirm = 'gendoSair'; return render(); }
+      ui.confirm = null;
+      try { ui.integ = await Cloud.integ.save({ gendo_sub: null, gendo_token: null, gendo_status: null, gendo_testado_em: null, gendo_importar: null }); ui.syncSis = null; toast('Gendo desconectado. Os dados já trazidos continuam no sistema.'); }
+      catch (e) { toast(Cloud.message ? Cloud.message(e) : String(e.message || e)); }
+      render();
+    },
     async gendoTestar() { if (ui.gendoTestando) return; ui.gendoTestando = true; render();
       try { const r = await Cloud.gendo.testar(); ui.integ = await Cloud.integ.get() || ui.integ; toast(r.ok ? 'Conexão com o Gendo funcionando.' : 'O Gendo não aceitou a conexão. Veja a mensagem no cartão.'); }
       catch (e) { toast(Cloud.message ? Cloud.message(e) : String(e.message || e)); }
