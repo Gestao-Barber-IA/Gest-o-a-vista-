@@ -3339,6 +3339,9 @@ html[data-theme="light"] .res-page { --cf-ok: #1f9d55; --cf-rem: #2a78d6; --cf-c
 .ag-ret { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
 .ag-ret span { font-family: var(--font-display); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--blue-light, var(--muted)); }
 .ag-ret p { margin: 2px 0 0; font-size: 14px; }
+.ag-antes ul { margin: 4px 0 0; padding-left: 18px; font-size: 14px; }
+.ag-antes li { margin: 2px 0; }
+.cad-cli-f .ag-antes { margin: 4px 0 8px; }
 .ag-falta { color: var(--danger); }
 .ag-svrows { display: grid; gap: 8px; }
 .ag-svrow { display: flex; gap: 6px; align-items: center; } .ag-svrow select { flex: 1; min-width: 0; }
@@ -4192,3 +4195,6 @@ body:has(.cmd-foot) .fab, body:has(.ag-hor) .fab, body:has(.nb-wrap) .fab { disp
 .oc-semana { max-width: 680px; }
 .adm-row { flex-wrap: wrap; }
 .adm-plano { flex: 1 1 100%; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+.gendo-imp { margin: 14px 0 6px; padding: 12px; border: 1px solid var(--line, rgba(127,127,127,.25)); border-radius: 12px; }
+.gendo-imp h3 { margin: 0 0 4px; font-size: 15px; }
+.gendo-imp .btn-row { align-items: flex-end; flex-wrap: wrap; }

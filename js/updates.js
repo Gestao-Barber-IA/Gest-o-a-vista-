@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-10-gendo-importar', date: '2026-12-10', title: 'Trazer clientes e agenda do Gendo', items: [
+    ['novo', 'Integração & API › Sincronização Gendo: botão Importar do Gendo. Traz o cadastro de todos os clientes e lança na agenda os horários já marcados a partir da data escolhida, na profissional de mesmo nome. Não traz faturamento e pode ser repetido sem duplicar nada.'],
+    ['novo', 'Cada cliente importado vem com o histórico do Gendo: visitas, faltas, cancelamentos, serviços mais feitos, dia e horário em que costuma vir e de quantos em quantos dias voltava. Aparece em Cadastros › Clientes e na ficha do cliente na agenda.']] },
   { id: '2026-12-10-gendo-conexao', date: '2026-12-10', title: 'Conexão com o Gendo', items: [
     ['novo', 'Integração & API › Sincronização com o sistema: nova opção Gendo. Informe o endereço do seu Gendo e o token da API e toque em Testar conexão.'],
     ['novo', 'O token fica guardado no servidor e só aparecem os 4 últimos caracteres.']] },
