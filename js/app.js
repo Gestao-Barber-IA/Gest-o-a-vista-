@@ -4759,17 +4759,17 @@ Content-Type: application/json</pre>
     if (!isGestor(currentUser())) return '';
     const it = Cloud.enabled ? ui.integ : (state.integ || {});
     if (!it || it.erro) return '';
-    const st = String(it.cl_status || ''), on = !!it.cl_on, bad = /^(erro|desconectado)/.test(st), noAb = !it.est_code && !agPropriaOk();
+    const proprio = it.wa_app_estado === 'conectado', st = String(it.cl_status || ''), on = !!it.cl_on, bad = /^(erro|desconectado)/.test(st), noAb = !it.est_code && !agPropriaOk();
     const when = d => new Date(d).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     const prev = (it.cl_text || CL_TEXT).split(/\n\s*-{3,}\s*\n/)[0].replace(/\{cliente\}/g, 'João').replace(/\{hora\}/g, '14h30').replace(/\{profissional\}/g, 'Igor').replace(/\{servico\}/g, 'Corte e Barba').replace(/\{barbearia\}/g, state.company.name || '');
     return `<section class="section card as-card">
       <h2 class="section-title">${icon('clock')} Lembrete de agendamento para os clientes</h2>
-      <p class="section-note">O servidor confere a agenda da AppBarber a cada 15 minutos (só nos dias e horários de funcionamento) e manda um WhatsApp para o cliente antes do horário marcado. Horários seguidos do mesmo cliente viram uma mensagem só. Quem agendou em cima da hora recebe 20 minutos antes do horário. Sai pelo número escolhido abaixo, separado do número dos lembretes da equipe. Nome e telefone dos clientes não ficam guardados.</p>
+      ${proprio ? `<p class="section-note">${icon('phone')} Sai pelo <b>WhatsApp do salão</b> (conectado aqui em Integração &amp; API${it.wa_app_numero ? ', final ' + esc(String(it.wa_app_numero).slice(-4)) : ''}). O sistema confere a agenda a cada minuto e manda o lembrete no tempo escolhido abaixo, das 7h às 21h, para os horários Agendados ou Confirmados. Quem marcou há menos de 30 minutos não recebe. As respostas chegam no celular do salão.</p>` : `<p class="section-note">O servidor confere a agenda da AppBarber a cada 15 minutos (só nos dias e horários de funcionamento) e manda um WhatsApp para o cliente antes do horário marcado. Horários seguidos do mesmo cliente viram uma mensagem só. Quem agendou em cima da hora recebe 20 minutos antes do horário. Sai pelo número escolhido abaixo, separado do número dos lembretes da equipe. Nome e telefone dos clientes não ficam guardados.</p>`}
       ${noAb ? `<p class="section-note">${icon('alert')} Ligue antes a <b>Sincronização automática AppBarber</b> ou configure a <b>Agenda</b> do sistema (menu Agenda) (acima): é por ela que o servidor lê a agenda.</p>` : ''}
       <div class="as-status">${!on ? '<span class="chip">Desligado</span>' : st ? `<span class="chip ${bad ? 'chip-bad' : 'chip-ok'}">${bad ? 'Com erro' : 'Funcionando'}</span> <small class="muted">${it.cl_status_at ? 'Atualizado ' + when(it.cl_status_at) : ''}</small><p class="muted as-msg">${esc(st.replace(/^(ok|erro|desconectado): /, ''))}</p>` : '<span class="chip">Aguardando o servidor</span>'}</div>
       <form class="form" data-form="clRemind" novalidate>
-        <label class="check"><input type="checkbox" name="on" ${on ? 'checked' : ''} ${noAb ? 'disabled' : ''}><span><b>Lembretes para clientes ligados</b><small>Para os agendamentos com status Agendado na AppBarber.</small></span></label>
-        <fieldset class="field cl-num"><span>Número que envia</span>
+        <label class="check"><input type="checkbox" name="on" ${on ? 'checked' : ''} ${noAb ? 'disabled' : ''}><span><b>Lembretes para clientes ligados</b><small>${proprio ? 'Para os horários marcados na agenda.' : 'Para os agendamentos com status Agendado na AppBarber.'}</small></span></label>
+        <fieldset class="field cl-num" ${proprio ? 'hidden' : ''}><span>Número que envia</span>
           <label class="check"><input type="radio" name="num" value="chip" ${it.cl_numero !== 'principal' ? 'checked' : ''}><span><b>2º chip</b><small>Conectado no servidor com <code>gbia-whatsapp-conectar-clientes</code>. Se for bloqueado, só esse chip é perdido.</small></span></label>
           <label class="check"><input type="radio" name="num" value="principal" ${it.cl_numero === 'principal' ? 'checked' : ''}><span><b>WhatsApp principal da barbearia</b><small>O cliente reconhece o número e as respostas caem direto na recepção. Conectado com <code>gbia-whatsapp-conectar-principal</code>. Proteções: textos sorteados, ritmo mais lento (40 a 90 s entre envios, até 20 por hora e 150 por dia), sem links e pausa automática se 3 envios seguidos falharem. O risco de bloqueio diminui, mas não some.</small></span></label>
         </fieldset>
@@ -4781,7 +4781,7 @@ Content-Type: application/json</pre>
         <label class="field"><span>Mensagem</span><textarea class="input" name="text" rows="6" maxlength="1000">${esc(it.cl_text || CL_TEXT)}</textarea>
           <small class="muted">Use {cliente}, {hora}, {profissional}, {servico} e {barbearia}: o sistema troca pelos dados de cada agendamento. Para ter versões diferentes sorteadas a cada envio, separe cada versão com uma linha só com <b>---</b>. Com o texto padrão, o sistema já sorteia entre 4 versões.</small></label>
         <details class="wa-prev"><summary>Ver como chega para o cliente</summary><p class="wa-bubble">${esc(prev).replace(/\n/g, '<br>')}</p></details>
-        <label class="field"><span>Resposta automática <small class="muted">(opcional)</small></span><textarea class="input" name="reply" rows="3" maxlength="500" placeholder="Ex.: Este número só envia lembretes. Para remarcar, chame a barbearia no (11) 99999-9999 ou agende pelo link: …">${esc(it.cl_reply || '')}</textarea>
+        <label class="field" ${proprio ? 'hidden' : ''}><span>Resposta automática <small class="muted">(opcional)</small></span><textarea class="input" name="reply" rows="3" maxlength="500" placeholder="Ex.: Este número só envia lembretes. Para remarcar, chame a barbearia no (11) 99999-9999 ou agende pelo link: …">${esc(it.cl_reply || '')}</textarea>
           <small class="muted">Só no 2º chip: quem responder ao lembrete recebe este recado (uma vez por dia), porque ninguém lê as mensagens desse número. No WhatsApp principal, quem responde fala direto com a recepção.</small></label>
         <p class="form-msg" data-msg></p>
         <div><button class="btn btn-primary" type="submit">${icon('check')} Salvar</button></div>
@@ -5213,7 +5213,7 @@ Content-Type: application/json</pre>
     if (!isGestor(currentUser())) return '';
     const it = Cloud.enabled ? ui.integ : (state.integ || {});
     if (!it || it.erro) return '';
-    const st = String(it.cf_status || ''), on = !!it.cf_on, noAb = !it.est_code && !agPropriaOk(), bad = /^erro/.test(st), semIa = !it.ia_on;
+    const proprio = it.wa_app_estado === 'conectado', st = String(it.cf_status || ''), on = !!it.cf_on, noAb = !it.est_code && !agPropriaOk(), bad = /^erro/.test(st), semIa = !it.ia_on && !proprio;
     const when = d => new Date(d).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     const h = new Date().getHours(), sd = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
     const troca = t => t.replace(/\{Saudacao\}/g, sd).replace(/\{cliente\}/g, 'João').replace(/\{profissional\}/g, 'Carlos').replace(/\{dia\}/g, 'amanhã (quarta, 25/11)').replace(/\{hora\}/g, '14h').replace(/\{servico\}/g, 'Corte Tradicional').replace(/\{barbearia\}/g, state.company.name || '');
@@ -5222,9 +5222,9 @@ Content-Type: application/json</pre>
     const risco = (st.match(/sem resposta \(risco de falta\): (.*)$/) || [])[1];
     return `<section class="section card as-card">
       <h2 class="section-title">${icon('checksq')} Confirmação de presença</h2>
-      <p class="section-note">Na <b>véspera</b>, cada cliente com horário marcado recebe um pedido para <b>confirmar a presença</b>. Quem responder conversa com a ${iaNome()}: se confirmar, o horário fica como <b>Confirmado</b> na AppBarber; se não puder vir, ela já oferece outro horário ou cancela, e o horário liberado entra no <b>Preencher vagas</b>.</p>
+      ${proprio ? `<p class="section-note">Na <b>véspera</b>, a partir da hora escolhida abaixo (até 20h30, em dia aberto), cada cliente com horário <b>Agendado</b> recebe pelo <b>WhatsApp do salão</b>${it.wa_app_numero ? ' (final ' + esc(String(it.wa_app_numero).slice(-4)) + ')' : ''} um pedido para confirmar. Se ela responder <b>1</b>, o horário fica <b>Confirmado</b> na agenda; se responder <b>2</b>, o horário é cancelado e ela recebe o link para remarcar. Outras respostas chegam no celular do salão para vocês responderem. Quem marcou há menos de 3 horas não recebe.</p>` : `<p class="section-note">Na <b>véspera</b>, cada cliente com horário marcado recebe um pedido para <b>confirmar a presença</b>. Quem responder conversa com a ${iaNome()}: se confirmar, o horário fica como <b>Confirmado</b> na AppBarber; se não puder vir, ela já oferece outro horário ou cancela, e o horário liberado entra no <b>Preencher vagas</b>.</p>
       <p class="section-note">No dia, quem não respondeu recebe um <b>2º aviso</b> algumas horas antes. Quem não responde nenhum dos dois aparece abaixo como <b>risco de falta</b>, para a recepção ligar. Quem já está confirmado ou marcou há menos de 3 horas não recebe.</p>
-      <p class="section-note">${icon('alert')} Sai pelo ${it.cl_numero === 'principal' ? '<b>WhatsApp principal</b>' : '<b>2º chip</b> (troque para o principal no lembrete de agendamento, para receber as respostas)'}, das ${esc(hora)} às 20h30, em dia aberto (horários de segunda são pedidos no sábado). Usa cerca de 2 consultas da API da AppBarber por hora.</p>
+      <p class="section-note">${icon('alert')} Sai pelo ${it.cl_numero === 'principal' ? '<b>WhatsApp principal</b>' : '<b>2º chip</b> (troque para o principal no lembrete de agendamento, para receber as respostas)'}, das ${esc(hora)} às 20h30, em dia aberto (horários de segunda são pedidos no sábado). Usa cerca de 2 consultas da API da AppBarber por hora.</p>`}
       ${noAb ? `<p class="section-note">${icon('alert')} Ligue antes a <b>Sincronização automática AppBarber</b> ou configure a <b>Agenda</b> do sistema (menu Agenda).</p>` : ''}
       ${semIa ? `<p class="section-note">${icon('alert')} A <b>Atendente IA</b> está desligada: os pedidos saem, mas quem precisa confirmar na agenda é a recepção.</p>` : ''}
       <div class="as-status">${!on ? '<span class="chip">Desligado</span>' : st ? `<span class="chip ${bad ? 'chip-bad' : 'chip-ok'}">${bad ? 'Com erro' : 'Funcionando'}</span> <small class="muted">${it.cf_status_at ? 'Atualizado ' + when(it.cf_status_at) + ' · ' : ''}${esc(st.replace(/^(ok|erro): /, '').replace(/ · sem resposta \(risco de falta\):.*$/, ''))}</small>` : '<span class="chip">Aguardando o servidor</span>'}</div>
@@ -5233,12 +5233,12 @@ Content-Type: application/json</pre>
         <label class="check"><input type="checkbox" name="on" ${on ? 'checked' : ''} ${noAb ? 'disabled' : ''}><span><b>Confirmação de presença ligada</b><small>Pedido na véspera, com resposta pela atendente IA.</small></span></label>
         <div class="grid-2">
           <label class="field"><span>Pedir na véspera a partir de</span><input class="input" type="time" name="hora" value="${esc(hora)}" min="08:00" max="20:00"></label>
-          <label class="field"><span>2º aviso (minutos antes do horário)</span><input class="input num" type="number" name="antes" min="60" max="360" step="30" value="${antes}" ${seg ? '' : 'disabled'}></label>
+          <label class="field" ${proprio ? 'hidden' : ''}><span>2º aviso (minutos antes do horário)</span><input class="input num" type="number" name="antes" min="60" max="360" step="30" value="${antes}" ${seg ? '' : 'disabled'}></label>
         </div>
-        <label class="check"><input type="checkbox" name="segundo" ${seg ? 'checked' : ''}><span><b>Mandar o 2º aviso no dia</b><small>Só para quem não respondeu o pedido da véspera.</small></span></label>
+        <label class="check" ${proprio ? 'hidden' : ''}><input type="checkbox" name="segundo" ${seg ? 'checked' : ''}><span><b>Mandar o 2º aviso no dia</b><small>Só para quem não respondeu o pedido da véspera.</small></span></label>
         <label class="field"><span>Mensagem da véspera</span><textarea class="input" name="text" rows="8" maxlength="2000">${esc(it.cf_text || CF_TEXT)}</textarea>
           <small class="muted">Use {Saudacao}, {cliente}, {dia}, {hora}, {profissional}, {servico} e {barbearia}. As versões separadas por uma linha com <b>---</b> são sorteadas a cada envio.</small></label>
-        <label class="field"><span>Mensagem do 2º aviso</span><textarea class="input" name="text2" rows="3" maxlength="1000">${esc(it.cf_text2 || CF_TEXT2)}</textarea></label>
+        <label class="field" ${proprio ? 'hidden' : ''}><span>Mensagem do 2º aviso</span><textarea class="input" name="text2" rows="3" maxlength="1000">${esc(it.cf_text2 || CF_TEXT2)}</textarea></label>
         <details class="wa-prev"><summary>Ver como chega para o cliente</summary><p class="wa-bubble">${esc(prev).replace(/\n/g, '<br>')}</p><p class="wa-bubble">${esc(prev2).replace(/\n/g, '<br>')}</p></details>
         <p class="form-msg" data-msg></p>
         <div><button class="btn btn-primary" type="submit">${icon('check')} Salvar</button></div>

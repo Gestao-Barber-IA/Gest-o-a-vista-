@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-10-avisos-whatsapp-salao', date: '2026-12-10', title: 'Confirmação e lembrete pelo WhatsApp do salão', items: [
+    ['novo', 'Com o WhatsApp do salão conectado pelo QR code, a Confirmação de presença (na véspera) e o Lembrete de agendamento (horas antes) saem por esse número, lendo a agenda do sistema.'],
+    ['novo', 'Na confirmação, a cliente responde 1 para confirmar (o horário fica Confirmado na agenda) ou 2 para cancelar (o horário é liberado e ela recebe o link para remarcar). Outras respostas chegam no celular do salão.']] },
   { id: '2026-12-10-gendo-desconectar', date: '2026-12-10', title: 'Desconectar o Gendo', items: [
     ['novo', 'Integração & API › Sincronização Gendo: botão Desconectar (pede confirmação). Apaga o endereço e o token do Gendo; clientes, histórico, serviços e horários já trazidos continuam no sistema.']] },
   { id: '2026-12-10-agenda-zoom', date: '2026-12-10', title: 'Agenda: aumentar ou diminuir', items: [
