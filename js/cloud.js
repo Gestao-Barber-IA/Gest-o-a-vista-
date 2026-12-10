@@ -227,6 +227,12 @@
     untick: async id => RES(await c.from('routine_done').delete().eq('id', id)),
   };
   // Sincronização automática pela nuvem (AppBarber): só o gestor vê e altera.
+  // Gendo (sistema de agenda): teste de conexão feito pelo servidor (o token não sai do servidor para o Gendo pelo navegador).
+  Cloud.gendo = {
+    testar: async () => { const { data, error } = await c.functions.invoke('gendo', { body: { acao: 'testar' } });
+      if (error) { let msg = error.message; try { const b = await error.context.json(); if (b && b.erro) msg = b.erro; } catch (e) { /* mensagem padrão */ } throw new Error(msg); }
+      if (data && data.erro) throw new Error(data.erro); return data; },
+  };
   Cloud.integ = {
     get: async () => RES(await c.from('integrations').select('*').eq('company_id', Cloud.companyId).maybeSingle()),
     save: async row => RES(await c.from('integrations').upsert({ ...row, company_id: Cloud.companyId, updated_at: new Date().toISOString() }).select().single()),

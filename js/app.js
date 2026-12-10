@@ -4587,8 +4587,8 @@ ${rows.length ? '' : emptyBarbers()}
   const intSt = (on, st, extra) => !on ? ['Desligado', ''] : /^erro/.test(String(st || '')) ? ['Com erro', 'chip-bad'] : /^desconectado/.test(String(st || '')) ? ['Desconectado', 'chip-bad'] : extra || ['Ligado', 'chip-ok'];
   const INT_SECS = [
     ['passo', 'Passo a passo da integração', 'book', 'Como ligar a AppBarber ou outro sistema', () => apiTutorial(), 'agenda'],
-    ['sync', it => it.est_code ? 'Sincronização AppBarber' : 'Sincronização com o sistema', 'plug', it => it.est_code ? 'Atendimentos e comandas da AppBarber entram sozinhos, e os créditos da API' : 'Atendimentos e comandas entram sozinhos do sistema de agenda que você usa', () => autoSyncCard() + abCard(), 'agenda',
-      it => !it.est_code ? ['Desligada', ''] : it.active === false ? ['Pausada', ''] : /^erro/.test(String(it.last_status || '')) ? ['Com erro', 'chip-bad'] : (abCred(it) || {}).nivel === 'zero' ? ['Sem créditos', 'chip-bad'] : (abCred(it) || {}).nivel === 'baixo' ? ['Créditos acabando', 'chip-bad'] : ['Funcionando', 'chip-ok']],
+    ['sync', it => it.est_code ? 'Sincronização AppBarber' : it.gendo_sub ? 'Sincronização Gendo' : 'Sincronização com o sistema', 'plug', it => it.est_code ? 'Atendimentos e comandas da AppBarber entram sozinhos, e os créditos da API' : it.gendo_sub ? 'Conexão com o Gendo, o sistema de agenda da empresa' : 'Atendimentos e comandas entram sozinhos do sistema de agenda que você usa', () => autoSyncCard() + abCard(), 'agenda',
+      it => !it.est_code && it.gendo_sub ? (/^ok/.test(it.gendo_status || '') ? ['Conectado', 'chip-ok'] : /^erro/.test(it.gendo_status || '') ? ['Com erro', 'chip-bad'] : ['Falta testar', '']) : !it.est_code ? ['Desligada', ''] : it.active === false ? ['Pausada', ''] : /^erro/.test(String(it.last_status || '')) ? ['Com erro', 'chip-bad'] : (abCred(it) || {}).nivel === 'zero' ? ['Sem créditos', 'chip-bad'] : (abCred(it) || {}).nivel === 'baixo' ? ['Créditos acabando', 'chip-bad'] : ['Funcionando', 'chip-ok']],
     ['ia', 'Atendente IA (Sofia)', 'chat', 'Responde e agenda pelo WhatsApp da barbearia', () => iaCard(), 'whats', it => intSt(it.ia_on, it.ia_status)],
     ['clientes', 'Lembrete de agendamento', 'bell', 'Aviso do horário para o cliente no WhatsApp', () => clRemindCard(), 'whats', it => intSt(it.cl_on, it.cl_status)],
     ['confirmacao', 'Confirmação de presença', 'checksq', 'Pedido na véspera para evitar faltas', () => cfCard(), 'whats', it => intSt(it.cf_on, it.cf_status)],
@@ -5763,6 +5763,24 @@ Content-Type: application/json</pre>
         <div><button class="btn btn-primary" type="submit">${icon('check')} Salvar</button></div>
       </form></section>`;
   }
+  // Gendo: endereço (subdomínio) e token da API, guardados no servidor; o teste confere a conexão e o formato dos dados.
+  function gendoCard(it) {
+    const st = String(it.gendo_status || ''), quando = it.gendo_testado_em ? new Date(it.gendo_testado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+    const chip = !it.gendo_sub ? '<span class="chip">Não conectado</span>' : /^ok/.test(st) ? '<span class="chip chip-ok">Conexão funcionando</span>' : /^erro/.test(st) ? '<span class="chip chip-bad">Com erro</span>' : '<span class="chip">Falta testar a conexão</span>';
+    return `<section class="section card as-card">
+      <h2 class="section-title">${icon('plug')} Sincronização Gendo</h2>
+      <p class="section-note">Ligue o ${esc(B().name)} ao Gendo com o endereço do seu Gendo e o <b>token da API</b> (gerado no Gendo pelo usuário administrador). O token fica guardado no servidor e não aparece de novo.</p>
+      <div class="as-status">${chip}${st ? `<p class="muted as-msg">${esc(st.replace(/^(ok|erro): /, ''))}${quando ? ` · teste em ${quando}` : ''}</p>` : ''}</div>
+      <form class="form" data-form="gendoSalvar" novalidate>
+        <label class="field"><span>Endereço do seu Gendo *</span><div class="ag-slug"><small>https://</small><input class="input" name="sub" value="${esc(it.gendo_sub || '')}" placeholder="seuusuario" autocomplete="off" autocapitalize="none" spellcheck="false"><small>.adm.gendo.app</small></div>
+          <small class="muted">É a parte que vem antes de <b>.adm.gendo.app</b> no endereço que você usa para entrar no Gendo.</small></label>
+        <label class="field"><span>Token da API do Gendo *</span><input class="input" name="token" type="password" autocomplete="off" value="" placeholder="${it.gendo_token ? 'Guardado (…' + esc(String(it.gendo_token).slice(-4)) + '). Deixe vazio para manter' : 'Cole aqui o token gerado no Gendo'}"></label>
+        <p class="form-msg" data-msg></p>
+        <div class="btn-row"><button class="btn btn-primary" type="submit">${icon('check')} Salvar</button>${it.gendo_sub && it.gendo_token ? `<button class="btn" type="button" data-action="gendoTestar" ${ui.gendoTestando ? 'disabled' : ''}>${icon('signal')} ${ui.gendoTestando ? 'Testando…' : 'Testar conexão'}</button>` : ''}</div>
+      </form>
+      <p class="section-note">Depois do teste aprovado, a busca automática dos atendimentos e das comandas do Gendo é ligada pela equipe do ${esc(B().name)} e o cartão passa a mostrar <b>Funcionando</b>. Até lá, os números podem ser lançados à mão.</p>
+      <p class="section-note"><button class="link-btn" type="button" data-action="syncSis" data-s="escolher">Usa outro sistema? Trocar</button></p></section>`;
+  }
   function autoSyncCard() {
     if (Cloud.enabled && ui.integ === undefined) {
       ui.integ = null;
@@ -5774,10 +5792,12 @@ Content-Type: application/json</pre>
     const ip = (window.GB_CONFIG || {}).syncIp || '';
     const when = d => new Date(d).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     // Sem sistema conectado: primeiro escolhe qual sistema a empresa usa; o nome dele só aparece depois.
+    if (!it.est_code && (ui.syncSis === 'gendo' || (it.gendo_sub && ui.syncSis !== 'appbarber' && ui.syncSis !== 'outro' && ui.syncSis !== 'escolher'))) return gendoCard(it);
     if (!it.est_code && ui.syncSis !== 'appbarber') return `<section class="section card as-card">
       <h2 class="section-title">${icon('plug')} Sincronização com o sistema</h2>
       <p class="section-note">Os atendimentos e as comandas entram sozinhos do sistema de agenda que a empresa usa, sem lançar à mão. Qual é o seu sistema?</p>
       <div class="btn-row"><button class="btn ${ui.syncSis === 'appbarber' ? 'btn-primary' : ''}" type="button" data-action="syncSis" data-s="appbarber">AppBarber</button>
+        <button class="btn" type="button" data-action="syncSis" data-s="gendo">Gendo</button>
         <button class="btn ${ui.syncSis === 'outro' ? 'btn-primary' : ''}" type="button" data-action="syncSis" data-s="outro">Outro sistema</button></div>
       ${ui.syncSis === 'outro' ? `<p class="section-note">Com outro sistema, o suporte dele manda os números pela API do ${esc(B().name)}. Em <b>Passo a passo da integração</b> tem um guia pronto para enviar ao suporte, e a chave fica em <b>API e importação</b>.</p>
         <div class="btn-row"><button class="btn btn-sm" type="button" data-action="intSec" data-s="passo">${icon('book')} Passo a passo da integração</button><button class="btn btn-sm" type="button" data-action="intSec" data-s="api">${icon('file')} API e importação</button></div>` : ''}
@@ -12194,6 +12214,10 @@ Content-Type: application/json</pre>
       render();
     },
     syncSis(el) { ui.syncSis = el.dataset.s || ''; render(); },
+    async gendoTestar() { if (ui.gendoTestando) return; ui.gendoTestando = true; render();
+      try { const r = await Cloud.gendo.testar(); ui.integ = await Cloud.integ.get() || ui.integ; toast(r.ok ? 'Conexão com o Gendo funcionando.' : 'O Gendo não aceitou a conexão. Veja a mensagem no cartão.'); }
+      catch (e) { toast(Cloud.message ? Cloud.message(e) : String(e.message || e)); }
+      ui.gendoTestando = false; render(); },
     intSec(el) { ui.intSec = el.dataset.s || ''; ui.confirm = null; render(); window.scrollTo(0, 0); },
     pdLayout(el) { state.theme = { ...pdTheme(), layout: el.dataset.v }; save(); render(); toast('Formato do escudo: ' + (PD_LAYOUTS.find(l => l.k === el.dataset.v) || {}).n + '.'); },
     pdAutoToggle(el) {
@@ -13817,6 +13841,15 @@ Content-Type: application/json</pre>
       setMsg(f, 'Salvando…', true);
       Cloud.integ.save(row).then(r => { ui.integ = r || { ...cur, ...row }; toast(row.wa_on ? `Lembretes ligados: todo dia às ${hour}.` : 'Lembretes desligados.'); render(); })
         .catch(e => { const m = Cloud.message(e); setMsg(f, /wa_|column|schema cache/i.test(m) ? 'Os lembretes no WhatsApp ainda estão sendo ativados no servidor.' : m); });
+    },
+    async gendoSalvar(f) {
+      if (!Cloud.enabled) return setMsg(f, 'A conexão com o Gendo precisa da conta na nuvem.');
+      const sub = val(f, 'sub').toLowerCase().replace(/^https?:\/\//, '').replace(/\.adm\.gendo\.app.*$/, '').trim(), tok = val(f, 'token').trim(), it = ui.integ || {};
+      if (!/^[a-z0-9-]{2,60}$/.test(sub)) return setMsg(f, 'Digite só a parte antes de .adm.gendo.app (letras, números e hífen).');
+      if (!tok && !it.gendo_token) return setMsg(f, 'Cole o token da API do Gendo.');
+      if (tok && (tok.length < 10 || /\s/.test(tok))) return setMsg(f, 'Esse token parece incompleto. Copie de novo no Gendo.');
+      try { ui.integ = await Cloud.integ.save({ gendo_sub: sub, ...(tok ? { gendo_token: tok } : {}), gendo_status: null }); ui.syncSis = 'gendo'; toast('Gendo salvo. Agora toque em Testar conexão.'); render(); }
+      catch (e) { setMsg(f, Cloud.message(e)); }
     },
     autoSync(f) {
       const est = val(f, 'est').replace(/\s/g, ''), key = val(f, 'key'), cur = (Cloud.enabled ? ui.integ : state.integ) || {};
