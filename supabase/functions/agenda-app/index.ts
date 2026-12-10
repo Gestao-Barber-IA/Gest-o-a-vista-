@@ -100,7 +100,7 @@ Deno.serve(async (req) => {
     const uInfo = cfg.unidades || {}, pInfo = cfg.planos_info || {};
     const nomeP = new Map(profs.map((p: any) => [p.barber_id, p.nome]));
     const notas = (avs || []), media = notas.length ? Math.round(notas.reduce((t: number, a: any) => t + a.nota, 0) / notas.length * 10) / 10 : 0;
-    return json({ ok: true, empresa, slug: cfg.slug || "", teste: !!(ext && ext.est_code && ext.active !== false), nome: co.name, logo: url(co.logo), marca: st.brand || "barber", aviso: cfg.aviso || "", dias_max: cfg.dias_max, cancelar_horas: cfg.cancelar_horas, hoje: hojeSP(), fechados: fech,
+    return json({ ok: true, empresa, slug: cfg.slug || "", teste: !!(ext && ext.est_code && ext.active !== false), nome: co.name, logo: url(co.logo), marca: st.brand || "barber", aviso: cfg.aviso || "", tema: ["claro", "auto"].includes(cfg.tema) ? cfg.tema : "escuro", dias_max: cfg.dias_max, cancelar_horas: cfg.cancelar_horas, hoje: hojeSP(), fechados: fech,
       abre: padrao.open, fecha: padrao.close, semana: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].filter((d) => !fech.includes(d)).map((d) => [d, diaHor(padrao, d)])), chegar_antes: Number(cfg.chegar_antes) || 0, tem_cupom: (nCupons || 0) > 0,
       cashback: (cfg.cashback || {}).ativo && Number((cfg.cashback || {}).pct) > 0 ? { pct: Number(cfg.cashback.pct), minimo: Number(cfg.cashback.minimo) || 0, validade: Number(cfg.cashback.validade) || 0 } : null, capa: url(cfg.capa), banners: (Array.isArray(cfg.banners) ? cfg.banners : []).map((x: any) => url(x && x.url)).filter(Boolean).slice(0, 8),
       endereco: limpo(cfg.endereco, 200), mapa: url(cfg.mapa), whatsapp: so(cfg.whatsapp).slice(0, 13), instagram: limpo(cfg.instagram, 60).replace(/^@/, "").replace(/[^\w.]/g, ""),

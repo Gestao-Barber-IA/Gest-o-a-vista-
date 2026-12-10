@@ -14,6 +14,9 @@
 <style>
 :root { --bg:#0c0c0e; --s1:#161618; --s2:#1f1f22; --s3:#2a2a2e; --line:#2d2c30; --fg:#f6f2e8; --muted:#aaa59a; --faint:#6f6b63;
   --ac:#d6b46a; --ac2:#b08c42; --ink:#1d1607; --ok:#52d37e; --bad:#ff6b6b; --star:#f5c542; --r:18px; }
+:root[data-tema=claro] { --bg:#f6f4ef; --s1:#ffffff; --s2:#efebe3; --s3:#e0dbd0; --line:#dcd6ca; --fg:#1b1a17; --muted:#5d584e; --faint:#8c8679;
+  --ac:#a9822f; --ac2:#8a6a24; --ink:#ffffff; --ok:#1e9a52; --bad:#d23f3f; --star:#d99a00; color-scheme:light; }
+:root[data-tema=claro] body { --g1:rgba(52,88,190,.08); --g2:rgba(212,178,102,.12); }
 * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
 html,body { margin:0; min-height:100%; background:var(--bg); color:var(--fg); font-family:"Hind",system-ui,sans-serif; font-size:17px; line-height:1.4; }
 body { --g1:rgba(52,88,190,.16); --g2:rgba(212,178,102,.10); background: radial-gradient(900px 500px at 0% -10%, var(--g1), transparent 60%), radial-gradient(700px 500px at 110% 110%, var(--g2), transparent 60%), var(--bg); background-attachment:fixed; }
@@ -255,7 +258,7 @@ body.sem-nav nav.bn { display:none; }
     g = g.filter(Boolean); if (g.length <= 1) return esc(g.length ? g[0].k : info.abre + ' às ' + info.fecha);
     return g.map(function (x) { return esc((x.de === x.ate ? DIAS[x.de] : DIAS[x.de] + ' a ' + DIAS[x.ate]) + ' ' + x.k); }).join('<br>'); }
   function testeAviso() { if (DEMO) return '<div class="aviso"><b>Demonstração.</b> Nada é enviado ao cliente; o código de confirmação é <b>1234</b>. O que você marcar aparece na Agenda da demonstração do sistema, neste mesmo navegador.</div>';
-    return info && info.teste ? '<div class="aviso"><b>Modo de teste.</b> Os horários marcados aqui ainda não valem na agenda oficial da barbearia.</div>' : ''; }
+    return info && info.teste ? '<div class="aviso"><b>Modo de teste.</b> Os horários marcados aqui ainda não valem na agenda oficial ' + daEmp() + '.</div>' : ''; }
   function voltarBtn(a, t) { var aba = a === 'tab' ? ({ 'Menu': 'menu', 'Agendamentos': 'agendamentos' }[t] || 'inicio') : ''; return '<button class="voltar" data-a="' + a + '"' + (aba ? ' data-t="' + aba + '"' : '') + '>‹ ' + esc(t || 'Voltar') + '</button>'; }
   function ir(t, x) { tela = t; st.x = x || {}; TELAS[t](); }
   function zap(txt, num) { var n = String(num || (unidadeAtual() || {}).whatsapp || info.whatsapp || '').replace(/\D/g, ''); if (!n) return ''; if (n.length <= 11) n = '55' + n; return 'https://wa.me/' + n + (txt ? '?text=' + encodeURIComponent(txt) : ''); }
@@ -271,7 +274,7 @@ body.sem-nav nav.bn { display:none; }
     if (!botoes && a.status !== 'cancelado' && a.servico_ids && a.servico_ids.length) ac.push('<button class="lk" data-a="repetir" data-id="' + esc(a.id) + '">Agendar de novo</button>');
     return '<div class="card ag"><div class="dt"><small>' + DIAS[d.getDay()] + '</small><b>' + String(d.getDate()).padStart(2, '0') + '</b><small>' + d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '') + '</small></div>' +
       '<div class="tx"><b>' + esc(dataTxt(iso, true)) + ' às ' + h.replace(':', 'h') + '</b><small>' + esc(a.servicos.join(' + ')) + (a.profissional ? ' · com ' + esc(a.profissional.split(' ')[0]) : '') + '</small>' + (a.produtos && a.produtos.length ? '<br><small>Reservado: ' + esc(a.produtos.join(', ')) + '</small>' : '') + (a.valor ? '<br><small>' + reais(a.valor) + (a.cashback && ['agendado', 'confirmado', 'chegou'].indexOf(a.status) >= 0 ? ' · ganha ' + reais(a.cashback) + ' de cashback' : '') + '</small>' : '') + '<br><span class="st ' + esc(a.status) + '">' + esc(a.status) + '</span>' +
-      (botoes && !a.pode_cancelar && ['agendado', 'confirmado'].indexOf(a.status) >= 0 ? '<br><small>Para cancelar agora, fale com a barbearia.</small>' : '') +
+      (botoes && !a.pode_cancelar && ['agendado', 'confirmado'].indexOf(a.status) >= 0 ? '<br><small>Para cancelar agora, fale com ' + aEmp() + '.</small>' : '') +
       (ac.length ? '<div class="acoes">' + ac.join('') + '</div>' : '') + '</div></div>';
   }
   function proximos() { return eu ? eu.agendamentos.filter(function (a) { return new Date(a.inicio) >= new Date(Date.now() - 3600000) && ['agendado', 'confirmado', 'chegou'].indexOf(a.status) >= 0; }) : []; }
@@ -285,7 +288,7 @@ body.sem-nav nav.bn { display:none; }
       var bn = info.banners.length ? '<div class="banners" id="bns">' + info.banners.map(function (u, i) { return '<img src="' + esc(u) + '" alt="Novidade ' + (i + 1) + '" loading="lazy">'; }).join('') + '</div>' +
         (info.banners.length > 1 ? '<div class="pontos" id="pts">' + info.banners.map(function (u, i) { return '<i class="' + (i ? '' : 'on') + '"></i>'; }).join('') + '</div>' : '') : '';
       var un = info.unidades.length ? '<h2>Unidades</h2><div class="lista-un">' + info.unidades.map(function (u) { return '<button class="un" data-a="loja" data-u="' + esc(u.nome) + '">' + (u.capa ? '<img src="' + esc(u.capa) + '" alt="">' : '<span class="ph">' + esc(u.nome.charAt(0)) + '</span>') + '<span class="tx"><b>' + esc(info.nome) + ' · ' + esc(u.nome) + '</b>' + (u.endereco ? '<small>' + esc(u.endereco) + '</small>' : '') + '</span></button>'; }).join('') + '</div>'
-        : '<h2>A barbearia</h2><div class="lista-un"><button class="un" data-a="loja" data-u="">' + (info.capa ? '<img src="' + esc(info.capa) + '" alt="">' : info.logo ? '<img src="' + esc(info.logo) + '" alt="">' : '<span class="ph">' + esc(info.nome.charAt(0)) + '</span>') + '<span class="tx"><b>' + esc(info.nome) + '</b><small>' + esc(info.endereco || 'Serviços, profissionais e detalhes') + '</small></span></button></div>';
+        : '<h2>' + aEmp(true) + '</h2><div class="lista-un"><button class="un" data-a="loja" data-u="">' + (info.capa ? '<img src="' + esc(info.capa) + '" alt="">' : info.logo ? '<img src="' + esc(info.logo) + '" alt="">' : '<span class="ph">' + esc(info.nome.charAt(0)) + '</span>') + '<span class="tx"><b>' + esc(info.nome) + '</b><small>' + esc(info.endereco || 'Serviços, profissionais e detalhes') + '</small></span></button></div>';
       pinta('<div class="ola">' + (info.logo ? '<img src="' + esc(info.logo) + '" alt="">' : '') + '<div class="tx"><b>Olá' + (c ? ' <span>' + esc(c.nome) + '</span>' : '!') + '</b><small>' + DIASL[hoje.getDay()].charAt(0).toUpperCase() + DIASL[hoje.getDay()].slice(1) + ', ' + hoje.getDate() + ' de ' + hoje.toLocaleDateString('pt-BR', { month: 'long' }) + ' de ' + hoje.getFullYear() + '</small></div></div>' +
         testeAviso() + (info.aviso ? '<div class="aviso">' + esc(info.aviso) + '</div>' : '') + bn +
         (prox ? '<div class="card prox"><span class="eti">Seu próximo horário</span>' + cardAg(prox, true).replace('class="card ag"', 'class="ag"') + '</div>' : '') +
@@ -307,10 +310,10 @@ body.sem-nav nav.bn { display:none; }
       pinta((c ? '<div class="perfil-h"><span class="av">' + esc(c.nome.charAt(0)) + '</span><div><b>' + esc(c.nome + ' ' + c.sobrenome) + '</b><small>' + esc(foneFmt(c.fone)) + '</small></div></div>' : '<h1>Menu</h1><button class="btn pri" data-a="entrar">Entrar com o WhatsApp</button>') +
         (c ? item('perfil', I.pessoa, 'Meus dados', 'Nome, e-mail e aniversário') + item('favoritos', I.coracao, 'Favorito', fav ? esc(fav.nome) + ' é o seu profissional favorito' : 'Escolha o seu profissional favorito') + item('tab', I.hist, 'Histórico', 'Seus agendamentos', ' data-t="agendamentos"') : '') +
         (c && (info.cashback || (eu.cashback && eu.cashback.saldo > 0)) ? item('cashback', I.plano, 'Meu cashback', 'Saldo: ' + reais((eu.cashback || {}).saldo || 0)) : '') +
-        (info.planos.length ? item('planos', I.plano, 'Planos', 'Planos mensais da barbearia') : '') +
+        (info.planos.length ? item('planos', I.plano, 'Planos', 'Planos mensais ' + daEmp()) : '') +
         (info.avaliacoes && info.avaliacoes.total ? item('avals', I.estrela, 'Avaliações', 'Nota ' + String(info.avaliacoes.media).replace('.', ',') + ' de 5') : '') +
         (info.faq.length ? item('faq', I.duvida, 'Perguntas frequentes', 'Respostas para as dúvidas mais comuns') : '') +
-        (z ? '<a class="mi" href="' + esc(z) + '" target="_blank" rel="noopener">' + I.zap + '<span class="tx"><b>Falar no WhatsApp</b><small>Atendimento da barbearia</small></span><span class="seta">↗</span></a>' : '') +
+        (z ? '<a class="mi" href="' + esc(z) + '" target="_blank" rel="noopener">' + I.zap + '<span class="tx"><b>Falar no WhatsApp</b><small>Atendimento ' + daEmp() + '</small></span><span class="seta">↗</span></a>' : '') +
         (info.termos ? item('termos', I.doc, 'Termos de uso', 'Regras de agendamento e privacidade') : '') +
         (c ? '<p class="centro"><button class="lk sair" data-a="sair">Sair</button></p>' : '') + rodape(), true);
     },
@@ -506,6 +509,9 @@ body.sem-nav nav.bn { display:none; }
         (a.lista.length ? a.lista.map(function (x) { return '<div class="dep">' + estrelas(x.nota) + ' <small>' + esc(x.nome) + (x.profissional ? ' · com ' + esc(x.profissional) : '') + '</small><p>' + esc(x.comentario) + '</p></div>'; }).join('') : '<p class="vazio">Ainda sem comentários publicados.</p>');
     },
   };
+  function salao() { return !!info && info.marca === 'salao'; }
+  function aEmp(M) { var t = salao() ? 'o salão' : 'a barbearia'; return M ? t[0].toUpperCase() + t.slice(1) : t; }
+  function daEmp() { return salao() ? 'do salão' : 'da barbearia'; }
   function rodape() { return '<p class="rod">Agendamento online · ' + (info.marca === 'salao' ? 'Gestão Salão IA' : 'Gestão Barber IA') + '</p>'; }
   function avatar(p) { return p.foto ? '<img class="av" src="' + esc(p.foto) + '" alt="">' : '<span class="av">' + esc(p.nome.charAt(0)) + '</span>'; }
   function passos(n) { var nomes = ['Serviço', 'Profissional', 'Data e hora', 'Confirmar'], h = '<ol class="passos" aria-label="Passo ' + n + ' de 4">';
@@ -598,7 +604,7 @@ body.sem-nav nav.bn { display:none; }
     if (a === 'nota') { st.cmt = ($('cmt') || {}).value || ''; st.pub = !!($('pub') || {}).checked; st.nota = Number(b.dataset.n); return TELAS.avaliar(); }
     if (a === 'enviarNota') { b.disabled = true; msg('Enviando…', true); var id = st.x.id;
       return chamar('avaliar', { id: id, nota: st.nota, comentario: $('cmt').value.trim(), publico: $('pub').checked }).then(function () { eu.agendamentos.forEach(function (x) { if (x.id === id) { x.pode_avaliar = false; x.avaliado = true; } });
-        pinta('<div class="ok-ico" aria-hidden="true">★</div><h1 class="centro">Obrigado!</h1><p class="sub centro">Sua avaliação ajuda a barbearia a melhorar sempre.</p><button class="btn pri" data-a="tab" data-t="agendamentos">Voltar</button>'); })
+        pinta('<div class="ok-ico" aria-hidden="true">★</div><h1 class="centro">Obrigado!</h1><p class="sub centro">Sua avaliação ajuda ' + aEmp() + ' a melhorar sempre.</p><button class="btn pri" data-a="tab" data-t="agendamentos">Voltar</button>'); })
         .catch(function (er) { b.disabled = false; msg(er.message); }); }
   });
   // Com várias unidades, "Agendar" pergunta antes em qual unidade.
@@ -608,6 +614,13 @@ body.sem-nav nav.bn { display:none; }
   // Cores da página a partir do logo (mesma leitura de cores do totem): destaque na cor principal e fundo na cor da marca.
   function mix(a, b, t) { var p = function (h) { return [1, 3, 5].map(function (i) { return parseInt(h.slice(i, i + 2), 16); }); }, A = p(a), B = p(b); return '#' + A.map(function (v, i) { return Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0'); }).join(''); }
   function lum(h) { var c = [1, 3, 5].map(function (i) { return parseInt(h.slice(i, i + 2), 16) / 255; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
+  // Tema escolhido pela empresa (Agenda › Configurar › Web app do cliente): escuro (noite), claro (dia) ou auto (segue o celular).
+  function claro() { return document.documentElement.getAttribute('data-tema') === 'claro'; }
+  function aplicarTema(t) {
+    var c = t === 'claro' || (t === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches);
+    if (c) document.documentElement.setAttribute('data-tema', 'claro'); else document.documentElement.removeAttribute('data-tema');
+    if (!info || !info.logo) document.querySelector('meta[name=theme-color]').setAttribute('content', c ? '#f6f4ef' : '#0c0c0e');
+  }
   function aplicarCores(src) {
     var im = new Image(); im.crossOrigin = 'anonymous';
     im.onload = function () {
@@ -631,20 +644,24 @@ body.sem-nav nav.bn { display:none; }
         var far = top.filter(function (x) { return Math.min(Math.abs(x.h - top[0].h), 15 - Math.abs(x.h - top[0].h)) >= 3; })[0];
         var A = mix(hex(top[0]), '#ffffff', 0.15), Bc = far ? hex(far) : mix(hex(top[0]), '#000000', 0.45);
         var s = document.documentElement.style, set = function (k2, v) { s.setProperty(k2, v); };
+        var CL = claro(); if (CL && lum(A) > 0.45) A = mix(A, '#000000', 0.35);
         set('--ac', A); set('--ac2', mix(A, '#000000', 0.25)); set('--ink', lum(A) > 0.5 ? '#14100a' : '#ffffff'); set('--glow', A + '44');
-        set('--bg', mix(Bc, '#000000', 0.86)); set('--s1', mix(Bc, '#000000', 0.78)); set('--s2', mix(Bc, '#000000', 0.72)); set('--s3', mix(Bc, '#000000', 0.62)); set('--line', mix(Bc, '#000000', 0.58));
-        document.body.style.setProperty('--g1', Bc + '55'); document.body.style.setProperty('--g2', A + '26');
-        document.querySelector('meta[name=theme-color]').setAttribute('content', mix(Bc, '#000000', 0.86));
+        var F = CL ? '#ffffff' : '#000000', bgc = mix(Bc, F, CL ? 0.94 : 0.86);
+        set('--bg', bgc); set('--s1', mix(Bc, F, CL ? 0.985 : 0.78)); set('--s2', mix(Bc, F, CL ? 0.9 : 0.72)); set('--s3', mix(Bc, F, CL ? 0.82 : 0.62)); set('--line', mix(Bc, F, CL ? 0.78 : 0.58));
+        document.body.style.setProperty('--g1', Bc + (CL ? '22' : '55')); document.body.style.setProperty('--g2', A + (CL ? '18' : '26'));
+        document.querySelector('meta[name=theme-color]').setAttribute('content', bgc);
       } catch (e) { /* logo sem permissão de leitura: fica com as cores padrão */ }
     };
     im.src = src;
   }
 
-  if (!DEMO && !/^[0-9a-f-]{36}$/i.test(emp) && !slug) { tela = 'erro'; st.x = { erro: 'Link de agendamento inválido. Peça o link certo para a barbearia.' }; TELAS.erro(); }
+  if (!DEMO && !/^[0-9a-f-]{36}$/i.test(emp) && !slug) { tela = 'erro'; st.x = { erro: 'Link de agendamento inválido. Peça o link certo para quem te enviou.' }; TELAS.erro(); }
   else chamar('info').then(function (r) {
     if (r.empresa && r.empresa !== emp) usarEmpresa(r.empresa);
     info = r; ['banners', 'faq', 'planos', 'unidades', 'servicos', 'profissionais', 'fechados'].forEach(function (k) { if (!Array.isArray(info[k])) info[k] = []; });
     document.title = (r.nome || 'Agendar horário');
+    aplicarTema(r.tema);
+    if (r.tema === 'auto' && window.matchMedia) { var mq = matchMedia('(prefers-color-scheme: light)'), muda = function () { aplicarTema('auto'); if (r.logo) aplicarCores(r.logo); }; if (mq.addEventListener) mq.addEventListener('change', muda); }
     if (r.logo) aplicarCores(r.logo);
     if (!token) return ir('inicio');
     carregando();

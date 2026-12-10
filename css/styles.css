@@ -4208,3 +4208,4 @@ body:has(.cmd-foot) .fab, body:has(.ag-hor) .fab, body:has(.nb-wrap) .fab { disp
 .ag-sv > .ag-cat { flex: 0 1 170px; }
 .ag-svcat { margin: 14px 0 2px; font-size: 15px; font-family: var(--font-display); letter-spacing: .04em; text-transform: uppercase; }
 .ag-svcat:first-child { margin-top: 0; }
+.ag-tema { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
