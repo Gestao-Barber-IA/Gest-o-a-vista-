@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-10-agenda-arrastar-encaixe', date: '2026-12-10', title: 'Agenda: arrastar horário e encaixe', items: [
+    ['novo', 'Agenda: arraste um horário para cima ou para baixo para mudar a hora. No celular, segure o horário um instante e arraste.'],
+    ['novo', 'Encaixe: se já tiver cliente naquele horário, o sistema pergunta se você quer deixar os dois ao mesmo tempo. Os dois aparecem lado a lado na coluna do profissional.'],
+    ['novo', 'Importar do Gendo agora traz também o catálogo de serviços (duração e preço), já ligado a cada profissional pelas categorias que ela atende no Gendo.']] },
   { id: '2026-12-10-gendo-importar', date: '2026-12-10', title: 'Trazer clientes e agenda do Gendo', items: [
     ['novo', 'Integração & API › Sincronização Gendo: botão Importar do Gendo. Traz o cadastro de todos os clientes e lança na agenda os horários já marcados a partir da data escolhida, na profissional de mesmo nome. Não traz faturamento e pode ser repetido sem duplicar nada.'],
     ['novo', 'Cada cliente importado vem com o histórico do Gendo: visitas, faltas, cancelamentos, serviços mais feitos, dia e horário em que costuma vir e de quantos em quantos dias voltava. Aparece em Cadastros › Clientes e na ficha do cliente na agenda.']] },

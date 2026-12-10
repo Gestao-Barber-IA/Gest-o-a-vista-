@@ -83,7 +83,8 @@ const ATIVOS: Record<string, string> = { "1": "agendado", "2": "confirmado", "4"
 async function importar(db: any, cid: string, sub: string, tok: string, desde: string, seco: boolean) {
   const base = `https://${sub}.adm.gendo.app/api`;
   const get = async (rota: string) => { for (let k = 0; k < 3; k++) { try { const r = await fetch(base + rota, { headers: { Authorization: `Bearer ${tok}`, Accept: "application/json" }, signal: AbortSignal.timeout(40000) }); if (r.ok) return await r.json(); if (r.status < 500) throw new Error(`Gendo respondeu ${r.status} em ${rota.split("?")[0]}`); } catch (e) { if (k === 2) throw e; } await new Promise((ok) => setTimeout(ok, 1500)); } };
-  const todas = async (rota: string) => { let out: any[] = []; for (let off = 0; off < 200000;) { const j = await get(`${rota}${rota.includes("?") ? "&" : "?"}limit=200&offset=${off}`); const l = Array.isArray(j?.data) ? j.data : []; if (!l.length) break; out = out.concat(l); off += l.length; } return out; };
+  // Pagina até vir vazio; se a rota ignorar limit/offset (página repetida), para.
+  const todas = async (rota: string) => { let out: any[] = []; const vistos = new Set<string>(); for (let off = 0; off < 200000;) { const j = await get(`${rota}${rota.includes("?") ? "&" : "?"}limit=200&offset=${off}`); const l = Array.isArray(j?.data) ? j.data : []; const nv = l.filter((x: any) => !vistos.has(String(x.id))); if (!nv.length) break; nv.forEach((x: any) => vistos.add(String(x.id))); out = out.concat(nv); off += l.length; } return out; };
   const R: Record<string, unknown> = { em: new Date().toISOString(), desde, seco };
 
   // 1) Clientes e histórico completo da agenda.
@@ -154,14 +155,53 @@ async function importar(db: any, cid: string, sub: string, tok: string, desde: s
     if (b) mapa[r] = b.id;
   }
   R.profissionais = respG.map((r) => ({ gendo: r, ligado: !!mapa[r], horarios: futuros.filter((a) => String(a.id_responsavel) === r).length }));
+
+  // Serviços: os do Gendo (pelas categorias), vinculados a cada profissional pelas categorias que ela atende.
+  const cats = (await get("/categoria-servicos"))?.data || [];
+  const det = new Map((await todas("/servicos")).map((x: any) => [String(x.id), x]));
+  const exped = (await get("/responsaveis-calendario-expediente"))?.data || [];
+  const servG: any[] = []; let ordem = 0;
+  for (const c of cats) for (const sv of c.servicos || []) { const d: any = det.get(String(sv.id)) || {}; servG.push({ gid: String(sv.id), cat: String(c.id), nome: String(d.nome || sv.servico || "").trim().replace(/\s+/g, " ").slice(0, 80), duracao: Math.max(5, Math.min(600, Number(d.tempo) || 30)), preco: Math.round((Number(d.valor) || 0) * 100) / 100, ativo: d.published === undefined ? true : String(d.published) === "1", online: String(d.agendamento_online ?? "1") === "1", descricao: String(d.descricao || "").slice(0, 300), ordem: ordem++ }); }
+  R.servicos_gendo = servG.length;
   if (seco) return R;
+  const { data: svEx } = await db.from("ag_servicos").select("id, nome, gendo_id").eq("company_id", cid);
+  const svPorG: Record<string, string> = {}, svPorNome = new Map((svEx || []).map((x: any) => [semAcento(x.nome), x]));
+  for (const x of svEx || []) if (x.gendo_id) svPorG[x.gendo_id] = x.id;
+  let svNovos = 0, svLig = 0;
+  for (const sv of servG) {
+    if (!sv.nome || svPorG[sv.gid]) continue;
+    const ig: any = svPorNome.get(semAcento(sv.nome));
+    if (ig && !ig.gendo_id) { await db.from("ag_servicos").update({ gendo_id: sv.gid }).eq("id", ig.id).eq("company_id", cid); svPorG[sv.gid] = ig.id; ig.gendo_id = sv.gid; svLig++; continue; }
+    const { data, error } = await db.from("ag_servicos").insert({ company_id: cid, nome: sv.nome, duracao: sv.duracao, preco: sv.preco, ativo: sv.ativo, online: sv.online, descricao: sv.descricao, ordem: sv.ordem, gendo_id: sv.gid }).select("id").maybeSingle();
+    if (data) { svPorG[sv.gid] = data.id; svNovos++; } else if (error) R.erro_servico = error.message.slice(0, 100);
+  }
+  R.servicos_novos = svNovos; R.servicos_ligados = svLig;
+  // Vínculo com a profissional (categorias que ela atende no Gendo).
+  const vinc: Record<string, number> = {};
+  for (const [rg, bid] of Object.entries(mapa)) {
+    const e = exped.find((x: any) => String(x.id) === rg); const cs = new Set((e?.categorias || []).map((c: any) => String(c.id)));
+    const ids = servG.filter((sv) => (!cs.size || cs.has(sv.cat)) && svPorG[sv.gid]).map((sv) => svPorG[sv.gid]);
+    const { data: pr } = await db.from("ag_profissionais").select("servicos").eq("company_id", cid).eq("barber_id", bid).maybeSingle();
+    const todos = [...new Set([...((pr?.servicos as string[]) || []), ...ids])];
+    if (pr) await db.from("ag_profissionais").update({ servicos: todos, atualizado: new Date().toISOString() }).eq("company_id", cid).eq("barber_id", bid);
+    else await db.from("ag_profissionais").insert({ company_id: cid, barber_id: bid, servicos: todos });
+    vinc[bid] = ids.length;
+  }
+  R.servicos_vinculados = vinc;
+  // Horários já importados: troca o serviço provisório pelo do catálogo.
+  const { data: agsG } = await db.from("ag_agendamentos").select("id, servicos").eq("company_id", cid).not("gendo_id", "is", null);
+  for (const x of agsG || []) {
+    const sv = (x.servicos || []) as any[]; let mud = false;
+    const novo = sv.map((s) => { const m = /^gendo_(\d+)$/.exec(String(s.id || "")); if (m && svPorG[m[1]]) { mud = true; return { ...s, id: svPorG[m[1]] }; } return s; });
+    if (mud) await db.from("ag_agendamentos").update({ servicos: novo }).eq("id", x.id).eq("company_id", cid);
+  }
 
   // 3) Grava os clientes (novos são criados; quem já existe ganha o histórico e completa e-mail/aniversário vazios).
   const ex: any[] = []; for (let off = 0; ; off += 1000) { const { data } = await db.from("ag_clientes").select("id, fone, email, nascimento, gendo_id").eq("company_id", cid).range(off, off + 999); ex.push(...(data || [])); if (!data || data.length < 1000) break; }
   const exFone = new Map(ex.map((c) => [c.fone, c])), exG = new Map(ex.filter((c) => c.gendo_id).map((c) => [c.gendo_id, c]));
   const idPorGendo: Record<string, string> = {}, idPorFone: Record<string, string> = {};
   let novos = 0, atualizados = 0; const erros: string[] = [];
-  const novosRows: any[] = [];
+  const novosRows: any[] = []; const atuRows: any[] = [];
   for (const c of lista) {
     const p = c.p, gid = String(p.id), nomeT = String(p.nome || "").trim().replace(/\s+/g, " "), i = nomeT.indexOf(" ");
     const nome = (i > 0 ? nomeT.slice(0, i) : nomeT).slice(0, 40), sobrenome = i > 0 ? nomeT.slice(i + 1).slice(0, 60) : "";
@@ -169,10 +209,12 @@ async function importar(db: any, cid: string, sub: string, tok: string, desde: s
     const nasc = dataOk(p.data_nascimento);
     const old = exG.get(gid) || exFone.get(c.fone);
     if (old) {
-      const { error } = await db.from("ag_clientes").update({ historico: c.h, gendo_id: gid, ...(old.email ? {} : email ? { email } : {}), ...(old.nascimento ? {} : nasc ? { nascimento: nasc } : {}) }).eq("id", old.id).eq("company_id", cid);
-      if (error) erros.push("cliente: " + error.message.slice(0, 80)); else { atualizados++; for (const g of c.h.gendo_ids || [gid]) idPorGendo[g] = old.id; idPorFone[c.fone] = old.id; }
+      atuRows.push({ id: old.id, company_id: cid, fone: old.fone, historico: c.h, gendo_id: gid, email: old.email || email || "", nascimento: old.nascimento || nasc || null });
+      for (const g of c.h.gendo_ids || [gid]) idPorGendo[g] = old.id; idPorFone[c.fone] = old.id;
     } else novosRows.push({ company_id: cid, nome, sobrenome, fone: c.fone, email, nascimento: nasc, historico: c.h, gendo_id: gid, criado_em: c.h.primeira ? c.h.primeira + "T12:00:00-03:00" : new Date().toISOString(), _ids: c.h.gendo_ids || [gid] });
   }
+  // Quem já existe: grava em lotes (upsert pelo id só mexe nessas colunas).
+  for (let k = 0; k < atuRows.length; k += 300) { const { error } = await db.from("ag_clientes").upsert(atuRows.slice(k, k + 300), { onConflict: "id" }); if (error) erros.push("cliente: " + error.message.slice(0, 80)); else atualizados += Math.min(300, atuRows.length - k); }
   for (let k = 0; k < novosRows.length; k += 300) {
     const lote = novosRows.slice(k, k + 300);
     const { data, error } = await db.from("ag_clientes").insert(lote.map(({ _ids, ...r }) => r)).select("id, fone");
@@ -208,13 +250,15 @@ async function importar(db: any, cid: string, sub: string, tok: string, desde: s
     let fim = /^\d{2}:\d{2}$/.test(hf) ? new Date(`${a.data}T${hf}:00-03:00`) : new Date(ini.getTime() + 30 * 60000);
     if (!(fim > ini)) fim = new Date(ini.getTime() + 30 * 60000);
     const dur = Math.round((fim.getTime() - ini.getTime()) / 60000), valor = Number(a.valor_toral) || 0;
-    const servicos = [{ id: "gendo_" + String(a.id_servico || "0"), nome: String(a.nome_servico || "Atendimento").trim() || "Atendimento", duracao: dur, preco: valor }];
+    const servicos = [{ id: svPorG[String(a.id_servico || "")] || "gendo_" + String(a.id_servico || "0"), nome: String(a.nome_servico || "Atendimento").trim() || "Atendimento", duracao: dur, preco: valor }];
     const obs = [String(a.comentario || "").trim(), "Importado do Gendo"].filter(Boolean).join(" · ").slice(0, 500);
-    const { error } = await db.from("ag_agendamentos").insert({ company_id: cid, barber_id: bid, cliente_id: cliId || null, cliente_nome: nomeT || "Cliente", cliente_fone: fone || null, inicio: ini.toISOString(), fim: fim.toISOString(), servicos, valor, status: ATIVOS[String(a.status)], origem: String(a.canal_origem || "") === "webapp" ? "app" : "equipe", obs, gendo_id: gid });
-    if (error) { if (/exclu|overlap|conflict|23P01/i.test(error.message + (error.code || ""))) { conflitos++; conflitosL.push({ gendo_id: gid, data: a.data, hora: hi }); } else erros.push("agenda: " + error.message.slice(0, 100)); }
-    else lancados++;
+    const row = { company_id: cid, barber_id: bid, cliente_id: cliId || null, cliente_nome: nomeT || "Cliente", cliente_fone: fone || null, inicio: ini.toISOString(), fim: fim.toISOString(), servicos, valor, status: ATIVOS[String(a.status)], origem: String(a.canal_origem || "") === "webapp" ? "app" : "equipe", obs, gendo_id: gid };
+    let { error } = await db.from("ag_agendamentos").insert(row);
+    // Já estava sobreposto no Gendo: entra como encaixe (dois horários ao mesmo tempo, como lá).
+    if (error && /exclu|overlap|conflict|23P01/i.test(error.message + (error.code || ""))) { ({ error } = await db.from("ag_agendamentos").insert({ ...row, encaixe: true })); if (!error) { conflitos++; conflitosL.push({ gendo_id: gid, data: a.data, hora: hi }); } }
+    if (error) erros.push("agenda: " + error.message.slice(0, 100)); else lancados++;
   }
-  R.agenda_lancados = lancados; R.agenda_ja_existiam = repetidos; R.agenda_sem_profissional = semProf; R.agenda_conflitos = conflitos; R.agenda_conflitos_lista = conflitosL.slice(0, 30); R.agenda_sem_cliente = semCliente;
+  R.agenda_lancados = lancados; R.agenda_ja_existiam = repetidos; R.agenda_sem_profissional = semProf; R.agenda_encaixes = conflitos; R.agenda_encaixes_lista = conflitosL.slice(0, 30); R.agenda_sem_cliente = semCliente;
   R.clientes_novos = novos; R.erros = erros.slice(0, 20);
   return R;
 }
@@ -234,6 +278,19 @@ Deno.serve(async (req) => {
     // "explorar" (rodado pelo agendador do banco): levanta totais e formatos (sem dados pessoais) e guarda em gendo_amostra.explorar.
     // Não devolve nada além de ok, então quem chama não vê dado nenhum.
     if (body0.acao === "explorar") { await explorar(db); return json({ ok: true }); }
+    // "servicos_ver" (suporte): guarda o formato das rotas de serviços/profissionais em gendo_amostra.servicos.
+    if (body0.acao === "servicos_ver") {
+      const { data: rows } = await db.from("integrations").select("company_id, gendo_sub, gendo_token, gendo_amostra").not("gendo_importar", "is", null);
+      for (const it of rows || []) {
+        const base = `https://${String(it.gendo_sub).toLowerCase()}.adm.gendo.app/api`, R: Record<string, unknown> = {};
+        for (const rota of ["/categoria-servicos", "/profissionais?limit=5&offset=0", "/profissionais/3", "/profissional/3", "/profissional-servicos/3", "/servicos-profissional/3", "/responsaveis", "/servicos", "/produtos?limit=3&offset=0", "/responsaveis-calendario-expediente"]) {
+          try { const r = await fetch(base + rota, { headers: { Authorization: `Bearer ${it.gendo_token}`, Accept: "application/json" }, signal: AbortSignal.timeout(25000) }); const t = await r.text(); let j: any = null; try { j = JSON.parse(t); } catch { /* */ }
+            R[rota] = { http: r.status, corpo: j ? JSON.stringify(j).replace(/"(email|telefone|celular|cpf|whatsapp|fone)":"[^"]*"/gi, '"$1":"x"').slice(0, 6000) : t.slice(0, 200) }; } catch (e) { R[rota] = { erro: String(e).slice(0, 100) }; }
+        }
+        await db.from("integrations").update({ gendo_amostra: { ...(it.gendo_amostra || {}), servicos: R }, gendo_importar: null }).eq("company_id", it.company_id);
+      }
+      return json({ ok: true });
+    }
     // "importar" sem login: só roda para a empresa que tem um pedido gravado em integrations.gendo_importar (feito pelo suporte).
     if (body0.acao === "importar" && !req.headers.get("authorization")) {
       const { data: pend } = await db.from("integrations").select("company_id, gendo_sub, gendo_token, gendo_importar, gendo_import").not("gendo_importar", "is", null);

@@ -5767,10 +5767,10 @@ Content-Type: application/json</pre>
   // Migração do Gendo: traz os clientes (com o histórico de cada um) e lança na agenda os horários já marcados.
   function gendoImportHtml(it) {
     const g = it.gendo_import || {}, rod = g.estado === 'rodando' && Date.now() - Date.parse(g.em || 0) < 10 * 60000, n = v => nf0.format(Number(v) || 0);
-    const res = g.estado === 'ok' && !g.seco ? `<p class="muted as-msg">Última importação em ${new Date(g.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}: ${n((g.clientes_novos || 0) + (g.clientes_atualizados || 0))} clientes e ${n(g.agenda_lancados)} horários lançados na agenda${g.agenda_ja_existiam ? ` (${n(g.agenda_ja_existiam)} já estavam)` : ''}${g.agenda_conflitos ? `. ${n(g.agenda_conflitos)} horário${g.agenda_conflitos > 1 ? 's' : ''} não ${g.agenda_conflitos > 1 ? 'entraram' : 'entrou'} porque bate com outro da mesma profissional: ${(g.agenda_conflitos_lista || []).map(x => `${dBR(x.data).slice(0, 5)} às ${x.hora}`).join(', ')}` : ''}${g.agenda_sem_profissional ? `. ${n(g.agenda_sem_profissional)} sem profissional com o mesmo nome aqui` : ''}.</p>`
+    const res = g.estado === 'ok' && !g.seco ? `<p class="muted as-msg">Última importação em ${new Date(g.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}: ${n((g.clientes_novos || 0) + (g.clientes_atualizados || 0))} clientes e ${n(g.agenda_lancados)} horários lançados na agenda${g.agenda_ja_existiam ? ` (${n(g.agenda_ja_existiam)} já estavam)` : ''}${g.agenda_encaixes ? `. ${n(g.agenda_encaixes)} horário${g.agenda_encaixes > 1 ? 's' : ''} já sobreposto${g.agenda_encaixes > 1 ? 's' : ''} no Gendo entr${g.agenda_encaixes > 1 ? 'aram' : 'ou'} como encaixe: ${(g.agenda_encaixes_lista || []).map(x => `${dBR(x.data).slice(0, 5)} às ${x.hora}`).join(', ')}` : ''}${g.servicos_novos || g.servicos_ligados ? `. ${n((g.servicos_novos || 0) + (g.servicos_ligados || 0))} serviços no catálogo` : ''}${g.agenda_sem_profissional ? `. ${n(g.agenda_sem_profissional)} sem profissional com o mesmo nome aqui` : ''}.</p>`
       : g.estado === 'erro' ? `<p class="form-msg">A importação parou: ${esc(g.erro || '')}</p>` : '';
     return `<div class="gendo-imp"><h3>Trazer os dados do Gendo</h3>
-      <p class="section-note">Traz o cadastro de todos os clientes com o histórico de cada um (visitas, faltas, serviços mais feitos, dia e horário preferidos) e lança na agenda os horários já marcados a partir da data escolhida, na profissional de mesmo nome. Não traz faturamento. Pode repetir: nada é duplicado.</p>
+      <p class="section-note">Traz o cadastro de todos os clientes com o histórico de cada um (visitas, faltas, serviços mais feitos, dia e horário preferidos), o catálogo de serviços (ligado a cada profissional pelas categorias que ela atende no Gendo) e lança na agenda os horários já marcados a partir da data escolhida, na profissional de mesmo nome. Não traz faturamento. Pode repetir: nada é duplicado.</p>
       <div class="btn-row"><label class="field" style="margin:0"><span>Horários a partir de</span><input class="input" type="date" id="gendo-desde" value="${esc(ui.gendoDesde || iso(new Date()))}"></label>
         <button class="btn" type="button" data-action="gendoImportar" ${rod ? 'disabled' : ''}>${icon('download')} ${rod ? 'Importando…' : 'Importar do Gendo'}</button></div>${rod ? '<p class="muted as-msg">Importando… pode levar alguns minutos. Esta tela atualiza sozinha.</p>' : res}</div>`;
   }
@@ -6598,6 +6598,38 @@ Content-Type: application/json</pre>
     tipBtn = null; tipPinned = false;
   }
   // Toque ou clique: abre e fixa; toca de novo ou fora para fechar. Não aciona o que estiver por trás.
+  // Arrastar um horário para cima ou para baixo na agenda do dia (mouse: arrasta direto; toque: segura um instante e arrasta).
+  (() => {
+    let d = null, engolir = false;
+    const hm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const ini = (el, y, toque) => { const body = el.closest('.ag-body'); if (!body) return; d = { el, body, y0: y, top0: parseFloat(el.style.top) || 0, s0: Number(el.dataset.s), dur: Number(el.dataset.dur), px: Number(body.dataset.px), passo: Number(body.dataset.passo) || 5, bIni: Number(body.dataset.ini), dia: body.dataset.dia, on: false, toque, m: Number(el.dataset.s) };
+      if (toque) d.timer = setTimeout(() => { if (d) { d.on = true; comeca(); } }, 380); };
+    const comeca = () => { d.el.classList.add('ag-arrastando'); d.lbl = d.el.querySelector('b'); d.txt = d.lbl ? d.lbl.innerHTML : ''; if (navigator.vibrate) try { navigator.vibrate(15); } catch (x) { /* sem vibração */ } };
+    const move = y => { if (!d) return; const dy = y - d.y0;
+      if (!d.on) { if (d.toque) { if (Math.abs(dy) > 8) { clearTimeout(d.timer); d = null; } return; } if (Math.abs(dy) < 6) return; d.on = true; comeca(); }
+      const passo = Math.min(d.passo, 15), m = Math.max(0, Math.min(24 * 60 - d.dur, Math.round((d.s0 + dy / d.px) / passo) * passo));
+      d.m = m; d.el.style.top = ((m - d.bIni) * d.px).toFixed(1) + 'px'; if (d.lbl) d.lbl.textContent = hm(m) + ' → ' + hm(m + d.dur); };
+    const fim = async () => { if (!d) return; clearTimeout(d.timer); const x = d; d = null; if (!x.on) return;
+      engolir = true; setTimeout(() => { engolir = false; }, 400); x.el.classList.remove('ag-arrastando');
+      if (x.m === x.s0) { x.el.style.top = x.top0 + 'px'; if (x.lbl) x.lbl.innerHTML = x.txt; return; }
+      const row = { id: x.el.dataset.id, inicio: agAt(x.dia, x.m), fim: agAt(x.dia, x.m + x.dur) };
+      const ok = () => { toast(`Horário passado para ${hm(x.m)}${row.encaixe ? ' (encaixe)' : ''}.`); ui.ag.diaCarregado = null; agCarregar('dia'); };
+      try { await AG().agSave(row); ok(); }
+      catch (err) {
+        if (agConflito(err) && window.confirm(`Já tem cliente com esse profissional às ${hm(x.m)}. Deixar os dois ao mesmo tempo (encaixe)?`)) { row.encaixe = true; try { await AG().agSave(row); return ok(); } catch (e2) { toast(agErro(e2)); } }
+        else if (!agConflito(err)) toast(agErro(err));
+        x.el.style.top = x.top0 + 'px'; if (x.lbl) x.lbl.innerHTML = x.txt;
+      } };
+    document.addEventListener('mousedown', e => { const el = e.button === 0 && e.target.closest && e.target.closest('.ag-ev[data-arrasta]'); if (el) { ini(el, e.clientY, false); e.preventDefault(); } });
+    document.addEventListener('mousemove', e => { if (d && !d.toque) move(e.clientY); });
+    document.addEventListener('mouseup', () => { if (d && !d.toque) fim(); });
+    document.addEventListener('touchstart', e => { const el = e.touches.length === 1 && e.target.closest && e.target.closest('.ag-ev[data-arrasta]'); if (el) ini(el, e.touches[0].clientY, true); }, { passive: true });
+    document.addEventListener('touchmove', e => { if (!d || !d.toque) return; if (d.on) e.preventDefault(); move(e.touches[0].clientY); }, { passive: false });
+    document.addEventListener('touchend', e => { if (d && d.toque) { if (d.on) e.preventDefault(); fim(); } }, { passive: false });
+    document.addEventListener('touchcancel', () => { if (d) { clearTimeout(d.timer); if (d.on) { d.el.style.top = d.top0 + 'px'; d.el.classList.remove('ag-arrastando'); if (d.lbl) d.lbl.innerHTML = d.txt; } d = null; } });
+    document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('.ag-ev[data-arrasta]')) e.preventDefault(); });
+    document.addEventListener('click', e => { if (engolir && e.target.closest && e.target.closest('.ag-ev')) { e.stopPropagation(); e.preventDefault(); engolir = false; } }, true);
+  })();
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('.tip');
     if (b) { e.preventDefault(); e.stopPropagation(); if (tipBtn === b && tipPinned) tipHide(); else tipShow(b, true); return; }
@@ -8062,6 +8094,7 @@ Content-Type: application/json</pre>
   const agMeu = () => agPerm().barber || (currentUser() || {}).barberId || null;
   const agPodeEm = bid => (bid && bid === agMeu() ? agP('criar') : agP('criar_outros'));
   const agPodeBloq = bid => (bid && bid === agMeu() ? agP('bl_proprio') : agP('bl_outros'));
+  const agConflito = err => /ag_sem_conflito|exclusion|conflict/i.test(String((err && (err.message || err.code)) || err || ''));
   // Erros do banco em palavras simples.
   function agErro(err) {
     const m = String((err && (err.message || err.code)) || err || '');
@@ -8120,7 +8153,8 @@ Content-Type: application/json</pre>
       bloqueios: (ini, fim) => Promise.resolve(L().bloqs.filter(x => dentro(x, ini, fim)).sort((a, b) => (a.inicio < b.inicio ? -1 : 1))),
       agSave: row => {
         const l = L().ags, novo = { status: 'agendado', origem: 'equipe', ...((l.find(x => x.id === row.id)) || {}), ...row };
-        if (agAtivo(novo) && l.some(x => x.id !== novo.id && x.barber_id === novo.barber_id && agAtivo(x) && dentro(x, novo.inicio, novo.fim))) return Promise.reject(new Error('ag_sem_conflito'));
+        if (row.inicio) novo.encaixe = !!row.encaixe;
+        if (agAtivo(novo) && !novo.encaixe && l.some(x => x.id !== novo.id && x.barber_id === novo.barber_id && agAtivo(x) && !x.encaixe && dentro(x, novo.inicio, novo.fim))) return Promise.reject(new Error('ag_sem_conflito'));
         const i = l.findIndex(x => x.id === row.id); if (i >= 0) l[i] = novo; else l.push({ ...novo, id: id(), criado_em: new Date().toISOString() });
         return ok();
       },
@@ -8277,21 +8311,27 @@ Content-Type: application/json</pre>
       const slots = []; if (agPodeEm(b.id)) for (let m = ini; m < fim; m += passo) slots.push(`<button type="button" class="ag-slot" style="top:${top(m)}px;height:${(passo * PX).toFixed(1)}px" data-action="agNovo" data-b="${esc(b.id)}" data-h="${agHm(m)}" aria-label="Marcar às ${agHm(m)} com ${esc(b.name)}"></button>`);
       const bl = a.bloqs.filter(x => !x.barber_id || x.barber_id === b.id).map(x => { const s = Math.max(ini, iso(new Date(x.inicio)) < dia ? 0 : agMinOf(x.inicio)), e = Math.min(fim, iso(new Date(x.fim)) > dia ? 24 * 60 : agMinOf(x.fim)); return `<div class="ag-bl" style="top:${top(s)}px;height:${((e - s) * PX).toFixed(1)}px"><span>${icon('lock')} ${esc(x.motivo || 'Bloqueado')}</span>${agPodeBloq(x.barber_id) ? `<button type="button" class="link-btn" data-action="agBloqDel" data-id="${esc(x.id)}">${ui.confirm === 'agb' + x.id ? 'Confirmar' : 'Tirar'}</button>` : ''}</div>`; });
       const pd = (a.pedDia || []).filter(x => x.barber_id === b.id).map(x => { const s = Math.max(ini, iso(new Date(x.inicio)) < dia ? 0 : agMinOf(x.inicio)), e = Math.min(fim, iso(new Date(x.fim)) > dia ? 24 * 60 : agMinOf(x.fim)); return `<div class="ag-bl ag-bl-ped" style="top:${top(s)}px;height:${((e - s) * PX).toFixed(1)}px"><span>${icon('clock')} Bloqueio pedido${x.motivo ? ' · ' + esc(x.motivo) : ''} (aguardando o gestor)</span></div>`; });
-      const ev = a.ags.filter(x => x.barber_id === b.id && x.status !== 'cancelado').map(x => { const s = agMinOf(x.inicio), e = iso(new Date(x.fim)) > dia ? 24 * 60 : agMinOf(x.fim), h = (e - s) * PX;
-        return `<button type="button" class="ag-ev ag-st-${esc(x.status)}" style="top:${top(s)}px;height:${Math.max(18, h - 2).toFixed(1)}px" data-action="agAbrir" data-id="${esc(x.id)}">
+      // Horários ao mesmo tempo (encaixe) ficam lado a lado na coluna.
+      const evl = a.ags.filter(x => x.barber_id === b.id && x.status !== 'cancelado').map(x => ({ x, s: agMinOf(x.inicio), e: iso(new Date(x.fim)) > dia ? 24 * 60 : agMinOf(x.fim) })).sort((p, q) => p.s - q.s || q.e - p.e);
+      let grupo = [], fimG = -1; const fecha = () => { const n = Math.max(...grupo.map(g => g.lane + 1)); grupo.forEach(g => { g.n = n; }); grupo = []; };
+      for (const g of evl) { if (grupo.length && g.s >= fimG) fecha(); const ocup = new Set(grupo.filter(o => o.e > g.s).map(o => o.lane)); let l = 0; while (ocup.has(l)) l++; g.lane = l; grupo.push(g); fimG = Math.max(fimG, g.e); }
+      if (grupo.length) fecha();
+      const arrasta = x => (agDono() || agP('remarcar')) && ['agendado', 'confirmado'].includes(x.status);
+      const ev = evl.map(({ x, s, e, lane, n }) => { const h = (e - s) * PX, lado = n > 1 ? `;left:calc(3px + (100% - 6px) * ${lane} / ${n});right:auto;width:calc((100% - 6px) / ${n} - 2px)` : '';
+        return `<button type="button" class="ag-ev ag-st-${esc(x.status)}${x.encaixe ? ' ag-enc' : ''}" style="top:${top(s)}px;height:${Math.max(18, h - 2).toFixed(1)}px${lado}" data-action="agAbrir" data-id="${esc(x.id)}"${arrasta(x) ? ` data-arrasta="1" data-s="${s}" data-dur="${e - s}"` : ''}>
           <b>${agHm(s)} ${esc(x.cliente_nome || 'Cliente')}</b>${h > 34 ? `<small>${esc((x.servicos || []).map(s => s.nome).join(' + '))}</small>` : ''}${h > 52 ? `<small>${AG_ST[x.status] || ''}${x.origem && x.origem !== 'equipe' ? ' · ' + AG_OR[x.origem] : ''}</small>` : ''}</button>`; });
       const n = a.ags.filter(x => x.barber_id === b.id && agAtivo(x)), mt = agMetaDia(b.id, dia), rl = agReal([b.id], dia);
       const din = verDinheiro || b.id === meuId;
       const sub = mt > 0 && din ? `<small class="num">${money0(rl)} / ${money0(mt)}</small>${agBarra(rl, mt)}` : `<small>${n.length} horário${n.length === 1 ? '' : 's'}${n.length && din ? ' · ' + money0(n.reduce((s, x) => s + (Number(x.valor) || 0), 0)) : ''}</small>`;
       return `<div class="ag-col"><div class="ag-colh"><b>${esc(b.name)}</b>${sub}</div>
-        <div class="ag-body" style="${grade}">${fora.map(([x, y]) => `<div class="ag-fora" style="top:${top(x)}px;height:${((y - x) * PX).toFixed(1)}px"></div>`).join('')}${slots.join('')}${bl.join('')}${pd.join('')}${ev.join('')}${agora >= ini && agora <= fim ? `<i class="ag-agora" style="top:${top(agora)}px"></i>` : ''}</div></div>`;
+        <div class="ag-body" style="${grade}" data-ini="${ini}" data-px="${PX}" data-passo="${passo}" data-dia="${dia}">${fora.map(([x, y]) => `<div class="ag-fora" style="top:${top(x)}px;height:${((y - x) * PX).toFixed(1)}px"></div>`).join('')}${slots.join('')}${bl.join('')}${pd.join('')}${ev.join('')}${agora >= ini && agora <= fim ? `<i class="ag-agora" style="top:${top(agora)}px"></i>` : ''}</div></div>`;
     }).join('');
     const canc = a.ags.filter(x => x.status === 'cancelado');
     const tot = a.ags.filter(agAtivo);
     return nav + form + `<section class="section card ag-wrap">
       <p class="ag-resumo"><b>${tot.length}</b> horário${tot.length === 1 ? '' : 's'}${verDinheiro || todos.length === 1 ? ` · <b>${money0(tot.reduce((s, x) => s + (Number(x.valor) || 0), 0))}</b>` : ''} marcados${canc.length ? ` · ${canc.length} cancelado${canc.length === 1 ? '' : 's'}` : ''}</p>
       <div class="ag-grade" role="region" aria-label="Agenda do dia" tabindex="0"><div class="ag-horas" style="${grade}">${horas.join('')}</div>${cols}</div>
-      <p class="section-note">${agP('criar') || agP('criar_outros') ? 'Toque num espaço vazio para marcar ou num horário para ver, remarcar ou mudar o status.' : 'Toque num horário para ver os detalhes.'}</p>
+      <p class="section-note">${agP('criar') || agP('criar_outros') ? 'Toque num espaço vazio para marcar ou num horário para ver, remarcar ou mudar o status. Para mudar a hora, arraste o horário para cima ou para baixo (no celular, segure um instante antes de arrastar).' : 'Toque num horário para ver os detalhes.'}</p>
       ${canc.length ? `<details class="ag-canc"><summary>Cancelados do dia (${canc.length})</summary><ul>${canc.map(x => `<li><button type="button" class="link-btn" data-action="agAbrir" data-id="${esc(x.id)}">${agHm(agMinOf(x.inicio))} ${esc(x.cliente_nome)} · ${esc((barberById(x.barber_id) || {}).name || '')}</button>${x.obs ? ` <small class="muted">${esc(x.obs)}</small>` : ''}</li>`).join('')}</ul></details>` : ''}
     </section>`;
   }
@@ -13495,9 +13535,11 @@ Content-Type: application/json</pre>
       if (mudou && fx && (ini - hmMin(fx[0])) % passo && !agP('encaixe')) return setMsg(f, `Escolha um horário da grade da agenda (de ${passo} em ${passo} minutos). Encaixe fora da grade não está liberado para você.`);
       const k = 'agfora' + barber_id + dia + hora + d2;
       if ((!dentro || bloq) && ui.confirm !== k) { ui.confirm = k; return setMsg(f, (bloq ? 'Esse horário está bloqueado.' : 'Fica fora do horário de trabalho do profissional.') + ' Toque em Marcar de novo para confirmar.'); }
+      // Encaixe: se já tem cliente nesse horário, a equipe pode confirmar e deixar os dois ao mesmo tempo.
+      const ks = 'agsob' + k; if (ui.confirm === ks) row.encaixe = true;
       ui.confirm = null; setMsg(f, 'Salvando…', true);
-      AG().agSave(row).then(() => { toast(e.id ? 'Horário atualizado.' : 'Horário marcado.'); if (cliente_id && a.hist) delete a.hist[cliente_id]; a.edit = null; a.dia = dia; a.diaCarregado = null; agCarregar('dia'); render(); })
-        .catch(err => setMsg(f, agErro(err)));
+      AG().agSave(row).then(() => { toast(row.encaixe ? 'Encaixe marcado: dois horários ao mesmo tempo.' : e.id ? 'Horário atualizado.' : 'Horário marcado.'); if (cliente_id && a.hist) delete a.hist[cliente_id]; a.edit = null; a.dia = dia; a.diaCarregado = null; agCarregar('dia'); render(); })
+        .catch(err => { if (agConflito(err)) { ui.confirm = ks; return setMsg(f, 'Já tem cliente com esse profissional nesse horário. Para encaixar e deixar os dois ao mesmo tempo, toque em Marcar de novo.'); } setMsg(f, agErro(err)); });
     },
     agBloqSalvar(f) {
       const a = ui.ag, E = f.elements, dia = E.dia.value, ateDia = (E.ateDia && E.ateDia.value) || dia, de = hmMin(E.de.value), ate = hmMin(E.ate.value);
