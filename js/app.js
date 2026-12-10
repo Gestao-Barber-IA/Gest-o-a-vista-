@@ -14404,6 +14404,10 @@ Content-Type: application/json</pre>
   async function loadCloud() {
     try {
       const r = await Cloud.load();
+      // Trocou de empresa nesta mesma aba (saiu e entrou com outra conta, ou o perfil mudou de empresa): recarrega a página
+      // para não sobrar nada da empresa anterior na tela (integrações, agenda, cadastros já abertos).
+      if (r.status === 'ativo' && loadCloud.cid && loadCloud.cid !== Cloud.companyId) { location.reload(); return false; }
+      if (Cloud.companyId) loadCloud.cid = Cloud.companyId;
       if (r.status === 'ativo') { state = r.state; rkCache = {}; Cloud.subscribe(); ui.authMode = 'entrar'; clearInterval(ui.blockPoll); setTimeout(movePhotos, 4000); return true; }
       state = blankState();
       if (r.status === 'bloqueado') ui.blockInfo = r;
@@ -14436,6 +14440,7 @@ Content-Type: application/json</pre>
       } catch (e) { /* tenta de novo depois */ }
     }, 600000);
     Cloud.onRemote = next => {
+      if (loadCloud.cid && Cloud.companyId && loadCloud.cid !== Cloud.companyId) { location.reload(); return; }
       const apply = () => {
         state = next; rkCache = {}; avPrime();
         setTimeout(maybeAutoReveal, 600);
