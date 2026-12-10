@@ -2,11 +2,11 @@
 // Roda dentro do serviço de WhatsApp do servidor (gbia-whatsapp), que carrega este arquivo e o atualiza junto.
 // Para cada empresa que pediu a conexão no app: abre uma sessão própria (pasta sessoes-empresas/<empresa>),
 // manda o QR code para o app, avisa quando conectou e envia os códigos e as confirmações da agenda online.
-// Não lê nem guarda as conversas: as mensagens recebidas são ignoradas.
+// Não guarda as conversas: das mensagens recebidas, só as respostas curtas ao pedido de confirmação (1, 2, sim…) vão para o app.
 import { mkdirSync, rmSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
-export const EMPRESAS_WA_VERSAO = "1.0";
+export const EMPRESAS_WA_VERSAO = "1.1";
 
 export function iniciarEmpresasWa({ dir, log, api, baileys, pino }) {
   const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers, isJidBroadcast } = baileys;
@@ -30,6 +30,20 @@ export function iniciarEmpresasWa({ dir, log, api, baileys, pino }) {
       shouldIgnoreJid: (jid) => !!jid && (jid === "status@broadcast" || (isJidBroadcast ? isJidBroadcast(jid) : /@broadcast$/.test(jid))) });
     s.sock = sock;
     sock.ev.on("creds.update", saveCreds);
+    // Resposta da cliente ao pedido de confirmação: "1"/"sim" confirma, "2"/"cancelar" cancela (o app decide e responde).
+    sock.ev.on("messages.upsert", async ({ messages, type }) => {
+      if (type !== "notify" || minha !== s.geracao) return;
+      for (const m of messages || []) {
+        try {
+          const k = m.key || {}; if (k.fromMe) continue;
+          const jid = [k.remoteJidAlt, k.senderPn, k.remoteJid].find((j) => typeof j === "string" && /@s\.whatsapp\.net$/.test(j)); if (!jid) continue;
+          const msg = m.message || {}, texto = String(msg.conversation || (msg.extendedTextMessage && msg.extendedTextMessage.text) || "").trim();
+          if (!texto || texto.length > 40 || !/^\s*(1|2|sim|s|ok|n[aã]o|confirmo|confirmado|confirmada|confirmar|confirma|cancelar|cancela|cancelo|pode confirmar|sim confirmo|n[aã]o posso|n[aã]o vou poder)[\s!.,👍🙏😊❤️]*$/iu.test(texto)) continue;
+          const r = await api("POST", { company_id: cid, acao: "wa_app_resposta", fone: so(jid.split("@")[0].split(":")[0]), texto });
+          if (r && r.acao && r.acao !== "ignorada" && r.acao !== "sem_horario") log(`WhatsApp da ${s.nome}: resposta à confirmação (${r.acao}).`);
+        } catch (err) { log("WhatsApp das empresas: resposta não lida: " + err.message); }
+      }
+    });
     sock.ev.on("connection.update", async (u) => {
       if (minha !== s.geracao) return;
       if (u.qr) {
