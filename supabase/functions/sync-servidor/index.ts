@@ -48,6 +48,15 @@ async function avisosProprios(db: any, ids: string[]) {
     const montar = (t: string, a: any, diaTxt: string) => { const ini = SP(new Date(a.inicio)); return t.replace(/\{Saudacao\}/g, saud).replace(/\{cliente\}/g, String(a.cliente_nome || "").split(" ")[0] || "tudo bem")
       .replace(/\{dia\}/g, diaTxt).replace(/\{hora\}/g, horaTxt(ini.slice(11, 16))).replace(/\{profissional\}/g, nomeB.get(String(a.barber_id)) || "a profissional")
       .replace(/\{servico\}/g, (a.servicos || []).map((x: any) => x.nome).filter(Boolean).join(" + ") || "atendimento").replace(/\{barbearia\}/g, co?.name || ""); };
+    // Outros horários da mesma cliente no mesmo dia viram uma mensagem só (ex.: 9h, 9h15 e 9h30 seguidos).
+    const juntar = async (a: any, col: string, status: string[]) => {
+      const d = SP(new Date(a.inicio)).slice(0, 10);
+      const { data: irmaos } = await db.from("ag_agendamentos").update({ [col]: agora.toISOString() }).eq("company_id", cid).eq("cliente_fone", a.cliente_fone).in("status", status).is(col, null)
+        .gte("inicio", d + "T00:00:00-03:00").lte("inicio", d + "T23:59:59-03:00").select("inicio, servicos");
+      const todos = [a, ...(irmaos || [])].sort((x: any, y: any) => (x.inicio < y.inicio ? -1 : 1)), nomes: string[] = [];
+      for (const t of todos) for (const sv of t.servicos || []) if (sv && sv.nome && !nomes.includes(sv.nome)) nomes.push(sv.nome);
+      return { ...todos[0], servicos: nomes.map((nome) => ({ nome })) };
+    };
     const fila = async (a: any, texto: string) => { const fone = String(a.cliente_fone || "").replace(/\D/g, ""); if (fone.length < 10 || !texto) return; await db.from("wa_saida").insert({ company_id: cid, fone, texto: texto.slice(0, 2000) }); };
     // Confirmação na véspera, a partir da hora escolhida e até 20h30, em dia aberto (horários depois de dias fechados saem junto).
     const hoje = new Date(hojeIso + "T12:00:00Z").getUTCDay();
@@ -57,7 +66,7 @@ async function avisosProprios(db: any, ids: string[]) {
         .gte("inicio", somaDiaIso(hojeIso, 1) + "T00:00:00-03:00").lte("inicio", fimIso + "T23:59:59-03:00").lt("criado_em", new Date(Date.now() - 3 * 3600000).toISOString()).limit(80);
       for (const x of alvo || []) {
         const { data: a } = await db.from("ag_agendamentos").update({ aviso_conf_em: agora.toISOString() }).eq("id", x.id).is("aviso_conf_em", null).select("inicio, cliente_nome, cliente_fone, barber_id, servicos").maybeSingle();
-        if (!a) continue; const d = SP(new Date(a.inicio)).slice(0, 10), wd = new Date(d + "T12:00:00Z").getUTCDay();
+        if (!a) continue; Object.assign(a, await juntar(a, "aviso_conf_em", ["agendado"])); const d = SP(new Date(a.inicio)).slice(0, 10), wd = new Date(d + "T12:00:00Z").getUTCDay();
         const dm = `${d.slice(8, 10)}/${d.slice(5, 7)}`, diaTxt = d === somaDiaIso(hojeIso, 1) ? `amanhã (${DIAS_SEM[wd]}, ${dm})` : `${DIAS_SEM[wd]} (${dm})`;
         await fila(a, montar(sorteia(i.cf_text || CONF_PADRAO), a, diaTxt) + CONF_RESP); nConf++;
       }
@@ -72,7 +81,7 @@ async function avisosProprios(db: any, ids: string[]) {
         const ini = SP(new Date(x.inicio)), l = ini.slice(11, 16) >= desde ? leadPm : lead;
         if (new Date(x.inicio).getTime() - Date.now() > l * 60000 || ini.slice(0, 10) !== hojeIso) continue;
         const { data: a } = await db.from("ag_agendamentos").update({ aviso_lemb_em: agora.toISOString() }).eq("id", x.id).is("aviso_lemb_em", null).select("inicio, cliente_nome, cliente_fone, barber_id, servicos").maybeSingle();
-        if (a) { await fila(a, montar(sorteia(i.cl_text || LEMB_PADRAO), a, "hoje")); nLemb++; }
+        if (a) { Object.assign(a, await juntar(a, "aviso_lemb_em", ["agendado", "confirmado"])); await fila(a, montar(sorteia(i.cl_text || LEMB_PADRAO), a, "hoje")); nLemb++; }
       }
       if (nLemb) await db.from("integrations").update({ cl_status: `ok: pelo WhatsApp do salão · último lembrete às ${hm}`, cl_status_at: agora.toISOString() }).eq("company_id", cid);
     }
@@ -88,16 +97,18 @@ async function respostaPropria(db: any, cid: string, foneIn: string, textoIn: st
     .not("aviso_conf_em", "is", null).gt("inicio", new Date().toISOString()).gte("aviso_conf_em", new Date(Date.now() - 3 * 86400000).toISOString()).order("inicio").limit(50);
   const a = (lst || []).find((x: any) => { const g = String(x.cliente_fone || "").replace(/\D/g, ""); return g.length >= 10 && (f.endsWith(g.slice(-10)) || g.endsWith(f.slice(-10))) && f.slice(-8) === g.slice(-8); });
   if (!a) return { acao: "sem_horario" };
+  // A confirmação junta os horários do mesmo dia: a resposta vale para todos eles.
+  const dia = SP(new Date(a.inicio)).slice(0, 10), ids = (lst || []).filter((x: any) => x.cliente_fone === a.cliente_fone && SP(new Date(x.inicio)).slice(0, 10) === dia).map((x: any) => x.id);
   const ini = SP(new Date(a.inicio)), quando = `${ini.slice(8, 10)}/${ini.slice(5, 7)} às ${horaTxt(ini.slice(11, 16))}`, nome = String(a.cliente_nome || "").split(" ")[0];
   const fila = (texto: string) => db.from("wa_saida").insert({ company_id: cid, fone: f, texto });
   if (sim) {
-    if (a.status !== "confirmado") await db.from("ag_agendamentos").update({ status: "confirmado", atualizado_em: new Date().toISOString() }).eq("id", a.id).eq("status", "agendado");
+    await db.from("ag_agendamentos").update({ status: "confirmado", atualizado_em: new Date().toISOString() }).in("id", ids).eq("status", "agendado");
     await fila(`Obrigada, ${nome}! Seu horário de ${quando} está confirmado. Te esperamos! ✨`); return { acao: "confirmado" };
   }
   const { data: cfg } = await db.from("ag_config").select("slug, cancelar_horas").eq("company_id", cid).maybeSingle();
   const link = cfg?.slug ? `${(Deno.env.get("SITE_URL") || "https://gestaoperformance.vercel.app").replace(/\/$/, "")}/agendar/${cfg.slug}` : "";
   if (new Date(a.inicio).getTime() - Date.now() < (Number(cfg?.cancelar_horas) || 0) * 3600000) { await fila(`${nome}, como falta pouco para o seu horário, já avisei aqui no salão. Vamos te responder por aqui. 😊`); return { acao: "cancelar_perto" }; }
-  await db.from("ag_agendamentos").update({ status: "cancelado", atualizado_em: new Date().toISOString(), obs: [String(a.obs || "").trim(), "Cancelado pela cliente no WhatsApp (resposta à confirmação)"].filter(Boolean).join(" · ").slice(0, 500) }).eq("id", a.id).in("status", ["agendado", "confirmado"]);
+  for (const x of (lst || []).filter((y: any) => ids.includes(y.id))) await db.from("ag_agendamentos").update({ status: "cancelado", atualizado_em: new Date().toISOString(), obs: [String(x.obs || "").trim(), "Cancelado pela cliente no WhatsApp (resposta à confirmação)"].filter(Boolean).join(" · ").slice(0, 500) }).eq("id", x.id).in("status", ["agendado", "confirmado"]);
   await fila(`Tudo bem, ${nome}! Cancelei seu horário de ${quando}.${link ? `\nQuando quiser remarcar, é só escolher um novo horário aqui: ${link}` : ""}`); return { acao: "cancelado" };
 }
 // Ofertas no final do agendamento (upsell): até 6, só com texto e serviço preenchidos.
