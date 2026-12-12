@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.5";
+const VERSAO = "16.6";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -35,6 +35,21 @@ let AUTH = pasta(NUMERO), CMD = cmdDe(NUMERO);
 const ENVIADOS = join(DIR, "enviados.json");
 const ENV_CLI = join(DIR, "enviados-clientes.json");
 const HIST = join(DIR, "historico-recente.json");
+// Proteção do número dos clientes contra restrição do WhatsApp por "envio em massa": no máximo NOVAS_HORA conversas novas
+// por hora e NOVAS_DIA por dia, somando tudo o que o servidor manda (lembretes, confirmações, convites) e o que a recepção
+// começa pelo celular. Conversa nova = cliente sem nenhuma mensagem trocada nas últimas 24 h. Respostas não contam.
+const NOVAS = join(DIR, "conversas-novas.json"), NOVAS_HORA = 15, NOVAS_DIA = 80;
+let novasEst = (() => { try { const x = JSON.parse(readFileSync(NOVAS, "utf8")); return { envios: x.envios || [], vistos: x.vistos || {} }; } catch { return { envios: [], vistos: {} }; } })();
+const ehPessoa = (j) => /@(s\.whatsapp\.net|lid)$/.test(String(j || ""));
+function novasGravar() {
+  const lim = Date.now() - 86400000; novasEst.envios = novasEst.envios.filter((t) => t > lim);
+  for (const [j, t] of Object.entries(novasEst.vistos)) if (t < lim) delete novasEst.vistos[j];
+  try { writeFileSync(NOVAS, JSON.stringify(novasEst), { mode: 0o600 }); } catch { /* opcional */ }
+}
+const conversaAtiva = (j) => (novasEst.vistos[j] || 0) > Date.now() - 86400000;
+function marcarConversa(msg) { const k = (msg && msg.key) || {}; for (const j of [k.remoteJid, k.remoteJidAlt, k.senderPn]) if (ehPessoa(j)) novasEst.vistos[String(j).replace(/:\d+@/, "@")] = Date.now(); }
+function limiteNovas() { const h = novasEst.envios.filter((t) => t > Date.now() - 3600000).length, d = novasEst.envios.filter((t) => t > Date.now() - 86400000).length;
+  return h >= NOVAS_HORA ? `${h} conversas novas na última hora` : d >= NOVAS_DIA ? `${d} conversas novas nas últimas 24 h` : ""; }
 const TOKEN = process.env.SYNC_TOKEN || "";
 const SYNC_URL = process.env.SYNC_URL || "https://sekkmnkajnaqubyhpxvd.supabase.co/functions/v1/sync-servidor";
 const SITE = (process.env.SITE_URL || "https://gestaoperformance.vercel.app").replace(/\/$/, "");
@@ -172,7 +187,12 @@ async function conectar({ qr = false, codigo = "" } = {}) {
   sock.ev.on("creds.update", saveCreds);
   // Guarda os ids do que este programa manda: assim a Sofia sabe quando foi a recepção que respondeu pelo celular.
   const envia = sock.sendMessage.bind(sock);
-  sock.sendMessage = async (...a) => { const r = await envia(...a); if (sofia) sofia.marcarMinha(r && r.key && r.key.id);
+  sock.sendMessage = async (...a) => {
+    const nova = CLI && ehPessoa(a[0]) && !(a[1] && a[1].delete) && !conversaAtiva(String(a[0]).replace(/:\d+@/, "@"));
+    if (nova) { const m = limiteNovas(); if (m) { const err = new Error(`limite de proteção do número (${m}); fica para depois`); err.limite = true; throw err; }
+      novasEst.vistos[String(a[0]).replace(/:\d+@/, "@")] = Date.now(); } // antes de enviar: o eco da própria mensagem não conta como conversa da recepção
+    const r = await envia(...a); if (sofia) sofia.marcarMinha(r && r.key && r.key.id);
+    if (CLI && ehPessoa(a[0]) && !(a[1] && a[1].delete)) { if (nova) novasEst.envios.push(Date.now()); novasEst.vistos[String(a[0]).replace(/:\d+@/, "@")] = Date.now(); novasGravar(); }
     if (/@(s\.whatsapp\.net|lid)$/.test(String(a[0] || "")) && !(a[1] && a[1].delete)) { enviosSemResposta++; enviosSemRecibo++; ultimoEnvio = Date.now(); }
     if (r && r.key && r.key.id && r.message) { enviadasRecentes.set(r.key.id, r.message); if (enviadasRecentes.size > 1000) enviadasRecentes.delete(enviadasRecentes.keys().next().value); }
     return r; };
@@ -193,6 +213,10 @@ async function conectar({ qr = false, codigo = "" } = {}) {
   sock.ev.on("messages.update", (l) => { if (minha !== geracao) return; if ((l || []).some((u) => u && u.key && u.key.fromMe && u.update && Number(u.update.status) >= 3)) { ultimoRecibo = Date.now(); enviosSemRecibo = 0; } });
   sock.ev.on("message-receipt.update", (l) => { if (minha === geracao && (l || []).length) { ultimoRecibo = Date.now(); enviosSemRecibo = 0; } });
   sock.ev.on("messages.upsert", (m) => { if (minha !== geracao) return;
+    // Conversa começada pela recepção no celular também conta no limite; qualquer mensagem marca a conversa como ativa.
+    if (CLI) { let mudou = false; for (const x of m.messages || []) { const k = x.key || {}; if (!ehPessoa(k.remoteJid)) continue;
+      if (k.fromMe && m.type === "notify" && !enviadasRecentes.has(k.id) && !conversaAtiva(String(k.remoteJid).replace(/:\d+@/, "@"))) novasEst.envios.push(Date.now());
+      marcarConversa(x); mudou = true; } if (mudou) novasGravar(); }
     if ((m.messages || []).some((x) => x.key && !x.key.fromMe && /@(s\.whatsapp\.net|lid)$/.test(x.key.remoteJid || ""))) { ultimoCliente = Date.now(); enviosSemResposta = 0; }
     m = filtrarSentinela(m); if (!m.messages.length) return; responder(m).catch(() => {}); if (sofia) sofia.aoReceber(m).catch(() => {}); });
   let pediuCodigo = false;
@@ -392,6 +416,7 @@ async function lembretesClientes(e, hoje) {
       }
     }
     catch (err) {
+      if (err.limite) { log(`${e.nome}: lembretes esperando — ${err.message}.`); break; }
       log(`${e.nome}: lembrete de cliente não enviado (${err.message}).`);
       // "número sem WhatsApp" é do cliente; outros erros seguidos podem ser o WhatsApp barrando: freio automático.
       if (!/sem WhatsApp/.test(err.message) && ++erroSeguido >= 3) { pausadoDia = hoje; await status(`erro: pausado até amanhã por segurança — 3 envios seguidos falharam (${err.message}). Confira o WhatsApp no celular.`, [e.company_id]); break; }

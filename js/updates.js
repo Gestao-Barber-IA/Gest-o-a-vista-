@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-12-protecao-numero', date: '2026-12-12', title: 'Proteção do WhatsApp contra restrição', items: [
+    ['novo', 'O servidor agora limita as conversas novas no WhatsApp dos clientes: no máximo 15 por hora e 80 por dia, somando lembretes, confirmações, convites e as conversas que a recepção começa pelo celular. Respostas a quem escreveu não contam.'],
+    ['melhoria', 'Quando o limite é atingido, lembretes e confirmações esperam e saem na hora seguinte, em vez de serem perdidos.']] },
   { id: '2026-12-10-troca-empresa', date: '2026-12-10', title: 'Troca de empresa no mesmo aparelho', items: [
     ['correcao', 'Ao sair de uma empresa e entrar em outra no mesmo aparelho, a tela de Integração & API podia continuar mostrando as conexões da empresa anterior. Agora o sistema recarrega tudo ao trocar de empresa.']] },
   { id: '2026-12-10-avisos-whatsapp-salao', date: '2026-12-10', title: 'Confirmação e lembrete pelo WhatsApp do salão', items: [
