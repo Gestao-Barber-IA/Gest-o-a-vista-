@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.6";
+const VERSAO = "16.7";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -152,7 +152,7 @@ async function saidaLaco() {
 let sofia = null, retorno = null, totem = null, vagas = null, confirmacao = null, planos = null, agendaCheia = null, previsao = null, indicacao = null, otimizar = null;
 
 // ---------- conexão ----------
-let sock = null, aberto = false, saiu = false, geracao = 0;
+let sock = null, aberto = false, saiu = false, geracao = 0, qrApp = null; // qrApp: { cid, qrs } enquanto conecta pelo QR code do app
 // Avisos e erros da biblioteca do WhatsApp (só o programa dos clientes): ficam em baileys-erros.log para diagnóstico
 // (a revisão do dia pedida pelo app leva as últimas linhas, sem números de telefone). Arquivo zerado ao passar de 5 MB.
 let _logB = null;
@@ -170,7 +170,7 @@ const inicioProg = Date.now(); let ultimoCliente = Date.now(), enviosSemResposta
 // Contador de tentativas de reenvio (formato de cache que a biblioteca do WhatsApp espera) e mensagens enviadas recentes.
 const tentativasReenvio = (() => { const m = new Map(); return { get: (k) => m.get(k), set: (k, v) => { m.set(k, v); if (m.size > 2000) m.delete(m.keys().next().value); }, del: (k) => { m.delete(k); }, flushAll: () => m.clear() }; })();
 const enviadasRecentes = new Map();
-async function conectar({ qr = false, codigo = "" } = {}) {
+async function conectar({ qr = false, codigo = "", app = "" } = {}) {
   const minha = ++geracao; // ao trocar de número, as conexões antigas param de reagir
   // Fecha a conexão anterior (se ainda estiver aberta ou conectando): duas conexões ao mesmo tempo
   // recebem a mesma mensagem duas vezes, e a Sofia respondia em dobro.
@@ -223,16 +223,27 @@ async function conectar({ qr = false, codigo = "" } = {}) {
   return new Promise((ok) => {
     sock.ev.on("connection.update", async (u) => {
       if (minha !== geracao) return;
+      // Conectar pelo app: o QR code vai para a tela da Sofia (Integração › Atendente IA). Para depois de ~3 minutos sem leitura.
+      if (u.qr && app) {
+        if (!qrApp || qrApp.cid !== app) return;
+        if (++qrApp.qrs > 9) { qrApp = null; geracao++; try { sock.end(undefined); } catch { /* já fechado */ } log("Conectar pelo app: o QR code venceu sem ser lido.");
+          await api("POST", { company_id: app, acao: "cl_qr_evento", tipo: "expirou" }).catch(() => {}); ok(false); return; }
+        await api("POST", { company_id: app, acao: "cl_qr_evento", tipo: "qr", qr: u.qr }).catch((e) => log("QR code para o app: " + e.message));
+      }
       if (u.qr && qr) { const qrt = (await import("qrcode-terminal")).default; console.log("\nAbra o WhatsApp do número que vai enviar › Aparelhos conectados › Conectar um aparelho e leia o QR code:\n"); qrt.generate(u.qr, { small: true }); }
       if (u.qr && codigo && !pediuCodigo) { pediuCodigo = true; const c = await sock.requestPairingCode(so(codigo)); console.log(`\nNo WhatsApp do chip: Aparelhos conectados › Conectar um aparelho › Conectar com número de telefone e digite: ${c}\n`); }
-      if (u.qr && !qr && !codigo) { aberto = false; await status(`desconectado: o número precisa ser conectado de novo (no servidor: ${CMD}).`); log(`Sem sessão: rode ${CMD} no servidor.`); }
+      if (u.qr && !qr && !codigo && !app) { aberto = false; await status(`desconectado: o número precisa ser conectado de novo (no app: Integração › Atendente IA › Conectar pelo QR code; ou no servidor: ${CMD}).`); log(`Sem sessão: conecte pelo app ou rode ${CMD} no servidor.`); }
       // Ao conectar (ou reconectar sozinho), o app volta a mostrar "conectado" e uma nova queda é avisada na hora.
-      if (u.connection === "open") { aberto = true; avisarConectado = true; avisouOff = 0; log(`WhatsApp conectado (${PAPEL}).`); ok(true); }
+      if (u.connection === "open") { aberto = true; avisarConectado = true; avisouOff = 0; saiu = false; log(`WhatsApp conectado (${PAPEL}).`);
+        if (app && qrApp && qrApp.cid === app) { qrApp = null; const n = so(String((sock.user && sock.user.id) || "").split(":")[0].split("@")[0]);
+          await api("POST", { company_id: app, acao: "cl_qr_evento", tipo: "conectado", numero: n }).catch(() => {}); log(`Conectado pelo app (final ${n.slice(-4)}).`); }
+        ok(true); }
       if (u.connection === "close") {
         aberto = false;
         const code = u.lastDisconnect?.error?.output?.statusCode;
-        if (code === DisconnectReason.loggedOut) { saiu = true; log("O número foi desconectado no celular."); await status(`desconectado: o número foi removido em Aparelhos conectados (ou bloqueado). Os envios pararam. Conecte de novo no servidor: ${CMD}.`); rmSync(AUTH, { recursive: true, force: true }); ok(false); return; }
-        if (code === DisconnectReason.restartRequired || qr || codigo) { conectar({ qr, codigo }).then(ok); return; }
+        if (app && (!qrApp || qrApp.cid !== app)) { ok(aberto); return; } // cancelado ou vencido
+        if (code === DisconnectReason.loggedOut) { saiu = true; log("O número foi desconectado no celular."); await status(`desconectado: o número foi removido em Aparelhos conectados (ou bloqueado). Os envios pararam. Conecte de novo pelo app (Integração › Atendente IA › Conectar pelo QR code) ou no servidor: ${CMD}.`); rmSync(AUTH, { recursive: true, force: true }); ok(false); return; }
+        if (code === DisconnectReason.restartRequired || qr || codigo || app) { conectar({ qr, codigo, app }).then(ok); return; }
         log(`Conexão caiu (${code || "?"}); tentando de novo em 30 s.`); await espera(30000); conectar().then(ok);
       }
     });
@@ -696,6 +707,7 @@ async function atualizar(forcar = false, empresas = []) {
 
 // Lembrete dos clientes: usa o número escolhido no app (principal ou 2º chip) e troca sozinho quando o dono muda.
 async function escolherNumero(minhas) {
+  if (qrApp) return; // conectando pelo QR code do app: não mexe na conexão
   const m0 = minhas[0] || {}, quer = (m0.numero || (m0.clientes && m0.clientes.numero)) === "principal" ? "principal" : "chip";
   if (quer === NUMERO && (aberto || !existsSync(join(AUTH, "creds.json")))) return;
   if (quer !== NUMERO) {
@@ -1041,6 +1053,29 @@ if (!CLI) {
   if (existsSync(join(AUTH, "creds.json"))) conectar().then((ok) => { if (ok) avisarConectado = true; });
   else log(`Sem número conectado: rode ${CMD} no servidor.`);
 }
+// Conectar o número dos clientes pelo app: confere a cada 5 s se alguém tocou em "Conectar pelo QR code" na tela da Sofia.
+async function qrLaco() {
+  for (;;) {
+    await espera(5000);
+    try {
+      const { pedidos = [] } = await api("GET", null, "?acao=cl_qr_lista");
+      const meus = pedidos.filter((p) => empresasConhecidas.includes(p.company_id));
+      if (qrApp) {
+        if (!meus.some((p) => p.company_id === qrApp.cid)) { log("Conectar pelo app: cancelado."); qrApp = null; geracao++; try { if (sock) sock.end(undefined); } catch { /* já fechado */ } aberto = false; }
+        continue;
+      }
+      const p = meus.find((x) => x.cl_qr_estado === "pedido");
+      for (const x of meus.filter((y) => y.cl_qr_estado === "qr")) await api("POST", { company_id: x.company_id, acao: "cl_qr_evento", tipo: "expirou", msg: "O servidor reiniciou enquanto o QR code estava na tela. Toque em Conectar de novo." }).catch(() => {});
+      if (!p) continue;
+      log(`Conectar pelo app: gerando o QR code do ${NUMERO === "principal" ? "WhatsApp principal" : "2º chip"}.`);
+      qrApp = { cid: p.company_id, qrs: 0 }; geracao++;
+      if (sock) { try { sock.end(undefined); } catch { /* já fechado */ } }
+      aberto = false; saiu = false; rmSync(AUTH, { recursive: true, force: true });
+      conectar({ app: p.company_id }).catch((e) => { log("Conectar pelo app: " + e.message); qrApp = null; });
+    } catch { /* sem internet: tenta de novo */ }
+  }
+}
+if (CLI) qrLaco();
 // Parada do serviço (reinício, instalador, atualização): grava as conversas da Sofia antes de sair.
 for (const sinal of ["SIGTERM", "SIGINT"]) process.on(sinal, () => { try { if (sofia && sofia.salvar) sofia.salvar(); } catch { /* sai assim mesmo */ } process.exit(0); });
 for (;;) {

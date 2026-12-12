@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.9";
+export const SOFIA_VERSAO = "13.10";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -1308,7 +1308,7 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
     if (esperando) partes.push(`${esperando} conversa(s) da noite esperando para ela responder às 7h`);
     if (pendencias.length) partes.push("para a recepção: " + pendencias.slice(-5).join(" | "));
     // WhatsApp desconectado do servidor: ela não recebe nem responde nada; o app mostra o erro em vez de "ok".
-    const st = extra ? extra : !conectado() ? `erro: ${quando} · o WhatsApp está desconectado do servidor: a ${cfg.nome} não recebe nem responde mensagens. No servidor, rode: ${cmdConectar()}` : "ok: " + partes.join(" · ") + ".";
+    const st = extra ? extra : !conectado() ? `erro: ${quando} · o WhatsApp está desconectado do servidor: a ${cfg.nome} não recebe nem responde mensagens. Toque em Conectar pelo QR code aqui nesta tela (ou, no servidor, rode: ${cmdConectar()})` : "ok: " + partes.join(" · ") + ".";
     await api("POST", { company_id: cfg.company_id, acao: "ia_status", status: st }).catch(() => {});
   }
 

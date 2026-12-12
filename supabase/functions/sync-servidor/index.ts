@@ -302,6 +302,11 @@ Deno.serve(async (req) => {
     return json({ mensagens: [] });
   }
   // WhatsApp do salão conectado pelo app (QR code na tela): empresas que o servidor deve manter conectadas ou conectar agora.
+  // Pedidos de QR code do WhatsApp da Sofia (número dos clientes), feitos no app.
+  if (req.method === "GET" && url.searchParams.get("acao") === "cl_qr_lista") {
+    const { data } = await db.from("integrations").select("company_id, cl_qr_estado, cl_qr_em").in("cl_qr_estado", ["pedido", "qr"]);
+    return json({ pedidos: data || [] });
+  }
   if (req.method === "GET" && url.searchParams.get("acao") === "wa_app_lista") {
     const { data } = await db.from("integrations").select("company_id, wa_app_estado, wa_app_em").in("wa_app_estado", ["pedido", "qr", "conectado", "sair"]);
     const { data: cos } = await db.from("companies").select("id, name").in("id", (data || []).map((x: any) => x.company_id));
@@ -714,6 +719,17 @@ Deno.serve(async (req) => {
       else if (t === "saiu") up = { wa_app_estado: "desligado", wa_app_qr: null, wa_app_numero: null, wa_app_msg: null };
       else if (t === "erro") up = { wa_app_msg: String(b.msg || "").slice(0, 200) };
       if (up) await db.from("integrations").update({ ...up, wa_app_em: agora }).eq("company_id", b.company_id);
+      return json({ ok: true });
+    }
+    if (b.acao === "cl_qr_evento") {
+      const agora = new Date().toISOString(), t = String(b.tipo || "");
+      const { data: it } = await db.from("integrations").select("cl_qr_estado").eq("company_id", b.company_id).maybeSingle();
+      const est = String(it?.cl_qr_estado || "");
+      let up: Record<string, unknown> | null = null;
+      if (t === "qr" && ["pedido", "qr"].includes(est)) up = { cl_qr_estado: "qr", cl_qr: String(b.qr || "").slice(0, 1000), cl_qr_msg: null };
+      else if (t === "conectado") up = { cl_qr_estado: "ok", cl_qr: null, cl_qr_msg: "Conectado" + (b.numero ? ` (final ${String(b.numero).replace(/\D/g, "").slice(-4)})` : "") + "." };
+      else if (t === "expirou" && ["pedido", "qr"].includes(est)) up = { cl_qr_estado: null, cl_qr: null, cl_qr_msg: String(b.msg || "O QR code venceu sem ser lido. Toque em Conectar de novo.").slice(0, 200) };
+      if (up) await db.from("integrations").update({ ...up, cl_qr_em: agora }).eq("company_id", b.company_id);
       return json({ ok: true });
     }
     if (b.acao === "wa_app_resposta") return json({ ok: true, ...(await respostaPropria(db, String(b.company_id || ""), String(b.fone || ""), String(b.texto || "").slice(0, 60))) });
