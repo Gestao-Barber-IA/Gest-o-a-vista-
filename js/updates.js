@@ -2,6 +2,8 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-12-sofia-qr', date: '2026-12-12', title: 'Conectar a Sofia pelo QR code no app', items: [
+    ['novo', 'Em Integração & API › Atendente IA, o bloco "WhatsApp da Sofia" mostra um QR code para reconectar o número dela direto pelo app, sem precisar do terminal do servidor.']] },
   { id: '2026-12-12-protecao-numero', date: '2026-12-12', title: 'Proteção do WhatsApp contra restrição', items: [
     ['novo', 'O servidor agora limita as conversas novas no WhatsApp dos clientes: no máximo 15 por hora e 80 por dia, somando lembretes, confirmações, convites e as conversas que a recepção começa pelo celular. Respostas a quem escreveu não contam.'],
     ['melhoria', 'Quando o limite é atingido, lembretes e confirmações esperam e saem na hora seguinte, em vez de serem perdidos.']] },

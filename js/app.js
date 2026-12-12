@@ -5681,6 +5681,7 @@ Content-Type: application/json</pre>
       <p class="section-note">${icon('alert')} Atende pelo número dos clientes, que hoje é ${it.cl_numero === 'principal' ? 'o <b>WhatsApp principal</b> ✅' : 'o <b>2º chip</b>: para os clientes falarem com ela, troque para o <b>WhatsApp principal</b> no lembrete de agendamento'}. A chave da IA (Anthropic) fica guardada só no servidor: no servidor, rode <code>gbia-sofia-chave</code>. Cada conversa gasta de 3 a 6 créditos da AppBarber.</p>
       ${noAb ? `<p class="section-note">${icon('alert')} Ligue antes a <b>Sincronização automática AppBarber</b> ou configure a <b>Agenda</b> do sistema (menu Agenda).</p>` : ''}
       <div class="as-status">${!on ? '<span class="chip">Desligada</span>' : st ? `<span class="chip ${bad ? 'chip-bad' : 'chip-ok'}">${bad ? 'Com erro' : 'Funcionando'}</span> <small class="muted">${it.ia_status_at ? 'Atualizado ' + when(it.ia_status_at) : ''}</small><p class="muted as-msg">${esc(st.replace(/^(ok|erro): /, ''))}</p>` : '<span class="chip">Aguardando o servidor</span>'}</div>
+      ${sofiaQr(it, nome)}
       ${iaReport(it, nome)}
       ${iaArtes(it, nome)}
       <form class="form" data-form="iaCfg" novalidate>
@@ -5722,6 +5723,29 @@ Content-Type: application/json</pre>
   let qrLib = null;
   const qrCarregar = () => qrLib || (qrLib = new Promise((ok, no) => { if (window.qrcode) return ok(window.qrcode); const sc = document.createElement('script'); sc.src = 'js/vendor/qrcode.js'; sc.onload = () => ok(window.qrcode); sc.onerror = () => { qrLib = null; no(new Error('qr')); }; document.head.appendChild(sc); }));
   const foneBonito = n => { const d = String(n || '').replace(/\D/g, ''), l = d.startsWith('55') && d.length >= 12 ? d.slice(2) : d; return l.length === 11 ? `(${l.slice(0, 2)}) ${l.slice(2, 7)}-${l.slice(7)}` : l.length === 10 ? `(${l.slice(0, 2)}) ${l.slice(2, 6)}-${l.slice(6)}` : d; };
+  // WhatsApp da Sofia (número dos clientes) conectado pelo app: o servidor gera o QR code e manda para esta tela.
+  function sofiaQr(it, nome) {
+    const est = it.cl_qr_estado || '', fazendo = ['pedido', 'qr'].includes(est);
+    clearTimeout(ui.slQrT);
+    if (fazendo && Cloud.enabled) ui.slQrT = setTimeout(() => { if (ui.intSec !== 'ia' || location.hash !== '#configuracoes') return; Cloud.integ.get().then(r => { if (r) { ui.integ = r; render(); } }).catch(() => {}); }, 3000);
+    const off = /desconectado/.test(String(it.ia_status || '')) || /^desconectado/.test(String(it.cl_status || ''));
+    const qual = it.cl_numero === 'principal' ? 'WhatsApp principal da barbearia' : '2º chip (número dos lembretes)';
+    let qrHtml = '';
+    if (est === 'qr' && it.cl_qr) {
+      if (window.qrcode) { try { const q = window.qrcode(0, 'L'); q.addData(it.cl_qr); q.make(); qrHtml = q.createSvgTag({ cellSize: 5, margin: 4, scalable: true }); } catch (e) { qrHtml = ''; } }
+      else qrCarregar().then(() => render()).catch(() => {});
+    }
+    const espera = est === 'pedido' && it.cl_qr_em && Date.now() - Date.parse(it.cl_qr_em) > 45000;
+    const corpo = est === 'qr' ? `<div class="wa-qr">${qrHtml ? `<div class="wa-qr-img" role="img" aria-label="QR code para conectar o WhatsApp da ${esc(nome)}">${qrHtml}</div>` : '<p class="muted">Carregando o QR code…</p>'}
+        <ol class="wa-qr-passos"><li>No celular do <b>${qual}</b>, abra o <b>WhatsApp</b>.</li><li>Toque em <b>⋮ Mais opções</b> (Android) ou <b>Configurações</b> (iPhone) › <b>Aparelhos conectados</b>. Se aparecer um aparelho antigo <b>Desconectado</b>, toque nele e remova.</li><li>Toque em <b>Conectar um aparelho</b> e aponte a câmera para este código.</li><li>Deixe o WhatsApp do celular aberto até sumir o aviso de sincronização.</li></ol>
+        <p class="muted as-msg">O código muda sozinho a cada 20 segundos. Depois de ler, aguarde: esta tela mostra <b>Conectado</b>.</p></div>
+        <div class="btn-row"><button class="btn btn-sm" type="button" data-action="slQrCancelar">Cancelar</button></div>`
+      : est === 'pedido' ? `<p class="muted">${espera ? 'O servidor ainda não respondeu. Ele confere os pedidos a cada 5 segundos; se demorar mais de 2 minutos, ele pode estar desligado ou reiniciando.' : 'Gerando o QR code… (alguns segundos)'}</p><div class="btn-row"><button class="btn btn-sm" type="button" data-action="slQrCancelar">Cancelar</button></div>`
+      : `${it.cl_qr_msg && it.cl_qr_em && Date.now() - Date.parse(it.cl_qr_em) < 3600000 ? `<p class="form-msg">${esc(it.cl_qr_msg)}</p>` : ''}
+        <p class="muted">Número da ${esc(nome)}: <b>${qual}</b>. ${off ? 'Está <b>desconectado</b> do servidor: leia o QR code para ela voltar a responder.' : 'Use só se ela estiver desconectada: gerar um QR novo derruba a conexão atual até você ler o código.'}</p>
+        <div class="btn-row"><button class="btn ${off ? 'btn-primary' : 'btn-sm'} ${!off && ui.confirm === 'slQr' ? 'btn-danger' : ''}" type="button" data-action="slQrConectar">${icon('phone')} ${!off && ui.confirm === 'slQr' ? 'Confirmar: gerar QR code novo' : 'Conectar pelo QR code'}</button></div>${!Cloud.enabled ? '<p class="muted as-msg">Na demonstração o QR code não é gerado.</p>' : ''}`;
+    return `<div class="ia-rep"><h3 class="ia-rep-t">${icon('phone')} WhatsApp da ${esc(nome)}</h3>${corpo}</div>`;
+  }
   function waAppCard() {
     const it = (Cloud.enabled ? ui.integ : state.integ) || {}, est = it.wa_app_estado || 'desligado', fazendo = ['pedido', 'qr'].includes(est);
     // Enquanto conecta, confere a cada 3 segundos (o QR code muda a cada ~20 s).
@@ -12333,6 +12357,11 @@ Content-Type: application/json</pre>
       render();
     },
     syncSis(el) { ui.syncSis = el.dataset.s || ''; render(); },
+    slQrConectar() { const it = (Cloud.enabled ? ui.integ : state.integ) || {};
+      const off = /desconectado/.test(String(it.ia_status || '')) || /^desconectado/.test(String(it.cl_status || ''));
+      if (!off && ui.confirm !== 'slQr') { ui.confirm = 'slQr'; return render(); }
+      ui.confirm = null; qrCarregar().catch(() => {}); waAppSalvar({ cl_qr_estado: 'pedido', cl_qr: null, cl_qr_msg: null, cl_qr_em: new Date().toISOString() }); },
+    slQrCancelar() { waAppSalvar({ cl_qr_estado: null, cl_qr: null, cl_qr_msg: null, cl_qr_em: new Date().toISOString() }); },
     waAppConectar() { qrCarregar().catch(() => {}); waAppSalvar({ wa_app_estado: 'pedido', wa_app_qr: null, wa_app_msg: null, wa_app_em: new Date().toISOString() }); },
     waAppSair() { const it = (Cloud.enabled ? ui.integ : state.integ) || {};
       if (it.wa_app_estado === 'conectado' && ui.confirm !== 'waAppSair') { ui.confirm = 'waAppSair'; return render(); }
