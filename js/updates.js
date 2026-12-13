@@ -2,6 +2,8 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-13-sofia-hora-extra', date: '2026-12-13', title: 'Sofia e a hora extra em dia fechado', items: [
+    ['correcao', 'A Sofia não diz mais ao cliente que a barbearia está fechada num dia em que ele já tem horário marcado (ex.: domingo com hora extra). Antes de falar que a casa fecha num dia, ela confere na agenda se algum profissional abriu horários.']] },
   { id: '2026-12-12-sofia-qr', date: '2026-12-12', title: 'Conectar a Sofia pelo QR code no app', items: [
     ['novo', 'Em Integração & API › Atendente IA, o bloco "WhatsApp da Sofia" mostra um QR code para reconectar o número dela direto pelo app, sem precisar do terminal do servidor.']] },
   { id: '2026-12-12-protecao-numero', date: '2026-12-12', title: 'Proteção do WhatsApp contra restrição', items: [
