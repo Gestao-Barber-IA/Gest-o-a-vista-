@@ -4272,7 +4272,6 @@ body:has(.cmd-foot) .fab, body:has(.ag-hor) .fab, body:has(.nb-wrap) .fab { disp
 .ag-wrap.ag-rec-on { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
 .ag-rec-on .ag-grade { padding-top: 0; height: calc(100vh - 140px); min-height: 380px; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line-accent, var(--line)); border-radius: 14px; }
 .ag-rec-on .ag-col { display: flex; flex-direction: column; border-right: 1.5px solid color-mix(in srgb, var(--accent) 70%, transparent); }
-.ag-rec-on .ag-col:nth-child(odd) .ag-body { background-color: color-mix(in srgb, #1e8a8a 10%, transparent); }
 .ag-rec-on .ag-colh { position: sticky; top: 0; z-index: 8; flex-direction: row; align-items: center; gap: 8px; height: 58px; flex: none; border-bottom: 1px solid var(--line); }
 .ag-rec-on .ag-colh .avatar { flex: none; box-shadow: 0 0 0 2px var(--accent); }
 .ag-colh-t { display: flex; flex-direction: column; min-width: 0; flex: 1; }

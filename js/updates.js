@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-14-agenda-cor-unica', date: '2026-12-14', title: 'Agenda: colunas no mesmo tom', items: [
+    ['melhoria', 'No computador, as colunas dos profissionais na agenda ficam todas no mesmo tom de preto (sem a faixa alternada).'],
+  ] },
   { id: '2026-12-14-agenda-etapa2', date: '2026-12-14', title: 'Agenda: lista de espera, sem cadastro, sem preferência e novos ícones', items: [
     ['novo', 'Lista de espera no Painel da agenda: ponha o cliente que queria um horário sem vaga (serviço, profissional, dia e período). Com um toque em Agendar, abre o novo horário já preenchido e o cliente sai da lista.'],
     ['novo', 'Alerta no Painel quando tem cliente na lista de espera para o dia (e horário cancelado para encaixar).'],
