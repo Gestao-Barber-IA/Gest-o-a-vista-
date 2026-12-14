@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-14-plano-comissao', date: '2026-12-14', title: 'Plano mensal: comissão por sessão', items: [
+    ['correcao', 'A finalização rápida (botão direito na agenda) agora reconhece a sessão do plano mensal: o serviço fica a R$ 0 e a sessão é contada.'],
+    ['melhoria', 'O barbeiro recebe a comissão do plano a cada atendimento finalizado, sobre o valor da sessão (preço do plano ÷ sessões). Se o cliente tem plano e ainda não usou a sessão no horário, a finalização rápida abre a comanda para você decidir.'],
+  ] },
   { id: '2026-12-14-planos-mensais', date: '2026-12-14', title: 'Planos mensais na comanda', items: [
     ['novo', 'Na comanda, toque em + plano mensal para vender um plano ao cliente: escolha o plano e a forma de pagamento. O valor entra no caixa na hora e o atendimento de hoje já conta como a 1ª sessão (fica a R$ 0).'],
     ['melhoria', '"Pacotes" agora se chamam "Planos mensais" em todo o sistema: menu, agenda (ícone 🗓️), comanda, caixa e mensagens do WhatsApp.'],

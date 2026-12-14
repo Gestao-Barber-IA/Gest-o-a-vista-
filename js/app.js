@@ -8539,11 +8539,16 @@ Content-Type: application/json</pre>
     if (k === 'nc') return AG().naoConversar(x.cliente_id, !x.cliente_nc).then(() => { for (const v of a.ags || []) if (v.cliente_id === x.cliente_id) v.cliente_nc = !x.cliente_nc; render(); toast(x.cliente_nc ? 'Cliente pode conversar.' : 'Marcado: cliente não deseja conversar.'); }).catch(erro);
     if (k.startsWith('fin!')) {
       const forma = k.slice(4); if (!AG_FORMAS[forma] || !agFin(x)) return;
-      const c = agCmdDe(x), t = agCmdTotal(c, x), limpa = l => l.map(({ novo, qtd0, preco0, ...v }) => v);
+      // Plano mensal: a sessão deste horário entra a R$ 0 e a comissão sai do valor da sessão. Plano ativo ainda não usado aqui: abre a comanda para decidir.
+      let pl = [];
+      if (x.cliente_id) { try { pl = (await PAC().cliente(x.cliente_id, x.id)) || []; } catch (e) { return erro(e); } a.pacCli = a.pacCli || {}; a.pacCli[x.id] = { l: pl }; }
+      const c0 = agCmdDe(x);
+      if (pl.some(v => !v.usado_neste && c0.sv.some(s => pacCobre(v, s)))) { agMenuFechar(); abre(false); a.cmd = agCmdDe(a.edit); toast('Este cliente tem plano mensal: confira na comanda se usa a sessão hoje.', 4500); return render(); }
+      const c = c0; agCmdPacSync(c, x); const t = agCmdTotal(c, x), limpa = l => l.map(({ novo, qtd0, preco0, ...v }) => v);
       const row = { id: x.id, servicos: limpa(c.sv), produtos: limpa(c.pr), subtotal: t.sub, desconto_manual: agR2(c.desc), valor: t.total, status: 'finalizado',
         pagamento: { forma, partes: [{ forma, valor: t.total }], gorjeta: 0 }, pago_em: new Date().toISOString() };
-      return AG().agSave(row).then(async () => { if (!Cloud.enabled && x.pacote_venda_id) { try { await PAC().usar(x.pacote_venda_id, x.barber_id, x.id); } catch (e) { /* já contada */ } }
-        fim(`Comanda fechada: ${money2(t.total)} · ${AG_FORMAS[forma]}.`, { status: 'finalizado', pagamento: row.pagamento, valor: t.total }); }).catch(erro);
+      return AG().agSave(row).then(async () => { if (!Cloud.enabled && x.pacote_venda_id && !pl.some(v => v.uso_id)) { try { await PAC().usar(x.pacote_venda_id, x.barber_id, x.id); } catch (e) { /* já contada */ } }
+        if (a.pacCli) delete a.pacCli[x.id]; fim(`Comanda fechada: ${money2(t.total)} · ${AG_FORMAS[forma]}${c.sv.some(s => s.pacote) ? ' (sessão do plano)' : ''}.`, { status: 'finalizado', pagamento: row.pagamento, valor: t.total }); }).catch(erro);
     }
   }
   document.addEventListener('contextmenu', ev => {
