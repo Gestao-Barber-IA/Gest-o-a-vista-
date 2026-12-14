@@ -313,17 +313,19 @@ Deno.serve(async (req) => {
     const linhas = [...escolhidos.map((s: any) => ({ id: s.id, nome: s.nome, duracao: s.duracao, preco: Number(s.preco) || 0 })),
       ...o.extras.map((s: any) => ({ id: s.id, nome: s.nome, duracao: s.extra_sem_tempo ? 0 : s.duracao, preco: Number(s.preco) || 0, extra: true }))];
     const { data: ag, error } = await db.from("ag_agendamentos").insert({ company_id: empresa, barber_id: p.id, cliente_id: cli.id, cliente_nome: `${cli.nome} ${cli.sobrenome}`.trim(), cliente_fone: cli.fone,
-      inicio: quando(data, t), fim: quando(data, t + o.durTotal), servicos: linhas, produtos: o.produtos, subtotal: o.subtotal, desconto: o.desconto, cupom: o.cupom ? o.codigo : "", credito_usado: o.credito, cashback: o.ganho, valor: o.total, origem: "app", sem_pref: !prefer }).select("id").single();
+      inicio: quando(data, t), fim: quando(data, t + o.durTotal), servicos: linhas, produtos: o.produtos, subtotal: o.subtotal, desconto: o.desconto, cupom: o.cupom ? o.codigo : "", credito_usado: o.credito, cashback: o.ganho, valor: o.total, origem: "app", sem_pref: !prefer }).select("id, sinal_valor").single();
     if (error) return erro(/ag_sem_conflito|exclusion/i.test(error.message) ? "Esse horário acabou de ser ocupado. Escolha outro, por favor." : "Não consegui marcar agora. Tente de novo.", 409);
     if (o.cupom) await db.from("ag_cupom_usos").insert({ cupom_id: o.cupom.id, company_id: empresa, cliente_id: cli.id, agendamento_id: ag.id });
     if (o.credito > 0) await db.from("ag_cashback").insert({ company_id: empresa, cliente_id: cli.id, agendamento_id: ag.id, tipo: "uso", valor: -o.credito, status: "liberado" });
     if (o.ganho > 0) await db.from("ag_cashback").insert({ company_id: empresa, cliente_id: cli.id, agendamento_id: ag.id, tipo: "ganho", valor: o.ganho, status: "pendente", expira: o.cashback && o.cashback.validade ? somaDias(data, o.cashback.validade) : null });
+    const sc = (cfg.sinal || {}) as any, sinal = Number(ag.sinal_valor) > 0 ? { valor: Number(ag.sinal_valor), pix: String(sc.pix || "").slice(0, 120), titular: String(sc.titular || "").slice(0, 80) } : null;
     const dia = data === hoje ? "hoje" : data === somaDias(hoje, 1) ? "amanhã" : `${DIAS[new Date(data + "T12:00:00Z").getUTCDay()]}, ${data.split("-").reverse().slice(0, 2).join("/")}`;
     const brl = (v: number) => "R$ " + v.toFixed(2).replace(".", ",");
     await db.from("wa_saida").insert({ company_id: empresa, fone: cli.fone, texto: `✅ Horário marcado na ${co.name}!\n${dia} às ${d.hora.replace(":", "h")} com ${String(p.nome).split(" ")[0]} (${linhas.map((s: any) => s.nome).join(" + ")}).` +
       (o.produtos.length ? `\n🛍️ Reservado para você: ${o.produtos.map((x: any) => (x.qtd > 1 ? x.qtd + "x " : "") + x.nome).join(", ")}.` : "") + `\nTotal: ${brl(o.total)}${o.desconto || o.credito ? ` (já com ${[o.desconto ? "cupom" : "", o.credito ? "crédito" : ""].filter(Boolean).join(" e ")})` : ""}.` +
-      (o.ganho ? `\n💰 Você ganha ${brl(o.ganho)} de cashback depois do atendimento.` : "") + `\nChegue com ${Number(cfg.chegar_antes) || 10} minutos de antecedência. Te esperamos! 😊` });
-    return json({ ok: true, id: ag.id, profissional: p.nome, data, hora: d.hora, total: o.total, cashback: o.ganho, duracao: o.durTotal });
+      (o.ganho ? `\n💰 Você ganha ${brl(o.ganho)} de cashback depois do atendimento.` : "") +
+      (sinal ? `\n\n💲 *Sinal para garantir o horário:* ${brl(sinal.valor)} no Pix${sinal.pix ? `\nChave Pix: *${sinal.pix}*${sinal.titular ? ` (${sinal.titular})` : ""}` : ""}\nO valor é descontado no dia do atendimento. Mande o comprovante respondendo esta mensagem.` : "") + `\nChegue com ${Number(cfg.chegar_antes) || 10} minutos de antecedência. Te esperamos! 😊` });
+    return json({ ok: true, id: ag.id, profissional: p.nome, data, hora: d.hora, total: o.total, cashback: o.ganho, duracao: o.durTotal, sinal });
   }
 
   // ---------- Oferta especial depois de confirmar ----------

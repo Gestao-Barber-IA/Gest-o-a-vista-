@@ -6657,6 +6657,42 @@ Content-Type: application/json</pre>
     tipBtn = null; tipPinned = false;
   }
   // Toque ou clique: abre e fixa; toca de novo ou fora para fechar. Não aciona o que estiver por trás.
+  // Próximo horário livre: os 3 primeiros horários vagos de cada profissional no dia, para o serviço escolhido.
+  function agLivres(b, p, dia, hoje, dur) {
+    const a = ui.ag, passo = Math.max(5, Number(a.cfg.passo) || 20), agora = dia === hoje ? new Date().getHours() * 60 + new Date().getMinutes() : -1;
+    const fimDe = x => (iso(new Date(x.fim)) > dia ? 24 * 60 : agMinOf(x.fim)), iniDe = x => (iso(new Date(x.inicio)) < dia ? 0 : agMinOf(x.inicio));
+    const oc = [...(a.ags || []).filter(x => x.barber_id === b.id && !['cancelado', 'faltou'].includes(x.status) && !x.encaixe), ...(a.bloqs || []).filter(x => !x.barber_id || x.barber_id === b.id)].map(x => [iniDe(x), fimDe(x)]);
+    const l = [];
+    for (const [x, y] of agFaixasDia(p, dia).map(([u, v]) => [hmMin(u), hmMin(v)]).sort((q, w) => q[0] - w[0]))
+      for (let m = x; m + dur <= y && l.length < 3; m += passo) if (m > agora && !oc.some(([u, v]) => m < v && m + dur > u)) l.push(m);
+    return l;
+  }
+  function agLivrePainel(dia, hoje) {
+    const a = ui.ag, servs = (a.servicos || []).filter(v => v.ativo !== false), sv = servs.find(v => v.id === a.livreSv) || null, dur = sv ? Math.max(5, Number(sv.duracao) || 30) : Math.max(5, Number(a.cfg.passo) || 20);
+    const profs = agProfs(a.profs).filter(({ b }) => agPodeEm(b.id));
+    const linhas = profs.map(({ b, p }) => { const l = agLivres(b, p, dia, hoje, dur);
+      return `<li><span class="ag-lv-n">${avatar(b, 26)}<b>${esc(String(b.name || '').split(' ')[0])}</b></span><span class="ag-lv-h">${l.length ? l.map(m => `<button type="button" class="ag-lv-b" data-action="agNovo" data-b="${esc(b.id)}" data-h="${agHm(m)}"${sv ? ` data-sv="${esc(sv.id)}"` : ''}>${agHm(m)}</button>`).join('') : '<small class="muted">Sem horário livre neste dia</small>'}</span></li>`; }).join('');
+    return `<section class="section card ag-livre"><div class="ag-lv-top"><b>${icon('clock')} Próximos horários livres ${dia === hoje ? 'hoje' : 'em ' + dBR(dia)}</b>
+      <label class="field ag-lv-sv"><span class="sr-only">Serviço</span><select class="input" data-change="agLivreSv"><option value="">Qualquer serviço (${dur} min)</option>${servs.map(v => `<option value="${esc(v.id)}" ${sv && sv.id === v.id ? 'selected' : ''}>${esc(v.nome)} · ${Number(v.duracao) || 30} min</option>`).join('')}</select></label></div>
+      ${profs.length ? `<ul class="ag-lv">${linhas}</ul><p class="section-note">Toque num horário para marcar.</p>` : '<p class="muted">Nenhum profissional em que você possa marcar.</p>'}</section>`;
+  }
+  // Atraso: a cada minuto, acende a borda dos horários atrasados. Atualização automática: a cada 30 s recarrega o dia
+  // (quando ninguém está marcando, arrastando ou com uma janela aberta), para ver o que outra pessoa mudou.
+  setInterval(() => { const n = Date.now(); for (const el of document.querySelectorAll('.ag-ev[data-t0]')) { const t0 = Number(el.dataset.t0), t1 = Number(el.dataset.t1); el.classList.toggle('ag-atraso', n - t0 >= 10 * 6e4 && n < t1 + 30 * 6e4); } }, 60000);
+  setInterval(() => {
+    const a = ui.ag; if (!a || !Cloud.enabled || document.hidden || !/^#agenda/.test(location.hash) || a.tab !== 'dia' || a.edit || a.bloq || a.cmd || a.espForm) return;
+    if (document.querySelector('.ag-cm, .ag-arrastando, .ag-esticando, .ag-modal, .ag-tip') || (document.activeElement && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName))) return;
+    a.diaCarregado = null; agCarregar('auto');
+  }, 30000);
+  // Desfazer: depois de arrastar, esticar, trocar de profissional, cancelar ou mudar o status, um botão aparece por 8 segundos.
+  let agDesfT = 0;
+  function agDesfazer(txt, fn) {
+    document.querySelector('.ag-desf')?.remove(); clearTimeout(agDesfT);
+    const b = document.createElement('div'); b.className = 'ag-desf'; b.setAttribute('role', 'status');
+    b.innerHTML = `<span>${esc(txt)}</span><button type="button">↶ Desfazer</button>`;
+    b.querySelector('button').addEventListener('click', ev => { ev.stopPropagation(); b.remove(); clearTimeout(agDesfT); Promise.resolve(fn()).catch(e => toast(agErro(e))); });
+    document.body.appendChild(b); agDesfT = setTimeout(() => b.remove(), 8000);
+  }
   // Resumo do horário ao passar o mouse (só no computador): cliente, serviços, valores, origem, status, etiquetas, observação e histórico.
   const AG_ORIGEM = { app: 'Web app (cliente marcou)', atendente: 'Sofia (WhatsApp)', equipe: 'Recepção / equipe', gendo: 'Importado do Gendo', appbarber: 'AppBarber' };
   function agTipHist(x) {
@@ -6681,6 +6717,8 @@ Content-Type: application/json</pre>
     const f4 = x.cliente_fone4 || String(x.cliente_fone || '').slice(-4), b = barberById(x.barber_id) || {};
     const tags = [];
     if (agPrimeira(x)) tags.push('🏆 Primeira vez na casa');
+    for (const t of x.cliente_tags || []) tags.push(`${agTagIco(t)} ${esc(t)}`);
+    if (Number(x.sinal_valor) > 0) tags.push(x.sinal_pago ? `💵 Sinal pago ${money2(Number(x.sinal_valor))}` : `💲 Sinal pendente ${money2(Number(x.sinal_valor))}`);
     if (x.pacote_venda_id || sv.some(v => v.pacote)) tags.push(`🗓️ Plano mensal${x.pacote_sessao ? ` · sessão ${x.pacote_sessao}` : ''}`);
     if (x.encaixe) tags.push('↔️ Encaixe');
     if (x.sem_pref) tags.push('🎲 Sem preferência');
@@ -6693,7 +6731,7 @@ Content-Type: application/json</pre>
     return `<div class="ag-tip-t"><b>${esc(x.cliente_nome || 'Cliente')}</b>${f4 ? `<small class="muted">•••• ${esc(f4)}</small>` : ''}</div>
       <div class="ag-tip-l">${esc(nomes.join(' · ') || 'Sem serviço')}</div>
       <div class="ag-tip-l muted">${agHm(s)} – ${agHm(e)} · ${e - s} min${b.name ? ' · ' + esc(b.name) : ''}</div>
-      <div class="ag-tip-st"><span class="ag-tip-chip ag-st-${esc(x.status)}">${esc(AG_ST[x.status] || x.status)}</span>${espera != null ? `<span class="ag-tip-esp">⏱️ esperando há ${espera < 60 ? espera + ' min' : Math.floor(espera / 60) + ' h ' + (espera % 60) + ' min'}</span>` : ''}</div>
+      <div class="ag-tip-st"><span class="ag-tip-chip ag-st-${esc(x.status)}">${esc(AG_ST[x.status] || x.status)}</span>${agAtrasado(x) ? `<span class="ag-tip-atr">⏰ atrasado ${agAtrasoMin(x)} min</span>` : ''}${x.atraso_avisado_em ? `<span class="ag-tip-esp">📲 atraso avisado às ${new Date(x.atraso_avisado_em).toTimeString().slice(0, 5)}</span>` : ''}${espera != null ? `<span class="ag-tip-esp">⏱️ esperando há ${espera < 60 ? espera + ' min' : Math.floor(espera / 60) + ' h ' + (espera % 60) + ' min'}</span>` : ''}</div>
       ${din ? `<div class="ag-tip-v"><span class="ag-tip-ag">${money2(ag)} · Agendamento</span>${x.status === 'finalizado' ? `<span class="ag-tip-cmd">${money2(cmd)} · Pago${formas.length ? ' no ' + esc(formas.join(' + ')) : ''}</span>` : Math.abs(cmd - ag) > 0.005 ? `<span class="ag-tip-cmd">${money2(cmd)} · Comanda</span>` : ''}</div>` : ''}
       <div class="ag-tip-l muted">📍 ${esc(AG_ORIGEM[x.origem] || x.origem || 'Recepção / equipe')}</div>
       ${tags.length ? `<div class="ag-tip-tags">${tags.map(t => `<span>${t}</span>`).join('')}</div>` : ''}
@@ -6749,11 +6787,14 @@ Content-Type: application/json</pre>
       const outro = x.body !== x.body0 ? x.body.dataset.b : null;
       if (x.m === x.s0 && !outro) return volta(x);
       const row = { id: x.el.dataset.id, inicio: agAt(x.dia, x.m), fim: agAt(x.dia, x.m + x.dur), ...(outro ? { barber_id: outro } : {}), ...(x.el.dataset.enc ? { encaixe: true } : {}) };
-      const ok = () => { const ev = ((ui.ag || {}).ags || []).find(v => v.id === row.id); if (ev) { ev.inicio = row.inicio; ev.fim = row.fim; if (outro) ev.barber_id = outro; if (row.encaixe) ev.encaixe = true; }
+      const ev0 = ((ui.ag || {}).ags || []).find(v => v.id === row.id), antes = ev0 ? { id: row.id, inicio: ev0.inicio, fim: ev0.fim, ...(outro ? { barber_id: ev0.barber_id } : {}), ...(ev0.encaixe ? { encaixe: true } : {}) } : null;
+      const ok = () => { if (antes) agDesfazer(outro ? `Passado para ${nomeB(outro)}` : `Passado para ${hm(x.m)}`, () => AG().agSave(antes).then(() => { toast('Desfeito: horário voltou.'); ui.ag.diaCarregado = null; agCarregar('dia'); }));
+        const ev = ((ui.ag || {}).ags || []).find(v => v.id === row.id); if (ev) { ev.inicio = row.inicio; ev.fim = row.fim; if (outro) ev.barber_id = outro; if (row.encaixe) ev.encaixe = true; }
         toast(outro ? `Horário passado para ${nomeB(outro)} às ${hm(x.m)}${row.encaixe ? ' (encaixe)' : ''}.` : `Horário passado para ${hm(x.m)}${row.encaixe ? ' (encaixe)' : ''}.`); ui.ag.diaCarregado = null; agCarregar('dia'); };
       try { await AG().agSave(row); ok(); }
       catch (err) {
-        if (agConflito(err) && window.confirm(`Já tem cliente com ${outro ? nomeB(outro) : 'esse profissional'} às ${hm(x.m)}. Deixar os dois ao mesmo tempo (encaixe)?`)) { row.encaixe = true; try { await AG().agSave(row); return ok(); } catch (e2) { toast(agErro(e2)); } }
+        if (agConflito(err) && !agPodeEnc()) toast(`Já tem cliente com ${outro ? nomeB(outro) : 'esse profissional'} às ${hm(x.m)}.`, 4000, 'alert');
+        else if (agConflito(err) && window.confirm(`Já tem cliente com ${outro ? nomeB(outro) : 'esse profissional'} às ${hm(x.m)}. Deixar os dois ao mesmo tempo (encaixe)?`)) { row.encaixe = true; try { await AG().agSave(row); return ok(); } catch (e2) { toast(agErro(e2)); } }
         else if (!agConflito(err)) toast(agErro(err));
         volta(x);
       } };
@@ -6786,12 +6827,14 @@ Content-Type: application/json</pre>
     const fim = async () => { if (!r) return; const x = r; r = null; x.el.classList.remove('ag-esticando');
       engolir = true; setTimeout(() => { engolir = false; }, 400);
       if (x.s === x.s0 && x.e === x.e0) return volta(x);
-      const ok = msg => { toast(msg); ui.ag.diaCarregado = null; agCarregar('dia'); }, txt = `${hm(x.s)}–${hm(x.e)} (${x.e - x.s} min)`;
+      const rec = () => { ui.ag.diaCarregado = null; agCarregar('dia'); }, txt = `${hm(x.s)}–${hm(x.e)} (${x.e - x.s} min)`;
+      const ok = msg => { toast(msg); rec(); agDesfazer(x.bl ? 'Bloqueio ajustado' : 'Horário ajustado', () => (x.bl ? AG().bloqAjustar(x.el.dataset.bl, agAt(x.dia, x.s0), agAt(x.dia, x.e0)) : AG().agSave({ id: x.el.dataset.id, inicio: agAt(x.dia, x.s0), fim: agAt(x.dia, x.e0), ...(x.el.dataset.enc ? { encaixe: true } : {}) })).then(() => { toast('Desfeito.'); rec(); })); };
       if (x.bl) { try { await AG().bloqAjustar(x.el.dataset.bl, agAt(x.dia, x.s), agAt(x.dia, x.e)); ok('Bloqueio ajustado: ' + txt + '.'); } catch (err) { volta(x); toast(/bloq_cliente/.test(String(err && err.message)) ? 'Tem cliente marcado nesse horário: remarque ou cancele antes de bloquear.' : agErro(err), 4500, 'alert'); } return; }
       const row = { id: x.el.dataset.id, inicio: agAt(x.dia, x.s), fim: agAt(x.dia, x.e), ...(x.el.dataset.enc ? { encaixe: true } : {}) };
       try { await AG().agSave(row); ok('Horário ajustado: ' + txt + '.'); }
       catch (err) {
-        if (agConflito(err) && window.confirm('Assim o horário encosta em outro cliente desse profissional. Deixar os dois ao mesmo tempo (encaixe)?')) { row.encaixe = true; try { await AG().agSave(row); return ok('Horário ajustado (encaixe): ' + txt + '.'); } catch (e2) { toast(agErro(e2)); } }
+        if (agConflito(err) && !agPodeEnc()) toast('Assim o horário encosta em outro cliente desse profissional.', 4000, 'alert');
+        else if (agConflito(err) && window.confirm('Assim o horário encosta em outro cliente desse profissional. Deixar os dois ao mesmo tempo (encaixe)?')) { row.encaixe = true; try { await AG().agSave(row); return ok('Horário ajustado (encaixe): ' + txt + '.'); } catch (e2) { toast(agErro(e2)); } }
         else if (!agConflito(err)) toast(agErro(err));
         volta(x);
       } };
@@ -8330,6 +8373,9 @@ Content-Type: application/json</pre>
       esperaSalvar: row => { (L().espera = L().espera || []).push({ ...row, id: id(), status: 'aguardando', criado_em: new Date().toISOString() }); return ok(); },
       esperaFim: (eid, st) => { const x = (L().espera || []).find(v => v.id === eid); if (x) x.status = st === 'agendado' ? 'agendado' : 'removido'; return ok(); },
       naoConversar: (cid, v) => { const c = L().clientes.find(x => x.id === cid); if (c) c.nao_conversar = !!v; return ok(); },
+      avisarAtraso: agId => { const x = L().ags.find(v => v.id === agId); if (x) x.atraso_avisado_em = new Date().toISOString(); return ok(); },
+      sinal: (agId, pago, valor) => { const x = L().ags.find(v => v.id === agId); if (x) { x.sinal_pago = !!pago; if (valor != null) x.sinal_valor = valor; } return ok(); },
+      cliTags: (cid, tags) => { const c = L().clientes.find(x => x.id === cid); if (c) c.tags = tags.slice(); for (const x of L().ags) if (x.cliente_id === cid) x.cliente_tags = tags.slice(); return ok(); },
       bloqueios: (ini, fim) => Promise.resolve(L().bloqs.filter(x => dentro(x, ini, fim)).sort((a, b) => (a.inicio < b.inicio ? -1 : 1))),
       agSave: row => {
         const l = L().ags, novo = { status: 'agendado', origem: 'equipe', ...((l.find(x => x.id === row.id)) || {}), ...row };
@@ -8379,16 +8425,16 @@ Content-Type: application/json</pre>
       Promise.all([AG().cfg(), AG().servicos(), AG().profs(), AG().externa().catch(() => false), AG().prods().catch(() => []), AG().cups().catch(() => []), Cloud.enabled ? Cloud.perm.agora() : Promise.resolve({ dono: true })]).then(([cfg, servicos, profs, externa, prods, cups, perm]) => { a.cfg = cfg || {}; a.servicos = servicos || []; a.profs = profs || []; a.externa = !!externa; a.prods = prods || []; a.cups = cups || []; a.perm = perm || {}; a.base = 'ok'; render(); })
         .catch(e => { a.base = 'erro'; a.erro = Cloud.message ? Cloud.message(e) : String(e); render(); });
     }
-    if (a.diaCarregado !== a.dia || force === 'dia') {
+    if (a.diaCarregado !== a.dia || force === 'dia' || force === 'auto') {
       // Recarregar o mesmo dia (depois de marcar, cancelar, fechar comanda…) mantém a agenda na tela até chegar a nova: sem "Carregando".
       a.diaCarregado = a.dia; if (a.agsDia !== a.dia) a.ags = null; if (force === 'dia') { a.mesDias = null; a.mesBusca = null; }
-      const seq = a.agSeq = (a.agSeq || 0) + 1;
+      const seq = a.agSeq = (a.agSeq || 0) + 1, sil = force === 'auto';
       const dia = a.dia;
       AG().dia(agAt(dia, 0), agAt(dia, 24 * 60 - 1)).then(r => {
         if (a.dia !== dia || seq !== a.agSeq) return; a.ags = r.ags || []; a.agsDia = dia; a.bloqs = r.bloqs || []; a.pedDia = r.pedidos || [];
         if (a.abrirId) { const x = a.ags.find(v => v.id === a.abrirId); a.abrirId = null; if (x) { a.edit = agEditDe(x); if (a.abrirCmd && ['agendado', 'confirmado', 'chegou'].includes(x.status)) a.cmd = agCmdDe(x); agHist(a.edit.cli); } a.abrirCmd = false; }
         render();
-      }).catch(e => { if (seq !== a.agSeq) return; if (a.agsDia === dia && a.ags) { toast('Não consegui atualizar a agenda agora. Tente de novo.', 4000, 'alert'); return; } a.ags = []; a.bloqs = []; a.erro = Cloud.message ? Cloud.message(e) : String(e); render(); });
+      }).catch(e => { if (seq !== a.agSeq) return; if (a.agsDia === dia && a.ags) { if (!sil) toast('Não consegui atualizar a agenda agora. Tente de novo.', 4000, 'alert'); return; } a.ags = []; a.bloqs = []; a.erro = Cloud.message ? Cloud.message(e) : String(e); render(); });
       if (AG().pedidos) AG().pedidos().then(l => { a.pedLista = l || []; render(); }).catch(() => {});
     }
   }
@@ -8477,8 +8523,9 @@ Content-Type: application/json</pre>
         ${dia !== hoje ? `<button class="ag-rec-b" type="button" data-action="agDia" data-d="0">Hoje</button>` : ''}
         <span class="ag-rec-z" role="group" aria-label="Tamanho da agenda"><button type="button" data-action="agZoom" data-z="-1" aria-label="Diminuir a agenda" ${Zb <= AG_ZOOM[0] ? 'disabled' : ''}>−</button><button type="button" data-action="agZoom" data-z="0" title="Voltar ao tamanho normal">${Math.round(Zb * 100)}%</button><button type="button" data-action="agZoom" data-z="1" aria-label="Aumentar a agenda" ${Zb >= AG_ZOOM[AG_ZOOM.length - 1] ? 'disabled' : ''}>+</button></span>
         <button class="ag-rec-b${document.body.classList.contains('ag-full') ? ' on' : ''}" type="button" data-action="agFull">${document.body.classList.contains('ag-full') ? 'Sair da tela cheia' : 'Modo recepção'}</button>
+        <button class="ag-rec-b${a.livre ? ' on' : ''}" type="button" data-action="agLivre" aria-pressed="${!!a.livre}">Horário livre</button>
         <button class="ag-rec-b ag-rec-pbtn${a.painel ? ' on' : ''}" type="button" data-action="agPainel" aria-pressed="${!!a.painel}">Painel</button></div>
-    </section>${gorj}${a.painel ? agPainel(dia, hoje) : ''}`;
+    </section>${gorj}${a.livre ? agLivrePainel(dia, hoje) : ''}${a.painel ? agPainel(dia, hoje) : ''}`;
     const nav = rec ? recBar : `<section class="section card ag-bar${cel ? ' ag-bar-cel' : ''}">
       ${cel ? `<div class="ag-mes"><label class="ag-mes-l"><b>${esc(mes)}</b>${icon('down')}<input type="date" value="${dia}" data-ag-dia aria-label="Escolher o dia"></label>${dia !== hoje ? `<button class="btn btn-sm" type="button" data-action="agDia" data-d="0">Hoje</button>` : ''}</div>`
         : `<div class="ag-nav"><button class="icon-btn" type="button" data-action="agDia" data-d="-1" aria-label="Dia anterior">${icon('left')}</button>
@@ -8529,7 +8576,7 @@ Content-Type: application/json</pre>
       if (grupo.length) fecha();
       const arrasta = x => (agDono() || agP('remarcar')) && ['agendado', 'confirmado', 'chegou'].includes(x.status);
       const ev = evl.map(({ x, s, e, lane, n }) => { const h = (e - s) * PX, lado = n > 1 ? `;left:calc(3px + (100% - 6px) * ${lane} / ${n});right:auto;width:calc((100% - 6px) / ${n} - 2px)` : '';
-        return `<button type="button" class="ag-ev ag-st-${esc(x.status)}${x.encaixe ? ' ag-enc' : ''}${agTipo(x)}${h <= (rec ? 46 : 34) * F ? ' ag-ev-1' : ''}" style="top:${top(s)}px;height:${Math.max(18, h - 2).toFixed(1)}px${lado}" data-action="agAbrir" data-id="${esc(x.id)}"${arrasta(x) ? ` data-arrasta="1" data-s="${s}" data-dur="${e - s}" data-enc="${x.encaixe ? 1 : ''}"` : ''}>${arrasta(x) ? '<i class="ag-rs ag-rs-t" title="Arraste para mudar o início"></i><i class="ag-rs ag-rs-b" title="Arraste para mudar o fim"></i>' : ''}
+        return `<button type="button" class="ag-ev ag-st-${esc(x.status)}${agAtrasado(x) ? ' ag-atraso' : ''}${x.encaixe ? ' ag-enc' : ''}${agTipo(x)}${h <= (rec ? 46 : 34) * F ? ' ag-ev-1' : ''}" style="top:${top(s)}px;height:${Math.max(18, h - 2).toFixed(1)}px${lado}" data-action="agAbrir" data-id="${esc(x.id)}"${['agendado', 'confirmado'].includes(x.status) ? ` data-t0="${new Date(x.inicio).getTime()}" data-t1="${new Date(x.fim).getTime()}"` : ''}${arrasta(x) ? ` data-arrasta="1" data-s="${s}" data-dur="${e - s}" data-enc="${x.encaixe ? 1 : ''}"` : ''}>${arrasta(x) ? '<i class="ag-rs ag-rs-t" title="Arraste para mudar o início"></i><i class="ag-rs ag-rs-b" title="Arraste para mudar o fim"></i>' : ''}
           <b>${agPrimeira(x) ? AG_TROFEU : ''}${agHm(s)} ${esc(x.cliente_nome || 'Cliente')}${agIcones(x)}</b>${(x.servicos || []).length ? `<small>${esc((x.servicos || []).map(s => s.nome).join(' + '))}</small>` : ''}${h > (rec ? 76 : 52) * F ? `<small>${AG_ST[x.status] || ''}${x.origem && x.origem !== 'equipe' ? ' · ' + AG_OR[x.origem] : ''}</small>` : ''}</button>`; });
       const n = a.ags.filter(x => x.barber_id === b.id && agAtivo(x)), mt = agMetaDia(b.id, dia), rl = agReal([b.id], dia);
       if (rec) return `<div class="ag-col"><div class="ag-colh">${avatar(b, 32)}<div class="ag-colh-t"><b>${esc(b.name)}</b>${(verDinheiro || b.id === meuId) && mt > 0 ? `<small class="num">${money0(rl)} / ${money0(mt)}</small>${agBarra(rl, mt)}` : `<small>${n.length} horário${n.length === 1 ? '' : 's'}</small>`}</div></div>
@@ -8554,10 +8601,17 @@ Content-Type: application/json</pre>
     </section>`;
   }
   // Ícones no cartão do horário (legenda no Painel): plano, cupom de desconto, marcado pelo web app ou pela atendente IA.
-  const AG_ICO = [['pac', '🗓️', 'Plano mensal', 'Sessão de um plano mensal vendido'], ['cup', '🏷️', 'Cupom de desconto aplicado', 'Desconto ativo na comanda'], ['app', '📱', 'Marcado pelo web app', 'O próprio cliente marcou pelo link'], ['ia', '🤖', 'Marcado pela atendente IA', 'Marcado pelo WhatsApp'], ['pri', '🏆', 'Primeira vez', 'Primeiro agendamento do cliente na casa (troféu dourado no cartão)'],
+  const AG_ICO = [['pac', '🗓️', 'Plano mensal', 'Sessão de um plano mensal vendido'], ['cup', '🏷️', 'Cupom de desconto aplicado', 'Desconto ativo na comanda'], ['app', '📱', 'Marcado pelo web app', 'O próprio cliente marcou pelo link'], ['ia', '🤖', 'Marcado pela atendente IA', 'Marcado pelo WhatsApp'], ['pri', '🏆', 'Primeira vez', 'Primeiro agendamento do cliente na casa (troféu dourado no cartão)'], ['sin', '💲', 'Sinal pendente', 'Cliente com faltas: pedir o sinal no Pix'], ['sinok', '💵', 'Sinal pago', 'Sinal recebido: é descontado na comanda'],
     ['aniv', '🎂', 'Aniversariante', 'Cliente faz aniversário no dia do horário'], ['nc', '🤫', 'Cliente não deseja conversar', 'Prefere ficar em silêncio no atendimento']];
   // Cor do cartão: "Sem preferência" (escuro) e "Sem cadastro" (roxo) valem enquanto o horário está só agendado.
   const agTipo = x => (x.status !== 'agendado' || x.encaixe ? '' : x.sem_pref ? ' ag-sempref' : !x.cliente_id ? ' ag-semcad' : '');
+  // Etiquetas do cliente (aparecem no cartão, no resumo e no menu do botão direito).
+  const AG_TAGS = [['VIP', '⭐'], ['Reclamou', '⚠️'], ['Indicação', '🤝'], ['Atenção', '📌'], ['Pontual', '⏱️'], ['Paga em dinheiro', '💵']];
+  const agTagIco = t => (AG_TAGS.find(([n]) => n === t) || [, '🏷️'])[1];
+  const agTagCls = t => String(t).normalize('NFD').replace(/[^\w]/g, '').toLowerCase();
+  // Atraso: horário que já começou há 10 min e o cliente não chegou (agendado ou confirmado).
+  const agAtrasoMin = x => ['agendado', 'confirmado'].includes(x.status) ? Math.floor((Date.now() - new Date(x.inicio)) / 6e4) : -1;
+  const agAtrasado = x => { const m = agAtrasoMin(x); return m >= 10 && Date.now() < new Date(x.fim).getTime() + 30 * 6e4; };
   // Primeira vez do cliente: no app online vem do servidor (cliente_1a); na demonstração, calcula pela agenda salva no aparelho.
   function agPrimeira(x) {
     if (!x || !x.cliente_id || ['cancelado', 'faltou'].includes(x.status)) return false;
@@ -8569,8 +8623,11 @@ Content-Type: application/json</pre>
   }
   const AG_TROFEU = '<span class="ag-1a" title="Primeira vez do cliente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v2h3v2.5A4.5 4.5 0 0 1 16.2 12 5.5 5.5 0 0 1 13 14.8V17h3v2H8v-2h3v-2.2A5.5 5.5 0 0 1 7.8 12 4.5 4.5 0 0 1 4 7.5V5h3V3Zm-1 4v.5a2.5 2.5 0 0 0 1.3 2.2A7 7 0 0 1 7 8V7H6Zm11 0v1a7 7 0 0 1-.3 1.7A2.5 2.5 0 0 0 18 7.5V7h-1ZM7 20h10v1.5H7V20Z"/></svg><span class="sr-only">Primeira vez</span></span>';
   function agIcones(x) {
-    const l = [x.pacote_venda_id && 0, Number(x.desconto) > 0 && 1, x.origem === 'app' && 2, x.origem === 'atendente' && 3, x.cliente_aniv && 4, x.cliente_nc && 5].filter(v => v !== false && v !== undefined && v !== null && v !== '');
-    return l.length ? ` <span class="ag-ico">${l.map(i => `<i title="${esc(AG_ICO[i][2])}">${AG_ICO[i][1]}</i>`).join('')}</span>` : '';
+    // Pela chave (não pela posição na lista), para a legenda poder mudar de ordem sem trocar os ícones.
+    const l = [x.pacote_venda_id && 'pac', Number(x.desconto) > 0 && 'cup', x.origem === 'app' && 'app', x.origem === 'atendente' && 'ia', x.cliente_aniv && 'aniv', x.cliente_nc && 'nc', Number(x.sinal_valor) > 0 && !x.sinal_pago && x.status !== 'finalizado' && 'sin', Number(x.sinal_valor) > 0 && x.sinal_pago && 'sinok']
+      .filter(Boolean).map(k => AG_ICO.find(v => v[0] === k)).filter(Boolean);
+    const tg = (x.cliente_tags || []).slice(0, 3).map(t => `<i class="ag-tag ag-tag-${esc(agTagCls(t))}" title="${esc(t)}">${esc(agTagIco(t))}</i>`).join('');
+    return l.length || tg ? ` <span class="ag-ico">${l.map(i => `<i title="${esc(i[2])}">${i[1]}</i>`).join('')}${tg}</span>` : '';
   }
   // Botão direito num horário da agenda (computador): ações rápidas, inclusive fechar a comanda sem abrir.
   function agMenuFechar() { document.querySelector('.ag-cm')?.remove(); }
@@ -8597,6 +8654,13 @@ Content-Type: application/json</pre>
       if (aberto && pode) l.push(it('sp', '👆', x.sem_pref ? 'Tirar "Sem preferência"' : 'Sem preferência'));
       if (aberto && agPodeEnc()) l.push(it('enc', '✂', x.encaixe ? 'Tirar encaixe' : 'Alterar para encaixe'));
       if (x.cliente_id && (agDono() || agP('cl_obs') || agP('cl_cadastrar'))) l.push(it('nc', '🤫', x.cliente_nc ? 'Pode conversar' : 'Não deseja conversar'));
+      const equipe = agDono() || ['recepcao', 'gestor'].includes(agPerm().tipo);
+      if (equipe && ['agendado', 'confirmado'].includes(x.status) && agAtrasoMin(x) >= 0 && (x.cliente_fone4 || x.cliente_fone)) l.push(it('atraso', '📲', x.atraso_avisado_em ? 'Avisar atraso de novo' : 'Avisar atraso'));
+      if (equipe && Number(x.sinal_valor) > 0 && x.status !== 'finalizado') l.push(it('sinal', x.sinal_pago ? '↺' : '💵', x.sinal_pago ? 'Tirar sinal recebido' : `Sinal recebido (${money2(Number(x.sinal_valor))})`));
+      if (x.cliente_id && equipe) { const tg = new Set(x.cliente_tags || []);
+        l.push(`<div class="ag-cm-sub">${it('tagsub', '🏷️', 'Etiquetas', ' aria-haspopup="true"')}<span class="ag-cm-seta">›</span><div class="ag-cm-m ag-cm-m2" role="menu">${AG_TAGS.map(([n, e]) => it('tag:' + n, tg.has(n) ? '✔' : e, n)).join('')}</div></div>`); }
+      const prodsV = ((a0 => (a0.prods || []).filter(p => p.ativo !== false && p.venda !== false))(ui.ag || {}));
+      if (aberto && agP('cm_lancar') && prodsV.length) l.push(`<div class="ag-cm-sub">${it('prsub', '🛍️', 'Vender produto', ' aria-haspopup="true"')}<span class="ag-cm-seta">›</span><div class="ag-cm-m ag-cm-m2 ag-cm-pr" role="menu">${prodsV.slice(0, 12).map(p => it('pr:' + p.id, '+', `${esc(p.nome)} · ${money2(Number(p.preco) || 0)}`)).join('')}</div></div>`);
       l.push(it('abrir', '👁', 'Ver horário'));
       if (x.status !== 'finalizado' && (agDono() || agP('remarcar') || agP('cl_obs'))) l.push(it('editar', '✎', 'Editar ou remarcar'));
     }
@@ -8611,7 +8675,8 @@ Content-Type: application/json</pre>
   async function agMenuAcao(k, id, btn) {
     const a = ui.ag, x = (a.ags || []).find(v => v.id === id); if (!x) return agMenuFechar();
     const r = btn.getBoundingClientRect(), box = document.querySelector('.ag-cm .ag-cm-m'), b0 = box ? box.getBoundingClientRect() : r;
-    if (k === 'finsub') return;
+    if (k === 'finsub' || k === 'tagsub' || k === 'prsub') return;
+    if (!/^(fin:|cancelar$|volta$)/.test(k)) document.querySelector('.ag-desf')?.remove();
     if (k === 'volta') return agMenuAbrir(x, b0.left, b0.top);
     if (k.startsWith('fin:') || k === 'cancelar') return agMenuAbrir(x, b0.left, b0.top, k);
     agMenuFechar();
@@ -8621,10 +8686,21 @@ Content-Type: application/json</pre>
     if (k === 'abrir') return abre(false);
     if (k === 'editar') return abre(true);
     if (k === 'cmd') { abre(false); a.cmd = agCmdDe(a.edit); if (Cloud.enabled && !agRecepFin() && agP('cm_finalizar')) Cloud.perm.agora().then(p => { if (p) { a.perm = p; render(); } }).catch(() => {}); return render(); }
-    if (k.startsWith('st:')) { const st = k.slice(3); return AG().agSave({ id: x.id, status: st }).then(() => fim('Status: ' + AG_ST[st] + '.', { status: st })).catch(erro); }
-    if (k === 'cancelar!') return AG().agSave({ id: x.id, status: 'cancelado', ...(!Cloud.enabled ? { obs: (x.obs ? x.obs + ' · ' : '') + 'Cancelado pela equipe' } : {}) }).then(() => fim('Horário cancelado.', { status: 'cancelado' })).catch(erro);
+    const st0 = x.status, volta = () => AG().agSave({ id: x.id, status: st0 }).then(() => fim('Desfeito: status ' + (AG_ST[st0] || st0) + '.', { status: st0 })).catch(erro);
+    if (k.startsWith('st:')) { const st = k.slice(3); return AG().agSave({ id: x.id, status: st }).then(() => { fim('Status: ' + AG_ST[st] + '.', { status: st }); agDesfazer('Status: ' + AG_ST[st], volta); }).catch(erro); }
+    if (k === 'cancelar!') return AG().agSave({ id: x.id, status: 'cancelado', ...(!Cloud.enabled ? { obs: (x.obs ? x.obs + ' · ' : '') + 'Cancelado pela equipe' } : {}) }).then(() => { fim('Horário cancelado.', { status: 'cancelado' }); agDesfazer('Horário cancelado', volta); }).catch(erro);
+    if (k === 'atraso') return AG().avisarAtraso(x.id).then(() => fim(`Mensagem de atraso enviada para ${String(x.cliente_nome || 'o cliente').split(' ')[0]}.`, { atraso_avisado_em: new Date().toISOString() })).catch(e2 => toast(/atraso_ja_avisado/.test(String(e2 && e2.message)) ? 'Já foi avisado há menos de 10 minutos.' : /sem_telefone/.test(String(e2 && e2.message)) ? 'Cliente sem WhatsApp no cadastro.' : agErro(e2), 4500, 'alert'));
+    if (k === 'sinal') { const pg = !x.sinal_pago; return AG().sinal(x.id, pg, null).then(() => { fim(pg ? `Sinal de ${money2(Number(x.sinal_valor))} recebido: será descontado na comanda.` : 'Sinal marcado como não recebido.', { sinal_pago: pg }); agDesfazer(pg ? 'Sinal recebido' : 'Sinal tirado', () => AG().sinal(x.id, !pg, null).then(() => fim('Desfeito.', { sinal_pago: !pg })).catch(erro)); }).catch(erro); }
+    if (k.startsWith('tag:')) { const t = k.slice(4), t0 = (x.cliente_tags || []).slice(), tg = t0.includes(t) ? t0.filter(v => v !== t) : [...t0, t];
+      const aplica = l2 => { for (const v of a.ags || []) if (v.cliente_id === x.cliente_id) v.cliente_tags = l2.slice(); render(); };
+      return AG().cliTags(x.cliente_id, tg).then(() => { aplica(tg); toast(tg.includes(t) ? `Etiqueta "${t}" colocada.` : `Etiqueta "${t}" tirada.`); }).catch(erro); }
+    if (k.startsWith('pr:')) { const pd = ((a.prods || []).find(v => v.id === k.slice(3))); if (!pd) return;
+      const pr0 = (x.produtos || []).map(v => ({ ...v })), pr = pr0.map(v => ({ ...v })), ja = pr.find(v => v.id === pd.id); if (ja) ja.qtd = (Number(ja.qtd) || 1) + 1; else pr.push({ id: pd.id, nome: pd.nome, preco: Number(pd.preco) || 0, qtd: 1 });
+      const c = agCmdDe({ ...x, produtos: pr }), t = agCmdTotal(c, { ...x, produtos: pr }), t0 = { sub: Number(x.subtotal) || 0, total: Number(x.valor) || 0 };
+      return AG().agSave({ id: x.id, produtos: pr, subtotal: t.sub, valor: t.total }).then(() => { fim(`${pd.nome} lançado na comanda (${money2(Number(pd.preco) || 0)}).`, { produtos: pr, subtotal: t.sub, valor: t.total });
+        agDesfazer(pd.nome + ' lançado', () => AG().agSave({ id: x.id, produtos: pr0, subtotal: t0.sub, valor: t0.total }).then(() => fim('Produto tirado da comanda.', { produtos: pr0, subtotal: t0.sub, valor: t0.total })).catch(erro)); }).catch(erro); }
     if (k === 'sp') return AG().agSave({ id: x.id, sem_pref: !x.sem_pref }).then(() => fim(x.sem_pref ? 'Tirado "Sem preferência".' : 'Marcado: cliente sem preferência.', { sem_pref: !x.sem_pref })).catch(erro);
-    if (k === 'enc') return AG().agSave({ id: x.id, inicio: x.inicio, fim: x.fim, encaixe: !x.encaixe }).then(() => fim(x.encaixe ? 'Não é mais encaixe.' : 'Marcado como encaixe.', { encaixe: !x.encaixe })).catch(erro);
+    if (k === 'enc') { const e0 = !!x.encaixe; return AG().agSave({ id: x.id, inicio: x.inicio, fim: x.fim, encaixe: !e0 }).then(() => { fim(e0 ? 'Não é mais encaixe.' : 'Marcado como encaixe.', { encaixe: !e0 }); agDesfazer(e0 ? 'Encaixe tirado' : 'Encaixe', () => AG().agSave({ id: x.id, inicio: x.inicio, fim: x.fim, encaixe: e0 }).then(() => fim('Desfeito.', { encaixe: e0 })).catch(erro)); }).catch(erro); }
     if (k === 'nc') return AG().naoConversar(x.cliente_id, !x.cliente_nc).then(() => { for (const v of a.ags || []) if (v.cliente_id === x.cliente_id) v.cliente_nc = !x.cliente_nc; render(); toast(x.cliente_nc ? 'Cliente pode conversar.' : 'Marcado: cliente não deseja conversar.'); }).catch(erro);
     if (k.startsWith('fin!')) {
       const forma = k.slice(4); if (!AG_FORMAS[forma] || !agFin(x)) return;
@@ -8635,9 +8711,9 @@ Content-Type: application/json</pre>
       if (pl.some(v => !v.usado_neste && c0.sv.some(s => pacCobre(v, s)))) { agMenuFechar(); abre(false); a.cmd = agCmdDe(a.edit); toast('Este cliente tem plano mensal: confira na comanda se usa a sessão hoje.', 4500); return render(); }
       const c = c0; agCmdPacSync(c, x); const t = agCmdTotal(c, x), limpa = l => l.map(({ novo, qtd0, preco0, ...v }) => v);
       const row = { id: x.id, servicos: limpa(c.sv), produtos: limpa(c.pr), subtotal: t.sub, desconto_manual: agR2(c.desc), valor: t.total, status: 'finalizado',
-        pagamento: { forma, partes: [{ forma, valor: t.total }], gorjeta: 0 }, pago_em: new Date().toISOString() };
+        pagamento: (sv => { const r = agR2(t.total - sv); return sv > 0 ? { forma: r > 0 && forma !== 'pix' ? 'misto' : 'pix', partes: [...(r > 0 ? [{ forma, valor: r }] : []), { forma: 'pix', valor: Math.min(sv, t.total), sinal: true }], gorjeta: 0 } : { forma, partes: [{ forma, valor: t.total }], gorjeta: 0 }; })(x.sinal_pago ? Number(x.sinal_valor) || 0 : 0), pago_em: new Date().toISOString() };
       return AG().agSave(row).then(async () => { if (!Cloud.enabled && x.pacote_venda_id && !pl.some(v => v.uso_id)) { try { await PAC().usar(x.pacote_venda_id, x.barber_id, x.id); } catch (e) { /* já contada */ } }
-        if (a.pacCli) delete a.pacCli[x.id]; fim(`Comanda fechada: ${money2(t.total)} · ${AG_FORMAS[forma]}${c.sv.some(s => s.pacote) ? ' (sessão do plano)' : ''}.`, { status: 'finalizado', pagamento: row.pagamento, valor: t.total }); }).catch(erro);
+        if (a.pacCli) delete a.pacCli[x.id]; const sn = (row.pagamento.partes.find(v => v.sinal) || {}).valor || 0; fim(`Comanda fechada: ${money2(t.total)} · ${sn ? `${money2(agR2(t.total - sn))} no ${AG_FORMAS[forma]} + sinal ${money2(sn)} (Pix)` : AG_FORMAS[forma]}${c.sv.some(s => s.pacote) ? ' (sessão do plano)' : ''}.`, { status: 'finalizado', pagamento: row.pagamento, valor: t.total }); }).catch(erro);
     }
   }
   document.addEventListener('contextmenu', ev => {
@@ -8982,7 +9058,7 @@ Content-Type: application/json</pre>
   const CX_SAIDA = [['fornecedor', 'Fornecedor / compra de produtos'], ['aluguel', 'Aluguel'], ['contas', 'Contas (luz, água, internet)'], ['salarios', 'Salários e comissões'], ['vale', 'Vale de profissional'],
     ['limpeza', 'Limpeza e manutenção'], ['marketing', 'Marketing'], ['impostos', 'Impostos e taxas'], ['outras', 'Outras despesas']];
   const CX_ENTRADA = [['venda_avulsa', 'Venda avulsa (fora da agenda)'], ['outras_entradas', 'Outras entradas']];
-  const CX_CAT = Object.fromEntries([...CX_SAIDA, ...CX_ENTRADA, ['sangria', 'Sangria (retirada da gaveta)'], ['suprimento', 'Suprimento (reforço de troco)'], ['pacote', 'Venda de plano mensal']]);
+  const CX_CAT = Object.fromEntries([...CX_SAIDA, ...CX_ENTRADA, ['sangria', 'Sangria (retirada da gaveta)'], ['suprimento', 'Suprimento (reforço de troco)'], ['pacote', 'Venda de plano mensal'], ['sinal', 'Sinal retido (falta)']]);
   const EST_TIPO = { entrada: 'Entrada (compra)', venda: 'Venda na comanda', estorno: 'Comanda reaberta', uso: 'Uso interno', perda: 'Perda / vencido', ajuste: 'Ajuste da contagem' };
   const cxDiaSP = (d = new Date()) => iso(d);
   const cxNum = v => Math.round((Number(v) || 0) * 1000) / 1000;
@@ -9374,7 +9450,20 @@ Content-Type: application/json</pre>
       <h3 class="ag-sub">Produtos</h3><p class="section-note">O cliente reserva e retira no atendimento.</p>${prodL}
       <h3 class="ag-sub">Oferta especial depois de confirmar</h3><p class="section-note">Ex.: depois de "Corte", oferecer "Barba" com 27% de desconto. Vale a primeira oferta que servir; só aparece se couber no horário do profissional.</p>${ofL}
       <h3 class="ag-sub">Cashback</h3>${cbF}
-      <h3 class="ag-sub">Cupons de desconto</h3>${cupL}</section>`;
+      <h3 class="ag-sub">Cupons de desconto</h3>${cupL}
+      <h3 class="ag-sub">Proteção da agenda</h3>${agProtForm(c)}</section>`;
+  }
+  // Configuração: lista de espera automática e sinal no Pix para quem falta muito.
+  function agProtForm(c) {
+    const s = c.sinal || {};
+    return `<form class="form" data-form="agProtSalvar" novalidate>
+      <label class="check"><input type="checkbox" name="espera" ${c.espera_auto ? 'checked' : ''}><span><b>Avisar a lista de espera quando abrir vaga</b><small>Quando um horário é cancelado (com mais de 30 min de antecedência), a Sofia manda no WhatsApp para até 3 pessoas da lista de espera daquele dia e período, com o link para marcar. Quem marcar primeiro fica com o horário.</small></span></label>
+      <label class="check"><input type="checkbox" name="sinal" ${s.on ? 'checked' : ''}><span><b>Pedir sinal no Pix para quem falta muito</b><small>O cliente com faltas recebe o pedido de sinal ao marcar. A recepção marca "Sinal recebido" no botão direito e o valor é descontado na comanda. Se ele faltar de novo, o sinal fica com a casa.</small></span></label>
+      <div class="grid-2"><label class="field"><span>A partir de quantas faltas</span><input class="input num" type="number" name="faltas" min="1" max="10" value="${Number(s.faltas) || 2}"></label>
+        <label class="field"><span>Valor do sinal (R$)</span><input class="input num" type="number" name="valor" min="0" step="1" value="${Number(s.valor) || 20}"></label></div>
+      <div class="grid-2"><label class="field"><span>Chave Pix</span><input class="input" name="pix" maxlength="120" value="${esc(s.pix || '')}" placeholder="CNPJ, e-mail, telefone ou chave aleatória"></label>
+        <label class="field"><span>Nome de quem recebe</span><input class="input" name="titular" maxlength="80" value="${esc(s.titular || '')}" placeholder="Ex.: Nuno Santos Barbearia"></label></div>
+      <p class="form-msg" data-msg></p><div><button class="btn btn-primary btn-sm" type="submit">${icon('check')} Salvar</button></div></form>`;
   }
   // ---------- Cadastros: clientes, profissionais, serviços, produtos e planos ----------
   const cadOk = u => cxOk(u);
@@ -10237,7 +10326,7 @@ Content-Type: application/json</pre>
     const pg = e.pagamento || {}, pt = agPartes(pg, e.valor);
     return { id: e.id, sv: (e.servicos || []).map(s => ({ ...s, preco: Number(s.preco) || 0 })), pr: (e.produtos || []).map(p => ({ ...p, preco: Number(p.preco) || 0, qtd: Number(p.qtd) || 1, qtd0: Number(p.qtd) || 1 })),
       desc: Number(e.desconto_manual) || 0, gorjeta: Number(pg.gorjeta) || 0, recebido: pg.recebido || '',
-      partes: pt.length ? pt.map((x, i) => ({ forma: x.forma, valor: i ? Number(x.valor) || 0 : 0, parcelas: Number(x.parcelas) || 1, maq: x.maq || '', band: x.band || '' })) : [{ forma: '', valor: 0, parcelas: 1 }],
+      partes: (l => (e.sinal_pago && Number(e.sinal_valor) > 0 && !l.some(x => x.sinal) && e.status !== 'finalizado' ? [...l, { forma: 'pix', valor: Number(e.sinal_valor), parcelas: 1, sinal: true }] : l))(pt.length ? pt.map((x, i) => ({ forma: x.forma, valor: i ? Number(x.valor) || 0 : 0, parcelas: Number(x.parcelas) || 1, maq: x.maq || '', band: x.band || '', ...(x.sinal ? { sinal: true } : {}) })) : [{ forma: '', valor: 0, parcelas: 1 }]),
       vDesc: Number(e.desconto_manual) > 0, vGor: Number(pg.gorjeta) > 0, add: null };
   }
   // A 1ª parte do pagamento é sempre o que falta (total + gorjeta − as outras partes).
@@ -10306,7 +10395,7 @@ Content-Type: application/json</pre>
       : c.add === 'pr' ? `<div class="cmd-pick"><b>Adicionar produto</b><div class="cmd-pick-l">${prods.map(p => `<button type="button" class="cmd-op" data-action="agCmdPick" data-t="pr" data-id="${esc(p.id)}"><span>${esc(p.nome)}${est(p) ? ` <small class="muted">· ${est(p)}</small>` : ''}</span><b class="num">${money2(Number(p.preco) || 0)}</b></button>`).join('') || `<p class="muted">Nenhum produto cadastrado.${agDono() ? ' Cadastre em Agenda › Configurar › Vendas no agendamento.' : ''}</p>`}</div></div>`
       : c.add === 'pl' ? agCmdPlano(c, e) : '';
     const chip = (k, t, cls) => `<button type="button" class="cmd-chip ${cls}${(k === 'pr' || k === 'sv' || k === 'pl') && c.add === k ? ' on' : ''}" data-action="agCmdChip" data-k="${k}">+ ${t}</button>`;
-    const parte = (x, i) => `<div class="cmd-parte">${partes.length > 1 ? `<div class="cmd-parte-h"><b>${i ? 'Pagamento ' + (i + 1) : 'Pagamento 1'}</b>${i ? `<button type="button" class="link-btn" data-action="agCmdParteDel" data-i="${i}">Tirar</button>` : ''}</div>` : ''}
+    const parte = (x, i) => x.sinal ? `<div class="cmd-parte cmd-sinal"><div class="cmd-parte-h"><b>💵 Sinal já pago no Pix</b><b class="num">${money2(x.valor)}</b></div><small class="muted">Recebido antes do atendimento: entra no caixa como Pix ao finalizar.</small></div>` : `<div class="cmd-parte">${partes.length > 1 ? `<div class="cmd-parte-h"><b>${i ? 'Pagamento ' + (i + 1) : 'Pagamento 1'}</b>${i ? `<button type="button" class="link-btn" data-action="agCmdParteDel" data-i="${i}">Tirar</button>` : ''}</div>` : ''}
       <div class="seg ag-formas" role="group" aria-label="Forma de pagamento">${Object.entries(AG_FORMAS).map(([k, n]) => `<button type="button" class="${x.forma === k ? 'on' : ''}" data-action="agCmdForma" data-i="${i}" data-f="${k}" aria-pressed="${x.forma === k}">${n}</button>`).join('')}</div>
       <div class="cmd-parte-v">${partes.length > 1 ? (i ? `<label class="ag-mini"><span>R$</span><input class="input num" type="number" name="pv_${i}" min="0" step="0.01" value="${x.valor || ''}" placeholder="0,00"></label>` : `<span class="muted">Valor: <b class="num ${x.valor <= 0 ? 'cx-neg' : ''}">${money2(x.valor)}</b> <small>(o que falta)</small></span>`) : ''}
         ${x.forma === 'credito' ? `<label class="ag-mini"><span>Parcelas</span><select class="input" name="pp_${i}">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(n => `<option value="${n}" ${Number(x.parcelas) === n ? 'selected' : ''}>${n === 1 ? 'à vista' : n + 'x'}</option>`).join('')}</select></label>` : ''}${agCmdMaq(x, i)}</div></div>`;
@@ -12532,7 +12621,7 @@ Content-Type: application/json</pre>
     agDia(el) { const a = ui.ag, n = Number(el.dataset.d); a.pMes = null; if (!n) a.dia = iso(new Date()); else { const d = fromIso(a.dia); d.setDate(d.getDate() + n); a.dia = iso(d); } a.edit = a.bloq = null; render(); },
     agNovo(el) {
       const a = ui.ag, profs = agProfs(a.profs);
-      a.bloq = null; a.edit = { dia: a.dia, hora: el.dataset.h || '', barber_id: el.dataset.b || (!agP('criar_outros') && agMeu()) || (profs[0] && profs[0].b.id), sv: [], cli: null, novoCli: false };
+      a.bloq = null; a.edit = { dia: a.dia, hora: el.dataset.h || '', barber_id: el.dataset.b || (!agP('criar_outros') && agMeu()) || (profs[0] && profs[0].b.id), sv: el.dataset.sv ? [el.dataset.sv] : [], cli: null, novoCli: false };
       render(); window.scrollTo({ top: 0, behavior: 'smooth' }); document.querySelector('.ag-form [data-ag-cli-q]')?.focus();
     },
     agBloq(el) { const a = ui.ag; a.edit = null; a.bloq = { dia: a.dia, modo: el.dataset.m || 'novo' }; a.bloqLista = null; agBloqLista(); render(); },
@@ -12701,6 +12790,7 @@ Content-Type: application/json</pre>
       const g2 = document.querySelector('.ag-grade'), b2 = document.querySelector('.ag-body'); if (g2) g2.scrollLeft = sl;
       if (b2 && min !== null) { const dif = b2.getBoundingClientRect().top + min * Number(b2.dataset.px) - (dentro && g2 ? (g2.getBoundingClientRect().top + g2.getBoundingClientRect().bottom) / 2 : meio); if (dentro && g2) g2.scrollTop += dif; else window.scrollBy(0, dif); } },
     agDiaSet(el) { const a = ui.ag; a.dia = el.dataset.d; a.pMes = null; a.edit = a.bloq = null; render(); },
+    agLivre() { const a = ui.ag; a.livre = !a.livre; render(); },
     agPainel() { const a = ui.ag; a.painel = !a.painel; a.pMes = null; a.pCons = false; a.pEsp = false; DB.pref.set('agPainel', a.painel ? '1' : ''); render(); },
     agPMes(el) { const a = ui.ag, [y, m] = (a.pMes || a.dia.slice(0, 7)).split('-').map(Number), d = new Date(y, m - 1 + Number(el.dataset.d), 1); a.pMes = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; render(); },
     agPCons() { ui.ag.pCons = !ui.ag.pCons; ui.ag.pEsp = false; render(); },
@@ -13999,6 +14089,7 @@ Content-Type: application/json</pre>
       const t = agCmdTotal(c, e), partes = agCmdPartes(c, t.total);
       if (fin && !(agR2(t.total + c.gorjeta) > 0) && partes.length === 1 && !partes[0].forma) partes[0].forma = 'dinheiro'; // nada a cobrar (ex.: tudo pago no plano)
       const din = partes.find(x => x.forma === 'dinheiro');
+      if (fin && partes.length > 1 && !(partes[0].valor > 0) && !partes[0].forma) partes[0].forma = partes[1].forma || 'pix'; // o sinal cobriu tudo
       if (fin && partes.some(x => !x.forma)) return setMsg(f, partes.length > 1 ? 'Escolha a forma de cada pagamento.' : 'Escolha a forma de pagamento.');
       if (fin && partes.length > 1 && partes.slice(1).some(x => !(x.valor > 0))) return setMsg(f, 'Digite o valor de cada pagamento.');
       if (fin && partes[0].valor < 0) return setMsg(f, 'Os pagamentos passam do total. Confira os valores.');
@@ -14006,7 +14097,7 @@ Content-Type: application/json</pre>
       const rec = fin && din && Number(c.recebido) > 0 ? agR2(c.recebido) : 0;
       if (rec && rec < din.valor) return setMsg(f, 'O valor recebido em dinheiro é menor que a parte em dinheiro.');
       const row = { id: e.id, servicos: limpa(c.sv), produtos: limpa(c.pr), subtotal: t.sub, desconto_manual: agR2(c.desc), valor: t.total,
-        ...(fin ? { status: 'finalizado', pagamento: { forma: pagas.length > 1 ? 'misto' : pagas[0].forma, partes: pagas.map(x => ({ forma: x.forma, valor: x.valor, ...(x.forma === 'credito' && x.parcelas > 1 ? { parcelas: x.parcelas } : {}), ...(['debito', 'credito', 'pix'].includes(x.forma) && x.maq ? { maq: x.maq } : {}), ...(['debito', 'credito'].includes(x.forma) && x.band ? { band: x.band } : {}) })), gorjeta: agR2(c.gorjeta), ...(rec ? { recebido: rec, troco: agR2(rec - din.valor) } : {}) }, pago_em: new Date().toISOString() } : { enviar: true }) };
+        ...(fin ? { status: 'finalizado', pagamento: { forma: pagas.length > 1 ? 'misto' : pagas[0].forma, partes: pagas.map(x => ({ forma: x.forma, valor: x.valor, ...(x.sinal ? { sinal: true } : {}), ...(x.forma === 'credito' && x.parcelas > 1 ? { parcelas: x.parcelas } : {}), ...(['debito', 'credito', 'pix'].includes(x.forma) && x.maq ? { maq: x.maq } : {}), ...(['debito', 'credito'].includes(x.forma) && x.band ? { band: x.band } : {}) })), gorjeta: agR2(c.gorjeta), ...(rec ? { recebido: rec, troco: agR2(rec - din.valor) } : {}) }, pago_em: new Date().toISOString() } : { enviar: true }) };
       // Desconto acima do limite: a senha do gestor libera este horário por 15 minutos.
       const pin = f.elements.pin && f.elements.pin.value.trim();
       if (c.pin && pin) {
@@ -14077,7 +14168,7 @@ Content-Type: application/json</pre>
       ui.confirm = null; setMsg(f, 'Salvando…', true);
       AG().agSave(row).then(() => { if (e.espId) { AG().esperaFim(e.espId, 'agendado').catch(() => {}); a.espera = null; }
         toast(row.encaixe ? 'Encaixe marcado: dois horários ao mesmo tempo.' : e.id ? 'Horário atualizado.' : 'Horário marcado.'); if (cliente_id && a.hist) delete a.hist[cliente_id]; a.edit = null; a.dia = dia; a.diaCarregado = null; agCarregar('dia'); render(); })
-        .catch(err => { if (agConflito(err)) { ui.confirm = ks; return setMsg(f, 'Já tem cliente com esse profissional nesse horário. Para encaixar e deixar os dois ao mesmo tempo, toque em Marcar de novo.'); } setMsg(f, agErro(err)); });
+        .catch(err => { if (agConflito(err)) { if (!agPodeEnc()) return setMsg(f, 'Já tem cliente com esse profissional nesse horário. Escolha outro horário.'); ui.confirm = ks; return setMsg(f, 'Já tem cliente com esse profissional nesse horário. Para encaixar e deixar os dois ao mesmo tempo, toque em Marcar de novo.'); } setMsg(f, agErro(err)); });
     },
     agEsperaSalvar(f) {
       const E = f.elements, nome = String(E.nome.value || '').trim().replace(/\s+/g, ' ');
@@ -14181,6 +14272,14 @@ Content-Type: application/json</pre>
       setMsg(f, 'Salvando…', true);
       const row = { cashback, chegar_antes: Math.round(num('chegar', 0, 60)) };
       AG().cfgSave(row).then(r => { ui.ag.cfg = { ...ui.ag.cfg, ...(r || row) }; toast(cashback.ativo ? 'Cashback ligado.' : 'Salvo.'); render(); }).catch(err => setMsg(f, Cloud.message ? Cloud.message(err) : String(err)));
+    },
+    agProtSalvar(f) {
+      const E = f.elements, sinal = { on: !!E.sinal.checked, faltas: Math.max(1, Math.min(10, Math.round(Number(E.faltas.value) || 2))), valor: Math.max(0, Math.round((Number(E.valor.value) || 0) * 100) / 100), pix: E.pix.value.trim().slice(0, 120), titular: E.titular.value.trim().slice(0, 80) };
+      if (sinal.on && !(sinal.valor > 0)) return setMsg(f, 'Digite o valor do sinal.');
+      if (sinal.on && !sinal.pix) return setMsg(f, 'Digite a chave Pix para o cliente pagar o sinal.');
+      setMsg(f, 'Salvando…', true);
+      const row = { espera_auto: !!E.espera.checked, sinal };
+      AG().cfgSave(row).then(r => { ui.ag.cfg = { ...ui.ag.cfg, ...(r || row) }; toast('Proteção da agenda salva.'); render(); }).catch(err => setMsg(f, Cloud.message ? Cloud.message(err) : String(err)));
     },
     agCupNovo(f) {
       const E = f.elements, codigo = E.codigo.value.trim().toUpperCase().replace(/\s+/g, ''), valor = Number(E.valor.value) || 0;
@@ -14522,6 +14621,7 @@ Content-Type: application/json</pre>
 
   const CHANGES = {
     agEncForm() { agLerForm(); ui.confirm = null; render(); },
+    agLivreSv(el) { ui.ag.livreSv = el.value || null; render(); },
     pacV(el) { pacVLer(el.form); render(); },
     wPrio(el) { // a prioridade preenche os pesos (somando 100)
       const f = el.form, pr = {}; INDICATORS.forEach(i => { pr[i.key] = Number(f.elements['p-' + i.key].value) || 0; });
