@@ -8375,7 +8375,7 @@ Content-Type: application/json</pre>
     // Computador: o horário, a comanda e o bloqueio abrem num cartão por cima da agenda (a grade continua visível atrás).
     const volta = () => `<div class="ag-volta"><button type="button" class="btn btn-sm" data-action="${a.cmd && a.edit && a.cmd.id === a.edit.id ? 'agCmdSair' : 'agFechar'}">${icon('left')} ${a.cmd && a.edit && a.cmd.id === a.edit.id ? 'Voltar ao horário' : 'Voltar à agenda'}</button></div>`, corpo = () => (a.edit ? agForm(a.edit, todos) : agBloqForm(a.bloq, todos));
     const modal = rec && (a.edit || a.bloq) ? `<div class="ag-modal"><button type="button" class="ag-modal-bg" data-action="${a.cmd && a.edit && a.cmd.id === a.edit.id ? 'agCmdSair' : 'agFechar'}" aria-label="Fechar e voltar à agenda" tabindex="-1"></button>
-      <div class="ag-modal-box" role="dialog" aria-modal="true" aria-label="${a.bloq ? 'Bloqueio' : a.edit && a.edit.id ? 'Horário' : 'Novo agendamento'}"><button type="button" class="ag-modal-x" data-action="${a.cmd && a.edit && a.cmd.id === a.edit.id ? 'agCmdSair' : 'agFechar'}" aria-label="Fechar">${icon('x')}</button>${a.cmd && a.edit && a.cmd.id === a.edit.id ? volta() : ''}${corpo()}</div></div>` : '';
+      <div class="ag-modal-box" role="dialog" aria-modal="true" aria-label="${a.bloq ? 'Bloqueio' : a.edit && a.edit.id ? 'Horário' : 'Novo agendamento'}"><button type="button" class="ag-modal-x" data-action="${a.cmd && a.edit && a.cmd.id === a.edit.id ? 'agCmdSair' : 'agFechar'}" aria-label="Fechar">${icon('x')}</button>${a.cmd && a.edit && a.cmd.id === a.edit.id ? volta() : ''}${agAbas()}${corpo()}</div></div>` : '';
     if ((a.edit || a.bloq) && !rec) return volta() + corpo();
     const form = '';
     if (!todos.length) return nav + form + modal + `<section class="section card"><p class="muted">${agP('ver_todos') ? 'Nenhum profissional na agenda. Cadastre em Adicionar profissional e ajuste em Agenda › Configurar.' : 'Você ainda não está na agenda. Peça ao dono para incluir você em Agenda › Configurar.'}</p></section>`;
@@ -8593,7 +8593,8 @@ Content-Type: application/json</pre>
       <button type="button" class="btn btn-sm ag-cli-novo" data-action="agCliNovo">${icon('plus')} ${agP('cl_cadastrar') ? 'Cadastrar novo cliente' : 'Cliente sem cadastro (só o nome)'}</button>`;
     const op1 = (s, id) => `<option value="${esc(s.id)}" ${s.id === id ? 'selected' : ''}>${esc(s.nome)} · ${s.duracao} min · ${money0(Number(s.preco) || 0)}</option>`, gsv = agSvGrupos(servs);
     const opts = id => `<option value="">Selecione um serviço</option>${gsv.length > 1 ? gsv.map(([c, l]) => `<optgroup label="${esc(c || 'Outros')}">${l.map(s => op1(s, id)).join('')}</optgroup>`).join('') : servs.map(s => op1(s, id)).join('')}`;
-    return `<section class="section card ag-form"><h2 class="section-title">${icon(novo ? 'plus' : 'edit')} ${novo ? 'Novo agendamento' : 'Horário de ' + esc(e.cliente_nome || 'cliente')}</h2>
+    const recor = novo && e.aba === 'rec', qtd = Math.max(2, Math.min(12, Number(e.qtd) || 4)), rep = [1, 2, 3, 4].includes(Number(e.rep)) ? Number(e.rep) : 1;
+    return `<section class="section card ag-form"><h2 class="section-title">${icon(novo ? 'plus' : 'edit')} ${recor ? 'Agendamento recorrente' : novo ? 'Novo agendamento' : 'Horário de ' + esc(e.cliente_nome || 'cliente')}</h2>
       ${!novo ? `<p class="section-note"><span class="chip ag-chip-${esc(e.status)}">${AG_ST[e.status] || e.status}</span> ${AG_OR[e.origem] ? 'Marcado por: ' + AG_OR[e.origem] : ''}${e.status === 'finalizado' && agPagTxt(e.pagamento, e.valor) ? ` · <b>Pago: ${money2(Number(e.valor) || 0)} · ${esc(agPagTxt(e.pagamento, e.valor))}</b>` : ''}${fone4 ? ` · WhatsApp final ${esc(fone4)}` : ''}</p>
       ${lock ? `<p class="section-note">${icon('lock')} Comanda finalizada. Só o dono pode reabrir ou cancelar.</p>` : `<div class="btn-row ag-sts">${['confirmado', 'chegou', 'finalizado', 'faltou'].filter(s => s !== 'faltou' || agP('falta')).filter(s => s !== 'finalizado' || agP('cm_lancar') || agP('cm_finalizar')).map(s => `<button type="button" class="btn btn-sm ${e.status === s ? 'btn-primary' : ''}" data-action="agStatus" data-s="${s}">${s === 'finalizado' && !agFin(e) ? 'Comanda' : AG_ST[s]}</button>`).join('')}
         ${agP('cancelar') ? `<button type="button" class="btn btn-sm ${ui.confirm === 'agc' ? 'btn-danger' : ''}" data-action="agStatus" data-s="${e.status === 'cancelado' ? 'agendado' : 'cancelado'}">${e.status === 'cancelado' ? 'Reativar' : ui.confirm === 'agc' ? 'Confirmar cancelamento' : 'Cancelar horário'}</button>` : ''}</div>`}` : ''}
@@ -8607,11 +8608,21 @@ Content-Type: application/json</pre>
         <label class="check ag-sempref-c"><input type="checkbox" name="sempref" ${e.sem_pref ? 'checked' : ''}> <span>Cliente sem preferência de profissional</span></label>
         <div class="grid-2"><label class="field"><span>Horário</span><input class="input" type="time" name="hora" step="300" value="${esc(e.hora || '')}" required ${remarca ? '' : 'disabled'}></label>
           <label class="field"><span>Duração (min)</span><input class="input num" type="number" name="dur" min="5" max="600" step="5" value="${e.dur || dur}" ${remarca ? '' : 'disabled'}><small class="muted">${remarca ? 'Soma dos serviços; mude se precisar.' : 'Remarcar não está liberado para você.'}</small></label></div>
+        ${recor ? `<div class="grid-2 ag-recor"><label class="field"><span>Repetir</span><select class="input" name="rep">${[[1, 'Toda semana'], [2, 'A cada 2 semanas'], [3, 'A cada 3 semanas'], [4, 'A cada 4 semanas']].map(([v, t]) => `<option value="${v}" ${v === rep ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+          <label class="field"><span>Quantas vezes</span><input class="input num" type="number" name="qtd" min="2" max="12" value="${qtd}"><small class="muted">Contando com o primeiro horário (até 12).</small></label></div>` : ''}
         ${agP('cl_obs') ? `<label class="field"><span>Observações</span><input class="input" name="obs" maxlength="300" value="${esc(e.obs || '')}"></label>` : ''}
       </fieldset>
         <p class="form-msg" data-msg></p>
-        <div class="btn-row">${lock ? '' : `<button class="btn btn-primary" type="submit">${icon('check')} ${novo ? 'Marcar' : 'Salvar alterações'}</button>`}<button class="btn" type="button" data-action="${novo ? 'agFechar' : 'agEditar'}">${novo ? 'Fechar' : 'Voltar'}</button></div>
+        <div class="btn-row">${lock ? '' : `<button class="btn btn-primary" type="submit">${icon('check')} ${recor ? `Marcar ${qtd} horários` : novo ? 'Marcar' : 'Salvar alterações'}</button>`}<button class="btn" type="button" data-action="${novo ? 'agFechar' : 'agEditar'}">${novo ? 'Fechar' : 'Voltar'}</button></div>
       </form></section>`;
+  }
+  // Abas do cartão (computador): Novo agendamento, Bloquear, Desbloquear e Agendamento recorrente.
+  function agAbas() {
+    const a = ui.ag; if (a.cmd || (a.edit && a.edit.id)) return '';
+    const pode = agP('criar') || agP('criar_outros'), bloq = agP('bl_proprio') || agP('bl_outros');
+    const at = a.bloq ? (a.bloq.modo === 'lista' ? 'desb' : 'bloq') : (a.edit && a.edit.aba === 'rec' ? 'rec' : 'novo');
+    const l = [pode && ['novo', 'Novo agendamento'], bloq && ['bloq', 'Bloquear horário'], bloq && ['desb', 'Desbloquear horário'], pode && ['rec', 'Agendamento recorrente']].filter(Boolean);
+    return l.length > 1 ? `<div class="ag-abas" role="tablist">${l.map(([k, t]) => `<button type="button" role="tab" class="${k === at ? 'on' : ''}" aria-selected="${k === at}" data-action="agAba" data-t="${k}">${t}</button>`).join('')}</div>` : '';
   }
   // Horário aberto: um cartão com o essencial e os botões do próximo passo (Chegou → Abrir comanda → Finalizar).
   function agHorario(e) {
@@ -8650,6 +8661,7 @@ Content-Type: application/json</pre>
     const f = document.querySelector('form[data-form="agSalvar"]'), e = ui.ag.edit; if (!f || !e) return;
     const E = f.elements; for (const k of ['nome', 'sobrenome', 'fone', 'dia', 'hora', 'obs']) if (E[k]) e[k] = E[k].value;
     if (E.barber) e.barber_id = E.barber.value; if (E.dur) e.dur = Number(E.dur.value) || 0; if (E.sempref) e.sem_pref = E.sempref.checked;
+    if (E.rep) e.rep = Number(E.rep.value) || 1; if (E.qtd) e.qtd = Number(E.qtd.value) || 4;
     const q = f.querySelector('[data-ag-cli-q]'); if (q) e.q = q.value;
     e.sv = [...f.querySelectorAll('select[name="sv"]')].map(x => x.value);
   }
@@ -8663,9 +8675,9 @@ Content-Type: application/json</pre>
       <ul>${l.map(x => `<li><span>${agHm(agMinOf(x.inicio))}–${agHm(agMinOf(x.fim))}${iso(new Date(x.fim)) !== iso(new Date(x.inicio)) ? ' (até ' + new Date(x.fim).toLocaleDateString('pt-BR') + ')' : ''} · ${esc(quem(x))}${x.motivo ? ' · ' + esc(x.motivo) : ''}</span>${agPodeBloq(x.barber_id) ? `<button type="button" class="link-btn" data-action="agBloqDel" data-id="${esc(x.id)}">${ui.confirm === 'agb' + x.id ? 'Confirmar' : 'Tirar'}</button>` : ''}</li>`).join('')}</ul></div>`).join('')}`;
     return `<section class="section card ag-form"><h2 class="section-title">${icon('lock')} ${e.modo === 'lista' ? 'Desbloquear horários' : 'Bloquear horário'}</h2>
       ${e.modo === 'lista' ? '' : `<form class="form" data-form="agBloqSalvar" novalidate>
-        <div class="grid-2"><label class="field"><span>Profissional</span><select class="input" name="barber">${agP('bl_outros') ? '<option value="">Todos</option>' : ''}${meus.map(({ b }) => `<option value="${esc(b.id)}" ${!agP('bl_outros') && b.id === agMeu() ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
+        <div class="grid-2"><label class="field"><span>Profissional</span><select class="input" name="barber">${agP('bl_outros') ? '<option value="">Todos</option>' : ''}${meus.map(({ b }) => `<option value="${esc(b.id)}" ${(e.barber_id ? b.id === e.barber_id : !agP('bl_outros') && b.id === agMeu()) ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
           <label class="field"><span>Dia</span><input class="input" type="date" name="dia" value="${esc(e.dia || ui.ag.dia)}" required></label></div>
-        <div class="grid-2"><label class="field"><span>Das</span><input class="input" type="time" name="de" step="300" value="12:00" required></label><label class="field"><span>Até</span><input class="input" type="time" name="ate" step="300" value="13:00" required></label></div>
+        <div class="grid-2"><label class="field"><span>Das</span><input class="input" type="time" name="de" step="300" value="${esc(e.de || '12:00')}" required></label><label class="field"><span>Até</span><input class="input" type="time" name="ate" step="300" value="${esc(e.ate || '13:00')}" required></label></div>
         <label class="field"><span>Até o dia (vários dias)</span><input class="input" type="date" name="ateDia" value=""><small class="muted">Deixe em branco para bloquear só no dia escolhido.${regra ? ' Regras para você: ' + esc(regra) + '.' : ''}</small></label>
         <label class="field"><span>Motivo</span><input class="input" name="motivo" maxlength="80" placeholder="Almoço, curso, médico…"></label>
         <p class="form-msg" data-msg></p>
@@ -12293,7 +12305,16 @@ Content-Type: application/json</pre>
       render(); window.scrollTo({ top: 0, behavior: 'smooth' }); document.querySelector('.ag-form [data-ag-cli-q]')?.focus();
     },
     agBloq(el) { const a = ui.ag; a.edit = null; a.bloq = { dia: a.dia, modo: el.dataset.m || 'novo' }; a.bloqLista = null; agBloqLista(); render(); },
-    agFechar() { ui.ag.edit = ui.ag.bloq = ui.ag.cmd = null; ui.confirm = null; render(); },
+    agFechar() { ui.ag.edit = ui.ag.bloq = ui.ag.cmd = ui.ag.edit0 = null; ui.confirm = null; render(); },
+    agAba(el) {
+      const a = ui.ag, t = el.dataset.t; ui.confirm = null;
+      if (t === 'bloq' || t === 'desb') { if (a.edit) { agLerForm(); a.edit0 = a.edit; } a.edit = null; const d = (a.edit0 && a.edit0.dia) || (a.bloq && a.bloq.dia) || a.dia;
+        const ed = a.edit0 || {}, hh = /^\d{2}:\d{2}$/.test(ed.hora || '') ? hmMin(ed.hora) : null;
+        a.bloq = { dia: d, modo: t === 'desb' ? 'lista' : 'novo', barber_id: ed.barber_id || '', ...(hh !== null ? { de: agHm(hh), ate: agHm(Math.min(24 * 60 - 5, hh + 60)) } : {}) }; a.bloqLista = null; agBloqLista(); return render(); }
+      if (a.edit) agLerForm();
+      else { const profs = agProfs(a.profs); a.edit = a.edit0 || { dia: (a.bloq && a.bloq.dia) || a.dia, hora: '', barber_id: (!agP('criar_outros') && agMeu()) || (profs[0] && profs[0].b.id), sv: [], cli: null, novoCli: false }; a.bloq = null; }
+      a.edit.aba = t === 'rec' ? 'rec' : ''; render();
+    },
     agAbrir(el) {
       const a = ui.ag, x = (a.ags || []).find(v => v.id === el.dataset.id); if (!x) return;
       a.bloq = null; a.cmd = null; a.edit = agEditDe(x); ui.confirm = null; agHist(a.edit.cli);
@@ -13795,6 +13816,20 @@ Content-Type: application/json</pre>
       if ((!dentro || bloq) && ui.confirm !== k) { ui.confirm = k; return setMsg(f, (bloq ? 'Esse horário está bloqueado.' : 'Fica fora do horário de trabalho do profissional.') + ' Toque em Marcar de novo para confirmar.'); }
       // Encaixe: se já tem cliente nesse horário, a equipe pode confirmar e deixar os dois ao mesmo tempo.
       const ks = 'agsob' + k; if (ui.confirm === ks) row.encaixe = true;
+      if (!e.id && e.aba === 'rec') {
+        const rep = [1, 2, 3, 4].includes(Number(E.rep.value)) ? Number(E.rep.value) : 1, qtd = Math.max(2, Math.min(12, Math.round(Number(E.qtd.value) || 0)));
+        if (!Number(E.qtd.value) || Number(E.qtd.value) < 2) return setMsg(f, 'Quantas vezes: de 2 a 12.');
+        ui.confirm = null; setMsg(f, `Marcando ${qtd} horários…`, true);
+        const ok = [], falhou = [];
+        for (let i = 0; i < qtd; i++) {
+          const d0 = fromIso(dia); d0.setDate(d0.getDate() + 7 * rep * i); const di = iso(d0), dd = d0.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+          try { await AG().agSave({ ...row, inicio: agAt(di, ini), fim: agAt(di, ini + d2), encaixe: false }); ok.push(dd); }
+          catch (err) { falhou.push(dd + (agConflito(err) ? ' (já tem cliente)' : '')); }
+        }
+        if (!ok.length) return setMsg(f, 'Nenhum horário marcado: ' + falhou.join(', ') + '.');
+        toast(`${ok.length} horário${ok.length === 1 ? '' : 's'} marcado${ok.length === 1 ? '' : 's'} (${ok.join(', ')}).${falhou.length ? ' Não deu: ' + falhou.join(', ') + '.' : ''}`, falhou.length ? 8000 : 4000, falhou.length ? 'alert' : 'check');
+        if (cliente_id && a.hist) delete a.hist[cliente_id]; a.edit = null; a.edit0 = null; a.dia = dia; a.diaCarregado = null; agCarregar('dia'); return render();
+      }
       ui.confirm = null; setMsg(f, 'Salvando…', true);
       AG().agSave(row).then(() => { if (e.espId) { AG().esperaFim(e.espId, 'agendado').catch(() => {}); a.espera = null; }
         toast(row.encaixe ? 'Encaixe marcado: dois horários ao mesmo tempo.' : e.id ? 'Horário atualizado.' : 'Horário marcado.'); if (cliente_id && a.hist) delete a.hist[cliente_id]; a.edit = null; a.dia = dia; a.diaCarregado = null; agCarregar('dia'); render(); })

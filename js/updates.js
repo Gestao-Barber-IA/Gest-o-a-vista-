@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-14-agenda-abas', date: '2026-12-14', title: 'Agenda: abas no cartão e agendamento recorrente', items: [
+    ['novo', 'No cartão da agenda (computador), abas Novo agendamento, Bloquear horário, Desbloquear horário e Agendamento recorrente. O bloqueio já vem com o profissional e o horário em que você clicou.'],
+    ['novo', 'Agendamento recorrente: marca o mesmo cliente, serviço e horário toda semana (ou a cada 2, 3 ou 4 semanas), até 12 vezes. Se algum dia já tiver cliente, os outros são marcados e o sistema avisa qual não deu.'],
+  ] },
   { id: '2026-12-14-agenda-cartao', date: '2026-12-14', title: 'Agenda: agendar num cartão por cima da agenda', items: [
     ['melhoria', 'No computador, tocar num espaço vazio ou num horário abre um cartão por cima da agenda, sem trocar de página: a agenda continua visível atrás. Para fechar, toque no X, fora do cartão ou aperte Esc.'],
   ] },
