@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-14-agenda-sem-pref-form', date: '2026-12-14', title: 'Agenda: formulário mais enxuto', items: [
+    ['melhoria', 'Saiu do novo horário a caixa "Cliente sem preferência de profissional". No computador, dá para marcar pelo botão direito no horário. Quem vem da lista de espera sem preferência continua marcado assim.'],
+  ] },
   { id: '2026-12-14-agenda-form-celular', date: '2026-12-14', title: 'Agenda: novo horário arrumado no celular', items: [
     ['correcao', 'No celular, o campo do dia não passa mais da borda e o horário fica alinhado com a duração.'],
     ['melhoria', 'Serviços sem a moldura branca, e os botões ficaram grandes: Fechar à esquerda e Marcar à direita, como no computador.'],
