@@ -455,9 +455,9 @@ const mesmoNome = (a, b) => { if (!a || !b) return false; const A = semAcentoP(a
   return !!sa && sa === sb && pa.slice(0, 4) === pb.slice(0, 4) && Math.min(pa.length, pb.length) >= 4; };
 // Nome do profissional como está na agenda hoje (procura nos profissionais dos serviços mais comuns).
 async function nomeNaAgendaAtual(ab, nome) {
-  // Primeiro os serviços mais comuns; se não achar, todos (até 30), para não dar como "saiu" quem só faz um serviço
-  // diferente (ex.: só depilação). Se a agenda não respondeu nada, não conclui (undefined).
-  const todos = await ab.servicos(), servs = [...todos.filter((x) => x.tipo === 1), ...todos.filter((x) => x.tipo !== 1)].slice(0, 30);
+  // Primeiro os serviços mais comuns; se não achar, todos os outros, para não dar como "saiu" quem só faz um serviço
+  // diferente (ex.: só depilação). Cada lista fica guardada 6 h. Se a agenda não respondeu nada, não conclui (undefined).
+  const todos = await ab.servicos(), servs = [...todos.filter((x) => x.tipo === 1), ...todos.filter((x) => x.tipo !== 1)];
   let algum = false;
   for (const sv of servs) { const l = await ab.profissionais(sv.codigo).catch(() => null); if (l && l.length) algum = true; const p = (l || []).find((x) => mesmoNome(x.nome, nome)); if (p) return p.nome; }
   return algum ? null : undefined;
