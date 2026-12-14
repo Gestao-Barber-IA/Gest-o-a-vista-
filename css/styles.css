@@ -4454,3 +4454,11 @@ body.ag-full .ag-rec-on .ag-grade { height: calc(100vh - 84px); }
 :root[data-theme="light"] .ag-tip-ag { color: #15803d; }
 :root[data-theme="light"] .ag-tip-cmd { color: #1d4ed8; }
 @media (hover: none), (max-width: 759px) { .ag-tip { display: none; } }
+
+/* Primeira vez do cliente: troféu dourado no cartão */
+.ag-1a { display: inline-flex; align-items: center; margin-right: 4px; vertical-align: -6px; animation: ag1aBrilho 2.4s ease-in-out infinite; }
+.ag-1a svg { width: 24px; height: 24px; fill: #ffc929; stroke: #6b4a00; stroke-width: .6; paint-order: stroke; }
+@keyframes ag1aBrilho { 0%, 100% { filter: drop-shadow(0 0 2px rgba(255,200,40,.5)); } 50% { filter: drop-shadow(0 0 7px rgba(255,200,40,.95)); } }
+@media (prefers-reduced-motion: reduce) { .ag-1a { animation: none; filter: drop-shadow(0 0 3px rgba(255,200,40,.6)); } }
+.ag-ev-1 .ag-1a { vertical-align: -4px; }
+.ag-ev-1 .ag-1a svg { width: 18px; height: 18px; }
