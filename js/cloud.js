@@ -278,6 +278,11 @@
     dia: async (ini, fim) => { const r = await RPC('ag_dia', { p_ini: ini, p_fim: fim }); return { ags: r.ags || [], bloqs: r.bloqs || [], pedidos: r.pedidos || [] }; },
     agSave: async row => RPC('ag_salvar', { p: row }),
     bloqSave: async row => RPC('ag_bloq_salvar', { p: row }),
+    // Lista de espera e "cliente não deseja conversar".
+    espera: async () => (await RPC('ag_espera_lista')) || [],
+    esperaSalvar: async row => RPC('ag_espera_salvar', { p: row }),
+    esperaFim: async (id, status) => RPC('ag_espera_fim', { p_id: id, p_status: status }),
+    naoConversar: async (cid, v) => RPC('ag_cli_nao_conversar', { p_cliente: cid, p_valor: !!v }),
     bloqueios: async (ini, fim) => (await RPC('ag_bloq_lista', { p_ini: ini, p_fim: fim })) || [],
     avaliacoes: async () => RES(await c.from('ag_avaliacoes').select('*').eq('company_id', Cloud.companyId).order('criado_em', { ascending: false }).limit(200)) || [],
     avOcultar: async (id, oculto) => RES(await c.from('ag_avaliacoes').update({ oculto }).eq('id', id).eq('company_id', Cloud.companyId)),
