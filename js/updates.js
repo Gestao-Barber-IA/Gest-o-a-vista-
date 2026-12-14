@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-14-agenda-encaixe-recepcao', date: '2026-12-14', title: 'Agenda: encaixe pela recepção', items: [
+    ['novo', 'No cartão do agendamento, a recepção (e o dono) tem a opção Encaixe: marca o cliente em qualquer horário, mesmo com bloqueio (almoço), fora do expediente ou em cima de outro cliente, e ajusta a duração do atendimento. O encaixe não vale para o web app nem para a atendente IA.'],
+  ] },
   { id: '2026-12-14-agenda-x-vermelho', date: '2026-12-14', title: 'Agenda: ícone de cancelar', items: [
     ['melhoria', 'No menu do botão direito, "Cancelar horário" ganhou um X vermelho.'],
   ] },

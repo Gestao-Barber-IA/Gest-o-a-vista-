@@ -8146,6 +8146,8 @@ Content-Type: application/json</pre>
   const agP = k => { const m = agPerm(); return !!(m.dono || m[k]); };
   const agPv = (k, d) => { const m = agPerm(); return m.dono ? (k === 'cm_desc' ? 100 : k === 'bl_antec' ? 0 : k === 'bl_dia' ? 'sim' : d) : m[k] !== undefined ? m[k] : d; };
   const agDono = () => !!agPerm().dono;
+  // Encaixe pela recepção: marca em qualquer horário (bloqueio, almoço, fora do expediente ou em cima de outro cliente).
+  const agPodeEnc = () => agDono() || (['recepcao', 'gestor'].includes(agPerm().tipo) && agP('encaixe'));
   // Finalizar: recepção, nível Gestor e dono sempre. O profissional com a permissão só finaliza a própria comanda e só
   // quando a recepção não está (folga, almoço ou fora do horário oficial da casa: hora extra). O banco confere de novo.
   const agRecepFin = () => agDono() || ['recepcao', 'gestor'].includes(agPerm().tipo);
@@ -8466,7 +8468,7 @@ Content-Type: application/json</pre>
       if (agP('cancelar') && x.status !== 'cancelado' && (x.status !== 'finalizado' || agDono())) l.push(it('cancelar', '❌', 'Cancelar horário'));
       if (x.status === 'cancelado' && agP('cancelar')) l.push(it('st:agendado', '↺', 'Reativar'));
       if (aberto && pode) l.push(it('sp', '👆', x.sem_pref ? 'Tirar "Sem preferência"' : 'Sem preferência'));
-      if (aberto && (agDono() || agP('encaixe'))) l.push(it('enc', '✂', x.encaixe ? 'Tirar encaixe' : 'Alterar para encaixe'));
+      if (aberto && agPodeEnc()) l.push(it('enc', '✂', x.encaixe ? 'Tirar encaixe' : 'Alterar para encaixe'));
       if (x.cliente_id && (agDono() || agP('cl_obs') || agP('cl_cadastrar'))) l.push(it('nc', '🤫', x.cliente_nc ? 'Pode conversar' : 'Não deseja conversar'));
       l.push(it('abrir', '👁', 'Ver horário'));
       if (x.status !== 'finalizado' && (agDono() || agP('remarcar') || agP('cl_obs'))) l.push(it('editar', '✎', 'Editar ou remarcar'));
@@ -8685,7 +8687,8 @@ Content-Type: application/json</pre>
         <div class="grid-2"><label class="field"><span>Profissional</span><select class="input" name="barber" ${remarca ? '' : 'disabled'}>${(agP('criar_outros') ? profs : profs.filter(({ b }) => b.id === agMeu() || b.id === e.barber_id)).map(({ b }) => `<option value="${esc(b.id)}" ${b.id === e.barber_id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
           <label class="field"><span>Dia</span><input class="input" type="date" name="dia" value="${esc(e.dia || a.dia)}" required ${remarca ? '' : 'disabled'}></label></div>
         <label class="check ag-sempref-c"><input type="checkbox" name="sempref" ${e.sem_pref ? 'checked' : ''}> <span>Cliente sem preferência de profissional</span></label>
-        <div class="grid-2"><label class="field"><span>Horário</span><input class="input" type="time" name="hora" step="300" value="${esc(e.hora || '')}" required ${remarca ? '' : 'disabled'}></label>
+        ${agPodeEnc() && remarca ? `<label class="check ag-sempref-c ag-enc-c"><input type="checkbox" name="encaixe" data-change="agEncForm" ${e.encaixe ? 'checked' : ''}> <span><b>Encaixe</b> <small class="muted">marca em qualquer horário, mesmo com bloqueio (almoço), fora do expediente ou com outro cliente. Ajuste a duração.</small></span></label>` : ''}
+        <div class="grid-2"><label class="field"><span>Horário</span><input class="input" type="time" name="hora" step="${e.encaixe ? 60 : 300}" value="${esc(e.hora || '')}" required ${remarca ? '' : 'disabled'}></label>
           <label class="field"><span>Duração (min)</span><input class="input num" type="number" name="dur" min="5" max="600" step="5" value="${e.dur || dur}" ${remarca ? '' : 'disabled'}><small class="muted">${remarca ? 'Soma dos serviços; mude se precisar.' : 'Remarcar não está liberado para você.'}</small></label></div>
         ${recor ? `<div class="grid-2 ag-recor"><label class="field"><span>Repetir</span><select class="input" name="rep">${[[1, 'Toda semana'], [2, 'A cada 2 semanas'], [3, 'A cada 3 semanas'], [4, 'A cada 4 semanas']].map(([v, t]) => `<option value="${v}" ${v === rep ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
           <label class="field"><span>Quantas vezes</span><input class="input num" type="number" name="qtd" min="2" max="12" value="${qtd}"><small class="muted">Contando com o primeiro horário (até 12).</small></label></div>` : ''}
@@ -8740,6 +8743,7 @@ Content-Type: application/json</pre>
     const f = document.querySelector('form[data-form="agSalvar"]'), e = ui.ag.edit; if (!f || !e) return;
     const E = f.elements; for (const k of ['nome', 'sobrenome', 'fone', 'dia', 'hora', 'obs']) if (E[k]) e[k] = E[k].value;
     if (E.barber) e.barber_id = E.barber.value; if (E.dur) e.dur = Number(E.dur.value) || 0; if (E.sempref) e.sem_pref = E.sempref.checked;
+    if (E.encaixe) e.encaixe = E.encaixe.checked;
     if (E.rep) e.rep = Number(E.rep.value) || 1; if (E.qtd) e.qtd = Number(E.qtd.value) || 4;
     const q = f.querySelector('[data-ag-cli-q]'); if (q) e.q = q.value;
     e.sv = [...f.querySelectorAll('select[name="sv"]')].map(x => x.value);
@@ -13887,14 +13891,15 @@ Content-Type: application/json</pre>
       const p = agProfs(a.profs).find(x => x.b.id === barber_id), dentro = p && agFaixasDia(p.p, dia).some(([x, y]) => ini >= hmMin(x) && ini + d2 <= hmMin(y));
       const bloq = dia === a.dia && (a.bloqs || []).some(x => (!x.barber_id || x.barber_id === barber_id) && new Date(x.inicio) < new Date(row.fim) && new Date(x.fim) > new Date(row.inicio));
       // Parâmetros: marcar fora do horário de trabalho e encaixar fora dos intervalos da agenda.
-      const mudou = !e.id || e.dia !== dia || agHm(agMinOf(e.inicio)) !== hora || e.barber_id !== barber_id || (e.dur || 0) !== d2;
+      const enc = !!(E.encaixe && E.encaixe.checked && agPodeEnc());
+      const mudou = !enc && (!e.id || e.dia !== dia || agHm(agMinOf(e.inicio)) !== hora || e.barber_id !== barber_id || (e.dur || 0) !== d2);
       if (mudou && !dentro && !agP('fora_horario')) return setMsg(f, 'Esse horário fica fora do horário de trabalho do profissional, e marcar fora do horário não está liberado para você.');
       const passo = Math.max(5, Number(a.cfg.passo) || 20), fx = p && agFaixasDia(p.p, dia).find(([x, y]) => ini >= hmMin(x) && ini < hmMin(y));
       if (mudou && fx && (ini - hmMin(fx[0])) % passo && !agP('encaixe')) return setMsg(f, `Escolha um horário da grade da agenda (de ${passo} em ${passo} minutos). Encaixe fora da grade não está liberado para você.`);
       const k = 'agfora' + barber_id + dia + hora + d2;
-      if ((!dentro || bloq) && ui.confirm !== k) { ui.confirm = k; return setMsg(f, (bloq ? 'Esse horário está bloqueado.' : 'Fica fora do horário de trabalho do profissional.') + ' Toque em Marcar de novo para confirmar.'); }
+      if (!enc && (!dentro || bloq) && ui.confirm !== k) { ui.confirm = k; return setMsg(f, (bloq ? 'Esse horário está bloqueado.' : 'Fica fora do horário de trabalho do profissional.') + ' Toque em Marcar de novo para confirmar.'); }
       // Encaixe: se já tem cliente nesse horário, a equipe pode confirmar e deixar os dois ao mesmo tempo.
-      const ks = 'agsob' + k; if (ui.confirm === ks) row.encaixe = true;
+      const ks = 'agsob' + k; if (ui.confirm === ks || enc) row.encaixe = true; else if (e.id && 'encaixe' in e && E.encaixe) row.encaixe = false;
       if (!e.id && e.aba === 'rec') {
         const rep = [1, 2, 3, 4].includes(Number(E.rep.value)) ? Number(E.rep.value) : 1, qtd = Math.max(2, Math.min(12, Math.round(Number(E.qtd.value) || 0)));
         if (!Number(E.qtd.value) || Number(E.qtd.value) < 2) return setMsg(f, 'Quantas vezes: de 2 a 12.');
@@ -14356,6 +14361,7 @@ Content-Type: application/json</pre>
   };
 
   const CHANGES = {
+    agEncForm() { agLerForm(); ui.confirm = null; render(); },
     pacV(el) { pacVLer(el.form); render(); },
     wPrio(el) { // a prioridade preenche os pesos (somando 100)
       const f = el.form, pr = {}; INDICATORS.forEach(i => { pr[i.key] = Number(f.elements['p-' + i.key].value) || 0; });
