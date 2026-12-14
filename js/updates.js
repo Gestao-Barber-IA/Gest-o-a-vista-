@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-14-agenda-x-vermelho', date: '2026-12-14', title: 'Agenda: ícone de cancelar', items: [
+    ['melhoria', 'No menu do botão direito, "Cancelar horário" ganhou um X vermelho.'],
+  ] },
   { id: '2026-12-14-agenda-fluida', date: '2026-12-14', title: 'Agenda: atualização sem "Carregando o dia"', items: [
     ['melhoria', 'Depois de marcar, cancelar, mudar o status ou fechar uma comanda, a agenda continua na tela e só atualiza o que mudou, sem passar pela tela "Carregando o dia…".'],
   ] },

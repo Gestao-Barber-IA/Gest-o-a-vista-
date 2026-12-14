@@ -8455,7 +8455,7 @@ Content-Type: application/json</pre>
       const f = conf.slice(4);
       l.push(`<p class="ag-cm-q">Fechar a comanda de <b>${esc(x.cliente_nome || 'Cliente')}</b>: <b>${money2(tot)}</b> no <b>${AG_FORMAS[f]}</b>?</p>`, it('fin!' + f, '✔', 'Sim, finalizar'), it('volta', '‹', 'Voltar'));
     } else if (conf === 'cancelar') {
-      l.push(`<p class="ag-cm-q">Cancelar o horário de <b>${esc(x.cliente_nome || 'Cliente')}</b>?</p>`, it('cancelar!', '🗑', 'Sim, cancelar'), it('volta', '‹', 'Voltar'));
+      l.push(`<p class="ag-cm-q">Cancelar o horário de <b>${esc(x.cliente_nome || 'Cliente')}</b>?</p>`, it('cancelar!', '❌', 'Sim, cancelar'), it('volta', '‹', 'Voltar'));
     } else {
       if (aberto && (agP('cm_lancar') || agP('cm_finalizar'))) l.push(it('cmd', '🧾', agFin(x) ? 'Abrir comanda' : 'Lançar na comanda'));
       if (aberto && agFin(x) && itens) l.push(`<div class="ag-cm-sub">${it('finsub', '✔', 'Finalizar comanda', ' aria-haspopup="true"')}<span class="ag-cm-seta">›</span>
@@ -8463,7 +8463,7 @@ Content-Type: application/json</pre>
       if (aberto && x.status !== 'confirmado' && x.status !== 'chegou') l.push(it('st:confirmado', '👍', 'Confirmar'));
       if (aberto && x.status !== 'chegou') l.push(it('st:chegou', '📍', 'No local'));
       if (aberto && agP('falta')) l.push(it('st:faltou', '✖', 'Ausente'));
-      if (agP('cancelar') && x.status !== 'cancelado' && (x.status !== 'finalizado' || agDono())) l.push(it('cancelar', '🗑', 'Cancelar horário'));
+      if (agP('cancelar') && x.status !== 'cancelado' && (x.status !== 'finalizado' || agDono())) l.push(it('cancelar', '❌', 'Cancelar horário'));
       if (x.status === 'cancelado' && agP('cancelar')) l.push(it('st:agendado', '↺', 'Reativar'));
       if (aberto && pode) l.push(it('sp', '👆', x.sem_pref ? 'Tirar "Sem preferência"' : 'Sem preferência'));
       if (aberto && (agDono() || agP('encaixe'))) l.push(it('enc', '✂', x.encaixe ? 'Tirar encaixe' : 'Alterar para encaixe'));
