@@ -4372,9 +4372,9 @@ body.ag-full .ag-rec-on .ag-grade { height: calc(100vh - 84px); }
 .ag-es-o { font-style: italic; }
 .ag-es-b { display: flex; gap: 6px; margin-top: 6px; }
 /* Cartões maiores na agenda do computador */
-.ag-rec-on .ag-ev { padding: 6px 9px; gap: 3px; border-radius: 10px; border-left-width: 5px; font-size: calc(13.5px * var(--ag-f, 1)); }
-.ag-rec-on .ag-ev b { font-size: calc(14px * var(--ag-f, 1)); }
-.ag-rec-on .ag-ev small { font-size: calc(12.5px * var(--ag-f, 1)); }
+.ag-rec-on .ag-ev { padding: 7px 10px; gap: 3px; border-radius: 10px; border-left-width: 5px; font-size: calc(15.5px * var(--ag-f, 1)); line-height: 1.25; }
+.ag-rec-on .ag-ev b { font-size: calc(16.5px * var(--ag-f, 1)); }
+.ag-rec-on .ag-ev small { font-size: calc(14.5px * var(--ag-f, 1)); }
 .ag-rec-on .ag-ev.ag-ev-1 { padding-top: 0; padding-bottom: 0; }
 .ag-rec-on .ag-grade { align-items: flex-start; }
 .ag-rec-on .ag-body, .ag-rec-on .ag-horas-b { flex: none; }
