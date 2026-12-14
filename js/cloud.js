@@ -305,6 +305,7 @@
     antes: async cid => { try { return await RPC('ag_cli_antes', { p_cliente: cid }); } catch { return null; } },
     buscar: async q => (await RPC('ag_buscar', { p_q: String(q || '') })) || [],
     bloqDel: async id => RPC('ag_bloq_tirar', { p_id: id }),
+    bloqAjustar: async (id, ini, fim) => RPC('ag_bloq_ajustar', { p_id: id, p_ini: ini, p_fim: fim }),
     pedidos: async () => (await RPC('ag_bloq_pedidos_lista')) || [],
     pedidoDecidir: async (id, ok) => RPC('ag_bloq_decidir', { p_id: id, p_ok: !!ok }),
     descontoPin: async (agId, desconto, pin) => !!(await RPC('ag_desconto_pin', { p_ag: agId, p_desconto: desconto, p_pin: String(pin || '') })),

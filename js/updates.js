@@ -2,6 +2,11 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-14-agenda-esticar', date: '2026-12-14', title: 'Agenda: esticar horário e bloqueio', items: [
+    ['novo', 'Na agenda, puxe a borda de cima ou de baixo de um horário para mudar o início ou o fim do atendimento (de 5 em 5 minutos). Se encostar em outro cliente, o sistema pergunta se deixa como encaixe.'],
+    ['novo', 'O bloqueio também estica e encolhe pela borda, com as mesmas regras de quem pode bloquear.'],
+    ['correcao', 'Arrastar um encaixe para outro horário não tira mais a marcação de encaixe.'],
+  ] },
   { id: '2026-12-14-agenda-encaixe-recepcao', date: '2026-12-14', title: 'Agenda: encaixe pela recepção', items: [
     ['novo', 'No cartão do agendamento, a recepção (e o dono) tem a opção Encaixe: marca o cliente em qualquer horário, mesmo com bloqueio (almoço), fora do expediente ou em cima de outro cliente, e ajusta a duração do atendimento. O encaixe não vale para o web app nem para a atendente IA.'],
   ] },
