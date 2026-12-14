@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-14-agenda-recepcao', date: '2026-12-14', title: 'Agenda da recepção no computador', items: [
+    ['novo', 'No computador, a Agenda ganhou um formato para a recepção: o menu vira uma barra fina só com os ícones (a seta › abre o menu completo) e tudo fica numa linha só: profissionais, meta do dia, data, busca, Novo horário e Painel.'],
+    ['novo', 'Botão Painel: abre ao lado o mini calendário do mês, as ações (novo horário, bloquear, desbloquear), a consulta rápida de serviços e produtos com preço, duração e estoque, e a legenda das cores.'],
+    ['melhoria', 'A grade mostra a foto de cada profissional, o nome e as horas ficam fixos ao rolar, e ela abre já no horário de agora.']] },
   { id: '2026-12-14-agenda-tela-cheia', date: '2026-12-14', title: 'Agenda com a tela inteira no computador', items: [
     ['melhoria', 'No computador, ao abrir a Agenda o menu lateral recolhe sozinho e a agenda ocupa a largura toda, mostrando mais profissionais de uma vez. Para abrir o menu, toque no ☰ no canto de cima; nas outras telas ele volta a ficar fixo.']] },
   { id: '2026-12-13-sofia-hora-extra', date: '2026-12-13', title: 'Sofia e a hora extra em dia fechado', items: [
