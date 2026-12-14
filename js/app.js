@@ -8387,7 +8387,7 @@ Content-Type: application/json</pre>
     // Zoom da agenda (botões − e +): preferência de cada aparelho. Aumenta a altura dos horários e o tamanho da letra.
     const Z = agZoom(), F = Math.max(0.85, Math.min(1.6, Z));
     // No computador as linhas e as horas vão de 10 em 10 minutos (o intervalo de marcação continua o da configuração).
-    const passo = Math.max(5, Number(a.cfg.passo) || 20), linha = rec && passo > 10 && passo % 10 === 0 ? 10 : passo, PX = Math.max(1.4, 22 / linha) * Z, top = m => ((m - ini) * PX).toFixed(1);
+    const passo = Math.max(5, Number(a.cfg.passo) || 20), linha = rec && passo > 10 && passo % 10 === 0 ? 10 : passo, PX = Math.max(1.4, (rec ? 32 : 22) / linha) * Z, top = m => ((m - ini) * PX).toFixed(1);
     const horas = []; for (let m = ini; m < fim; m += linha) horas.push(`<span class="ag-h${m % 60 ? ' ag-hm' : ''}" style="top:${top(m)}px">${agHm(m)}</span>`);
     const agora = dia === hoje ? new Date().getHours() * 60 + new Date().getMinutes() : -1;
     const grade = `--ag-row:${(linha * PX).toFixed(2)}px;--ag-hora:${(60 * PX).toFixed(2)}px;height:${((fim - ini) * PX).toFixed(0)}px`;
@@ -8404,8 +8404,8 @@ Content-Type: application/json</pre>
       if (grupo.length) fecha();
       const arrasta = x => (agDono() || agP('remarcar')) && ['agendado', 'confirmado'].includes(x.status);
       const ev = evl.map(({ x, s, e, lane, n }) => { const h = (e - s) * PX, lado = n > 1 ? `;left:calc(3px + (100% - 6px) * ${lane} / ${n});right:auto;width:calc((100% - 6px) / ${n} - 2px)` : '';
-        return `<button type="button" class="ag-ev ag-st-${esc(x.status)}${x.encaixe ? ' ag-enc' : ''}${agTipo(x)}${h <= 34 * F ? ' ag-ev-1' : ''}" style="top:${top(s)}px;height:${Math.max(18, h - 2).toFixed(1)}px${lado}" data-action="agAbrir" data-id="${esc(x.id)}"${arrasta(x) ? ` data-arrasta="1" data-s="${s}" data-dur="${e - s}"` : ''}>
-          <b>${agHm(s)} ${esc(x.cliente_nome || 'Cliente')}${agIcones(x)}</b>${(x.servicos || []).length ? `<small>${esc((x.servicos || []).map(s => s.nome).join(' + '))}</small>` : ''}${h > 52 * F ? `<small>${AG_ST[x.status] || ''}${x.origem && x.origem !== 'equipe' ? ' · ' + AG_OR[x.origem] : ''}</small>` : ''}</button>`; });
+        return `<button type="button" class="ag-ev ag-st-${esc(x.status)}${x.encaixe ? ' ag-enc' : ''}${agTipo(x)}${h <= (rec ? 40 : 34) * F ? ' ag-ev-1' : ''}" style="top:${top(s)}px;height:${Math.max(18, h - 2).toFixed(1)}px${lado}" data-action="agAbrir" data-id="${esc(x.id)}"${arrasta(x) ? ` data-arrasta="1" data-s="${s}" data-dur="${e - s}"` : ''}>
+          <b>${agHm(s)} ${esc(x.cliente_nome || 'Cliente')}${agIcones(x)}</b>${(x.servicos || []).length ? `<small>${esc((x.servicos || []).map(s => s.nome).join(' + '))}</small>` : ''}${h > (rec ? 66 : 52) * F ? `<small>${AG_ST[x.status] || ''}${x.origem && x.origem !== 'equipe' ? ' · ' + AG_OR[x.origem] : ''}</small>` : ''}</button>`; });
       const n = a.ags.filter(x => x.barber_id === b.id && agAtivo(x)), mt = agMetaDia(b.id, dia), rl = agReal([b.id], dia);
       if (rec) return `<div class="ag-col"><div class="ag-colh">${avatar(b, 32)}<div class="ag-colh-t"><b>${esc(b.name)}</b>${(verDinheiro || b.id === meuId) && mt > 0 ? `<small class="num">${money0(rl)} / ${money0(mt)}</small>${agBarra(rl, mt)}` : `<small>${n.length} horário${n.length === 1 ? '' : 's'}</small>`}</div></div>
         <div class="ag-body" style="${grade}" data-ini="${ini}" data-px="${PX}" data-passo="${passo}" data-dia="${dia}">${fora.map(([x, y]) => `<div class="ag-fora" style="top:${top(x)}px;height:${((y - x) * PX).toFixed(1)}px"></div>`).join('')}${slots.join('')}${bl.join('')}${pd.join('')}${ev.join('')}${agora >= ini && agora <= fim ? `<i class="ag-agora" style="top:${top(agora)}px"></i>` : ''}</div></div>`;

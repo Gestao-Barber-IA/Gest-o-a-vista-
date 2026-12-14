@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-14-agenda-cartoes', date: '2026-12-14', title: 'Agenda: cartões maiores', items: [
+    ['melhoria', 'No computador, os cartões dos horários ficaram maiores (mais altos e com letra maior) e o nome do cliente usa até duas linhas, sem cortar os ícones.'],
+    ['correcao', 'O fundo das colunas da agenda agora vai até o fim do dia.'],
+  ] },
   { id: '2026-12-14-agenda-cor-unica', date: '2026-12-14', title: 'Agenda: colunas no mesmo tom', items: [
     ['melhoria', 'No computador, as colunas dos profissionais na agenda ficam todas no mesmo tom de preto (sem a faixa alternada).'],
   ] },
