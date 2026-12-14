@@ -2,6 +2,12 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-14-agenda-etapa2', date: '2026-12-14', title: 'Agenda: lista de espera, sem cadastro, sem preferência e novos ícones', items: [
+    ['novo', 'Lista de espera no Painel da agenda: ponha o cliente que queria um horário sem vaga (serviço, profissional, dia e período). Com um toque em Agendar, abre o novo horário já preenchido e o cliente sai da lista.'],
+    ['novo', 'Alerta no Painel quando tem cliente na lista de espera para o dia (e horário cancelado para encaixar).'],
+    ['novo', 'Cores novas: Sem cadastro (roxo, cliente só com o nome) e Sem preferência (escuro, cliente que não escolheu profissional). No novo horário tem a opção "Cliente sem preferência de profissional"; quem marca pelo web app sem escolher profissional já entra assim.'],
+    ['novo', 'Ícones 🎂 Aniversariante (aniversário no dia do horário) e 🤫 Cliente não deseja conversar (marque no horário do cliente).'],
+  ] },
   { id: '2026-12-14-agenda-recepcao-2', date: '2026-12-14', title: 'Agenda da recepção igual à referência', items: [
     ['melhoria', 'No computador, a Agenda ocupa a tela toda: topo fino com a busca de clientes, barra com Profissionais, Meta, data, zoom, Modo recepção e Painel, e a grade de 10 em 10 minutos logo abaixo.'],
     ['novo', 'Modo recepção: deixa a agenda em tela cheia, sem menu e sem topo. Para sair, toque em Sair da tela cheia ou aperte Esc.'],

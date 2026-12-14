@@ -8208,7 +8208,12 @@ Content-Type: application/json</pre>
       servSave: row => { const l = L().servicos, i = l.findIndex(x => x.id === row.id); if (i >= 0) l[i] = { ...l[i], ...row }; else l.push({ ativo: true, online: true, ordem: l.length, ...row, id: id() }); return ok(); },
       servDel: sid => { L().servicos = L().servicos.filter(x => x.id !== sid); return ok(); },
       profs: () => Promise.resolve(L().profs), profSave: row => { const l = L().profs, i = l.findIndex(x => x.barber_id === row.barber_id); if (i >= 0) l[i] = { ...l[i], ...row }; else l.push(row); return ok(); },
-      dia: (ini, fim) => Promise.resolve({ ags: L().ags.filter(x => dentro(x, ini, fim)), bloqs: L().bloqs.filter(x => dentro(x, ini, fim)) }),
+      dia: (ini, fim) => Promise.resolve({ ags: L().ags.filter(x => dentro(x, ini, fim)).map(x => { const c = x.cliente_id && L().clientes.find(v => v.id === x.cliente_id);
+        return c ? { ...x, cliente_aniv: !!c.nascimento && String(c.nascimento).slice(5, 10) === iso(new Date(x.inicio)).slice(5, 10), cliente_nc: !!c.nao_conversar } : x; }), bloqs: L().bloqs.filter(x => dentro(x, ini, fim)) }),
+      espera: () => Promise.resolve((L().espera || []).filter(x => x.status === 'aguardando').map(x => ({ ...x, cliente_fone4: String(x.cliente_fone || '').slice(-4) }))),
+      esperaSalvar: row => { (L().espera = L().espera || []).push({ ...row, id: id(), status: 'aguardando', criado_em: new Date().toISOString() }); return ok(); },
+      esperaFim: (eid, st) => { const x = (L().espera || []).find(v => v.id === eid); if (x) x.status = st === 'agendado' ? 'agendado' : 'removido'; return ok(); },
+      naoConversar: (cid, v) => { const c = L().clientes.find(x => x.id === cid); if (c) c.nao_conversar = !!v; return ok(); },
       bloqueios: (ini, fim) => Promise.resolve(L().bloqs.filter(x => dentro(x, ini, fim)).sort((a, b) => (a.inicio < b.inicio ? -1 : 1))),
       agSave: row => {
         const l = L().ags, novo = { status: 'agendado', origem: 'equipe', ...((l.find(x => x.id === row.id)) || {}), ...row };
@@ -8399,7 +8404,7 @@ Content-Type: application/json</pre>
       if (grupo.length) fecha();
       const arrasta = x => (agDono() || agP('remarcar')) && ['agendado', 'confirmado'].includes(x.status);
       const ev = evl.map(({ x, s, e, lane, n }) => { const h = (e - s) * PX, lado = n > 1 ? `;left:calc(3px + (100% - 6px) * ${lane} / ${n});right:auto;width:calc((100% - 6px) / ${n} - 2px)` : '';
-        return `<button type="button" class="ag-ev ag-st-${esc(x.status)}${x.encaixe ? ' ag-enc' : ''}${h <= 34 * F ? ' ag-ev-1' : ''}" style="top:${top(s)}px;height:${Math.max(18, h - 2).toFixed(1)}px${lado}" data-action="agAbrir" data-id="${esc(x.id)}"${arrasta(x) ? ` data-arrasta="1" data-s="${s}" data-dur="${e - s}"` : ''}>
+        return `<button type="button" class="ag-ev ag-st-${esc(x.status)}${x.encaixe ? ' ag-enc' : ''}${agTipo(x)}${h <= 34 * F ? ' ag-ev-1' : ''}" style="top:${top(s)}px;height:${Math.max(18, h - 2).toFixed(1)}px${lado}" data-action="agAbrir" data-id="${esc(x.id)}"${arrasta(x) ? ` data-arrasta="1" data-s="${s}" data-dur="${e - s}"` : ''}>
           <b>${agHm(s)} ${esc(x.cliente_nome || 'Cliente')}${agIcones(x)}</b>${(x.servicos || []).length ? `<small>${esc((x.servicos || []).map(s => s.nome).join(' + '))}</small>` : ''}${h > 52 * F ? `<small>${AG_ST[x.status] || ''}${x.origem && x.origem !== 'equipe' ? ' · ' + AG_OR[x.origem] : ''}</small>` : ''}</button>`; });
       const n = a.ags.filter(x => x.barber_id === b.id && agAtivo(x)), mt = agMetaDia(b.id, dia), rl = agReal([b.id], dia);
       if (rec) return `<div class="ag-col"><div class="ag-colh">${avatar(b, 32)}<div class="ag-colh-t"><b>${esc(b.name)}</b>${(verDinheiro || b.id === meuId) && mt > 0 ? `<small class="num">${money0(rl)} / ${money0(mt)}</small>${agBarra(rl, mt)}` : `<small>${n.length} horário${n.length === 1 ? '' : 's'}</small>`}</div></div>
@@ -8424,9 +8429,12 @@ Content-Type: application/json</pre>
     </section>`;
   }
   // Ícones no cartão do horário (legenda no Painel): pacote, cupom de desconto, marcado pelo web app ou pela atendente IA.
-  const AG_ICO = [['pac', '📦', 'Agendamento de pacote', 'Sessão de um pacote vendido'], ['cup', '🏷️', 'Cupom de desconto aplicado', 'Desconto ativo na comanda'], ['app', '📱', 'Marcado pelo web app', 'O próprio cliente marcou pelo link'], ['ia', '🤖', 'Marcado pela atendente IA', 'Marcado pelo WhatsApp']];
+  const AG_ICO = [['pac', '📦', 'Agendamento de pacote', 'Sessão de um pacote vendido'], ['cup', '🏷️', 'Cupom de desconto aplicado', 'Desconto ativo na comanda'], ['app', '📱', 'Marcado pelo web app', 'O próprio cliente marcou pelo link'], ['ia', '🤖', 'Marcado pela atendente IA', 'Marcado pelo WhatsApp'],
+    ['aniv', '🎂', 'Aniversariante', 'Cliente faz aniversário no dia do horário'], ['nc', '🤫', 'Cliente não deseja conversar', 'Prefere ficar em silêncio no atendimento']];
+  // Cor do cartão: "Sem preferência" (escuro) e "Sem cadastro" (roxo) valem enquanto o horário está só agendado.
+  const agTipo = x => (x.status !== 'agendado' || x.encaixe ? '' : x.sem_pref ? ' ag-sempref' : !x.cliente_id ? ' ag-semcad' : '');
   function agIcones(x) {
-    const l = [x.pacote_venda_id && 0, Number(x.desconto) > 0 && 1, x.origem === 'app' && 2, x.origem === 'atendente' && 3].filter(v => v !== false && v !== undefined && v !== null);
+    const l = [x.pacote_venda_id && 0, Number(x.desconto) > 0 && 1, x.origem === 'app' && 2, x.origem === 'atendente' && 3, x.cliente_aniv && 4, x.cliente_nc && 5].filter(v => v !== false && v !== undefined && v !== null && v !== '');
     return l.length ? ` <span class="ag-ico">${l.map(i => `<i title="${esc(AG_ICO[i][2])}">${AG_ICO[i][1]}</i>`).join('')}</span>` : '';
   }
   // Dias do mês com horário marcado (pontinhos no mini calendário do Painel).
@@ -8439,6 +8447,7 @@ Content-Type: application/json</pre>
   // Painel da agenda (computador): flutua por cima da grade, como na tela de referência.
   function agPainel(dia, hoje) {
     const a = ui.ag, fecha = `<button type="button" class="ag-p-x" data-action="agPainel" aria-label="Fechar o painel">${icon('x')}</button>`;
+    if (a.pEsp) return agEsperaPainel(dia);
     if (a.pCons) {
       const tab = a.pTab || 'prod';
       const servs = (a.servicos || []).filter(x => x.ativo !== false).sort((x, y) => String(x.nome).localeCompare(String(y.nome)));
@@ -8459,10 +8468,11 @@ Content-Type: application/json</pre>
     const dias = []; for (let i = 0; i < 42; i++) { const x = new Date(ini); x.setDate(ini.getDate() + i); const k = iso(x);
       dias.push(`<button type="button" class="ag-mc-d${x.getMonth() !== M - 1 ? ' fora' : ''}${k === dia ? ' on' : ''}${k === hoje ? ' hoje' : ''}" data-action="agDiaSet" data-d="${k}" aria-pressed="${k === dia}">${x.getDate()}${marc && marc.has(k) ? '<i class="ag-mc-p" aria-label="tem horários"></i>' : ''}</button>`); }
     const pode = agP('criar') || agP('criar_outros'), bloq = agP('bl_proprio') || agP('bl_outros');
-    const leg = [['agendado', 'Agendado', 'Horário reservado, fluxo padrão.'], ['finalizado', 'Realizado', 'Atendimento concluído.'], ['faltou', 'Ausência', 'Cliente ausente (falta).'], ['bl', 'Bloqueado', 'Horário indisponível (pausa, folga).'], ['enc', 'Encaixe', 'Encaixe operacional.'], ['confirmado', 'Confirmado', 'Compromisso confirmado.'], ['chegou', 'No local', 'Cliente já chegou / em espera.'], ['fora', 'Fora do expediente', 'Profissional não atende nesse horário.']];
+    const leg = [['agendado', 'Agendado', 'Horário reservado, fluxo padrão.'], ['finalizado', 'Realizado', 'Atendimento concluído.'], ['faltou', 'Ausência', 'Cliente ausente (falta).'], ['bl', 'Bloqueado', 'Horário indisponível (pausa, folga).'], ['enc', 'Encaixe', 'Encaixe operacional.'], ['confirmado', 'Confirmado', 'Compromisso confirmado.'], ['chegou', 'No local', 'Cliente já chegou / em espera.'], ['semcad', 'Sem cadastro', 'Cliente sem cadastro (só o nome).'], ['sempref', 'Sem preferência', 'Cliente não escolheu profissional.'], ['fora', 'Fora do expediente', 'Profissional não atende nesse horário.']];
     const sec = (k, t, corpo) => `<details class="ag-p-sec ag-p-dt" ${(a.pFech || []).includes(k) ? '' : 'open'} data-ag-sec="${k}"><summary><h3>${t}</h3>${icon('down')}</summary>${corpo}</details>`;
     const fila = agFila(), ped = agPedidosCard(), al = ((ui.cxAl || {}).d || {}).estoque || [];
-    const alertas = [fila, ped, al.length ? `<p class="ag-p-al">${icon('alert')} ${al.length} produto${al.length === 1 ? '' : 's'} acabando no estoque.</p>` : ''].filter(Boolean).join('') || '<p class="muted ag-p-vazio">Nenhum alerta agora.</p>';
+    const esp = (agEsperaL() || []).filter(x => !x.dia || x.dia === dia), cancD = (a.ags || []).filter(x => x.status === 'cancelado').length;
+    const alertas = [esp.length ? `<button type="button" class="ag-p-al ag-p-al-esp" data-action="agEspera">${icon('clock')} ${esp.length} cliente${esp.length === 1 ? '' : 's'} na lista de espera para este dia${cancD ? ` · ${cancD} horário${cancD === 1 ? '' : 's'} cancelado${cancD === 1 ? '' : 's'}: dá para encaixar` : ''}.</button>` : '', fila, ped, al.length ? `<p class="ag-p-al">${icon('alert')} ${al.length} produto${al.length === 1 ? '' : 's'} acabando no estoque.</p>` : ''].filter(Boolean).join('') || '<p class="muted ag-p-vazio">Nenhum alerta agora.</p>';
     return `<aside class="ag-painel" aria-label="Painel da agenda">
       ${fecha}
       <div class="ag-p-sec"><div class="ag-mc-top"><button type="button" class="ag-mc-s" data-action="agPMes" data-d="-1" aria-label="Mês anterior">${icon('left')}</button><b>${esc(titulo)}</b><button type="button" class="ag-mc-s" data-action="agPMes" data-d="1" aria-label="Próximo mês">${icon('right')}</button></div>
@@ -8470,13 +8480,43 @@ Content-Type: application/json</pre>
         <div class="ag-mc">${['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(x => `<span>${x}</span>`).join('')}${dias.join('')}</div></div>
       <div class="ag-p-sec ag-p-ac"><h3>Ações</h3>
         ${pode ? `<button type="button" class="ag-p-b ag-p-b1" data-action="agNovo">Nova comanda</button>` : ''}
-        <button type="button" class="ag-p-b" data-action="agEspera">Lista de espera</button>
+        <button type="button" class="ag-p-b" data-action="agEspera">Lista de espera${(agEsperaL() || []).length ? ` <span class="ag-p-n">${agEsperaL().length}</span>` : ''}</button>
         <button type="button" class="ag-p-b ag-p-b2" data-action="agPCons">Produtos / Serviços</button>
         <div class="ag-p-mini">${bloq ? `<button type="button" data-action="agBloq" data-m="novo">${icon('lock')} Bloquear</button><button type="button" data-action="agBloq" data-m="lista">Desbloquear</button>` : ''}${agP('caixa') ? `<button type="button" data-action="agTab" data-t="caixa">Resumo do dia</button>` : ''}${agDono() ? `<button type="button" data-action="agTab" data-t="config">${icon('gear')} Configurar</button>` : ''}</div></div>
-      ${sec('leg', 'Legenda', `<ul class="ag-leg">${leg.map(([k, t, dsc]) => `<li><i class="ag-leg-c ${['bl', 'enc', 'fora'].includes(k) ? 'ag-leg-' + k : 'ag-st-' + k}"></i><div><b>${t}</b><small>${dsc}</small></div></li>`).join('')}</ul>`)}
+      ${sec('leg', 'Legenda', `<ul class="ag-leg">${leg.map(([k, t, dsc]) => `<li><i class="ag-leg-c ${['bl', 'enc', 'fora', 'semcad', 'sempref'].includes(k) ? 'ag-leg-' + k : 'ag-st-' + k}"></i><div><b>${t}</b><small>${dsc}</small></div></li>`).join('')}</ul>`)}
       ${sec('ico', 'Ícones', `<ul class="ag-leg">${AG_ICO.map(([, e, t, dsc]) => `<li><i class="ag-leg-e">${e}</i><div><b>${t}</b><small>${dsc}</small></div></li>`).join('')}</ul>`)}
       ${sec('al', 'Alertas', `<div class="ag-p-als">${alertas}</div>`)}
     </aside>`;
+  }
+  // Lista de espera: carrega uma vez e recarrega depois de cada mudança.
+  function agEsperaL() {
+    const a = ui.ag; if (a.espera) return a.espera;
+    if (!a.espBusca) { a.espBusca = true; AG().espera().then(l => { a.espera = l || []; a.espBusca = false; render(); }).catch(() => { a.espera = []; a.espBusca = false; }); }
+    return null;
+  }
+  const AG_PER = { manha: 'Manhã', tarde: 'Tarde', noite: 'Noite' };
+  function agEsperaPainel(dia) {
+    const a = ui.ag, l = agEsperaL(), pode = agP('criar') || agP('criar_outros'), profs = agProfs(a.profs), f = a.espForm;
+    const quem = id => (id ? String((barberById(id) || {}).name || '').split(' ')[0] : 'Sem preferência');
+    const item = x => `<li><div class="ag-es-t"><b>${esc(x.cliente_nome)}</b>${x.cliente_fone4 ? `<small>final ${esc(x.cliente_fone4)}</small>` : ''}</div>
+      <small>${[x.servico ? esc(x.servico) : '', esc(quem(x.barber_id)), x.dia ? fromIso(x.dia).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }) : 'Qualquer dia', AG_PER[x.periodo] || ''].filter(Boolean).join(' · ')}</small>
+      ${x.obs ? `<small class="ag-es-o">${esc(x.obs)}</small>` : ''}
+      ${pode ? `<div class="ag-es-b"><button type="button" class="btn btn-sm btn-primary" data-action="agEspAgendar" data-id="${esc(x.id)}">Agendar</button><button type="button" class="btn btn-sm ${ui.confirm === 'age' + x.id ? 'btn-danger' : ''}" data-action="agEspTirar" data-id="${esc(x.id)}">${ui.confirm === 'age' + x.id ? 'Confirmar' : 'Tirar'}</button></div>` : ''}</li>`;
+    const hoje = (l || []).filter(x => !x.dia || x.dia === dia), outros = (l || []).filter(x => x.dia && x.dia !== dia);
+    const form = f ? `<form class="form ag-es-f" data-form="agEsperaSalvar" novalidate>
+        <label class="field"><span>Cliente</span><input class="input" name="nome" maxlength="80" required autocomplete="off" placeholder="Nome e sobrenome"></label>
+        ${agP('fone') ? `<label class="field"><span>WhatsApp (com DDD)</span><input class="input" name="fone" inputmode="tel" maxlength="20" placeholder="(11) 91234-5678"></label>` : ''}
+        <label class="field"><span>Serviço</span><select class="input" name="servico"><option value="">Qualquer</option>${(a.servicos || []).filter(s => s.ativo !== false).map(s => `<option>${esc(s.nome)}</option>`).join('')}</select></label>
+        <label class="field"><span>Profissional</span><select class="input" name="barber"><option value="">Sem preferência</option>${profs.map(({ b }) => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')}</select></label>
+        <div class="grid-2"><label class="field"><span>Dia</span><input class="input" type="date" name="dia" value="${esc(dia)}"></label><label class="field"><span>Período</span><select class="input" name="periodo"><option value="">Qualquer</option><option value="manha">Manhã</option><option value="tarde">Tarde</option><option value="noite">Noite</option></select></label></div>
+        <label class="field"><span>Observação</span><input class="input" name="obs" maxlength="300" placeholder="Ex.: pode a partir das 15h"></label>
+        <p class="form-msg" data-msg></p>
+        <div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">${icon('plus')} Pôr na lista</button><button class="btn btn-sm" type="button" data-action="agEspNovo">Fechar</button></div></form>` : '';
+    return `<aside class="ag-painel ag-pc ag-es" aria-label="Lista de espera">
+      <div class="ag-pc-h"><div><b>Lista de espera</b><small>Clientes esperando uma vaga · deixe o dia em branco para qualquer dia</small></div><button type="button" class="ag-p-x" data-action="agEspera" aria-label="Fechar a lista de espera">${icon('x')}</button></div>
+      ${pode && !f ? `<button type="button" class="ag-p-b ag-p-b1" data-action="agEspNovo">${icon('plus')} Adicionar à lista</button>` : ''}${form}
+      <div class="ag-es-l">${!l ? '<p class="muted">Carregando…</p>' : !l.length ? '<p class="muted ag-p-vazio">Ninguém na lista de espera.</p>'
+        : `${hoje.length ? `<h3>Para este dia</h3><ul class="ag-pc-l">${hoje.map(item).join('')}</ul>` : ''}${outros.length ? `<h3>Outros dias</h3><ul class="ag-pc-l">${outros.map(item).join('')}</ul>` : ''}`}</div></aside>`;
   }
   const AG_ZOOM = [0.7, 0.85, 1, 1.25, 1.5, 1.75, 2];
   function agZoom() { const z = Number(DB.pref.get('agZoom', '1')); return AG_ZOOM.includes(z) ? z : 1; }
@@ -8560,6 +8600,7 @@ Content-Type: application/json</pre>
           <button type="button" class="btn btn-sm ag-svadd" data-action="agSvAdd">${icon('plus')} adicionar serviço</button> <small class="muted" data-ag-total>${valor ? `Total: ${dur} min · ${money0(valor)}` : ''}</small>` : '<p class="muted">Cadastre os serviços em Configurar.</p>'}</fieldset>
         <div class="grid-2"><label class="field"><span>Profissional</span><select class="input" name="barber" ${remarca ? '' : 'disabled'}>${(agP('criar_outros') ? profs : profs.filter(({ b }) => b.id === agMeu() || b.id === e.barber_id)).map(({ b }) => `<option value="${esc(b.id)}" ${b.id === e.barber_id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
           <label class="field"><span>Dia</span><input class="input" type="date" name="dia" value="${esc(e.dia || a.dia)}" required ${remarca ? '' : 'disabled'}></label></div>
+        <label class="check ag-sempref-c"><input type="checkbox" name="sempref" ${e.sem_pref ? 'checked' : ''}> <span>Cliente sem preferência de profissional</span></label>
         <div class="grid-2"><label class="field"><span>Horário</span><input class="input" type="time" name="hora" step="300" value="${esc(e.hora || '')}" required ${remarca ? '' : 'disabled'}></label>
           <label class="field"><span>Duração (min)</span><input class="input num" type="number" name="dur" min="5" max="600" step="5" value="${e.dur || dur}" ${remarca ? '' : 'disabled'}><small class="muted">${remarca ? 'Soma dos serviços; mude se precisar.' : 'Remarcar não está liberado para você.'}</small></label></div>
         ${agP('cl_obs') ? `<label class="field"><span>Observações</span><input class="input" name="obs" maxlength="300" value="${esc(e.obs || '')}"></label>` : ''}
@@ -8582,7 +8623,7 @@ Content-Type: application/json</pre>
     const cmdBtn = podeCmd ? `<button type="button" class="btn ${e.status === 'chegou' ? 'btn-primary' : ''} ag-hb" data-action="agStatus" data-s="finalizado">${icon('wallet')} ${fin ? 'Abrir comanda' : 'Lançar na comanda'}</button>` : '';
     return `<section class="section card ag-hor">
       <div class="ag-hor-top"><span class="ag-cli-ini" aria-hidden="true">${esc(String(e.cliente_nome || '?').split(/\s+/).slice(0, 2).map(x => x[0] || '').join('').toUpperCase())}</span>
-        <div><h2>${esc(e.cliente_nome || 'Cliente')}</h2><p><span class="chip ag-chip-${esc(e.status)}">${AG_ST[e.status] || e.status}</span>${AG_OR[e.origem] ? ` <small class="muted">marcado por ${esc(AG_OR[e.origem])}</small>` : ''}</p></div></div>
+        <div><h2>${esc(e.cliente_nome || 'Cliente')}</h2><p><span class="chip ag-chip-${esc(e.status)}">${AG_ST[e.status] || e.status}</span>${AG_OR[e.origem] ? ` <small class="muted">marcado por ${esc(AG_OR[e.origem])}</small>` : ''}${e.sem_pref ? ' <span class="chip ag-chip-sp">Sem preferência</span>' : ''}${!e.cliente_id ? ' <span class="chip ag-chip-sc">Sem cadastro</span>' : ''}${e.cliente_aniv ? ' <span class="chip">🎂 Aniversário</span>' : ''}${e.cliente_nc ? ' <span class="chip">🤫 Não deseja conversar</span>' : ''}</p></div></div>
       <div class="ag-hls">${lin('Serviço', esc((e.servicos || []).map(x => x.nome).join(' + ') || '—'))}${lin('Profissional', esc(b.name))}
         ${lin('Dia e hora', `${fromIso(iso(new Date(e.inicio))).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })} · ${agHm(s)}–${agHm(f)} <small class="muted">(${Math.max(0, f - s)} min)</small>`)}
         ${lin('Valor', `<span class="ag-hval">${money2(Number(e.valor) || 0)}</span>`)}
@@ -8594,6 +8635,7 @@ Content-Type: application/json</pre>
       <div class="ag-hbs2">${wa ? `<a class="btn btn-sm ag-wa" href="${esc(wa)}" target="_blank" rel="noopener">${icon('chat')} Lembrete no WhatsApp</a>` : ''}
         ${!lock && (agP('remarcar') || agP('cl_obs') || agDono()) ? `<button type="button" class="btn btn-sm" data-action="agEditar">${icon('edit')} ${agP('remarcar') ? 'Editar ou remarcar' : 'Editar'}</button>` : ''}
         ${aberto && agP('falta') ? `<button type="button" class="btn btn-sm" data-action="agStatus" data-s="faltou">Faltou</button>` : ''}
+        ${e.cliente_id && (agDono() || agP('cl_obs') || agP('cl_cadastrar')) ? `<button type="button" class="btn btn-sm" data-action="agNc" aria-pressed="${!!e.cliente_nc}">🤫 ${e.cliente_nc ? 'Pode conversar' : 'Não deseja conversar'}</button>` : ''}
         ${!lock && agP('cancelar') ? `<button type="button" class="btn btn-sm ${ui.confirm === 'agc' ? 'btn-danger' : ''}" data-action="agStatus" data-s="${e.status === 'cancelado' ? 'agendado' : 'cancelado'}">${e.status === 'cancelado' ? 'Reativar' : ui.confirm === 'agc' ? 'Confirmar cancelamento' : 'Cancelar horário'}</button>` : ''}</div>
       ${agPacHor(e)}
       ${e.status !== 'finalizado' ? agVendasDoHorario(e) : ''}
@@ -8603,7 +8645,7 @@ Content-Type: application/json</pre>
   function agLerForm() {
     const f = document.querySelector('form[data-form="agSalvar"]'), e = ui.ag.edit; if (!f || !e) return;
     const E = f.elements; for (const k of ['nome', 'sobrenome', 'fone', 'dia', 'hora', 'obs']) if (E[k]) e[k] = E[k].value;
-    if (E.barber) e.barber_id = E.barber.value; if (E.dur) e.dur = Number(E.dur.value) || 0;
+    if (E.barber) e.barber_id = E.barber.value; if (E.dur) e.dur = Number(E.dur.value) || 0; if (E.sempref) e.sem_pref = E.sempref.checked;
     const q = f.querySelector('[data-ag-cli-q]'); if (q) e.q = q.value;
     e.sv = [...f.querySelectorAll('select[name="sv"]')].map(x => x.value);
   }
@@ -12391,10 +12433,24 @@ Content-Type: application/json</pre>
       const g2 = document.querySelector('.ag-grade'), b2 = document.querySelector('.ag-body'); if (g2) g2.scrollLeft = sl;
       if (b2 && min !== null) { const dif = b2.getBoundingClientRect().top + min * Number(b2.dataset.px) - (dentro && g2 ? (g2.getBoundingClientRect().top + g2.getBoundingClientRect().bottom) / 2 : meio); if (dentro && g2) g2.scrollTop += dif; else window.scrollBy(0, dif); } },
     agDiaSet(el) { const a = ui.ag; a.dia = el.dataset.d; a.pMes = null; a.edit = a.bloq = null; render(); },
-    agPainel() { const a = ui.ag; a.painel = !a.painel; a.pMes = null; a.pCons = false; DB.pref.set('agPainel', a.painel ? '1' : ''); render(); },
+    agPainel() { const a = ui.ag; a.painel = !a.painel; a.pMes = null; a.pCons = false; a.pEsp = false; DB.pref.set('agPainel', a.painel ? '1' : ''); render(); },
     agPMes(el) { const a = ui.ag, [y, m] = (a.pMes || a.dia.slice(0, 7)).split('-').map(Number), d = new Date(y, m - 1 + Number(el.dataset.d), 1); a.pMes = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; render(); },
-    agPCons() { ui.ag.pCons = !ui.ag.pCons; render(); },
-    agEspera() { toast('A Lista de espera chega na próxima etapa da agenda.', 3500, 'clock'); },
+    agPCons() { ui.ag.pCons = !ui.ag.pCons; ui.ag.pEsp = false; render(); },
+    agEspera() { const a = ui.ag; a.pEsp = !a.pEsp; a.pCons = false; a.espForm = false; if (a.pEsp) { a.painel = true; a.espera = null; } ui.confirm = null; render(); },
+    agEspNovo() { ui.ag.espForm = !ui.ag.espForm; render(); if (ui.ag.espForm) document.querySelector('.ag-es-f [name="nome"]')?.focus(); },
+    agEspTirar(el) { const id = el.dataset.id, k = 'age' + id; if (ui.confirm !== k) { ui.confirm = k; return render(); } ui.confirm = null;
+      AG().esperaFim(id, 'removido').then(() => { ui.ag.espera = null; toast('Tirado da lista de espera.'); render(); }).catch(err => toast(agErro(err), 4000, 'alert')); },
+    agEspAgendar(el) {
+      const a = ui.ag, x = (a.espera || []).find(v => v.id === el.dataset.id); if (!x) return;
+      const [n, ...sb] = String(x.cliente_nome || '').split(' '), sv = (a.servicos || []).find(s => s.nome === x.servico);
+      a.bloq = null; a.cmd = null; a.pEsp = false;
+      a.edit = { dia: x.dia || a.dia, hora: '', barber_id: x.barber_id || (!agP('criar_outros') && agMeu()) || ((agProfs(a.profs)[0] || {}).b || {}).id, sem_pref: !x.barber_id, sv: sv ? [sv.id] : [], espId: x.id,
+        cli: x.cliente_id ? { id: x.cliente_id, nome: x.cliente_nome, fone: x.cliente_fone, fone4: x.cliente_fone4 } : null, novoCli: !x.cliente_id, nome: n || '', sobrenome: sb.join(' '), fone: x.cliente_fone || '' };
+      if (a.edit.dia !== a.dia) { a.dia = a.edit.dia; a.diaCarregado = null; agCarregar('dia'); }
+      render(); window.scrollTo({ top: 0, behavior: 'smooth' }); document.querySelector('.ag-form [name="hora"]')?.focus();
+    },
+    agNc() { const a = ui.ag, e = a.edit; if (!e || !e.cliente_id) return; const v = !e.cliente_nc;
+      AG().naoConversar(e.cliente_id, v).then(() => { for (const x of a.ags || []) if (x.cliente_id === e.cliente_id) x.cliente_nc = v; e.cliente_nc = v; toast(v ? 'Marcado: cliente não deseja conversar.' : 'Desmarcado: cliente pode conversar.'); render(); }).catch(err => toast(agErro(err), 4000, 'alert')); },
     agFull() { const on = !document.body.classList.contains('ag-full'), el = document.documentElement;
       document.body.classList.toggle('ag-full', on);
       try { if (on && el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {}); else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch (e) { /* sem tela cheia do navegador */ }
@@ -13718,7 +13774,7 @@ Content-Type: application/json</pre>
       const servicos = (e.sv || []).filter(Boolean).map(id => antes.get(id) ? { ...antes.get(id) } : a.servicos.find(s => s.id === id)).filter(Boolean).map(s => (s.preco !== undefined && antes.has(s.id) ? s : { id: s.id, nome: s.nome, duracao: Number(s.duracao) || 30, preco: Number(s.preco) || 0 }));
       const somaD = servicos.reduce((t, s) => t + (Number(s.duracao) || 0), 0), d2 = dur >= 5 ? dur : somaD || 30;
       const ini = hmMin(hora), barber_id = E.barber.value;
-      const row = { ...(e.id ? { id: e.id } : {}), barber_id, cliente_id, cliente_nome, cliente_fone, inicio: agAt(dia, ini), fim: agAt(dia, ini + d2), servicos, ...(agP('cl_obs') ? { obs: String(e.obs || '').trim().slice(0, 300) } : {}) };
+      const row = { ...(e.id ? { id: e.id } : {}), barber_id, cliente_id, cliente_nome, cliente_fone, inicio: agAt(dia, ini), fim: agAt(dia, ini + d2), servicos, ...(E.sempref ? { sem_pref: !!E.sempref.checked } : {}), ...(agP('cl_obs') ? { obs: String(e.obs || '').trim().slice(0, 300) } : {}) };
       // Valor: serviços + produtos reservados − cupom − crédito (as vendas do app continuam valendo ao editar).
       const vProd = (e.produtos || []).reduce((t, p) => t + (Number(p.preco) || 0) * (p.qtd || 1), 0);
       row.subtotal = Math.round((servicos.reduce((t, s) => t + (Number(s.preco) || 0), 0) + vProd) * 100) / 100;
@@ -13736,8 +13792,18 @@ Content-Type: application/json</pre>
       // Encaixe: se já tem cliente nesse horário, a equipe pode confirmar e deixar os dois ao mesmo tempo.
       const ks = 'agsob' + k; if (ui.confirm === ks) row.encaixe = true;
       ui.confirm = null; setMsg(f, 'Salvando…', true);
-      AG().agSave(row).then(() => { toast(row.encaixe ? 'Encaixe marcado: dois horários ao mesmo tempo.' : e.id ? 'Horário atualizado.' : 'Horário marcado.'); if (cliente_id && a.hist) delete a.hist[cliente_id]; a.edit = null; a.dia = dia; a.diaCarregado = null; agCarregar('dia'); render(); })
+      AG().agSave(row).then(() => { if (e.espId) { AG().esperaFim(e.espId, 'agendado').catch(() => {}); a.espera = null; }
+        toast(row.encaixe ? 'Encaixe marcado: dois horários ao mesmo tempo.' : e.id ? 'Horário atualizado.' : 'Horário marcado.'); if (cliente_id && a.hist) delete a.hist[cliente_id]; a.edit = null; a.dia = dia; a.diaCarregado = null; agCarregar('dia'); render(); })
         .catch(err => { if (agConflito(err)) { ui.confirm = ks; return setMsg(f, 'Já tem cliente com esse profissional nesse horário. Para encaixar e deixar os dois ao mesmo tempo, toque em Marcar de novo.'); } setMsg(f, agErro(err)); });
+    },
+    agEsperaSalvar(f) {
+      const E = f.elements, nome = String(E.nome.value || '').trim().replace(/\s+/g, ' ');
+      if (nome.length < 2) return setMsg(f, 'Digite o nome do cliente.');
+      const fone = E.fone ? agFone(E.fone.value) : '';
+      if (fone && fone.length !== 10 && fone.length !== 11) return setMsg(f, 'Confira o WhatsApp com DDD (10 ou 11 números).');
+      setMsg(f, 'Salvando…', true);
+      AG().esperaSalvar({ cliente_nome: nome, cliente_fone: fone, servico: E.servico.value, barber_id: E.barber.value || null, dia: E.dia.value || null, periodo: E.periodo.value, obs: String(E.obs.value || '').trim().slice(0, 300) })
+        .then(() => { const a = ui.ag; a.espForm = false; a.espera = null; toast('Cliente na lista de espera.'); render(); }).catch(err => setMsg(f, agErro(err)));
     },
     agBloqSalvar(f) {
       const a = ui.ag, E = f.elements, dia = E.dia.value, ateDia = (E.ateDia && E.ateDia.value) || dia, de = hmMin(E.de.value), ate = hmMin(E.ate.value);

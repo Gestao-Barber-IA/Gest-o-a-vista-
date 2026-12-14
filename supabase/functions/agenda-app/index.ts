@@ -313,7 +313,7 @@ Deno.serve(async (req) => {
     const linhas = [...escolhidos.map((s: any) => ({ id: s.id, nome: s.nome, duracao: s.duracao, preco: Number(s.preco) || 0 })),
       ...o.extras.map((s: any) => ({ id: s.id, nome: s.nome, duracao: s.extra_sem_tempo ? 0 : s.duracao, preco: Number(s.preco) || 0, extra: true }))];
     const { data: ag, error } = await db.from("ag_agendamentos").insert({ company_id: empresa, barber_id: p.id, cliente_id: cli.id, cliente_nome: `${cli.nome} ${cli.sobrenome}`.trim(), cliente_fone: cli.fone,
-      inicio: quando(data, t), fim: quando(data, t + o.durTotal), servicos: linhas, produtos: o.produtos, subtotal: o.subtotal, desconto: o.desconto, cupom: o.cupom ? o.codigo : "", credito_usado: o.credito, cashback: o.ganho, valor: o.total, origem: "app" }).select("id").single();
+      inicio: quando(data, t), fim: quando(data, t + o.durTotal), servicos: linhas, produtos: o.produtos, subtotal: o.subtotal, desconto: o.desconto, cupom: o.cupom ? o.codigo : "", credito_usado: o.credito, cashback: o.ganho, valor: o.total, origem: "app", sem_pref: !prefer }).select("id").single();
     if (error) return erro(/ag_sem_conflito|exclusion/i.test(error.message) ? "Esse horário acabou de ser ocupado. Escolha outro, por favor." : "Não consegui marcar agora. Tente de novo.", 409);
     if (o.cupom) await db.from("ag_cupom_usos").insert({ cupom_id: o.cupom.id, company_id: empresa, cliente_id: cli.id, agendamento_id: ag.id });
     if (o.credito > 0) await db.from("ag_cashback").insert({ company_id: empresa, cliente_id: cli.id, agendamento_id: ag.id, tipo: "uso", valor: -o.credito, status: "liberado" });
