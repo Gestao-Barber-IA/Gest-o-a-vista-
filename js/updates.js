@@ -2,6 +2,8 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-14-agenda-tela-cheia', date: '2026-12-14', title: 'Agenda com a tela inteira no computador', items: [
+    ['melhoria', 'No computador, ao abrir a Agenda o menu lateral recolhe sozinho e a agenda ocupa a largura toda, mostrando mais profissionais de uma vez. Para abrir o menu, toque no ☰ no canto de cima; nas outras telas ele volta a ficar fixo.']] },
   { id: '2026-12-13-sofia-hora-extra', date: '2026-12-13', title: 'Sofia e a hora extra em dia fechado', items: [
     ['correcao', 'A Sofia não diz mais ao cliente que a barbearia está fechada num dia em que ele já tem horário marcado (ex.: domingo com hora extra). Antes de falar que a casa fecha num dia, ela confere na agenda se algum profissional abriu horários.']] },
   { id: '2026-12-12-sofia-qr', date: '2026-12-12', title: 'Conectar a Sofia pelo QR code no app', items: [

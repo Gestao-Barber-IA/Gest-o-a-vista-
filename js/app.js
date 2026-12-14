@@ -573,7 +573,7 @@
       <p class="auth-foot">Cada atendimento conta.</p></div></div>`;
   }
   function renderAuth(mode, code) {
-    document.body.classList.remove('has-nav');
+    document.body.classList.remove('has-nav', 'nav-off');
     applyBrand(DB.pref.get('brand', '') || 'barber');
     if (!DB.pref.get('brand', '') && !['aprovacao', 'convite', 'novaSenha', 'recusado', 'desligado', 'semEmpresa', 'confirmar', 'enviado', 'pendente'].includes(mode)) { root.innerHTML = brandChooser(); return; }
     let inner = '';
@@ -11029,7 +11029,7 @@ Content-Type: application/json</pre>
   function renderTV() {
     tvLiteInit();
     if (!DB.demo) DB.pref.set('tvSeen', '1');
-    document.body.classList.remove('has-nav');
+    document.body.classList.remove('has-nav', 'nav-off');
     document.documentElement.classList.add('tv-motion');
     if (!Cloud.enabled) state = DB.load();
     applyBrand(DB.demo || state.brand || 'barber');
@@ -11457,6 +11457,8 @@ Content-Type: application/json</pre>
       ${popover(user)}
       ${notifPanel(user, pending)}`;
     document.body.classList.add('has-nav');
+    // Agenda no computador: o menu lateral recolhe para caber a agenda de todos os profissionais (o ☰ do topo abre o menu).
+    document.body.classList.toggle('nav-off', route === 'agenda');
     applyLive();
     maybeOfferInstall();
     maybeRemindPop(user);
