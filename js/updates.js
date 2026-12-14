@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-14-agenda-primeira-vez', date: '2026-12-14', title: 'Agenda: troféu na primeira vez', items: [
+    ['novo', 'O horário do cliente que vem pela primeira vez (primeiro agendamento na casa) ganha um troféu dourado brilhando no cartão. O resumo ao passar o mouse também mostra "Primeira vez na casa".'],
+  ] },
   { id: '2026-12-14-agenda-resumo', date: '2026-12-14', title: 'Agenda: resumo ao passar o mouse', items: [
     ['novo', 'No computador, pare o mouse sobre um horário para ver o resumo: cliente (final do telefone), serviços e produtos, horário e profissional, status, valor do agendamento e da comanda (ou como foi pago), origem, etiquetas (plano mensal, encaixe, aniversariante...), observação e histórico (visitas, última vez e faltas).'],
     ['novo', 'Cliente no local mostra há quanto tempo está esperando.'],

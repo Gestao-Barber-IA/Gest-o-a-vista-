@@ -6680,6 +6680,7 @@ Content-Type: application/json</pre>
     const cmd = r2(x.valor != null ? x.valor : ag), pg = x.pagamento || {}, formas = agPartes(pg, cmd).map(p => AG_FORMAS[p.forma] || p.forma).filter(Boolean);
     const f4 = x.cliente_fone4 || String(x.cliente_fone || '').slice(-4), b = barberById(x.barber_id) || {};
     const tags = [];
+    if (agPrimeira(x)) tags.push('🏆 Primeira vez na casa');
     if (x.pacote_venda_id || sv.some(v => v.pacote)) tags.push(`🗓️ Plano mensal${x.pacote_sessao ? ` · sessão ${x.pacote_sessao}` : ''}`);
     if (x.encaixe) tags.push('↔️ Encaixe');
     if (x.sem_pref) tags.push('🎲 Sem preferência');
@@ -8529,7 +8530,7 @@ Content-Type: application/json</pre>
       const arrasta = x => (agDono() || agP('remarcar')) && ['agendado', 'confirmado', 'chegou'].includes(x.status);
       const ev = evl.map(({ x, s, e, lane, n }) => { const h = (e - s) * PX, lado = n > 1 ? `;left:calc(3px + (100% - 6px) * ${lane} / ${n});right:auto;width:calc((100% - 6px) / ${n} - 2px)` : '';
         return `<button type="button" class="ag-ev ag-st-${esc(x.status)}${x.encaixe ? ' ag-enc' : ''}${agTipo(x)}${h <= (rec ? 46 : 34) * F ? ' ag-ev-1' : ''}" style="top:${top(s)}px;height:${Math.max(18, h - 2).toFixed(1)}px${lado}" data-action="agAbrir" data-id="${esc(x.id)}"${arrasta(x) ? ` data-arrasta="1" data-s="${s}" data-dur="${e - s}" data-enc="${x.encaixe ? 1 : ''}"` : ''}>${arrasta(x) ? '<i class="ag-rs ag-rs-t" title="Arraste para mudar o início"></i><i class="ag-rs ag-rs-b" title="Arraste para mudar o fim"></i>' : ''}
-          <b>${agHm(s)} ${esc(x.cliente_nome || 'Cliente')}${agIcones(x)}</b>${(x.servicos || []).length ? `<small>${esc((x.servicos || []).map(s => s.nome).join(' + '))}</small>` : ''}${h > (rec ? 76 : 52) * F ? `<small>${AG_ST[x.status] || ''}${x.origem && x.origem !== 'equipe' ? ' · ' + AG_OR[x.origem] : ''}</small>` : ''}</button>`; });
+          <b>${agPrimeira(x) ? AG_TROFEU : ''}${agHm(s)} ${esc(x.cliente_nome || 'Cliente')}${agIcones(x)}</b>${(x.servicos || []).length ? `<small>${esc((x.servicos || []).map(s => s.nome).join(' + '))}</small>` : ''}${h > (rec ? 76 : 52) * F ? `<small>${AG_ST[x.status] || ''}${x.origem && x.origem !== 'equipe' ? ' · ' + AG_OR[x.origem] : ''}</small>` : ''}</button>`; });
       const n = a.ags.filter(x => x.barber_id === b.id && agAtivo(x)), mt = agMetaDia(b.id, dia), rl = agReal([b.id], dia);
       if (rec) return `<div class="ag-col"><div class="ag-colh">${avatar(b, 32)}<div class="ag-colh-t"><b>${esc(b.name)}</b>${(verDinheiro || b.id === meuId) && mt > 0 ? `<small class="num">${money0(rl)} / ${money0(mt)}</small>${agBarra(rl, mt)}` : `<small>${n.length} horário${n.length === 1 ? '' : 's'}</small>`}</div></div>
         <div class="ag-body" style="${grade}" data-ini="${ini}" data-px="${PX}" data-passo="${passo}" data-dia="${dia}" data-b="${esc(b.id)}">${fora.map(([x, y]) => `<div class="ag-fora" style="top:${top(x)}px;height:${((y - x) * PX).toFixed(1)}px"></div>`).join('')}${slots.join('')}${bl.join('')}${pd.join('')}${ev.join('')}${agora >= ini && agora <= fim ? `<i class="ag-agora" style="top:${top(agora)}px"></i>` : ''}</div></div>`;
@@ -8553,10 +8554,20 @@ Content-Type: application/json</pre>
     </section>`;
   }
   // Ícones no cartão do horário (legenda no Painel): plano, cupom de desconto, marcado pelo web app ou pela atendente IA.
-  const AG_ICO = [['pac', '🗓️', 'Plano mensal', 'Sessão de um plano mensal vendido'], ['cup', '🏷️', 'Cupom de desconto aplicado', 'Desconto ativo na comanda'], ['app', '📱', 'Marcado pelo web app', 'O próprio cliente marcou pelo link'], ['ia', '🤖', 'Marcado pela atendente IA', 'Marcado pelo WhatsApp'],
+  const AG_ICO = [['pac', '🗓️', 'Plano mensal', 'Sessão de um plano mensal vendido'], ['cup', '🏷️', 'Cupom de desconto aplicado', 'Desconto ativo na comanda'], ['app', '📱', 'Marcado pelo web app', 'O próprio cliente marcou pelo link'], ['ia', '🤖', 'Marcado pela atendente IA', 'Marcado pelo WhatsApp'], ['pri', '🏆', 'Primeira vez', 'Primeiro agendamento do cliente na casa (troféu dourado no cartão)'],
     ['aniv', '🎂', 'Aniversariante', 'Cliente faz aniversário no dia do horário'], ['nc', '🤫', 'Cliente não deseja conversar', 'Prefere ficar em silêncio no atendimento']];
   // Cor do cartão: "Sem preferência" (escuro) e "Sem cadastro" (roxo) valem enquanto o horário está só agendado.
   const agTipo = x => (x.status !== 'agendado' || x.encaixe ? '' : x.sem_pref ? ' ag-sempref' : !x.cliente_id ? ' ag-semcad' : '');
+  // Primeira vez do cliente: no app online vem do servidor (cliente_1a); na demonstração, calcula pela agenda salva no aparelho.
+  function agPrimeira(x) {
+    if (!x || !x.cliente_id || ['cancelado', 'faltou'].includes(x.status)) return false;
+    if (x.cliente_1a != null) return !!x.cliente_1a;
+    if (Cloud.enabled) return false;
+    const L = state.agLocal || {}, c = (L.clientes || []).find(v => v.id === x.cliente_id) || {}, h = c.historico || {};
+    if (Number(h.visitas) > 0 || Number(h.agendamentos) > 0) return false;
+    return !(L.ags || []).some(v => v.id !== x.id && v.cliente_id === x.cliente_id && v.inicio < x.inicio && !['cancelado', 'faltou'].includes(v.status));
+  }
+  const AG_TROFEU = '<span class="ag-1a" title="Primeira vez do cliente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v2h3v2.5A4.5 4.5 0 0 1 16.2 12 5.5 5.5 0 0 1 13 14.8V17h3v2H8v-2h3v-2.2A5.5 5.5 0 0 1 7.8 12 4.5 4.5 0 0 1 4 7.5V5h3V3Zm-1 4v.5a2.5 2.5 0 0 0 1.3 2.2A7 7 0 0 1 7 8V7H6Zm11 0v1a7 7 0 0 1-.3 1.7A2.5 2.5 0 0 0 18 7.5V7h-1ZM7 20h10v1.5H7V20Z"/></svg><span class="sr-only">Primeira vez</span></span>';
   function agIcones(x) {
     const l = [x.pacote_venda_id && 0, Number(x.desconto) > 0 && 1, x.origem === 'app' && 2, x.origem === 'atendente' && 3, x.cliente_aniv && 4, x.cliente_nc && 5].filter(v => v !== false && v !== undefined && v !== null && v !== '');
     return l.length ? ` <span class="ag-ico">${l.map(i => `<i title="${esc(AG_ICO[i][2])}">${AG_ICO[i][1]}</i>`).join('')}</span>` : '';
