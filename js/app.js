@@ -8372,10 +8372,14 @@ Content-Type: application/json</pre>
       <div class="ag-acoes">${todos.length > 1 && !a.pessoa ? filtroUi : ''}${agP('criar') || agP('criar_outros') ? `<button class="btn btn-sm btn-primary" type="button" data-action="agNovo">${icon('plus')} Novo horário</button>` : ''}${agP('bl_proprio') || agP('bl_outros') ? `<button class="btn btn-sm" type="button" data-action="agBloq" data-m="novo">${icon('lock')} Bloquear horário</button><button class="btn btn-sm" type="button" data-action="agBloq" data-m="lista">Desbloquear</button>` : ''}</div>
     </section>${agFila()}${agPedidosCard()}${cel ? '' : agPessoas(todos)}`;
     // Horário, comanda e bloqueio abrem em tela própria (sem a grade embaixo), com o voltar no topo.
-    if (a.edit || a.bloq) return `<div class="ag-volta"><button type="button" class="btn btn-sm" data-action="${a.cmd && a.edit && a.cmd.id === a.edit.id ? 'agCmdSair' : 'agFechar'}">${icon('left')} ${a.cmd && a.edit && a.cmd.id === a.edit.id ? 'Voltar ao horário' : 'Voltar à agenda'}</button></div>` + (a.edit ? agForm(a.edit, todos) : agBloqForm(a.bloq, todos));
+    // Computador: o horário, a comanda e o bloqueio abrem num cartão por cima da agenda (a grade continua visível atrás).
+    const volta = () => `<div class="ag-volta"><button type="button" class="btn btn-sm" data-action="${a.cmd && a.edit && a.cmd.id === a.edit.id ? 'agCmdSair' : 'agFechar'}">${icon('left')} ${a.cmd && a.edit && a.cmd.id === a.edit.id ? 'Voltar ao horário' : 'Voltar à agenda'}</button></div>`, corpo = () => (a.edit ? agForm(a.edit, todos) : agBloqForm(a.bloq, todos));
+    const modal = rec && (a.edit || a.bloq) ? `<div class="ag-modal"><button type="button" class="ag-modal-bg" data-action="${a.cmd && a.edit && a.cmd.id === a.edit.id ? 'agCmdSair' : 'agFechar'}" aria-label="Fechar e voltar à agenda" tabindex="-1"></button>
+      <div class="ag-modal-box" role="dialog" aria-modal="true" aria-label="${a.bloq ? 'Bloqueio' : a.edit && a.edit.id ? 'Horário' : 'Novo agendamento'}"><button type="button" class="ag-modal-x" data-action="${a.cmd && a.edit && a.cmd.id === a.edit.id ? 'agCmdSair' : 'agFechar'}" aria-label="Fechar">${icon('x')}</button>${a.cmd && a.edit && a.cmd.id === a.edit.id ? volta() : ''}${corpo()}</div></div>` : '';
+    if ((a.edit || a.bloq) && !rec) return volta() + corpo();
     const form = '';
-    if (!todos.length) return nav + form + `<section class="section card"><p class="muted">${agP('ver_todos') ? 'Nenhum profissional na agenda. Cadastre em Adicionar profissional e ajuste em Agenda › Configurar.' : 'Você ainda não está na agenda. Peça ao dono para incluir você em Agenda › Configurar.'}</p></section>`;
-    if (!a.ags) return nav + form + '<section class="section card"><p class="muted">Carregando o dia…</p></section>';
+    if (!todos.length) return nav + form + modal + `<section class="section card"><p class="muted">${agP('ver_todos') ? 'Nenhum profissional na agenda. Cadastre em Adicionar profissional e ajuste em Agenda › Configurar.' : 'Você ainda não está na agenda. Peça ao dono para incluir você em Agenda › Configurar.'}</p></section>`;
+    if (!a.ags) return nav + form + modal + '<section class="section card"><p class="muted">Carregando o dia…</p></section>';
     if (!profs.length) return nav + form + '<section class="section card"><p class="muted">Nenhum profissional selecionado no filtro.</p></section>';
     // Janela do dia: do primeiro início ao último fim (horários dos profissionais e o que foi marcado fora deles).
     let ini = 24 * 60, fim = 0;
@@ -8416,7 +8420,7 @@ Content-Type: application/json</pre>
     }).join('');
     const canc = a.ags.filter(x => x.status === 'cancelado');
     const tot = a.ags.filter(agAtivo);
-    if (rec) return nav + `<section class="ag-wrap ag-rec-on">
+    if (rec) return nav + modal + `<section class="ag-wrap ag-rec-on">
       <div class="ag-grade" role="region" aria-label="Agenda do dia" tabindex="0" style="--ag-f:${F}"><div class="ag-horas"><div class="ag-canto"><button type="button" class="ag-canto-b${a.painel ? ' on' : ''}" data-action="agPainel">Painel</button></div><div class="ag-horas-b" style="${grade}">${horas.join('')}</div></div>${cols}</div>
       ${canc.length ? `<details class="ag-canc"><summary>Cancelados do dia (${canc.length})</summary><ul>${canc.map(x => `<li><button type="button" class="link-btn" data-action="agAbrir" data-id="${esc(x.id)}">${agHm(agMinOf(x.inicio))} ${esc(x.cliente_nome)} · ${esc((barberById(x.barber_id) || {}).name || '')}</button>${x.obs ? ` <small class="muted">${esc(x.obs)}</small>` : ''}</li>`).join('')}</ul></details>` : ''}
     </section>`;
@@ -14581,6 +14585,7 @@ Content-Type: application/json</pre>
     if (e.key === 'Escape' && $('.gc-ov')) { $('.gc-ov').remove(); return; }
     if (e.key === 'Escape' && ui.orgSheet) { ui.orgSheet = null; render(); return; }
     if (e.key === 'Escape' && ui.popView) { ui.popView = null; render(); return; }
+    if (e.key === 'Escape' && $('.ag-modal')) { const b = $('.ag-modal-x'); if (b) b.click(); return; }
     if (e.key === 'Escape') {
       if (location.hash === '#apresentacao') ACTIONS.exitTV();
       const d = $('.drawer'); if (d && d.classList.contains('open')) ACTIONS.closeDrawer();
