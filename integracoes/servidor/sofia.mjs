@@ -777,7 +777,7 @@ export async function executar(nomeTool, input, ctx) {
       if (conv.critica) return { ok: true, nota: "a crítica já foi registrada nesta conversa; a gerência já sabe" };
       const relato = String(input.relato || "").replace(/\s+/g, " ").trim().slice(0, 500); if (!relato) return { erro: "falta o relato do cliente" };
       const prof = String(input.profissional || "").trim(), cli = String(conv.nome || conv.pushName || "").trim() || "Cliente";
-      conv.critica = true; conv.criticaEm = Date.now(); conv.criticaProf = prof; conv.criticaRevista = false; conv.recepcao = true; ctx.stats.recepcao++; ctx.pendencia(`crítica de cliente${prof ? ` sobre ${prof.split(" ")[0]}` : ""}: ${relato.slice(0, 120)}`);
+      conv.critica = true; conv.criticaEm = Date.now(); conv.criticaProf = prof; conv.criticaRevista = false; conv.recepcao = true; conv.recepcaoEm = Date.now(); ctx.stats.recepcao++; ctx.pendencia(`crítica de cliente${prof ? ` sobre ${prof.split(" ")[0]}` : ""}: ${relato.slice(0, 120)}`);
       if (ctx.evento) ctx.evento({ tipo: "critica", dados: { profissional: prof, relato: relato.slice(0, 160) } });
       const tDono = `⚠️ Feedback negativo de cliente\nCliente: {quem}\n${prof ? `Profissional: ${prof}\n` : ""}O que disse: "${relato}"\nA conversa ficou para a gerência responder.`;
       const tProf = `⚠️ ${prof.split(" ")[0] || "Oi"}, o cliente ${cli.split(" ")[0]} fez uma crítica sobre o atendimento: "${relato}". A gerência já foi avisada. Procure a gerência para conversarem e resolverem o ocorrido com o cliente.`;
@@ -837,7 +837,7 @@ export async function executar(nomeTool, input, ctx) {
       return { ok: true, nota: "Cliente na lista de espera. Diga que, se abrir um horário nessa faixa, você manda mensagem na hora; quem responder primeiro fica com a vaga." };
     }
     case "chamar_recepcao": {
-      conv.recepcao = true; ctx.stats.recepcao++; ctx.pendencia(`precisa da recepção: ${String(input.motivo || "").slice(0, 160)}`);
+      conv.recepcao = true; conv.recepcaoEm = Date.now(); ctx.stats.recepcao++; ctx.pendencia(`precisa da recepção: ${String(input.motivo || "").slice(0, 160)}`);
       if (ctx.evento) ctx.evento({ tipo: "recepcao", dados: { motivo: String(input.motivo || "").slice(0, 120) } });
       if (ctx.alertar && !simular) await ctx.alertar(`⚠️ Precisa de atendimento: ${String(input.motivo || "").slice(0, 200)}. A conversa ficou como não lida no WhatsApp.`); else if (simular) ctx.registro(`avisaria a equipe no WhatsApp: ${input.motivo}`);
       return { ok: true, nota: "A recepção foi avisada. Diga ao cliente, com simpatia, que a equipe já vai responder." };
@@ -933,7 +933,7 @@ export async function rodada({ client, modelo, sistema, conv, ctx, maxPassos = 8
     const r = fallback ? await client.beta.messages.create(params) : await client.messages.create(params);
     gasto += custo(modelo, r.usage || {});
     conv.mensagens.push({ role: "assistant", content: r.content }); // conversa só cresce (o histórico nunca é editado)
-    if (r.stop_reason === "refusal") { conv.recepcao = true; ctx.stats.recepcao++; ctx.pendencia("a IA não conseguiu responder esta conversa"); return { texto: "Vou pedir para alguém da nossa equipe te responder por aqui, tá bom? 😊", gasto }; }
+    if (r.stop_reason === "refusal") { conv.recepcao = true; conv.recepcaoEm = Date.now(); ctx.stats.recepcao++; ctx.pendencia("a IA não conseguiu responder esta conversa"); return { texto: "Vou pedir para alguém da nossa equipe te responder por aqui, tá bom? 😊", gasto }; }
     const usos = r.content.filter((b) => b.type === "tool_use");
     if (r.stop_reason !== "tool_use" || !usos.length) {
       const texto = r.content.filter((b) => b.type === "text").map((b) => b.text).join("\n").replace(/\*\*([^*]+)\*\*/g, "$1").trim();
@@ -950,7 +950,7 @@ export async function rodada({ client, modelo, sistema, conv, ctx, maxPassos = 8
     }
     conv.mensagens.push({ role: "user", content: resultados });
   }
-  conv.recepcao = true; ctx.pendencia("a conversa ficou longa demais para a IA");
+  conv.recepcao = true; conv.recepcaoEm = Date.now(); ctx.pendencia("a conversa ficou longa demais para a IA");
   return { texto: "Deixa eu chamar alguém da equipe pra te ajudar melhor, só um instante 😊", gasto };
 }
 
@@ -1873,7 +1873,7 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
         return;
       }
       log("Sofia: erro na conversa: " + err.message);
-      c.recepcao = true; c.motivo = "erro: " + String(err.message).slice(0, 120); stats.recepcao++; pendencias.push(`(${c.fone ? "…" + c.fone.slice(-4) : "sem fone"}) a Sofia teve um erro e parou nesta conversa`);
+      c.recepcao = true; c.recepcaoEm = Date.now(); c.motivo = "erro: " + String(err.message).slice(0, 120); stats.recepcao++; pendencias.push(`(${c.fone ? "…" + c.fone.slice(-4) : "sem fone"}) a Sofia teve um erro e parou nesta conversa`);
       await status(`erro: ${new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" })} · ${String(err.message).slice(0, 200)}. A conversa ficou para a recepção.`);
       // O cliente não pode ficar sem resposta: avisa que a equipe continua e chama a equipe.
       try { await enviar(jid, "Desculpa, tive um probleminha aqui agora 😕 Já chamei a nossa equipe, que vai continuar com você por aqui em instantes."); } catch { /* sem conexão */ }
@@ -1977,7 +1977,8 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
       // IA e ninguém da equipe respondeu) e o cliente escreve de novo, ela volta a atender (a conversa não fica sem resposta).
       if (c.recepcao && !((pausas.get(jid) || 0) > Date.now())) {
         const desde = Math.max(c.humanoEm || 0, c.recepcaoEm || 0), erro = /^erro/.test(String(c.motivo || "")) && !(c.humanoEm > (c.recepcaoEm || 0));
-        if (desde && Date.now() - desde > (erro ? 30 : 120) * 60000) { c.recepcao = false; c.recepcaoEm = 0; c.motivo = ""; log(`Sofia: (…${String(c.fone || "").slice(-4)}) voltou a atender: a conversa estava com a recepção sem resposta da equipe.`); }
+        // Sem data (conversas passadas à recepção antes da 16.12 não guardavam quando): conta como antiga e volta a atender.
+        if (!desde || Date.now() - desde > (erro ? 30 : 120) * 60000) { c.recepcao = false; c.recepcaoEm = 0; c.motivo = ""; log(`Sofia: (…${String(c.fone || "").slice(-4)}) voltou a atender: a conversa estava com a recepção sem resposta da equipe.`); }
       }
       if (c.recepcao && c.critica && c.criticaEm && Date.now() - c.criticaEm < 2 * 3600000 && !(c.humanoEm > c.criticaEm) && !c.criticaRevista && !((pausas.get(jid) || 0) > Date.now())) {
         // Crítica registrada há pouco e a equipe ainda não falou: a Sofia lê a resposta do cliente uma vez, para desfazer um mal-entendido.
