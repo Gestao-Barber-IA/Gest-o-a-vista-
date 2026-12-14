@@ -4428,3 +4428,29 @@ body.ag-full .ag-rec-on .ag-grade { height: calc(100vh - 84px); }
 /* Arrastar horário para outro profissional */
 .ag-ev.ag-arrastando { pointer-events: none; }
 .ag-body.ag-alvo { box-shadow: inset 0 0 0 2px var(--accent); background-color: rgba(212, 175, 55, .06); }
+
+/* Resumo do horário ao passar o mouse */
+.ag-tip { position: fixed; z-index: 90; width: 300px; max-width: calc(100vw - 16px); padding: 12px 14px; border-radius: 12px; background: var(--surface); color: var(--fg); border: 1px solid var(--line-accent, var(--line)); box-shadow: 0 12px 32px rgba(0,0,0,.45); font-size: 13px; line-height: 1.4; pointer-events: none; display: grid; gap: 5px; animation: agTipIn .12s ease-out; }
+@keyframes agTipIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.ag-tip-t { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.ag-tip-t b { font-size: 15px; }
+.ag-tip-st { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ag-tip-chip { padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; background: rgba(255,255,255,.08); }
+.ag-tip-chip.ag-st-confirmado { background: rgba(34,197,94,.18); color: #4ade80; }
+.ag-tip-chip.ag-st-chegou { background: rgba(56,189,248,.18); color: #38bdf8; }
+.ag-tip-chip.ag-st-finalizado { background: rgba(214,180,106,.2); color: var(--accent); }
+.ag-tip-chip.ag-st-faltou, .ag-tip-chip.ag-st-cancelado { background: rgba(239,68,68,.18); color: #f87171; }
+.ag-tip-esp { font-size: 12px; font-weight: 600; color: #fbbf24; }
+.ag-tip-v { display: grid; gap: 2px; font-weight: 600; }
+.ag-tip-ag { color: #4ade80; }
+.ag-tip-cmd { color: #60a5fa; }
+.ag-tip-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.ag-tip-tags span { font-size: 12px; padding: 1px 7px; border-radius: 6px; background: rgba(255,255,255,.07); }
+.ag-tip-obs { font-size: 12px; padding: 6px 8px; border-radius: 8px; background: rgba(255,255,255,.05); }
+.ag-tip-h { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; padding-top: 6px; border-top: 1px solid var(--line); }
+.ag-tip-falta { color: #f87171; font-weight: 600; }
+.ag-tip-f { font-size: 11px; padding-top: 4px; }
+:root[data-theme="light"] .ag-tip { box-shadow: 0 12px 28px rgba(0,0,0,.18); }
+:root[data-theme="light"] .ag-tip-ag { color: #15803d; }
+:root[data-theme="light"] .ag-tip-cmd { color: #1d4ed8; }
+@media (hover: none), (max-width: 759px) { .ag-tip { display: none; } }

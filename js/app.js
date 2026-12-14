@@ -6657,6 +6657,76 @@ Content-Type: application/json</pre>
     tipBtn = null; tipPinned = false;
   }
   // Toque ou clique: abre e fixa; toca de novo ou fora para fechar. Não aciona o que estiver por trás.
+  // Resumo do horário ao passar o mouse (só no computador): cliente, serviços, valores, origem, status, etiquetas, observação e histórico.
+  const AG_ORIGEM = { app: 'Web app (cliente marcou)', atendente: 'Sofia (WhatsApp)', equipe: 'Recepção / equipe', gendo: 'Importado do Gendo', appbarber: 'AppBarber' };
+  function agTipHist(x) {
+    const a = ui.ag; if (!x.cliente_id) return '';
+    a.hist = a.hist || {}; a.antes = a.antes || {};
+    const h = a.hist[x.cliente_id];
+    if (!h) { if (!(a.tipHist = a.tipHist || {})[x.cliente_id]) { a.tipHist[x.cliente_id] = 1;
+      Promise.all([AG().historico(x.cliente_id, Cloud.enabled ? x.id : x.cliente_fone), AG().antes ? AG().antes(x.cliente_id).catch(() => null) : null])
+        .then(([l, an]) => { a.hist[x.cliente_id] = l || []; a.antes[x.cliente_id] = an || null; agTipAtualiza(); }).catch(() => { a.hist[x.cliente_id] = []; }); }
+      return '<div class="ag-tip-h muted">Carregando o histórico…</div>'; }
+    const hoje = x.inicio, feitas = h.filter(v => v.id !== x.id && v.status === 'finalizado' && v.inicio < hoje), faltas = h.filter(v => v.status === 'faltou').length;
+    const an = a.antes[x.cliente_id] || {}, nv = feitas.length + (Number(an.visitas) || 0);
+    const ult = feitas.length ? feitas.map(v => v.inicio).sort().pop() : an.ultima || null;
+    const dias = ult ? Math.round((new Date(hoje) - new Date(ult)) / 864e5) : null;
+    return `<div class="ag-tip-h">${nv ? `<span>✂️ ${nv} visita${nv === 1 ? '' : 's'}</span>` : '<span>🆕 Primeira visita</span>'}${ult ? `<span>Última: ${dBR(iso(new Date(ult)))}${dias != null && dias >= 0 ? ` (${dias} dia${dias === 1 ? '' : 's'})` : ''}</span>` : ''}${faltas ? `<span class="ag-tip-falta">⚠️ ${faltas} falta${faltas === 1 ? '' : 's'}</span>` : ''}</div>`;
+  }
+  function agTipHtml(x) {
+    const a = ui.ag || {}, s = agMinOf(x.inicio), e = agMinOf(x.fim), sv = x.servicos || [], pr = x.produtos || [];
+    const din = agP('caixa') || agDono() || x.barber_id === agMeu(), r2 = v => Math.round((Number(v) || 0) * 100) / 100;
+    const ag = r2(sv.filter(v => !v.extra).reduce((t, v) => t + (Number(v.preco0 != null ? v.preco0 : v.preco) || 0), 0));
+    const cmd = r2(x.valor != null ? x.valor : ag), pg = x.pagamento || {}, formas = agPartes(pg, cmd).map(p => AG_FORMAS[p.forma] || p.forma).filter(Boolean);
+    const f4 = x.cliente_fone4 || String(x.cliente_fone || '').slice(-4), b = barberById(x.barber_id) || {};
+    const tags = [];
+    if (x.pacote_venda_id || sv.some(v => v.pacote)) tags.push(`🗓️ Plano mensal${x.pacote_sessao ? ` · sessão ${x.pacote_sessao}` : ''}`);
+    if (x.encaixe) tags.push('↔️ Encaixe');
+    if (x.sem_pref) tags.push('🎲 Sem preferência');
+    if (!x.cliente_id) tags.push('👤 Sem cadastro');
+    if (x.cliente_aniv) tags.push('🎂 Aniversariante');
+    if (x.cliente_nc) tags.push('🤫 Não deseja conversar');
+    if (Number(x.desconto) > 0) tags.push(`🏷️ Cupom${x.cupom ? ' ' + esc(x.cupom) : ''}`);
+    const espera = x.status === 'chegou' && x.chegou_em ? Math.max(0, Math.round((Date.now() - new Date(x.chegou_em)) / 6e4)) : null;
+    const nomes = [...sv.map(v => v.nome + (v.extra ? ' (extra)' : '')), ...pr.map(p => (Number(p.qtd) > 1 ? p.qtd + 'x ' : '') + p.nome)];
+    return `<div class="ag-tip-t"><b>${esc(x.cliente_nome || 'Cliente')}</b>${f4 ? `<small class="muted">•••• ${esc(f4)}</small>` : ''}</div>
+      <div class="ag-tip-l">${esc(nomes.join(' · ') || 'Sem serviço')}</div>
+      <div class="ag-tip-l muted">${agHm(s)} – ${agHm(e)} · ${e - s} min${b.name ? ' · ' + esc(b.name) : ''}</div>
+      <div class="ag-tip-st"><span class="ag-tip-chip ag-st-${esc(x.status)}">${esc(AG_ST[x.status] || x.status)}</span>${espera != null ? `<span class="ag-tip-esp">⏱️ esperando há ${espera < 60 ? espera + ' min' : Math.floor(espera / 60) + ' h ' + (espera % 60) + ' min'}</span>` : ''}</div>
+      ${din ? `<div class="ag-tip-v"><span class="ag-tip-ag">${money2(ag)} · Agendamento</span>${x.status === 'finalizado' ? `<span class="ag-tip-cmd">${money2(cmd)} · Pago${formas.length ? ' no ' + esc(formas.join(' + ')) : ''}</span>` : Math.abs(cmd - ag) > 0.005 ? `<span class="ag-tip-cmd">${money2(cmd)} · Comanda</span>` : ''}</div>` : ''}
+      <div class="ag-tip-l muted">📍 ${esc(AG_ORIGEM[x.origem] || x.origem || 'Recepção / equipe')}</div>
+      ${tags.length ? `<div class="ag-tip-tags">${tags.map(t => `<span>${t}</span>`).join('')}</div>` : ''}
+      ${x.obs ? `<div class="ag-tip-obs">📝 ${esc(String(x.obs).slice(0, 180))}</div>` : ''}
+      ${agTipHist(x)}
+      <div class="ag-tip-f muted">Clique para abrir · botão direito = ações rápidas</div>`;
+  }
+  let agTipEl = null, agTipT = 0, agTipId = null;
+  const agTipFecha = () => { clearTimeout(agTipT); agTipId = null; if (agTipEl) { agTipEl.remove(); agTipEl = null; } };
+  function agTipPos(card) {
+    if (!agTipEl || !card) return; const r = card.getBoundingClientRect(), w = agTipEl.offsetWidth, h = agTipEl.offsetHeight, W = innerWidth, H = innerHeight;
+    let x = r.right + 10; if (x + w > W - 8) x = r.left - w - 10; if (x < 8) x = Math.max(8, Math.min(W - w - 8, r.left));
+    let y = Math.max(8, Math.min(H - h - 8, r.top)); agTipEl.style.left = x + 'px'; agTipEl.style.top = y + 'px';
+  }
+  function agTipAtualiza() {
+    if (!agTipEl || !agTipId) return; const x = ((ui.ag || {}).ags || []).find(v => v.id === agTipId), card = document.querySelector(`.ag-ev[data-id="${CSS.escape(agTipId)}"]`);
+    if (!x || !card) return agTipFecha(); agTipEl.innerHTML = agTipHtml(x); agTipPos(card);
+  }
+  function agTipAbre(card) {
+    const id = card.dataset.id, x = ((ui.ag || {}).ags || []).find(v => v.id === id); if (!x) return;
+    if (document.querySelector('.ag-cm, .ag-arrastando, .ag-esticando, .ag-modal')) return;
+    if (!agTipEl) { agTipEl = document.createElement('div'); agTipEl.className = 'ag-tip'; agTipEl.setAttribute('role', 'tooltip'); document.body.appendChild(agTipEl); }
+    agTipId = id; agTipEl.innerHTML = agTipHtml(x); agTipPos(card);
+  }
+  document.addEventListener('mouseover', e => {
+    if (innerWidth < 760 || !matchMedia('(hover: hover)').matches) return;
+    const card = e.target.closest && e.target.closest('.ag-ev[data-id]');
+    if (!card) { if (agTipId || agTipT) agTipFecha(); return; }
+    if (e.buttons || card.dataset.id === agTipId) return;
+    agTipFecha(); agTipT = setTimeout(() => { agTipT = 0; if (card.isConnected && card.matches(':hover')) agTipAbre(card); }, 500);
+  });
+  for (const ev of ['mousedown', 'wheel', 'contextmenu', 'keydown', 'hashchange']) (ev === 'hashchange' ? window : document).addEventListener(ev, agTipFecha, { capture: true, passive: true });
+  document.addEventListener('scroll', agTipFecha, { capture: true, passive: true });
+  document.addEventListener('mouseleave', agTipFecha);
   // Arrastar um horário para cima ou para baixo na agenda do dia (mouse: arrasta direto; toque: segura um instante e arrasta).
   (() => {
     let d = null, engolir = false;
@@ -8263,6 +8333,7 @@ Content-Type: application/json</pre>
       agSave: row => {
         const l = L().ags, novo = { status: 'agendado', origem: 'equipe', ...((l.find(x => x.id === row.id)) || {}), ...row };
         if (row.inicio) novo.encaixe = !!row.encaixe;
+        if (row.status === 'chegou' && (l.find(x => x.id === row.id) || {}).status !== 'chegou') novo.chegou_em = new Date().toISOString(); else if (['agendado', 'confirmado'].includes(row.status)) novo.chegou_em = null;
         if (agAtivo(novo) && !novo.encaixe && l.some(x => x.id !== novo.id && x.barber_id === novo.barber_id && agAtivo(x) && !x.encaixe && dentro(x, novo.inicio, novo.fim))) return Promise.reject(new Error('ag_sem_conflito'));
         const i = l.findIndex(x => x.id === row.id); if (i >= 0) l[i] = novo; else l.push({ ...novo, id: id(), criado_em: new Date().toISOString() });
         return ok();
