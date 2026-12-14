@@ -839,7 +839,7 @@
       const am = isAreaMgr(user), hg = hasGrants(user);
       const lf = lanAny();
       const items = gr.items.filter(it => (!it.cx || cxOk(user)) && (!it.g || g || (it.a && am) || (it.r === 'lancamentos' && lf) || (it.r === 'fiscalizacao' && discOk(user))) && (!it.rt || rtAuds(user).length) && (!it.cloud || billing()) && (!it.admin || (billing() && billing().admin))).map(it => `
-        <a class="nav-item" href="#${it.r}" ${it.r === route ? 'aria-current="page"' : ''}>${icon(it.i)}<span>${esc(it.r === 'resultado-ia' ? 'Resultado da ' + iaNomeTxt() : it.r === 'performance' && (g || hg) ? (g || accessOf(user.barberId) !== 'profissional' ? 'Performance da empresa' : 'Performance da área') : it.t)}</span>${it.soon ? '<span class="nav-soon">em breve</span>' : ''}${it.r === 'avisos' && avUnseen() ? `<span class="nav-new" aria-label="${avUnseen()} avisos novos">${avUnseen()}</span>` : ''}${it.r === 'bonus' && bonusUnseen() ? `<span class="nav-new" aria-label="${bonusUnseen()} bônus novos">${bonusUnseen()}</span>` : ''}${it.r === 'atualizacoes' && updUnseen() ? `<span class="nav-new" aria-label="${updUnseen()} novidades">${updUnseen()}</span>` : ''}</a>`).join('');
+        <a class="nav-item" href="#${it.r}" title="${esc(it.t)}" ${it.r === route ? 'aria-current="page"' : ''}>${icon(it.i)}<span>${esc(it.r === 'resultado-ia' ? 'Resultado da ' + iaNomeTxt() : it.r === 'performance' && (g || hg) ? (g || accessOf(user.barberId) !== 'profissional' ? 'Performance da empresa' : 'Performance da área') : it.t)}</span>${it.soon ? '<span class="nav-soon">em breve</span>' : ''}${it.r === 'avisos' && avUnseen() ? `<span class="nav-new" aria-label="${avUnseen()} avisos novos">${avUnseen()}</span>` : ''}${it.r === 'bonus' && bonusUnseen() ? `<span class="nav-new" aria-label="${bonusUnseen()} bônus novos">${bonusUnseen()}</span>` : ''}${it.r === 'atualizacoes' && updUnseen() ? `<span class="nav-new" aria-label="${updUnseen()} novidades">${updUnseen()}</span>` : ''}</a>`).join('');
       if (!gr.group || !items.trim()) return gr.group ? '' : items;
       // Conjunto que pode ser minimizado (fica lembrado neste aparelho); o conjunto da tela aberta aparece sempre.
       const shut = navShut().includes(gr.group) && !gr.items.some(it => it.r === route);
@@ -850,6 +850,7 @@
     return `
       <div class="scrim" hidden data-action="closeDrawer"></div>
       <nav class="drawer" aria-label="Menu principal">
+        <button type="button" class="nav-rail-btn" data-action="openDrawer" aria-label="Abrir o menu" title="Abrir o menu">${icon('right')}</button>
         ${drawerBrand()}
         ${groups}
         <div class="nav-sep"></div>
@@ -8334,7 +8335,22 @@ Content-Type: application/json</pre>
     const cel = window.innerWidth < 760, mes = (m => m[0].toUpperCase() + m.slice(1))(d.toLocaleDateString('pt-BR', { month: 'long' })) + ' ' + d.getFullYear();
     if (Cloud.enabled && meuId && a.gorjDia !== hoje) { a.gorjDia = hoje; AG().minhasGorjetas?.().then(g => { a.gorj = g; render(); }).catch(() => {}); }
     const gorj = meuId && a.gorj && (Number(a.gorj.mes) > 0) ? `<p class="ag-gorj">💰 Suas gorjetas: hoje <b>${money2(Number(a.gorj.hoje) || 0)}</b> · no mês <b>${money2(Number(a.gorj.mes) || 0)}</b></p>` : '';
-    const nav = `<section class="section card ag-bar${cel ? ' ag-bar-cel' : ''}">
+    // Computador (recepção): tudo numa barra só em cima da grade; calendário, ações e consulta rápida no Painel lateral.
+    const rec = !cel && window.innerWidth >= 1100;
+    if (a.painel === undefined) a.painel = DB.pref.get('agPainel', '') === '1';
+    const longa = (t => t[0].toUpperCase() + t.slice(1))(d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }));
+    const recBar = `<section class="ag-rec" aria-label="Agenda do dia">
+      ${todos.length > 1 && !a.pessoa ? filtroUi : ''}
+      ${metaCasa > 0 && verDinheiro ? `<div class="ag-rec-meta" title="${!agExterna() && marcado ? esc(money0(marcado) + ' marcados na agenda') : ''}"><b>Meta: ${money0(realCasa)} / ${money0(metaCasa)} · ${Math.round(realCasa / metaCasa * 100)}%</b>${agBarra(realCasa, metaCasa)}</div>` : ''}
+      <div class="ag-rec-d"><button class="icon-btn" type="button" data-action="agDia" data-d="-1" aria-label="Dia anterior">${icon('left')}</button>
+        <button type="button" class="ag-rec-data" data-action="agPicker" title="Escolher o dia"><b>${esc(longa)}</b>${dia === hoje ? '<small>hoje</small>' : ''}</button><input class="ag-rec-in" type="date" value="${dia}" data-ag-dia tabindex="-1" aria-hidden="true">
+        <button class="icon-btn" type="button" data-action="agDia" data-d="1" aria-label="Próximo dia">${icon('right')}</button>
+        ${dia !== hoje ? `<button class="btn btn-sm" type="button" data-action="agDia" data-d="0">Hoje</button>` : ''}</div>
+      <div class="ag-busca"><input class="input" type="search" data-ag-busca placeholder="Buscar cliente ou agendamento" aria-label="Buscar cliente ou agendamento" autocomplete="off" value="${esc(a.buscaQ || '')}"><div id="ag-busca-res" class="ag-res" aria-live="polite"></div></div>
+      ${agP('criar') || agP('criar_outros') ? `<button class="btn btn-sm btn-primary" type="button" data-action="agNovo">${icon('plus')} Novo horário</button>` : ''}
+      <button class="btn btn-sm ag-rec-pbtn${a.painel ? ' on' : ''}" type="button" data-action="agPainel" aria-pressed="${!!a.painel}">${icon('grid')} Painel</button>
+    </section>${gorj}${agFila()}${agPedidosCard()}${a.painel ? agPainel(dia, hoje) : ''}`;
+    const nav = rec ? recBar : `<section class="section card ag-bar${cel ? ' ag-bar-cel' : ''}">
       ${cel ? `<div class="ag-mes"><label class="ag-mes-l"><b>${esc(mes)}</b>${icon('down')}<input type="date" value="${dia}" data-ag-dia aria-label="Escolher o dia"></label>${dia !== hoje ? `<button class="btn btn-sm" type="button" data-action="agDia" data-d="0">Hoje</button>` : ''}</div>`
         : `<div class="ag-nav"><button class="icon-btn" type="button" data-action="agDia" data-d="-1" aria-label="Dia anterior">${icon('left')}</button>
         <label class="ag-data"><span class="sr-only">Dia</span><input class="input" type="date" value="${dia}" data-ag-dia></label>
@@ -8381,6 +8397,8 @@ Content-Type: application/json</pre>
         return `<button type="button" class="ag-ev ag-st-${esc(x.status)}${x.encaixe ? ' ag-enc' : ''}${h <= 34 * F ? ' ag-ev-1' : ''}" style="top:${top(s)}px;height:${Math.max(18, h - 2).toFixed(1)}px${lado}" data-action="agAbrir" data-id="${esc(x.id)}"${arrasta(x) ? ` data-arrasta="1" data-s="${s}" data-dur="${e - s}"` : ''}>
           <b>${agHm(s)} ${esc(x.cliente_nome || 'Cliente')}</b>${(x.servicos || []).length ? `<small>${esc((x.servicos || []).map(s => s.nome).join(' + '))}</small>` : ''}${h > 52 * F ? `<small>${AG_ST[x.status] || ''}${x.origem && x.origem !== 'equipe' ? ' · ' + AG_OR[x.origem] : ''}</small>` : ''}</button>`; });
       const n = a.ags.filter(x => x.barber_id === b.id && agAtivo(x)), mt = agMetaDia(b.id, dia), rl = agReal([b.id], dia);
+      if (rec) return `<div class="ag-col"><div class="ag-colh">${avatar(b, 32)}<div class="ag-colh-t"><b>${esc(b.name)}</b>${(verDinheiro || b.id === meuId) && mt > 0 ? `<small class="num">${money0(rl)} / ${money0(mt)}</small>${agBarra(rl, mt)}` : `<small>${n.length} horário${n.length === 1 ? '' : 's'}</small>`}</div></div>
+        <div class="ag-body" style="${grade}" data-ini="${ini}" data-px="${PX}" data-passo="${passo}" data-dia="${dia}">${fora.map(([x, y]) => `<div class="ag-fora" style="top:${top(x)}px;height:${((y - x) * PX).toFixed(1)}px"></div>`).join('')}${slots.join('')}${bl.join('')}${pd.join('')}${ev.join('')}${agora >= ini && agora <= fim ? `<i class="ag-agora" style="top:${top(agora)}px"></i>` : ''}</div></div>`;
       const din = verDinheiro || b.id === meuId;
       const sub = mt > 0 && din ? `<small class="num">${money0(rl)} / ${money0(mt)}</small>${agBarra(rl, mt)}` : `<small>${n.length} horário${n.length === 1 ? '' : 's'}${n.length && din ? ' · ' + money0(n.reduce((s, x) => s + (Number(x.valor) || 0), 0)) : ''}</small>`;
       return `<div class="ag-col"><div class="ag-colh"><b>${esc(b.name)}</b>${sub}</div>
@@ -8388,13 +8406,48 @@ Content-Type: application/json</pre>
     }).join('');
     const canc = a.ags.filter(x => x.status === 'cancelado');
     const tot = a.ags.filter(agAtivo);
-    return nav + form + `<section class="section card ag-wrap">
+    return nav + form + `<section class="section card ag-wrap${rec ? ' ag-rec-on' : ''}">
       <div class="ag-resumo-l"><p class="ag-resumo"><b>${tot.length}</b> horário${tot.length === 1 ? '' : 's'}${verDinheiro || todos.length === 1 ? ` · <b>${money0(tot.reduce((s, x) => s + (Number(x.valor) || 0), 0))}</b>` : ''} marcados${canc.length ? ` · ${canc.length} cancelado${canc.length === 1 ? '' : 's'}` : ''}</p>
       <div class="ag-zoom" role="group" aria-label="Tamanho da agenda"><button type="button" class="icon-btn" data-action="agZoom" data-z="-1" aria-label="Diminuir a agenda" ${Z <= AG_ZOOM[0] ? 'disabled' : ''}>−</button><button type="button" class="ag-zoom-v" data-action="agZoom" data-z="0" title="Voltar ao tamanho normal">${Math.round(Z * 100)}%</button><button type="button" class="icon-btn" data-action="agZoom" data-z="1" aria-label="Aumentar a agenda" ${Z >= AG_ZOOM[AG_ZOOM.length - 1] ? 'disabled' : ''}>+</button></div></div>
-      <div class="ag-grade" role="region" aria-label="Agenda do dia" tabindex="0" style="--ag-f:${F}"><div class="ag-horas" style="${grade}">${horas.join('')}</div>${cols}</div>
+      <div class="ag-grade" role="region" aria-label="Agenda do dia" tabindex="0" style="--ag-f:${F}">${rec ? `<div class="ag-horas"><div class="ag-canto"></div><div class="ag-horas-b" style="${grade}">${horas.join('')}</div></div>` : `<div class="ag-horas" style="${grade}">${horas.join('')}</div>`}${cols}</div>
       <p class="section-note">${agP('criar') || agP('criar_outros') ? 'Toque num espaço vazio para marcar ou num horário para ver, remarcar ou mudar o status. Para mudar a hora, arraste o horário para cima ou para baixo (no celular, segure um instante antes de arrastar).' : 'Toque num horário para ver os detalhes.'}</p>
       ${canc.length ? `<details class="ag-canc"><summary>Cancelados do dia (${canc.length})</summary><ul>${canc.map(x => `<li><button type="button" class="link-btn" data-action="agAbrir" data-id="${esc(x.id)}">${agHm(agMinOf(x.inicio))} ${esc(x.cliente_nome)} · ${esc((barberById(x.barber_id) || {}).name || '')}</button>${x.obs ? ` <small class="muted">${esc(x.obs)}</small>` : ''}</li>`).join('')}</ul></details>` : ''}
     </section>`;
+  }
+  // Painel lateral da agenda (computador): mini calendário, ações rápidas, consulta de serviços e produtos e a legenda.
+  function agPainel(dia, hoje) {
+    const a = ui.ag, ym = a.pMes || dia.slice(0, 7), [Y, M] = ym.split('-').map(Number), d1 = new Date(Y, M - 1, 1);
+    const titulo = (t => t[0].toUpperCase() + t.slice(1))(d1.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }));
+    const ini = new Date(d1); ini.setDate(1 - d1.getDay());
+    const dias = []; for (let i = 0; i < 42; i++) { const x = new Date(ini); x.setDate(ini.getDate() + i); const k = iso(x);
+      dias.push(`<button type="button" class="ag-mc-d${x.getMonth() !== M - 1 ? ' fora' : ''}${k === dia ? ' on' : ''}${k === hoje ? ' hoje' : ''}" data-action="agDiaSet" data-d="${k}" aria-pressed="${k === dia}">${x.getDate()}</button>`); }
+    const pode = agP('criar') || agP('criar_outros'), bloq = agP('bl_proprio') || agP('bl_outros'), tab = a.pTab || 'serv';
+    const servs = (a.servicos || []).filter(x => x.ativo !== false).sort((x, y) => String(x.nome).localeCompare(String(y.nome)));
+    const prods = (a.prods || []).filter(x => x.ativo !== false && x.venda !== false).sort((x, y) => String(x.nome).localeCompare(String(y.nome)));
+    const est = p => p.controla ? (Number(p.estoque) <= 0 ? '<small class="ag-pc-al">Estoque: 0 · atenção</small>' : `<small>Estoque: ${Number(p.estoque)}${Number(p.estoque_min) > 0 && Number(p.estoque) <= Number(p.estoque_min) ? ' · acabando' : ''}</small>`) : '';
+    const lista = tab === 'prod'
+      ? prods.map(p => `<li data-n="${esc(String(p.nome).toLowerCase())}"><div><b>${esc(p.nome)}</b>${est(p)}</div><b class="num">${money2(Number(p.preco) || 0)}</b></li>`).join('') || '<li class="muted">Nenhum produto cadastrado.</li>'
+      : servs.map(x => `<li data-n="${esc(String(x.nome).toLowerCase())}"><div><b>${esc(x.nome)}</b><small>${x.categoria ? esc(x.categoria) + ' · ' : ''}${Number(x.duracao) || 0} min</small></div><b class="num">${money2(Number(x.preco) || 0)}</b></li>`).join('') || '<li class="muted">Nenhum serviço cadastrado.</li>';
+    const leg = [['agendado', 'Agendado', 'Horário reservado'], ['confirmado', 'Confirmado', 'Cliente confirmou presença'], ['chegou', 'Chegou', 'Cliente no local, aguardando'], ['finalizado', 'Finalizado', 'Atendimento concluído'], ['faltou', 'Faltou', 'Cliente não veio']];
+    return `<aside class="ag-painel" aria-label="Painel da agenda">
+      <div class="ag-p-h"><b>Painel</b><button type="button" class="icon-btn" data-action="agPainel" aria-label="Fechar o painel">${icon('x')}</button></div>
+      <div class="ag-p-sec"><div class="ag-mc-top"><button type="button" class="icon-btn" data-action="agPMes" data-d="-1" aria-label="Mês anterior">${icon('left')}</button><b>${esc(titulo)}</b><button type="button" class="icon-btn" data-action="agPMes" data-d="1" aria-label="Próximo mês">${icon('right')}</button></div>
+        <div class="ag-mc">${['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(x => `<span>${x}</span>`).join('')}${dias.join('')}</div>
+        ${dia !== hoje || ym !== hoje.slice(0, 7) ? `<button type="button" class="btn btn-sm ag-mc-hoje" data-action="agDia" data-d="0">Hoje</button>` : ''}</div>
+      <div class="ag-p-sec ag-p-ac"><h3>Ações</h3>
+        ${pode ? `<button type="button" class="btn btn-primary btn-block" data-action="agNovo">${icon('plus')} Novo horário</button>` : ''}
+        ${bloq ? `<button type="button" class="btn btn-block" data-action="agBloq" data-m="novo">${icon('lock')} Bloquear horário</button><button type="button" class="btn btn-block" data-action="agBloq" data-m="lista">Desbloquear</button>` : ''}
+        <button type="button" class="btn btn-block${a.pCons ? ' on' : ''}" data-action="agPCons" aria-expanded="${!!a.pCons}">${icon('eye')} Serviços / Produtos</button></div>
+      ${a.pCons ? `<div class="ag-p-sec ag-pc"><h3>Consulta rápida <small class="muted">· somente leitura</small></h3>
+        <div class="seg" role="group" aria-label="Consulta"><button type="button" class="${tab === 'serv' ? 'on' : ''}" data-action="agPTab" data-t="serv">Serviços</button><button type="button" class="${tab === 'prod' ? 'on' : ''}" data-action="agPTab" data-t="prod">Produtos</button></div>
+        <input class="input" type="search" data-ag-pbusca placeholder="Buscar ${tab === 'prod' ? 'produto' : 'serviço'}…" aria-label="Buscar ${tab === 'prod' ? 'produto' : 'serviço'}" autocomplete="off">
+        <ul class="ag-pc-l">${lista}</ul></div>` : ''}
+      <details class="ag-p-sec ag-leg" open><summary><h3>Legenda</h3></summary><ul>
+        ${leg.map(([k, t, dsc]) => `<li><i class="ag-leg-c ag-st-${k}"></i><div><b>${t}</b><small>${dsc}</small></div></li>`).join('')}
+        <li><i class="ag-leg-c ag-leg-enc"></i><div><b>Encaixe</b><small>Horário marcado junto com outro</small></div></li>
+        <li><i class="ag-leg-c ag-leg-bl"></i><div><b>Bloqueado</b><small>Pausa, folga ou compromisso</small></div></li>
+        <li><i class="ag-leg-c ag-leg-fora"></i><div><b>Fora do expediente</b><small>Profissional não atende</small></div></li></ul></details>
+    </aside>`;
   }
   const AG_ZOOM = [0.7, 0.85, 1, 1.25, 1.5, 1.75, 2];
   function agZoom() { const z = Number(DB.pref.get('agZoom', '1')); return AG_ZOOM.includes(z) ? z : 1; }
@@ -11436,6 +11489,8 @@ Content-Type: application/json</pre>
 
     const pending = isGestor(user) ? state.users.filter(u => u.status === 'pendente').length : 0;
     const who = isGestor(user) ? { name: state.company.name, photo: state.company.logo } : (barberById(user.barberId) || { name: user.name });
+    // A grade da agenda no computador rola por dentro: guarda a posição para não voltar ao topo a cada atualização da tela.
+    const gAnt = document.querySelector('.ag-rec-on .ag-grade'), gPos = gAnt && route === 'agenda' ? [gAnt.scrollTop, gAnt.scrollLeft, (ui.ag || {}).dia] : null;
     root.innerHTML = `
       <header class="topbar">
         <button class="icon-btn" data-action="openDrawer" aria-label="Abrir menu">${icon('menu')}</button>
@@ -11459,6 +11514,9 @@ Content-Type: application/json</pre>
     document.body.classList.add('has-nav');
     // Agenda no computador: o menu lateral recolhe para caber a agenda de todos os profissionais (o ☰ do topo abre o menu).
     document.body.classList.toggle('nav-off', route === 'agenda');
+    { const g = document.querySelector('.ag-rec-on .ag-grade'), A = ui.ag || {};
+      if (g && gPos && gPos[2] === A.dia) { g.scrollTop = gPos[0]; g.scrollLeft = gPos[1]; }
+      else if (g && A.rolou !== A.dia) { A.rolou = A.dia; const l = g.querySelector('.ag-agora'); if (l) g.scrollTop = Math.max(0, parseFloat(l.style.top) - 90); } } // abre no horário de agora
     applyLive();
     maybeOfferInstall();
     maybeRemindPop(user);
@@ -12149,7 +12207,7 @@ Content-Type: application/json</pre>
       ui.confirm = null; memGravar(k, []);
     },
     agTab(el) { ui.ag.tab = el.dataset.t; ui.ag.edit = ui.ag.bloq = ui.ag.cmd = null; render(); },
-    agDia(el) { const a = ui.ag, n = Number(el.dataset.d); if (!n) a.dia = iso(new Date()); else { const d = fromIso(a.dia); d.setDate(d.getDate() + n); a.dia = iso(d); } a.edit = a.bloq = null; render(); },
+    agDia(el) { const a = ui.ag, n = Number(el.dataset.d); a.pMes = null; if (!n) a.dia = iso(new Date()); else { const d = fromIso(a.dia); d.setDate(d.getDate() + n); a.dia = iso(d); } a.edit = a.bloq = null; render(); },
     agNovo(el) {
       const a = ui.ag, profs = agProfs(a.profs);
       a.bloq = null; a.edit = { dia: a.dia, hora: el.dataset.h || '', barber_id: el.dataset.b || (!agP('criar_outros') && agMeu()) || (profs[0] && profs[0].b.id), sv: [], cli: null, novoCli: false };
@@ -12292,12 +12350,19 @@ Content-Type: application/json</pre>
     agEditar() { agLerForm(); const e = ui.ag.edit; if (!e) return; e.editar = !e.editar; ui.confirm = null; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
     agZoom(el) { const d = Number(el.dataset.z), i = AG_ZOOM.indexOf(agZoom()), z = d ? AG_ZOOM[Math.max(0, Math.min(AG_ZOOM.length - 1, i + d))] : 1;
       // Mantém na tela o mesmo trecho do dia que a pessoa estava vendo.
-      const b = document.querySelector('.ag-body'), g = document.querySelector('.ag-grade'), sl = g ? g.scrollLeft : 0, meio = innerHeight / 2;
+      // No computador a grade rola por dentro (cabeçalho fixo): o meio de referência é o da grade.
+      const b = document.querySelector('.ag-body'), g = document.querySelector('.ag-grade'), sl = g ? g.scrollLeft : 0, dentro = !!(g && g.closest('.ag-rec-on'));
+      const meio = dentro ? (g.getBoundingClientRect().top + g.getBoundingClientRect().bottom) / 2 : innerHeight / 2;
       const min = b ? (meio - b.getBoundingClientRect().top) / Number(b.dataset.px) : null;
       DB.pref.set('agZoom', String(z)); render();
       const g2 = document.querySelector('.ag-grade'), b2 = document.querySelector('.ag-body'); if (g2) g2.scrollLeft = sl;
-      if (b2 && min !== null) window.scrollBy(0, b2.getBoundingClientRect().top + min * Number(b2.dataset.px) - meio); },
-    agDiaSet(el) { const a = ui.ag; a.dia = el.dataset.d; a.edit = a.bloq = null; render(); },
+      if (b2 && min !== null) { const dif = b2.getBoundingClientRect().top + min * Number(b2.dataset.px) - (dentro && g2 ? (g2.getBoundingClientRect().top + g2.getBoundingClientRect().bottom) / 2 : meio); if (dentro && g2) g2.scrollTop += dif; else window.scrollBy(0, dif); } },
+    agDiaSet(el) { const a = ui.ag; a.dia = el.dataset.d; a.pMes = null; a.edit = a.bloq = null; render(); },
+    agPainel() { const a = ui.ag; a.painel = !a.painel; a.pMes = null; DB.pref.set('agPainel', a.painel ? '1' : ''); render(); },
+    agPMes(el) { const a = ui.ag, [y, m] = (a.pMes || a.dia.slice(0, 7)).split('-').map(Number), d = new Date(y, m - 1 + Number(el.dataset.d), 1); a.pMes = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; render(); },
+    agPCons() { ui.ag.pCons = !ui.ag.pCons; render(); },
+    agPTab(el) { ui.ag.pTab = el.dataset.t; render(); },
+    agPicker() { const i = document.querySelector('.ag-rec-in'); if (!i) return; try { i.showPicker(); } catch (e) { i.focus(); i.click(); } },
     agPessoa(el) { ui.ag.pessoa = el.dataset.b || null; render(); },
     agCmdSair() { ui.ag.cmd = null; render(); },
     agAbrirCx(el) { const a = ui.ag, x = (a.ags || []).find(v => v.id === el.dataset.id); if (!x) return; a.tab = 'dia'; a.edit = agEditDe(x); a.cmd = null; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
@@ -14339,6 +14404,7 @@ Content-Type: application/json</pre>
     if (e.target.matches && e.target.matches('[data-pac-cli-q]')) return pacBuscar(e.target);
     if (e.target.matches && e.target.matches('[data-ag-cli-q]')) return agBuscar(e.target, 'cli');
     if (e.target.matches && e.target.matches('[data-ag-busca]')) return agBuscar(e.target, 'ag');
+    if (e.target.matches && e.target.matches('[data-ag-pbusca]')) { const q = semAc(e.target.value).trim(); document.querySelectorAll('.ag-pc-l li[data-n]').forEach(li => { li.hidden = !!q && !semAc(li.dataset.n).includes(q); }); return; }
     if (e.target.id === 'help-q') {
       const q = e.target.value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); let n = 0;
       document.querySelectorAll('.hp-item').forEach(d => { const ok = !q || q.split(/\s+/).every(w => d.dataset.txt.includes(w)); d.hidden = !ok; if (ok) n++; if (q && ok && n <= 1) d.open = true; });
