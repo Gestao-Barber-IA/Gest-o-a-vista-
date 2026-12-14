@@ -4396,3 +4396,7 @@ body.ag-full .ag-rec-on .ag-grade { height: calc(100vh - 84px); }
 .ag-abas button:hover { background: var(--surface-2); }
 .ag-abas button.on { background: color-mix(in srgb, var(--accent) 80%, var(--surface)); color: var(--accent-ink, #111); border-color: var(--accent); }
 .ag-modal-box .ag-abas + .section .section-title { padding-right: 0; }
+/* Cartão da agenda: Fechar/Voltar sempre à esquerda, botão de confirmar à direita */
+.ag-modal-box form > .btn-row { justify-content: space-between; flex-wrap: nowrap; }
+.ag-modal-box form > .btn-row > [type="submit"] { order: 2; }
+.ag-modal-box form > .btn-row > :not([type="submit"]) { order: 1; }
