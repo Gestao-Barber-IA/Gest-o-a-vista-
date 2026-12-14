@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-14-sofia-msg-ilegivel', date: '2026-12-14', title: 'Sofia: menos avisos de "mensagem que não abriu"', items: [
+    ['correcao', 'Quando o WhatsApp do servidor não consegue abrir uma mensagem de primeira, ele pede de novo ao celular do cliente e ela costuma chegar em segundos. Antes a Sofia ignorava essa segunda chegada e já avisava a equipe; agora ela responde normalmente e só avisa se a mensagem não chegar em 2 minutos.'],
+  ] },
   { id: '2026-12-14-agenda-protecao', date: '2026-12-14', title: 'Agenda: menos cadeira vazia e menos falta', items: [
     ['novo', 'Vaga liberada avisa a lista de espera: quando um horário é cancelado, a Sofia manda no WhatsApp para até 3 pessoas da lista daquele dia e período, com o link para marcar. Ligue em Agenda › Configurar › Proteção da agenda.'],
     ['novo', 'Cliente atrasado: 10 minutos depois do início sem chegar, o cartão fica com a borda laranja piscando. No botão direito, "Avisar atraso" manda uma mensagem pronta no WhatsApp.'],
