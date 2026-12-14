@@ -6661,31 +6661,38 @@ Content-Type: application/json</pre>
   (() => {
     let d = null, engolir = false;
     const hm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-    const ini = (el, y, toque) => { const body = el.closest('.ag-body'); if (!body) return; d = { el, body, y0: y, top0: parseFloat(el.style.top) || 0, s0: Number(el.dataset.s), dur: Number(el.dataset.dur), px: Number(body.dataset.px), passo: Number(body.dataset.passo) || 5, bIni: Number(body.dataset.ini), dia: body.dataset.dia, on: false, toque, m: Number(el.dataset.s) };
+    const ini = (el, y, toque, x0) => { const body = el.closest('.ag-body'); if (!body) return; d = { el, body, body0: body, x0, y0: y, top0: parseFloat(el.style.top) || 0, s0: Number(el.dataset.s), dur: Number(el.dataset.dur), px: Number(body.dataset.px), passo: Number(body.dataset.passo) || 5, bIni: Number(body.dataset.ini), dia: body.dataset.dia, on: false, toque, m: Number(el.dataset.s) };
       if (toque) d.timer = setTimeout(() => { if (d) { d.on = true; comeca(); } }, 380); };
     const comeca = () => { d.el.classList.add('ag-arrastando'); d.lbl = d.el.querySelector('b'); d.txt = d.lbl ? d.lbl.innerHTML : ''; if (navigator.vibrate) try { navigator.vibrate(15); } catch (x) { /* sem vibração */ } };
-    const move = y => { if (!d) return; const dy = y - d.y0;
-      if (!d.on) { if (d.toque) { if (Math.abs(dy) > 8) { clearTimeout(d.timer); d = null; } return; } if (Math.abs(dy) < 6) return; d.on = true; comeca(); }
+    const nomeB = id => ((barberById(id) || {}).name || 'outro profissional').split(' ')[0];
+    const move = (y, x) => { if (!d) return; const dy = y - d.y0, dx = (x || 0) - (d.x0 || 0);
+      if (!d.on) { if (d.toque) { if (Math.abs(dy) > 8 || Math.abs(dx) > 8) { clearTimeout(d.timer); d = null; } return; } if (Math.abs(dy) < 6 && Math.abs(dx) < 6) return; d.on = true; comeca(); }
+      // Arrastar para o lado: passa o horário para a coluna (profissional) embaixo do ponteiro.
+      if (x != null) { const alvo = document.elementFromPoint(x, y), nb = alvo && alvo.closest && alvo.closest('.ag-body[data-b]');
+        if (nb && nb !== d.body && nb.dataset.dia === d.dia) { nb.appendChild(d.el); d.body = nb; document.querySelectorAll('.ag-body.ag-alvo').forEach(z => z.classList.remove('ag-alvo')); if (nb !== d.body0) nb.classList.add('ag-alvo'); } }
       const passo = Math.min(d.passo, 15), m = Math.max(0, Math.min(24 * 60 - d.dur, Math.round((d.s0 + dy / d.px) / passo) * passo));
-      d.m = m; d.el.style.top = ((m - d.bIni) * d.px).toFixed(1) + 'px'; if (d.lbl) d.lbl.textContent = hm(m) + ' → ' + hm(m + d.dur); };
+      d.m = m; d.el.style.top = ((m - d.bIni) * d.px).toFixed(1) + 'px'; if (d.lbl) d.lbl.textContent = (d.body !== d.body0 ? nomeB(d.body.dataset.b) + ' · ' : '') + hm(m) + ' → ' + hm(m + d.dur); };
+    const volta = x => { if (x.body !== x.body0) x.body0.appendChild(x.el); x.el.style.top = x.top0 + 'px'; if (x.lbl) x.lbl.innerHTML = x.txt; };
     const fim = async () => { if (!d) return; clearTimeout(d.timer); const x = d; d = null; if (!x.on) return;
-      engolir = true; setTimeout(() => { engolir = false; }, 400); x.el.classList.remove('ag-arrastando');
-      if (x.m === x.s0) { x.el.style.top = x.top0 + 'px'; if (x.lbl) x.lbl.innerHTML = x.txt; return; }
-      const row = { id: x.el.dataset.id, inicio: agAt(x.dia, x.m), fim: agAt(x.dia, x.m + x.dur), ...(x.el.dataset.enc ? { encaixe: true } : {}) };
-      const ok = () => { toast(`Horário passado para ${hm(x.m)}${row.encaixe ? ' (encaixe)' : ''}.`); ui.ag.diaCarregado = null; agCarregar('dia'); };
+      engolir = true; setTimeout(() => { engolir = false; }, 400); x.el.classList.remove('ag-arrastando'); document.querySelectorAll('.ag-body.ag-alvo').forEach(z => z.classList.remove('ag-alvo'));
+      const outro = x.body !== x.body0 ? x.body.dataset.b : null;
+      if (x.m === x.s0 && !outro) return volta(x);
+      const row = { id: x.el.dataset.id, inicio: agAt(x.dia, x.m), fim: agAt(x.dia, x.m + x.dur), ...(outro ? { barber_id: outro } : {}), ...(x.el.dataset.enc ? { encaixe: true } : {}) };
+      const ok = () => { const ev = ((ui.ag || {}).ags || []).find(v => v.id === row.id); if (ev) { ev.inicio = row.inicio; ev.fim = row.fim; if (outro) ev.barber_id = outro; if (row.encaixe) ev.encaixe = true; }
+        toast(outro ? `Horário passado para ${nomeB(outro)} às ${hm(x.m)}${row.encaixe ? ' (encaixe)' : ''}.` : `Horário passado para ${hm(x.m)}${row.encaixe ? ' (encaixe)' : ''}.`); ui.ag.diaCarregado = null; agCarregar('dia'); };
       try { await AG().agSave(row); ok(); }
       catch (err) {
-        if (agConflito(err) && window.confirm(`Já tem cliente com esse profissional às ${hm(x.m)}. Deixar os dois ao mesmo tempo (encaixe)?`)) { row.encaixe = true; try { await AG().agSave(row); return ok(); } catch (e2) { toast(agErro(e2)); } }
+        if (agConflito(err) && window.confirm(`Já tem cliente com ${outro ? nomeB(outro) : 'esse profissional'} às ${hm(x.m)}. Deixar os dois ao mesmo tempo (encaixe)?`)) { row.encaixe = true; try { await AG().agSave(row); return ok(); } catch (e2) { toast(agErro(e2)); } }
         else if (!agConflito(err)) toast(agErro(err));
-        x.el.style.top = x.top0 + 'px'; if (x.lbl) x.lbl.innerHTML = x.txt;
+        volta(x);
       } };
-    document.addEventListener('mousedown', e => { const el = e.button === 0 && e.target.closest && e.target.closest('.ag-ev[data-arrasta]'); if (el) { ini(el, e.clientY, false); e.preventDefault(); } });
-    document.addEventListener('mousemove', e => { if (d && !d.toque) move(e.clientY); });
+    document.addEventListener('mousedown', e => { const el = e.button === 0 && e.target.closest && e.target.closest('.ag-ev[data-arrasta]'); if (el) { ini(el, e.clientY, false, e.clientX); e.preventDefault(); } });
+    document.addEventListener('mousemove', e => { if (d && !d.toque) move(e.clientY, e.clientX); });
     document.addEventListener('mouseup', () => { if (d && !d.toque) fim(); });
-    document.addEventListener('touchstart', e => { const el = e.touches.length === 1 && e.target.closest && e.target.closest('.ag-ev[data-arrasta]'); if (el) ini(el, e.touches[0].clientY, true); }, { passive: true });
-    document.addEventListener('touchmove', e => { if (!d || !d.toque) return; if (d.on) e.preventDefault(); move(e.touches[0].clientY); }, { passive: false });
+    document.addEventListener('touchstart', e => { const el = e.touches.length === 1 && e.target.closest && e.target.closest('.ag-ev[data-arrasta]'); if (el) ini(el, e.touches[0].clientY, true, e.touches[0].clientX); }, { passive: true });
+    document.addEventListener('touchmove', e => { if (!d || !d.toque) return; if (d.on) e.preventDefault(); move(e.touches[0].clientY, e.touches[0].clientX); }, { passive: false });
     document.addEventListener('touchend', e => { if (d && d.toque) { if (d.on) e.preventDefault(); fim(); } }, { passive: false });
-    document.addEventListener('touchcancel', () => { if (d) { clearTimeout(d.timer); if (d.on) { d.el.style.top = d.top0 + 'px'; d.el.classList.remove('ag-arrastando'); if (d.lbl) d.lbl.innerHTML = d.txt; } d = null; } });
+    document.addEventListener('touchcancel', () => { if (d) { clearTimeout(d.timer); if (d.on) { d.el.classList.remove('ag-arrastando'); volta(d); document.querySelectorAll('.ag-body.ag-alvo').forEach(z => z.classList.remove('ag-alvo')); } d = null; } });
     document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('.ag-ev[data-arrasta]')) e.preventDefault(); });
     document.addEventListener('click', e => { if (engolir && e.target.closest && e.target.closest('.ag-ev')) { e.stopPropagation(); e.preventDefault(); engolir = false; } }, true);
   })();
@@ -8448,17 +8455,17 @@ Content-Type: application/json</pre>
       let grupo = [], fimG = -1; const fecha = () => { const n = Math.max(...grupo.map(g => g.lane + 1)); grupo.forEach(g => { g.n = n; }); grupo = []; };
       for (const g of evl) { if (grupo.length && g.s >= fimG) fecha(); const ocup = new Set(grupo.filter(o => o.e > g.s).map(o => o.lane)); let l = 0; while (ocup.has(l)) l++; g.lane = l; grupo.push(g); fimG = Math.max(fimG, g.e); }
       if (grupo.length) fecha();
-      const arrasta = x => (agDono() || agP('remarcar')) && ['agendado', 'confirmado'].includes(x.status);
+      const arrasta = x => (agDono() || agP('remarcar')) && ['agendado', 'confirmado', 'chegou'].includes(x.status);
       const ev = evl.map(({ x, s, e, lane, n }) => { const h = (e - s) * PX, lado = n > 1 ? `;left:calc(3px + (100% - 6px) * ${lane} / ${n});right:auto;width:calc((100% - 6px) / ${n} - 2px)` : '';
         return `<button type="button" class="ag-ev ag-st-${esc(x.status)}${x.encaixe ? ' ag-enc' : ''}${agTipo(x)}${h <= (rec ? 46 : 34) * F ? ' ag-ev-1' : ''}" style="top:${top(s)}px;height:${Math.max(18, h - 2).toFixed(1)}px${lado}" data-action="agAbrir" data-id="${esc(x.id)}"${arrasta(x) ? ` data-arrasta="1" data-s="${s}" data-dur="${e - s}" data-enc="${x.encaixe ? 1 : ''}"` : ''}>${arrasta(x) ? '<i class="ag-rs ag-rs-t" title="Arraste para mudar o início"></i><i class="ag-rs ag-rs-b" title="Arraste para mudar o fim"></i>' : ''}
           <b>${agHm(s)} ${esc(x.cliente_nome || 'Cliente')}${agIcones(x)}</b>${(x.servicos || []).length ? `<small>${esc((x.servicos || []).map(s => s.nome).join(' + '))}</small>` : ''}${h > (rec ? 76 : 52) * F ? `<small>${AG_ST[x.status] || ''}${x.origem && x.origem !== 'equipe' ? ' · ' + AG_OR[x.origem] : ''}</small>` : ''}</button>`; });
       const n = a.ags.filter(x => x.barber_id === b.id && agAtivo(x)), mt = agMetaDia(b.id, dia), rl = agReal([b.id], dia);
       if (rec) return `<div class="ag-col"><div class="ag-colh">${avatar(b, 32)}<div class="ag-colh-t"><b>${esc(b.name)}</b>${(verDinheiro || b.id === meuId) && mt > 0 ? `<small class="num">${money0(rl)} / ${money0(mt)}</small>${agBarra(rl, mt)}` : `<small>${n.length} horário${n.length === 1 ? '' : 's'}</small>`}</div></div>
-        <div class="ag-body" style="${grade}" data-ini="${ini}" data-px="${PX}" data-passo="${passo}" data-dia="${dia}">${fora.map(([x, y]) => `<div class="ag-fora" style="top:${top(x)}px;height:${((y - x) * PX).toFixed(1)}px"></div>`).join('')}${slots.join('')}${bl.join('')}${pd.join('')}${ev.join('')}${agora >= ini && agora <= fim ? `<i class="ag-agora" style="top:${top(agora)}px"></i>` : ''}</div></div>`;
+        <div class="ag-body" style="${grade}" data-ini="${ini}" data-px="${PX}" data-passo="${passo}" data-dia="${dia}" data-b="${esc(b.id)}">${fora.map(([x, y]) => `<div class="ag-fora" style="top:${top(x)}px;height:${((y - x) * PX).toFixed(1)}px"></div>`).join('')}${slots.join('')}${bl.join('')}${pd.join('')}${ev.join('')}${agora >= ini && agora <= fim ? `<i class="ag-agora" style="top:${top(agora)}px"></i>` : ''}</div></div>`;
       const din = verDinheiro || b.id === meuId;
       const sub = mt > 0 && din ? `<small class="num">${money0(rl)} / ${money0(mt)}</small>${agBarra(rl, mt)}` : `<small>${n.length} horário${n.length === 1 ? '' : 's'}${n.length && din ? ' · ' + money0(n.reduce((s, x) => s + (Number(x.valor) || 0), 0)) : ''}</small>`;
       return `<div class="ag-col"><div class="ag-colh"><b>${esc(b.name)}</b>${sub}</div>
-        <div class="ag-body" style="${grade}" data-ini="${ini}" data-px="${PX}" data-passo="${passo}" data-dia="${dia}">${fora.map(([x, y]) => `<div class="ag-fora" style="top:${top(x)}px;height:${((y - x) * PX).toFixed(1)}px"></div>`).join('')}${slots.join('')}${bl.join('')}${pd.join('')}${ev.join('')}${agora >= ini && agora <= fim ? `<i class="ag-agora" style="top:${top(agora)}px"></i>` : ''}</div></div>`;
+        <div class="ag-body" style="${grade}" data-ini="${ini}" data-px="${PX}" data-passo="${passo}" data-dia="${dia}" data-b="${esc(b.id)}">${fora.map(([x, y]) => `<div class="ag-fora" style="top:${top(x)}px;height:${((y - x) * PX).toFixed(1)}px"></div>`).join('')}${slots.join('')}${bl.join('')}${pd.join('')}${ev.join('')}${agora >= ini && agora <= fim ? `<i class="ag-agora" style="top:${top(agora)}px"></i>` : ''}</div></div>`;
     }).join('');
     const canc = a.ags.filter(x => x.status === 'cancelado');
     const tot = a.ags.filter(agAtivo);
@@ -8470,7 +8477,7 @@ Content-Type: application/json</pre>
       <div class="ag-resumo-l"><p class="ag-resumo"><b>${tot.length}</b> horário${tot.length === 1 ? '' : 's'}${verDinheiro || todos.length === 1 ? ` · <b>${money0(tot.reduce((s, x) => s + (Number(x.valor) || 0), 0))}</b>` : ''} marcados${canc.length ? ` · ${canc.length} cancelado${canc.length === 1 ? '' : 's'}` : ''}</p>
       <div class="ag-zoom" role="group" aria-label="Tamanho da agenda"><button type="button" class="icon-btn" data-action="agZoom" data-z="-1" aria-label="Diminuir a agenda" ${Z <= AG_ZOOM[0] ? 'disabled' : ''}>−</button><button type="button" class="ag-zoom-v" data-action="agZoom" data-z="0" title="Voltar ao tamanho normal">${Math.round(Z * 100)}%</button><button type="button" class="icon-btn" data-action="agZoom" data-z="1" aria-label="Aumentar a agenda" ${Z >= AG_ZOOM[AG_ZOOM.length - 1] ? 'disabled' : ''}>+</button></div></div>
       <div class="ag-grade" role="region" aria-label="Agenda do dia" tabindex="0" style="--ag-f:${F}"><div class="ag-horas" style="${grade}">${horas.join('')}</div>${cols}</div>
-      <p class="section-note">${agP('criar') || agP('criar_outros') ? 'Toque num espaço vazio para marcar ou num horário para ver, remarcar ou mudar o status. Para mudar a hora, arraste o horário para cima ou para baixo (no celular, segure um instante antes de arrastar).' : 'Toque num horário para ver os detalhes.'}</p>
+      <p class="section-note">${agP('criar') || agP('criar_outros') ? 'Toque num espaço vazio para marcar ou num horário para ver, remarcar ou mudar o status. Para mudar a hora, arraste o horário para cima ou para baixo; para passar a outro profissional, arraste para a coluna dele (no celular, segure um instante antes de arrastar).' : 'Toque num horário para ver os detalhes.'}</p>
       ${canc.length ? `<details class="ag-canc"><summary>Cancelados do dia (${canc.length})</summary><ul>${canc.map(x => `<li><button type="button" class="link-btn" data-action="agAbrir" data-id="${esc(x.id)}">${agHm(agMinOf(x.inicio))} ${esc(x.cliente_nome)} · ${esc((barberById(x.barber_id) || {}).name || '')}</button>${x.obs ? ` <small class="muted">${esc(x.obs)}</small>` : ''}</li>`).join('')}</ul></details>` : ''}
     </section>`;
   }

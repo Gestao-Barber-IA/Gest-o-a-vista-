@@ -4424,3 +4424,7 @@ body.ag-full .ag-rec-on .ag-grade { height: calc(100vh - 84px); }
 .cc-pl { background: #d5f2e3; color: #0f6b3f; }
 .cmd-plano { display: grid; gap: 8px; }
 .cmd-plano .btn-row { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+/* Arrastar horário para outro profissional */
+.ag-ev.ag-arrastando { pointer-events: none; }
+.ag-body.ag-alvo { box-shadow: inset 0 0 0 2px var(--accent); background-color: rgba(212, 175, 55, .06); }
