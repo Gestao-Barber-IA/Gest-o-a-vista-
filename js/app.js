@@ -8386,8 +8386,8 @@ Content-Type: application/json</pre>
     // Grade no intervalo da agenda (ex.: de 10 em 10 minutos): cada linha com pelo menos 22 px.
     // Zoom da agenda (botões − e +): preferência de cada aparelho. Aumenta a altura dos horários e o tamanho da letra.
     const Z = agZoom(), F = Math.max(0.85, Math.min(1.6, Z));
-    // No computador as linhas e as horas vão de 10 em 10 minutos (o intervalo de marcação continua o da configuração).
-    const passo = Math.max(5, Number(a.cfg.passo) || 20), linha = rec && passo > 10 && passo % 10 === 0 ? 10 : passo, PX = Math.max(1.4, (rec ? 32 : 22) / linha) * Z, top = m => ((m - ini) * PX).toFixed(1);
+    // No computador as linhas e as horas vão de 20 em 20 minutos (o intervalo de marcação continua o da configuração).
+    const passo = Math.max(5, Number(a.cfg.passo) || 20), linha = rec && (20 % passo === 0 || passo % 20 === 0) ? 20 : passo, PX = (rec ? 3.2 : Math.max(1.4, 22 / linha)) * Z, top = m => ((m - ini) * PX).toFixed(1);
     const horas = []; for (let m = ini; m < fim; m += linha) horas.push(`<span class="ag-h${m % 60 ? ' ag-hm' : ''}" style="top:${top(m)}px">${agHm(m)}</span>`);
     const agora = dia === hoje ? new Date().getHours() * 60 + new Date().getMinutes() : -1;
     const grade = `--ag-row:${(linha * PX).toFixed(2)}px;--ag-hora:${(60 * PX).toFixed(2)}px;height:${((fim - ini) * PX).toFixed(0)}px`;
