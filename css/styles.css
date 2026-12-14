@@ -4419,3 +4419,8 @@ body.ag-full .ag-rec-on .ag-grade { height: calc(100vh - 84px); }
 .ag-ev:hover .ag-rs::after, .ag-bl:hover .ag-rs::after, .ag-esticando .ag-rs::after { opacity: .55; }
 .ag-ev.ag-esticando, .ag-bl.ag-esticando { z-index: 6; outline: 2px solid var(--accent); box-shadow: 0 6px 18px rgba(0,0,0,.35); }
 @media (hover: none) { .ag-rs { height: 14px; } .ag-rs::after { opacity: .4; } }
+
+/* Comanda: vender plano mensal */
+.cc-pl { background: #d5f2e3; color: #0f6b3f; }
+.cmd-plano { display: grid; gap: 8px; }
+.cmd-plano .btn-row { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
