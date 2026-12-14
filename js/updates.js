@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-14-sofia-prof-saiu', date: '2026-12-14', title: 'Sofia confere se o barbeiro ainda está na casa', items: [
+    ['correcao', 'Antes de oferecer "o de sempre", a Sofia confere na agenda se o profissional de costume do cliente ainda trabalha na barbearia. Se ele saiu, ela não oferece mais horário com ele: mantém o serviço e o dia de costume e pergunta se o cliente tem preferência entre os profissionais de hoje.'],
+  ] },
   { id: '2026-12-14-agenda-sem-pref-form', date: '2026-12-14', title: 'Agenda: formulário mais enxuto', items: [
     ['melhoria', 'Saiu do novo horário a caixa "Cliente sem preferência de profissional". No computador, dá para marcar pelo botão direito no horário. Quem vem da lista de espera sem preferência continua marcado assim.'],
   ] },

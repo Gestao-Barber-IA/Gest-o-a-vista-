@@ -455,9 +455,12 @@ const mesmoNome = (a, b) => { if (!a || !b) return false; const A = semAcentoP(a
   return !!sa && sa === sb && pa.slice(0, 4) === pb.slice(0, 4) && Math.min(pa.length, pb.length) >= 4; };
 // Nome do profissional como está na agenda hoje (procura nos profissionais dos serviços mais comuns).
 async function nomeNaAgendaAtual(ab, nome) {
-  const servs = (await ab.servicos()).filter((x) => x.tipo === 1).slice(0, 6);
-  for (const sv of servs) { const p = (await ab.profissionais(sv.codigo).catch(() => [])).find((x) => mesmoNome(x.nome, nome)); if (p) return p.nome; }
-  return null;
+  // Primeiro os serviços mais comuns; se não achar, todos (até 30), para não dar como "saiu" quem só faz um serviço
+  // diferente (ex.: só depilação). Se a agenda não respondeu nada, não conclui (undefined).
+  const todos = await ab.servicos(), servs = [...todos.filter((x) => x.tipo === 1), ...todos.filter((x) => x.tipo !== 1)].slice(0, 30);
+  let algum = false;
+  for (const sv of servs) { const l = await ab.profissionais(sv.codigo).catch(() => null); if (l && l.length) algum = true; const p = (l || []).find((x) => mesmoNome(x.nome, nome)); if (p) return p.nome; }
+  return algum ? null : undefined;
 }
 const hhmmM = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 // Blocos do cliente no dia: horários seguidos com o mesmo profissional viram um bloco [ini, fim).
@@ -601,7 +604,8 @@ export async function executar(nomeTool, input, ctx) {
       const u = conv.ultimo;
       if (!u) return { ultimo: null, nota: "sem atendimento nos últimos 3 meses: pergunte a preferência de barbeiro(a)" };
       // O histórico pode ter o nome antigo do cadastro (ex.: "Izaque Macedo") e a agenda de hoje outro ("Izaquias Macedo").
-      if (u.atual === undefined) u.atual = await nomeNaAgendaAtual(ab, u.profissional).catch(() => null);
+      if (u.atual === undefined) u.atual = await nomeNaAgendaAtual(ab, u.profissional).catch(() => undefined);
+      if (u.atual === null) return { ultimo: { dia: u.quando.split("-").reverse().join("/"), barbeiro: u.profissional, servico: u.servico, barbeiro_saiu: true }, nota: `${u.profissional} não trabalha mais na barbearia: não ofereça horário com ele(a); pergunte a preferência entre os profissionais de hoje` };
       return { ultimo: { dia: u.quando.split("-").reverse().join("/"), barbeiro: u.profissional, ...(u.atual && semAcentoP(u.atual) !== semAcentoP(u.profissional) ? { mesmo_barbeiro_na_agenda_de_hoje: u.atual, nota: `é a mesma pessoa: na agenda de hoje o nome está como ${u.atual}; use esse nome com o cliente` } : {}), servico: u.servico } };
     }
     case "consultar_cliente": {
@@ -853,21 +857,36 @@ export function lerMemorias(dir) { try { return JSON.parse(readFileSync(join(dir
 export function gravarMemorias(dir, m) { try { writeFileSync(join(dir, MEM), JSON.stringify(m), { mode: 0o600 }); } catch { /* tenta na próxima */ } }
 // Dado sensível não entra (saúde, religião, política, dinheiro, documentos, senhas).
 const SENSIVEL = /\b(doen[cç]a|diabet|c[aâ]ncer|hiv|depress|ansiedade|rem[eé]dio|gr[aá]vid|religi|igreja|evang[eé]l|cat[oó]lic|pol[ií]tic|partido|vot[oa]|sal[aá]rio|d[ií]vida|empr[eé]stimo|cpf|rg\b|senha|cart[aã]o de cr[eé]dito|conta banc)/i;
-export function costumeLinha(dir, fone, hoje = hojeSP()) {
+// O profissional de costume ainda trabalha na casa? (confere na agenda de hoje da AppBarber; se a consulta falhar, não
+// muda nada). undefined = não conferido; null = não está mais na agenda; texto = nome como está na agenda hoje.
+export async function costumeLinhaAtual(dir, fone, ab, hoje = hojeSP()) {
+  let prof; try { const h = JSON.parse(readFileSync(join(dir, "retorno-historico.json"), "utf8")), cl = h && h.cli && h.cli[chaveFone(fone)];
+    if (cl) { const a = analisarCliente(cl.v, hoje); if (a) prof = a.prof; else { const v = (cl.v || []).slice().sort((x, y) => String(x[0]).localeCompare(String(y[0]))); prof = v.length ? v[v.length - 1][2] : ""; } } } catch { /* sem histórico */ }
+  const atual = prof && ab ? await nomeNaAgendaAtual(ab, prof).catch(() => undefined) : undefined;
+  return costumeLinha(dir, fone, hoje, atual);
+}
+const saiuDaCasa = (prof) => `O(a) profissional de costume dele(a), ${prof}, NÃO trabalha mais na barbearia: nunca ofereça horário com ${primeiroNome(prof)} nem diga que é "o de sempre" com ele(a). Se o cliente pedir por ${primeiroNome(prof)}, explique com gentileza que não atende mais aqui e pergunte se tem preferência entre os profissionais de hoje (ou ofereça o primeiro horário livre).`;
+export function costumeLinha(dir, fone, hoje = hojeSP(), atual) {
   let h; try { h = JSON.parse(readFileSync(join(dir, "retorno-historico.json"), "utf8")); } catch { return ""; }
   // Já tem horário marcado (de hoje a 30 dias, conferido na agenda a cada 1h30): avisa antes de qualquer oferta.
   const marcado = Array.isArray(h.marcados) && h.marcados.includes(chaveFone(fone))
     ? "[ATENÇÃO: este cliente JÁ TEM horário marcado nos próximos dias. Antes de oferecer qualquer horário (inclusive o de sempre), use consultar_cliente para ver qual é e lembre o cliente dele. Só ofereça outro horário se ele pedir para marcar mais um ou remarcar.]\n" : "";
-  return marcado + costumeLinha2(h, fone, hoje);
+  return marcado + costumeLinha2(h, fone, hoje, atual);
 }
-function costumeLinha2(h, fone, hoje) {
+function costumeLinha2(h, fone, hoje, atual) {
   const cl = h && h.cli && h.cli[chaveFone(fone)]; if (!cl) return "";
   const a = analisarCliente(cl.v, hoje);
   const v = (cl.v || []).slice().sort((x, y) => String(x[0]).localeCompare(String(y[0]))), ult = v[v.length - 1];
   if (!a) {
     if (!ult) return "";
-    return `[Histórico do cliente: última visita em ${ult[0].split("-").reverse().join("/")} (há ${diasEntre(ult[0], hoje)} dias)${ult[3] ? `, fez ${ult[3]}` : ""}${ult[2] ? ` com ${ult[2]}` : ""}. ${v.length} visita(s) no último ano.]\n`;
+    const pu = ult[2] && atual ? atual : ult[2];
+    return `[Histórico do cliente: última visita em ${ult[0].split("-").reverse().join("/")} (há ${diasEntre(ult[0], hoje)} dias)${ult[3] ? `, fez ${ult[3]}` : ""}${pu ? ` com ${pu}` : ""}. ${v.length} visita(s) no último ano.${ult[2] && atual === null ? " " + saiuDaCasa(ult[2]) : ""}]\n`;
   }
+  if (a.prof && atual === null) { // o barbeiro de costume saiu: fica o serviço, dia e horário de costume, sem ele
+    const hora = a.hora != null ? `${String(Math.floor(a.hora / 60)).padStart(2, "0")}h${String(a.hora % 60).padStart(2, "0")}`.replace(/h00$/, "h") : "";
+    return `[O de sempre deste cliente (histórico da agenda): ${a.serv}, costuma vir ${DIAS[a.dia]}${hora ? ` por volta das ${hora}` : ""}, a cada ~${a.media} dias; última visita há ${a.dias} dias. ${saiuDaCasa(a.prof)}]\n`;
+  }
+  if (a.prof && atual) a.prof = atual; // mesmo profissional com o nome de hoje na agenda
   const hora = a.hora != null ? `${String(Math.floor(a.hora / 60)).padStart(2, "0")}h${String(a.hora % 60).padStart(2, "0")}`.replace(/h00$/, "h") : "";
   const periodo = a.hora == null ? "" : a.hora < 12 * 60 ? "de manhã" : a.hora < 18 * 60 ? "à tarde" : "no fim da tarde/noite";
   const atraso = a.dias - a.media;
@@ -1804,7 +1823,7 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
           c.noturna = 0; c.pendTipo = null;
         }
         const antes = c.contexto.splice(0).sort((a, b) => a.ts - b.ts).map((x) => x.linha);
-        const cadLinha = c.verificado ? "" : (c.verificado = true, (/@instagram$/.test(jid) && !c.fone ? "[Canal: Instagram Direct. Você não tem o celular deste cliente. Para consultar horários marcados ou agendar, peça o celular com DDD (uma vez) e use informar_celular; para tirar dúvidas, não precisa.]\n" : "") + (await verificarCadastro(ab, c.fone, c)) + "\n" + (c.fone ? costumeLinha(dir, c.fone) + memoriaLinha(dir, c.fone) : "") + (c.plano ? "" : dicaPlano({ dir, fone: c.fone, planosCfg: cfg.planos })) + (jaApresentou(c.fone)
+        const cadLinha = c.verificado ? "" : (c.verificado = true, (/@instagram$/.test(jid) && !c.fone ? "[Canal: Instagram Direct. Você não tem o celular deste cliente. Para consultar horários marcados ou agendar, peça o celular com DDD (uma vez) e use informar_celular; para tirar dúvidas, não precisa.]\n" : "") + (await verificarCadastro(ab, c.fone, c)) + "\n" + (c.fone ? (await costumeLinhaAtual(dir, c.fone, ab)) + memoriaLinha(dir, c.fone) : "") + (c.plano ? "" : dicaPlano({ dir, fone: c.fone, planosCfg: cfg.planos })) + (jaApresentou(c.fone)
           ? "[Apresentação: você já se apresentou a este cliente em outra conversa; não se apresente de novo]\n"
           : c.origem && c.origem !== "whatsapp" && c.origem !== "instagram"
           ? "[Apresentação: o cliente está respondendo a uma mensagem da barbearia (confirmação, lembrete ou convite); não se apresente, vá direto ao assunto]\n"
