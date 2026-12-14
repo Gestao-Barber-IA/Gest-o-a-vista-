@@ -4490,3 +4490,15 @@ body.ag-full .ag-rec-on .ag-grade { height: calc(100vh - 84px); }
 .ag-cm-pr { max-height: 340px; overflow-y: auto; }
 .cmd-sinal { border: 1px dashed #22c55e; border-radius: 10px; padding: 8px 10px; }
 .cmd-sinal .cmd-parte-h { display: flex; justify-content: space-between; }
+
+/* Formulário de horário no celular: campos de dia/hora do iPhone não estouram a coluna; Serviços sem a moldura branca
+   do navegador; botões com Fechar à esquerda e Marcar à direita, ocupando a largura. */
+fieldset.field { border: 0; margin: 0; padding: 0; min-width: 0; }
+fieldset.field > legend { font-weight: 600; font-size: 0.95rem; padding: 0; margin-bottom: 6px; }
+input.input[type="date"], input.input[type="time"] { -webkit-appearance: none; appearance: none; display: block; min-height: 48px; line-height: 1.3; text-align: left; }
+input.input[type="date"]::-webkit-date-and-time-value, input.input[type="time"]::-webkit-date-and-time-value { text-align: left; margin: 0; }
+.ag-form .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.ag-form form > .btn-row { justify-content: space-between; flex-wrap: nowrap; }
+.ag-form form > .btn-row > [type="submit"] { order: 2; }
+.ag-form form > .btn-row > :not([type="submit"]) { order: 1; }
+@media (max-width: 560px) { .ag-form form > .btn-row > .btn { flex: 1; min-height: 48px; } }
