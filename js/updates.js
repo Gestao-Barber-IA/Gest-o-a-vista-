@@ -2,6 +2,11 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-14-agenda-recepcao-2', date: '2026-12-14', title: 'Agenda da recepção igual à referência', items: [
+    ['melhoria', 'No computador, a Agenda ocupa a tela toda: topo fino com a busca de clientes, barra com Profissionais, Meta, data, zoom, Modo recepção e Painel, e a grade de 10 em 10 minutos logo abaixo.'],
+    ['novo', 'Modo recepção: deixa a agenda em tela cheia, sem menu e sem topo. Para sair, toque em Sair da tela cheia ou aperte Esc.'],
+    ['novo', 'O Painel agora flutua por cima da agenda, com mini calendário (pontinho nos dias com horários), Nova comanda, Produtos/Serviços (consulta rápida), Legenda, Ícones e Alertas. Resumo do dia e Configurar também ficam no Painel.'],
+    ['melhoria', 'Os status passam a se chamar No local (antes Chegou), Realizado (antes Finalizado) e Ausência (antes Faltou), com as cores da legenda. Os horários mostram ícones de pacote, cupom, web app e atendente IA.']] },
   { id: '2026-12-14-agenda-recepcao', date: '2026-12-14', title: 'Agenda da recepção no computador', items: [
     ['novo', 'No computador, a Agenda ganhou um formato para a recepção: o menu vira uma barra fina só com os ícones (a seta › abre o menu completo) e tudo fica numa linha só: profissionais, meta do dia, data, busca, Novo horário e Painel.'],
     ['novo', 'Botão Painel: abre ao lado o mini calendário do mês, as ações (novo horário, bloquear, desbloquear), a consulta rápida de serviços e produtos com preço, duração e estoque, e a legenda das cores.'],
