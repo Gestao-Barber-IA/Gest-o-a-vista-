@@ -1871,6 +1871,7 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
   const FBR = join(dir, "feedback-recente.json");
   const feedbackRecente = new Map(Object.entries((() => { try { return JSON.parse(readFileSync(FBR, "utf8")); } catch { return {}; } })()).filter(([, v]) => v && Date.now() - v.em < 24 * 3600000));
   const gravarFbr = () => { try { writeFileSync(FBR, JSON.stringify(Object.fromEntries([...feedbackRecente].filter(([, v]) => Date.now() - v.em < 24 * 3600000))), { mode: 0o600 }); } catch { /* tenta na próxima */ } };
+  const ilegiveis = new Map(); // jid → aviso pendente de mensagem que não abriu (espera o reenvio do WhatsApp)
   async function aoReceber(m) {
     try { await aoReceber2(m); } finally { salvarConversas(); }
   }
@@ -1903,11 +1904,21 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
       if (!msg.key.fromMe && !conteudo && Number(msg.messageStubType) === 2) {
         const c = obter(jid, msg), agora = Date.now(); c.ultima = agora;
         log(`Sofia: (…${String(c.fone || "").slice(-4)}) chegou uma mensagem que não deu para abrir (${(msg.messageStubParameters || []).join(", ").slice(0, 80)}).`);
-        if (!c.ilegivelAvisado || agora - c.ilegivelAvisado > 30 * 60000) {
-          c.ilegivelAvisado = agora; pendencias.push(`(${c.fone ? "…" + c.fone.slice(-4) : "sem fone"}) mandou mensagem que o servidor não conseguiu abrir`);
-          alertaEquipe(c, "⚠️ Chegou uma mensagem deste cliente que o WhatsApp do servidor não conseguiu abrir (falha do WhatsApp em aparelho conectado). Responda pelo celular, por favor.").catch(() => {});
+        // O WhatsApp costuma reenviar a mesma mensagem já legível (mesmo id) em alguns segundos: o id sai da lista de
+        // "vistas" para essa segunda chegada ser atendida, e o aviso à equipe espera 2 min — só sai se ela não chegar.
+        if (idv) vistas.delete(idv);
+        if (!ilegiveis.has(jid) && (!c.ilegivelAvisado || agora - c.ilegivelAvisado > 30 * 60000)) {
+          ilegiveis.set(jid, setTimeout(() => { ilegiveis.delete(jid);
+            c.ilegivelAvisado = Date.now(); pendencias.push(`(${c.fone ? "…" + c.fone.slice(-4) : "sem fone"}) mandou mensagem que o servidor não conseguiu abrir`);
+            log(`Sofia: (…${String(c.fone || "").slice(-4)}) a mensagem ilegível não foi reenviada em 2 min; equipe avisada.`);
+            alertaEquipe(c, "⚠️ Chegou uma mensagem deste cliente que o WhatsApp do servidor não conseguiu abrir (falha do WhatsApp em aparelho conectado). Responda pelo celular, por favor.").catch(() => {});
+          }, 120000));
         }
         continue;
+      }
+      if (!msg.key.fromMe && conteudo && ilegiveis.has(jid)) { // o reenvio chegou legível: cancela o aviso
+        clearTimeout(ilegiveis.get(jid)); ilegiveis.delete(jid);
+        log(`Sofia: a mensagem que não tinha aberto chegou legível; aviso à equipe cancelado.`);
       }
       if (msg.key.fromMe) {
         // Mensagem do próprio número. Respostas da Sofia já estão na conversa; lembretes automáticos viram contexto;
