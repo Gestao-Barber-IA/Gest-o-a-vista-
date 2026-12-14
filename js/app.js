@@ -8262,13 +8262,15 @@ Content-Type: application/json</pre>
         .catch(e => { a.base = 'erro'; a.erro = Cloud.message ? Cloud.message(e) : String(e); render(); });
     }
     if (a.diaCarregado !== a.dia || force === 'dia') {
-      a.diaCarregado = a.dia; a.ags = null; if (force === 'dia') { a.mesDias = null; a.mesBusca = null; }
+      // Recarregar o mesmo dia (depois de marcar, cancelar, fechar comanda…) mantém a agenda na tela até chegar a nova: sem "Carregando".
+      a.diaCarregado = a.dia; if (a.agsDia !== a.dia) a.ags = null; if (force === 'dia') { a.mesDias = null; a.mesBusca = null; }
+      const seq = a.agSeq = (a.agSeq || 0) + 1;
       const dia = a.dia;
       AG().dia(agAt(dia, 0), agAt(dia, 24 * 60 - 1)).then(r => {
-        if (a.dia !== dia) return; a.ags = r.ags || []; a.bloqs = r.bloqs || []; a.pedDia = r.pedidos || [];
+        if (a.dia !== dia || seq !== a.agSeq) return; a.ags = r.ags || []; a.agsDia = dia; a.bloqs = r.bloqs || []; a.pedDia = r.pedidos || [];
         if (a.abrirId) { const x = a.ags.find(v => v.id === a.abrirId); a.abrirId = null; if (x) { a.edit = agEditDe(x); if (a.abrirCmd && ['agendado', 'confirmado', 'chegou'].includes(x.status)) a.cmd = agCmdDe(x); agHist(a.edit.cli); } a.abrirCmd = false; }
         render();
-      }).catch(e => { a.ags = []; a.bloqs = []; a.erro = Cloud.message ? Cloud.message(e) : String(e); render(); });
+      }).catch(e => { if (seq !== a.agSeq) return; if (a.agsDia === dia && a.ags) { toast('Não consegui atualizar a agenda agora. Tente de novo.', 4000, 'alert'); return; } a.ags = []; a.bloqs = []; a.erro = Cloud.message ? Cloud.message(e) : String(e); render(); });
       if (AG().pedidos) AG().pedidos().then(l => { a.pedLista = l || []; render(); }).catch(() => {});
     }
   }
@@ -8485,15 +8487,15 @@ Content-Type: application/json</pre>
     if (k.startsWith('fin:') || k === 'cancelar') return agMenuAbrir(x, b0.left, b0.top, k);
     agMenuFechar();
     const erro = err => toast(/ag_sem_conflito|exclusion/i.test(String(err && err.message)) ? 'Esse horário já está ocupado por outro cliente.' : agErro(err), 4500, 'alert');
-    const fim = msg => { toast(msg); if (x.cliente_id && a.hist) delete a.hist[x.cliente_id]; agCarregar('dia'); render(); };
+    const fim = (msg, patch) => { if (patch) Object.assign(x, patch); toast(msg); if (x.cliente_id && a.hist) delete a.hist[x.cliente_id]; agCarregar('dia'); render(); };
     const abre = (ed) => { a.bloq = null; a.cmd = null; a.edit = agEditDe(x); if (ed) a.edit.editar = true; ui.confirm = null; agHist(a.edit.cli); render(); };
     if (k === 'abrir') return abre(false);
     if (k === 'editar') return abre(true);
     if (k === 'cmd') { abre(false); a.cmd = agCmdDe(a.edit); if (Cloud.enabled && !agRecepFin() && agP('cm_finalizar')) Cloud.perm.agora().then(p => { if (p) { a.perm = p; render(); } }).catch(() => {}); return render(); }
-    if (k.startsWith('st:')) { const st = k.slice(3); return AG().agSave({ id: x.id, status: st }).then(() => fim('Status: ' + AG_ST[st] + '.')).catch(erro); }
-    if (k === 'cancelar!') return AG().agSave({ id: x.id, status: 'cancelado', ...(!Cloud.enabled ? { obs: (x.obs ? x.obs + ' · ' : '') + 'Cancelado pela equipe' } : {}) }).then(() => fim('Horário cancelado.')).catch(erro);
-    if (k === 'sp') return AG().agSave({ id: x.id, sem_pref: !x.sem_pref }).then(() => fim(x.sem_pref ? 'Tirado "Sem preferência".' : 'Marcado: cliente sem preferência.')).catch(erro);
-    if (k === 'enc') return AG().agSave({ id: x.id, inicio: x.inicio, fim: x.fim, encaixe: !x.encaixe }).then(() => fim(x.encaixe ? 'Não é mais encaixe.' : 'Marcado como encaixe.')).catch(erro);
+    if (k.startsWith('st:')) { const st = k.slice(3); return AG().agSave({ id: x.id, status: st }).then(() => fim('Status: ' + AG_ST[st] + '.', { status: st })).catch(erro); }
+    if (k === 'cancelar!') return AG().agSave({ id: x.id, status: 'cancelado', ...(!Cloud.enabled ? { obs: (x.obs ? x.obs + ' · ' : '') + 'Cancelado pela equipe' } : {}) }).then(() => fim('Horário cancelado.', { status: 'cancelado' })).catch(erro);
+    if (k === 'sp') return AG().agSave({ id: x.id, sem_pref: !x.sem_pref }).then(() => fim(x.sem_pref ? 'Tirado "Sem preferência".' : 'Marcado: cliente sem preferência.', { sem_pref: !x.sem_pref })).catch(erro);
+    if (k === 'enc') return AG().agSave({ id: x.id, inicio: x.inicio, fim: x.fim, encaixe: !x.encaixe }).then(() => fim(x.encaixe ? 'Não é mais encaixe.' : 'Marcado como encaixe.', { encaixe: !x.encaixe })).catch(erro);
     if (k === 'nc') return AG().naoConversar(x.cliente_id, !x.cliente_nc).then(() => { for (const v of a.ags || []) if (v.cliente_id === x.cliente_id) v.cliente_nc = !x.cliente_nc; render(); toast(x.cliente_nc ? 'Cliente pode conversar.' : 'Marcado: cliente não deseja conversar.'); }).catch(erro);
     if (k.startsWith('fin!')) {
       const forma = k.slice(4); if (!AG_FORMAS[forma] || !agFin(x)) return;
@@ -8501,7 +8503,7 @@ Content-Type: application/json</pre>
       const row = { id: x.id, servicos: limpa(c.sv), produtos: limpa(c.pr), subtotal: t.sub, desconto_manual: agR2(c.desc), valor: t.total, status: 'finalizado',
         pagamento: { forma, partes: [{ forma, valor: t.total }], gorjeta: 0 }, pago_em: new Date().toISOString() };
       return AG().agSave(row).then(async () => { if (!Cloud.enabled && x.pacote_venda_id) { try { await PAC().usar(x.pacote_venda_id, x.barber_id, x.id); } catch (e) { /* já contada */ } }
-        fim(`Comanda fechada: ${money2(t.total)} · ${AG_FORMAS[forma]}.`); }).catch(erro);
+        fim(`Comanda fechada: ${money2(t.total)} · ${AG_FORMAS[forma]}.`, { status: 'finalizado', pagamento: row.pagamento, valor: t.total }); }).catch(erro);
     }
   }
   document.addEventListener('contextmenu', ev => {
