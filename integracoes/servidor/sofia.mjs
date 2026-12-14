@@ -1935,7 +1935,10 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
         }
         continue;
       }
-      if (!msg.key.fromMe && conteudo && ilegiveis.has(jid)) { // o reenvio chegou legível: cancela o aviso
+      // O reenvio chegou legível: cancela o aviso. Ele é atendido mesmo se o WhatsApp o entregar como "append"
+      // (sem isso a mensagem sumia em silêncio: nem resposta nem aviso à equipe).
+      const reenvio = !msg.key.fromMe && !!conteudo && ilegiveis.has(jid);
+      if (reenvio) {
         clearTimeout(ilegiveis.get(jid)); ilegiveis.delete(jid);
         log(`Sofia: a mensagem que não tinha aberto chegou legível; aviso à equipe cancelado.`);
       }
@@ -1954,7 +1957,7 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
         }, 2500);
         continue;
       }
-      if (m.type !== "notify" || !conteudo) continue;
+      if ((m.type !== "notify" && !reenvio) || !conteudo) continue;
       const c = obter(jid, msg); c.ultima = Date.now(); c.ultimaMsg = msg; c.ultimaCliente = Date.now();
       respostas[jid] = Date.now(); if (c.fone) respostas["f" + chaveFone(c.fone)] = Date.now(); respostasMudou = true;
       if (/@instagram$/.test(jid) && !c.origem) c.origem = "instagram";
