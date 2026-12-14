@@ -6671,7 +6671,7 @@ Content-Type: application/json</pre>
     const fim = async () => { if (!d) return; clearTimeout(d.timer); const x = d; d = null; if (!x.on) return;
       engolir = true; setTimeout(() => { engolir = false; }, 400); x.el.classList.remove('ag-arrastando');
       if (x.m === x.s0) { x.el.style.top = x.top0 + 'px'; if (x.lbl) x.lbl.innerHTML = x.txt; return; }
-      const row = { id: x.el.dataset.id, inicio: agAt(x.dia, x.m), fim: agAt(x.dia, x.m + x.dur) };
+      const row = { id: x.el.dataset.id, inicio: agAt(x.dia, x.m), fim: agAt(x.dia, x.m + x.dur), ...(x.el.dataset.enc ? { encaixe: true } : {}) };
       const ok = () => { toast(`Horário passado para ${hm(x.m)}${row.encaixe ? ' (encaixe)' : ''}.`); ui.ag.diaCarregado = null; agCarregar('dia'); };
       try { await AG().agSave(row); ok(); }
       catch (err) {
@@ -6688,6 +6688,42 @@ Content-Type: application/json</pre>
     document.addEventListener('touchcancel', () => { if (d) { clearTimeout(d.timer); if (d.on) { d.el.style.top = d.top0 + 'px'; d.el.classList.remove('ag-arrastando'); if (d.lbl) d.lbl.innerHTML = d.txt; } d = null; } });
     document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('.ag-ev[data-arrasta]')) e.preventDefault(); });
     document.addEventListener('click', e => { if (engolir && e.target.closest && e.target.closest('.ag-ev')) { e.stopPropagation(); e.preventDefault(); engolir = false; } }, true);
+  })();
+  // Esticar ou encolher um horário (comanda) ou um bloqueio pela borda de cima ou de baixo: muda o início ou o fim.
+  (() => {
+    let r = null, engolir = false;
+    const hm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const ini = (h, y, ev) => {
+      const el = h.closest('.ag-ev, .ag-bl'), body = el && el.closest('.ag-body'); if (!body) return;
+      ev.preventDefault(); ev.stopImmediatePropagation();
+      const bl = el.classList.contains('ag-bl'), s = Number(el.dataset.s), e = bl ? Number(el.dataset.e) : s + Number(el.dataset.dur);
+      r = { el, bl, lado: h.classList.contains('ag-rs-t') ? 't' : 'b', y0: y, s0: s, e0: e, s, e, px: Number(body.dataset.px), bIni: Number(body.dataset.ini), dia: body.dataset.dia, top0: el.style.top, h0: el.style.height };
+      r.lbl = el.querySelector(bl ? 'span' : 'b'); r.txt = r.lbl ? r.lbl.innerHTML : ''; el.classList.add('ag-esticando');
+    };
+    const move = y => { if (!r) return; const dm = Math.round((y - r.y0) / r.px / 5) * 5;
+      if (r.lado === 't') r.s = Math.max(0, Math.min(r.e0 - 5, r.s0 + dm)); else r.e = Math.min(24 * 60, Math.max(r.s0 + 5, r.e0 + dm));
+      r.el.style.top = ((r.s - r.bIni) * r.px).toFixed(1) + 'px'; r.el.style.height = Math.max(10, (r.e - r.s) * r.px - (r.bl ? 0 : 2)).toFixed(1) + 'px';
+      if (r.lbl) r.lbl.textContent = `${hm(r.s)} – ${hm(r.e)} (${r.e - r.s} min)`; };
+    const volta = x => { x.el.style.top = x.top0; x.el.style.height = x.h0; if (x.lbl) x.lbl.innerHTML = x.txt; };
+    const fim = async () => { if (!r) return; const x = r; r = null; x.el.classList.remove('ag-esticando');
+      engolir = true; setTimeout(() => { engolir = false; }, 400);
+      if (x.s === x.s0 && x.e === x.e0) return volta(x);
+      const ok = msg => { toast(msg); ui.ag.diaCarregado = null; agCarregar('dia'); }, txt = `${hm(x.s)}–${hm(x.e)} (${x.e - x.s} min)`;
+      if (x.bl) { try { await AG().bloqAjustar(x.el.dataset.bl, agAt(x.dia, x.s), agAt(x.dia, x.e)); ok('Bloqueio ajustado: ' + txt + '.'); } catch (err) { volta(x); toast(/bloq_cliente/.test(String(err && err.message)) ? 'Tem cliente marcado nesse horário: remarque ou cancele antes de bloquear.' : agErro(err), 4500, 'alert'); } return; }
+      const row = { id: x.el.dataset.id, inicio: agAt(x.dia, x.s), fim: agAt(x.dia, x.e), ...(x.el.dataset.enc ? { encaixe: true } : {}) };
+      try { await AG().agSave(row); ok('Horário ajustado: ' + txt + '.'); }
+      catch (err) {
+        if (agConflito(err) && window.confirm('Assim o horário encosta em outro cliente desse profissional. Deixar os dois ao mesmo tempo (encaixe)?')) { row.encaixe = true; try { await AG().agSave(row); return ok('Horário ajustado (encaixe): ' + txt + '.'); } catch (e2) { toast(agErro(e2)); } }
+        else if (!agConflito(err)) toast(agErro(err));
+        volta(x);
+      } };
+    document.addEventListener('mousedown', e => { const h = e.button === 0 && e.target.closest && e.target.closest('.ag-rs'); if (h) ini(h, e.clientY, e); }, true);
+    document.addEventListener('mousemove', e => { if (r) move(e.clientY); });
+    document.addEventListener('mouseup', () => { if (r) fim(); });
+    document.addEventListener('touchstart', e => { const h = e.touches.length === 1 && e.target.closest && e.target.closest('.ag-rs'); if (h) ini(h, e.touches[0].clientY, e); }, { passive: false, capture: true });
+    document.addEventListener('touchmove', e => { if (!r) return; e.preventDefault(); move(e.touches[0].clientY); }, { passive: false });
+    document.addEventListener('touchend', e => { if (r) { e.preventDefault(); fim(); } }, { passive: false });
+    document.addEventListener('click', e => { if (engolir && e.target.closest && e.target.closest('.ag-ev, .ag-bl')) { e.stopPropagation(); e.preventDefault(); engolir = false; } }, true);
   })();
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('.tip');
@@ -8224,7 +8260,8 @@ Content-Type: application/json</pre>
         const i = l.findIndex(x => x.id === row.id); if (i >= 0) l[i] = novo; else l.push({ ...novo, id: id(), criado_em: new Date().toISOString() });
         return ok();
       },
-      bloqSave: row => { L().bloqs.push({ ...row, id: id() }); return ok(); }, bloqDel: bid => { L().bloqs = L().bloqs.filter(x => x.id !== bid); return ok(); },
+      bloqSave: row => { L().bloqs.push({ ...row, id: id() }); return ok(); },
+      bloqAjustar: (bid, ini, fim) => { const x = L().bloqs.find(v => v.id === bid); if (x) { x.inicio = ini; x.fim = fim; } return ok(); }, bloqDel: bid => { L().bloqs = L().bloqs.filter(x => x.id !== bid); return ok(); },
       clientesBuscar: q => { const ws = agSemAc(q).split(/\s+/).filter(Boolean), dg = agFone(q); return Promise.resolve(L().clientes.filter(c => (dg.length >= 3 && c.fone.includes(dg)) || (ws.length && ws.every(w => agSemAc(c.nome + ' ' + c.sobrenome).includes(w)))).slice(0, 8)); },
       clienteNovo: row => { const l = L().clientes, ja = l.find(c => c.fone === row.fone); if (ja) return Promise.resolve(ja); const c = { ...row, id: id(), email: '', criado_em: new Date().toISOString() }; l.push(c); return ok(c); },
       avaliacoes: () => Promise.resolve(L().avs || []), avOcultar: (id, v) => { const x = (L().avs || []).find(a => a.id === id); if (x) x.oculto = v; return ok(); },
@@ -8403,7 +8440,8 @@ Content-Type: application/json</pre>
       const faixas = agFaixasDia(p, dia), fora = [];
       let t = ini; for (const [x, y] of [...faixas].sort()) { if (hmMin(x) > t) fora.push([t, hmMin(x)]); t = Math.max(t, hmMin(y)); } if (t < fim) fora.push([t, fim]);
       const slots = []; if (agPodeEm(b.id)) for (let m = ini; m < fim; m += passo) slots.push(`<button type="button" class="ag-slot" style="top:${top(m)}px;height:${(passo * PX).toFixed(1)}px" data-action="agNovo" data-b="${esc(b.id)}" data-h="${agHm(m)}" aria-label="Marcar às ${agHm(m)} com ${esc(b.name)}"></button>`);
-      const bl = a.bloqs.filter(x => !x.barber_id || x.barber_id === b.id).map(x => { const s = Math.max(ini, iso(new Date(x.inicio)) < dia ? 0 : agMinOf(x.inicio)), e = Math.min(fim, iso(new Date(x.fim)) > dia ? 24 * 60 : agMinOf(x.fim)); return `<div class="ag-bl" style="top:${top(s)}px;height:${((e - s) * PX).toFixed(1)}px"><span>${icon('lock')} ${esc(x.motivo || 'Bloqueado')}</span>${agPodeBloq(x.barber_id) ? `<button type="button" class="link-btn" data-action="agBloqDel" data-id="${esc(x.id)}">${ui.confirm === 'agb' + x.id ? 'Confirmar' : 'Tirar'}</button>` : ''}</div>`; });
+      const bl = a.bloqs.filter(x => !x.barber_id || x.barber_id === b.id).map(x => { const s = Math.max(ini, iso(new Date(x.inicio)) < dia ? 0 : agMinOf(x.inicio)), e = Math.min(fim, iso(new Date(x.fim)) > dia ? 24 * 60 : agMinOf(x.fim)); const estica = agPodeBloq(x.barber_id) && iso(new Date(x.inicio)) === dia && iso(new Date(x.fim)) === dia;
+        return `<div class="ag-bl" style="top:${top(s)}px;height:${((e - s) * PX).toFixed(1)}px"${estica ? ` data-bl="${esc(x.id)}" data-s="${s}" data-e="${e}"` : ''}><span>${icon('lock')} ${esc(x.motivo || 'Bloqueado')}</span>${agPodeBloq(x.barber_id) ? `<button type="button" class="link-btn" data-action="agBloqDel" data-id="${esc(x.id)}">${ui.confirm === 'agb' + x.id ? 'Confirmar' : 'Tirar'}</button>` : ''}${estica ? '<i class="ag-rs ag-rs-t" title="Arraste para mudar o início"></i><i class="ag-rs ag-rs-b" title="Arraste para mudar o fim"></i>' : ''}</div>`; });
       const pd = (a.pedDia || []).filter(x => x.barber_id === b.id).map(x => { const s = Math.max(ini, iso(new Date(x.inicio)) < dia ? 0 : agMinOf(x.inicio)), e = Math.min(fim, iso(new Date(x.fim)) > dia ? 24 * 60 : agMinOf(x.fim)); return `<div class="ag-bl ag-bl-ped" style="top:${top(s)}px;height:${((e - s) * PX).toFixed(1)}px"><span>${icon('clock')} Bloqueio pedido${x.motivo ? ' · ' + esc(x.motivo) : ''} (aguardando o gestor)</span></div>`; });
       // Horários ao mesmo tempo (encaixe) ficam lado a lado na coluna.
       const evl = a.ags.filter(x => x.barber_id === b.id && x.status !== 'cancelado').map(x => ({ x, s: agMinOf(x.inicio), e: iso(new Date(x.fim)) > dia ? 24 * 60 : agMinOf(x.fim) })).sort((p, q) => p.s - q.s || q.e - p.e);
@@ -8412,7 +8450,7 @@ Content-Type: application/json</pre>
       if (grupo.length) fecha();
       const arrasta = x => (agDono() || agP('remarcar')) && ['agendado', 'confirmado'].includes(x.status);
       const ev = evl.map(({ x, s, e, lane, n }) => { const h = (e - s) * PX, lado = n > 1 ? `;left:calc(3px + (100% - 6px) * ${lane} / ${n});right:auto;width:calc((100% - 6px) / ${n} - 2px)` : '';
-        return `<button type="button" class="ag-ev ag-st-${esc(x.status)}${x.encaixe ? ' ag-enc' : ''}${agTipo(x)}${h <= (rec ? 46 : 34) * F ? ' ag-ev-1' : ''}" style="top:${top(s)}px;height:${Math.max(18, h - 2).toFixed(1)}px${lado}" data-action="agAbrir" data-id="${esc(x.id)}"${arrasta(x) ? ` data-arrasta="1" data-s="${s}" data-dur="${e - s}"` : ''}>
+        return `<button type="button" class="ag-ev ag-st-${esc(x.status)}${x.encaixe ? ' ag-enc' : ''}${agTipo(x)}${h <= (rec ? 46 : 34) * F ? ' ag-ev-1' : ''}" style="top:${top(s)}px;height:${Math.max(18, h - 2).toFixed(1)}px${lado}" data-action="agAbrir" data-id="${esc(x.id)}"${arrasta(x) ? ` data-arrasta="1" data-s="${s}" data-dur="${e - s}" data-enc="${x.encaixe ? 1 : ''}"` : ''}>${arrasta(x) ? '<i class="ag-rs ag-rs-t" title="Arraste para mudar o início"></i><i class="ag-rs ag-rs-b" title="Arraste para mudar o fim"></i>' : ''}
           <b>${agHm(s)} ${esc(x.cliente_nome || 'Cliente')}${agIcones(x)}</b>${(x.servicos || []).length ? `<small>${esc((x.servicos || []).map(s => s.nome).join(' + '))}</small>` : ''}${h > (rec ? 76 : 52) * F ? `<small>${AG_ST[x.status] || ''}${x.origem && x.origem !== 'equipe' ? ' · ' + AG_OR[x.origem] : ''}</small>` : ''}</button>`; });
       const n = a.ags.filter(x => x.barber_id === b.id && agAtivo(x)), mt = agMetaDia(b.id, dia), rl = agReal([b.id], dia);
       if (rec) return `<div class="ag-col"><div class="ag-colh">${avatar(b, 32)}<div class="ag-colh-t"><b>${esc(b.name)}</b>${(verDinheiro || b.id === meuId) && mt > 0 ? `<small class="num">${money0(rl)} / ${money0(mt)}</small>${agBarra(rl, mt)}` : `<small>${n.length} horário${n.length === 1 ? '' : 's'}</small>`}</div></div>
