@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-14-planos-mensais', date: '2026-12-14', title: 'Planos mensais na comanda', items: [
+    ['novo', 'Na comanda, toque em + plano mensal para vender um plano ao cliente: escolha o plano e a forma de pagamento. O valor entra no caixa na hora e o atendimento de hoje já conta como a 1ª sessão (fica a R$ 0).'],
+    ['melhoria', '"Pacotes" agora se chamam "Planos mensais" em todo o sistema: menu, agenda (ícone 🗓️), comanda, caixa e mensagens do WhatsApp.'],
+  ] },
   { id: '2026-12-14-agenda-esticar', date: '2026-12-14', title: 'Agenda: esticar horário e bloqueio', items: [
     ['novo', 'Na agenda, puxe a borda de cima ou de baixo de um horário para mudar o início ou o fim do atendimento (de 5 em 5 minutos). Se encostar em outro cliente, o sistema pergunta se deixa como encaixe.'],
     ['novo', 'O bloqueio também estica e encolhe pela borda, com as mesmas regras de quem pode bloquear.'],
