@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-14-agenda-botao-direito', date: '2026-12-14', title: 'Agenda: botão direito no horário', items: [
+    ['novo', 'No computador, clique com o botão direito num horário da agenda para as ações rápidas: Abrir comanda, Finalizar comanda (escolhe Pix, Dinheiro, Débito ou Crédito e confirma, sem abrir a comanda), Confirmar, No local, Ausente, Cancelar, Sem preferência, Alterar para encaixe, Não deseja conversar, Ver horário e Editar ou remarcar.'],
+  ] },
   { id: '2026-12-14-agenda-botoes', date: '2026-12-14', title: 'Agenda: botões do cartão', items: [
     ['melhoria', 'No cartão da agenda, Fechar (ou Voltar) fica sempre à esquerda e o botão de confirmar (Marcar, Salvar, Bloquear) sempre à direita.'],
   ] },

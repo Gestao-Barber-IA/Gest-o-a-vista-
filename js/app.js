@@ -8441,6 +8441,83 @@ Content-Type: application/json</pre>
     const l = [x.pacote_venda_id && 0, Number(x.desconto) > 0 && 1, x.origem === 'app' && 2, x.origem === 'atendente' && 3, x.cliente_aniv && 4, x.cliente_nc && 5].filter(v => v !== false && v !== undefined && v !== null && v !== '');
     return l.length ? ` <span class="ag-ico">${l.map(i => `<i title="${esc(AG_ICO[i][2])}">${AG_ICO[i][1]}</i>`).join('')}</span>` : '';
   }
+  // Botão direito num horário da agenda (computador): ações rápidas, inclusive fechar a comanda sem abrir.
+  function agMenuFechar() { document.querySelector('.ag-cm')?.remove(); }
+  function agMenuAbrir(x, px, py, conf) {
+    agMenuFechar();
+    const aberto = ['agendado', 'confirmado', 'chegou'].includes(x.status), pode = agDono() || agP('criar') || agP('criar_outros');
+    const itens = (x.servicos || []).length || (x.produtos || []).length, c = agCmdDe(x), tot = agCmdTotal(c, x).total;
+    const it = (k, ic, t, extra = '') => `<button type="button" role="menuitem" data-cm="${k}"${extra}><span class="ag-cm-i">${ic}</span><span>${t}</span></button>`;
+    const l = [];
+    if (conf && conf.startsWith('fin:')) {
+      const f = conf.slice(4);
+      l.push(`<p class="ag-cm-q">Fechar a comanda de <b>${esc(x.cliente_nome || 'Cliente')}</b>: <b>${money2(tot)}</b> no <b>${AG_FORMAS[f]}</b>?</p>`, it('fin!' + f, '✔', 'Sim, finalizar'), it('volta', '‹', 'Voltar'));
+    } else if (conf === 'cancelar') {
+      l.push(`<p class="ag-cm-q">Cancelar o horário de <b>${esc(x.cliente_nome || 'Cliente')}</b>?</p>`, it('cancelar!', '🗑', 'Sim, cancelar'), it('volta', '‹', 'Voltar'));
+    } else {
+      if (aberto && (agP('cm_lancar') || agP('cm_finalizar'))) l.push(it('cmd', '🧾', agFin(x) ? 'Abrir comanda' : 'Lançar na comanda'));
+      if (aberto && agFin(x) && itens) l.push(`<div class="ag-cm-sub">${it('finsub', '✔', 'Finalizar comanda', ' aria-haspopup="true"')}<span class="ag-cm-seta">›</span>
+        <div class="ag-cm-m ag-cm-m2" role="menu"><p class="ag-cm-q">${money2(tot)} · pago em:</p>${Object.entries(AG_FORMAS).map(([k, t]) => it('fin:' + k, k === 'pix' ? '◆' : k === 'dinheiro' ? '$' : '▭', t)).join('')}</div></div>`);
+      if (aberto && x.status !== 'confirmado' && x.status !== 'chegou') l.push(it('st:confirmado', '👍', 'Confirmar'));
+      if (aberto && x.status !== 'chegou') l.push(it('st:chegou', '📍', 'No local'));
+      if (aberto && agP('falta')) l.push(it('st:faltou', '✖', 'Ausente'));
+      if (agP('cancelar') && x.status !== 'cancelado' && (x.status !== 'finalizado' || agDono())) l.push(it('cancelar', '🗑', 'Cancelar horário'));
+      if (x.status === 'cancelado' && agP('cancelar')) l.push(it('st:agendado', '↺', 'Reativar'));
+      if (aberto && pode) l.push(it('sp', '👆', x.sem_pref ? 'Tirar "Sem preferência"' : 'Sem preferência'));
+      if (aberto && (agDono() || agP('encaixe'))) l.push(it('enc', '✂', x.encaixe ? 'Tirar encaixe' : 'Alterar para encaixe'));
+      if (x.cliente_id && (agDono() || agP('cl_obs') || agP('cl_cadastrar'))) l.push(it('nc', '🤫', x.cliente_nc ? 'Pode conversar' : 'Não deseja conversar'));
+      l.push(it('abrir', '👁', 'Ver horário'));
+      if (x.status !== 'finalizado' && (agDono() || agP('remarcar') || agP('cl_obs'))) l.push(it('editar', '✎', 'Editar ou remarcar'));
+    }
+    const m = document.createElement('div'); m.className = 'ag-cm'; m.dataset.id = x.id;
+    m.innerHTML = `<div class="ag-cm-m" role="menu" aria-label="Ações do horário">${l.join('')}</div>`;
+    document.body.appendChild(m);
+    const box = m.firstElementChild, r = box.getBoundingClientRect();
+    box.style.left = Math.max(8, Math.min(px, innerWidth - r.width - 8)) + 'px'; box.style.top = Math.max(8, Math.min(py, innerHeight - r.height - 8)) + 'px';
+    if (px + r.width + 200 > innerWidth) m.classList.add('ag-cm-esq');
+    box.querySelector('button')?.focus({ preventScroll: true });
+  }
+  async function agMenuAcao(k, id, btn) {
+    const a = ui.ag, x = (a.ags || []).find(v => v.id === id); if (!x) return agMenuFechar();
+    const r = btn.getBoundingClientRect(), box = document.querySelector('.ag-cm .ag-cm-m'), b0 = box ? box.getBoundingClientRect() : r;
+    if (k === 'finsub') return;
+    if (k === 'volta') return agMenuAbrir(x, b0.left, b0.top);
+    if (k.startsWith('fin:') || k === 'cancelar') return agMenuAbrir(x, b0.left, b0.top, k);
+    agMenuFechar();
+    const erro = err => toast(/ag_sem_conflito|exclusion/i.test(String(err && err.message)) ? 'Esse horário já está ocupado por outro cliente.' : agErro(err), 4500, 'alert');
+    const fim = msg => { toast(msg); if (x.cliente_id && a.hist) delete a.hist[x.cliente_id]; agCarregar('dia'); render(); };
+    const abre = (ed) => { a.bloq = null; a.cmd = null; a.edit = agEditDe(x); if (ed) a.edit.editar = true; ui.confirm = null; agHist(a.edit.cli); render(); };
+    if (k === 'abrir') return abre(false);
+    if (k === 'editar') return abre(true);
+    if (k === 'cmd') { abre(false); a.cmd = agCmdDe(a.edit); if (Cloud.enabled && !agRecepFin() && agP('cm_finalizar')) Cloud.perm.agora().then(p => { if (p) { a.perm = p; render(); } }).catch(() => {}); return render(); }
+    if (k.startsWith('st:')) { const st = k.slice(3); return AG().agSave({ id: x.id, status: st }).then(() => fim('Status: ' + AG_ST[st] + '.')).catch(erro); }
+    if (k === 'cancelar!') return AG().agSave({ id: x.id, status: 'cancelado', ...(!Cloud.enabled ? { obs: (x.obs ? x.obs + ' · ' : '') + 'Cancelado pela equipe' } : {}) }).then(() => fim('Horário cancelado.')).catch(erro);
+    if (k === 'sp') return AG().agSave({ id: x.id, sem_pref: !x.sem_pref }).then(() => fim(x.sem_pref ? 'Tirado "Sem preferência".' : 'Marcado: cliente sem preferência.')).catch(erro);
+    if (k === 'enc') return AG().agSave({ id: x.id, inicio: x.inicio, fim: x.fim, encaixe: !x.encaixe }).then(() => fim(x.encaixe ? 'Não é mais encaixe.' : 'Marcado como encaixe.')).catch(erro);
+    if (k === 'nc') return AG().naoConversar(x.cliente_id, !x.cliente_nc).then(() => { for (const v of a.ags || []) if (v.cliente_id === x.cliente_id) v.cliente_nc = !x.cliente_nc; render(); toast(x.cliente_nc ? 'Cliente pode conversar.' : 'Marcado: cliente não deseja conversar.'); }).catch(erro);
+    if (k.startsWith('fin!')) {
+      const forma = k.slice(4); if (!AG_FORMAS[forma] || !agFin(x)) return;
+      const c = agCmdDe(x), t = agCmdTotal(c, x), limpa = l => l.map(({ novo, qtd0, preco0, ...v }) => v);
+      const row = { id: x.id, servicos: limpa(c.sv), produtos: limpa(c.pr), subtotal: t.sub, desconto_manual: agR2(c.desc), valor: t.total, status: 'finalizado',
+        pagamento: { forma, partes: [{ forma, valor: t.total }], gorjeta: 0 }, pago_em: new Date().toISOString() };
+      return AG().agSave(row).then(async () => { if (!Cloud.enabled && x.pacote_venda_id) { try { await PAC().usar(x.pacote_venda_id, x.barber_id, x.id); } catch (e) { /* já contada */ } }
+        fim(`Comanda fechada: ${money2(t.total)} · ${AG_FORMAS[forma]}.`); }).catch(erro);
+    }
+  }
+  document.addEventListener('contextmenu', ev => {
+    const el = ev.target.closest && ev.target.closest('.ag-ev[data-id]'); if (!el || innerWidth < 760) return;
+    const x = ((ui.ag || {}).ags || []).find(v => v.id === el.dataset.id); if (!x) return;
+    ev.preventDefault(); agMenuAbrir(x, ev.clientX, ev.clientY);
+  });
+  document.addEventListener('click', ev => {
+    const m = document.querySelector('.ag-cm'); if (!m) return;
+    const b = ev.target.closest && ev.target.closest('.ag-cm [data-cm]');
+    if (b) { ev.preventDefault(); ev.stopPropagation(); agMenuAcao(b.dataset.cm, m.dataset.id, b); return; }
+    if (!ev.target.closest('.ag-cm-m')) { ev.preventDefault(); ev.stopPropagation(); agMenuFechar(); }
+  }, true);
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && document.querySelector('.ag-cm')) { ev.stopImmediatePropagation(); agMenuFechar(); } }, true);
+  window.addEventListener('resize', agMenuFechar);
+  document.addEventListener('scroll', ev => { if (!(ev.target.closest && ev.target.closest('.ag-cm'))) agMenuFechar(); }, true);
   // Dias do mês com horário marcado (pontinhos no mini calendário do Painel).
   function agMesDias(ym) {
     const a = ui.ag; if (a.mesDias && a.mesDias.ym === ym) return a.mesDias.d;

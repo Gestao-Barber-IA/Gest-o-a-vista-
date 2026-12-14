@@ -4400,3 +4400,15 @@ body.ag-full .ag-rec-on .ag-grade { height: calc(100vh - 84px); }
 .ag-modal-box form > .btn-row { justify-content: space-between; flex-wrap: nowrap; }
 .ag-modal-box form > .btn-row > [type="submit"] { order: 2; }
 .ag-modal-box form > .btn-row > :not([type="submit"]) { order: 1; }
+/* Menu do botão direito nos horários da agenda */
+.ag-cm { position: fixed; inset: 0; z-index: 80; pointer-events: none; }
+.ag-cm-m { pointer-events: auto; position: fixed; min-width: 230px; max-width: 300px; padding: 6px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); box-shadow: 0 14px 40px rgba(0, 0, 0, .45); display: flex; flex-direction: column; gap: 1px; }
+.ag-cm-m button { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; color: var(--fg); font: inherit; font-size: 14px; font-weight: 600; text-align: left; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.ag-cm-m button:hover, .ag-cm-m button:focus-visible { background: color-mix(in srgb, var(--accent) 18%, var(--surface-2)); outline: none; }
+.ag-cm-i { width: 20px; text-align: center; flex: none; font-size: 14px; }
+.ag-cm-q { margin: 4px 8px 6px; font-size: 13px; color: var(--muted); } .ag-cm-q b { color: var(--fg); }
+.ag-cm-sub { position: relative; }
+.ag-cm-seta { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.ag-cm-m2 { display: none; position: absolute; left: calc(100% - 4px); top: -6px; }
+.ag-cm-sub:hover > .ag-cm-m2, .ag-cm-sub:focus-within > .ag-cm-m2 { display: flex; }
+.ag-cm-esq .ag-cm-m2 { left: auto; right: calc(100% - 4px); }
