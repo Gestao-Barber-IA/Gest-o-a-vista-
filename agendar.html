@@ -448,6 +448,7 @@ body.sem-nav nav.bn { display:none; }
     feito: function () {
       var r = st.x;
       pinta('<div class="card topo-ok grande"><span class="ok-mini">✓</span><div><b>Agendamento confirmado!</b><small>Seu horário está garantido. ' + (DEMO ? 'Na demonstração nada é enviado: veja o horário na Agenda do sistema.' : 'A confirmação chegou no seu WhatsApp.') + '</small></div></div>' + resumoFinal(r) +
+        (r.sinal ? '<div class="card cb"><span class="eti">💲 Sinal para garantir o horário</span><p class="ganho">Envie <b>' + reais(r.sinal.valor) + '</b> no Pix</p>' + (r.sinal.pix ? '<p class="sub">Chave Pix: <b>' + esc(r.sinal.pix) + '</b>' + (r.sinal.titular ? ' · ' + esc(r.sinal.titular) : '') + '</p>' : '') + '<p class="sub">O valor é descontado no dia do atendimento. Mande o comprovante respondendo a mensagem de confirmação no WhatsApp.</p></div>' : '') +
         (r.cashback ? '<div class="card cb ok"><span class="eti">💰 Cashback</span><p class="ganho">Você vai ganhar <b>' + reais(r.cashback) + '</b></p><p class="sub">Fica disponível para a próxima visita depois que o atendimento for finalizado.</p></div>' : '') +
         '<div class="chips"><span>Confirmação instantânea</span><span>Lembrete no WhatsApp</span>' + (info.chegar_antes ? '<span>Chegue com ' + info.chegar_antes + ' min de antecedência</span>' : '') + '</div>' +
         '<button class="btn pri" data-a="tab" data-t="agendamentos">Ver meus horários</button><button class="btn" data-a="tab" data-t="inicio">Voltar para o início</button>');

@@ -2,6 +2,17 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-14-agenda-protecao', date: '2026-12-14', title: 'Agenda: menos cadeira vazia e menos falta', items: [
+    ['novo', 'Vaga liberada avisa a lista de espera: quando um horário é cancelado, a Sofia manda no WhatsApp para até 3 pessoas da lista daquele dia e período, com o link para marcar. Ligue em Agenda › Configurar › Proteção da agenda.'],
+    ['novo', 'Cliente atrasado: 10 minutos depois do início sem chegar, o cartão fica com a borda laranja piscando. No botão direito, "Avisar atraso" manda uma mensagem pronta no WhatsApp.'],
+    ['novo', 'Sinal no Pix para quem falta muito: a partir do número de faltas que você escolher, o cliente recebe o pedido de sinal ao marcar. A recepção marca "Sinal recebido" no botão direito e o valor é descontado na comanda. Se faltar de novo, o sinal fica no caixa.'],
+    ['novo', 'Desfazer: depois de arrastar, esticar, trocar de profissional, cancelar ou mudar o status, aparece o botão Desfazer por 8 segundos.'],
+    ['novo', 'Botão "Horário livre" na agenda: mostra os 3 próximos horários vagos de cada profissional para o serviço escolhido. Um toque já abre o agendamento.'],
+    ['novo', 'Etiquetas do cliente (VIP, Reclamou, Indicação, Atenção...) e venda rápida de produto pelo botão direito.'],
+    ['melhoria', 'A agenda se atualiza sozinha a cada 30 segundos para mostrar o que outra pessoa mudou.'],
+    ['melhoria', 'O encaixe agora também é conferido no servidor: só o dono ou a recepção com permissão de encaixe.'],
+    ['correcao', 'Os ícones de aniversariante (🎂) e "não deseja conversar" (🤫) voltaram a aparecer certos no cartão.'],
+  ] },
   { id: '2026-12-14-agenda-primeira-vez', date: '2026-12-14', title: 'Agenda: troféu na primeira vez', items: [
     ['novo', 'O horário do cliente que vem pela primeira vez (primeiro agendamento na casa) ganha um troféu dourado brilhando no cartão. O resumo ao passar o mouse também mostra "Primeira vez na casa".'],
   ] },
