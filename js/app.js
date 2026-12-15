@@ -787,6 +787,7 @@
     ] },
     { group: 'GP · Gestão de pessoas', items: [
       { r: 'time', t: 'Performance da equipe', i: 'trophy' },
+      { r: 'reuniao', t: 'Reunião individual', i: 'users', g: 1 },
       { r: 'checklist', t: 'Checklist Agenda Cheia', i: 'checksq' },
       { r: 'rotina', t: 'Checklist Líder e Recepção', i: 'clock', rt: 1 },
       { r: 'pops', t: 'POPs · Guia do Sucesso', i: 'book' },
@@ -10824,6 +10825,152 @@ Content-Type: application/json</pre>
       proxima: f < LG().FASES ? () => setTimeout(() => gmJogarFase(currentUser(), m, f + 1), 50) : null,
       aoFechar: () => render() });
   }
+  // ---------- Reunião individual (1:1) ----------
+  // Slides montados com os números do profissional no mês (comparados com o mês anterior): resultado, o que foi bem,
+  // pontos de atenção, plano de ação, metas e combinados. O gestor edita, acrescenta, reordena ou tira slides; a versão
+  // editada fica salva por mês e profissional (state.reunioes). Só o gestor vê.
+  const RN_ACAO = {
+    fat: 'Faturamento: preencher os horários vagos (lista de espera, agenda livre nos stories e clientes no prazo de voltar).',
+    prod: 'Produtos: indicar 1 produto em cada atendimento (o que foi usado no cliente) e colocar o produto na mão dele no final.',
+    extra: 'Serviços extras: oferecer um extra durante o atendimento quando fizer sentido (sobrancelha, barba, hidratação, pigmentação).',
+    ticket: 'Ticket médio: sugerir combos (ex.: corte + barba) e um extra ou produto por cliente.',
+    cli: 'Clientes atendidos: confirmar os horários do dia seguinte e aceitar encaixes para não sobrar buraco na agenda.',
+    serv: 'Serviços realizados: manter a agenda cheia e oferecer o próximo horário antes do cliente sair.',
+    fid: 'Fidelização: antes do cliente sair, já marcar o próximo horário com ele.',
+    retAnt: 'Clientes antigos: chamar no WhatsApp quem passou do prazo de voltar, já com um horário sugerido.',
+    fidNov: 'Clientes novos: capricho no primeiro atendimento, explicar o cuidado em casa e marcar o retorno na hora.',
+    ocup: 'Ocupação: divulgar os horários livres e combinar os encaixes com a recepção.',
+    planos: 'Planos mensais: apresentar o plano a quem vem toda semana ou a cada 15 dias, mostrando a economia.',
+    check: 'Checklist Agenda Cheia: cumprir os itens todos os dias.',
+  };
+  const RN_TONS = { ok: ['O que foi bem', 'trophy'], mal: ['Pontos de atenção', 'alert'], acao: ['Plano de ação', 'target'], meta: ['Metas', 'rocket'], comb: ['Combinados', 'checksq'], livre: ['', 'idea'] };
+  const rnMesNome = ym => MONTH_NAMES[Number(ym.slice(5, 7)) - 1];
+  function rnRange(ym) { // mês em andamento: compara com o mesmo pedaço do mês anterior
+    const r = monthRange(ym), p = monthRange(addMonths(ym, -1));
+    if (ym !== curYm()) return { r, p, parcial: false };
+    const hoje = iso(new Date()), dia = Math.min(Number(hoje.slice(8, 10)), Number(p.end.slice(8, 10)));
+    return { r: { ...r, end: hoje }, p: { ...p, end: p.start.slice(0, 8) + String(dia).padStart(2, '0') }, parcial: true };
+  }
+  function rnVals(bid, range) {
+    const s = GB.aggregate(state, bid, range), o = {};
+    for (const i of GB.visibleInds(state)) { let v = null; try { v = i.calc(s); } catch { v = null; } o[i.key] = v == null || !isFinite(v) ? null : v; }
+    return o;
+  }
+  function rnDados(bid, ym) {
+    const { r, p, parcial } = rnRange(ym), inds = GB.visibleInds(state);
+    const at = rnVals(bid, r), ant = rnVals(bid, p), R = monthR(ym), row = R.rows.find(x => x.barber.id === bid) || null;
+    const media = {};
+    for (const i of inds) { const l = R.rows.map(x => x.values[i.key]).filter(v => v != null && isFinite(v)); media[i.key] = l.length > 1 ? l.reduce((a, v) => a + v, 0) / l.length : null; }
+    const evo = [];
+    for (let k = 5; k >= 0; k--) { const m = addMonths(ym, -k); if (m < firstYm()) continue; const v = rnVals(bid, k === 0 ? r : monthRange(m)).fat; if (v != null) evo.push({ ym: m, v }); }
+    // Variação: em % para valores; em pontos percentuais para taxas (ocupação, fidelização).
+    const vari = k => { const i = inds.find(x => x.key === k), a = at[k], b = ant[k]; if (a == null || b == null) return null;
+      if (i && i.fmt === 'pct') return { pp: true, v: a - b }; return b > 0 ? { pp: false, v: (a - b) / b * 100 } : null; };
+    return { inds, at, ant, media, evo, vari, row, R, parcial };
+  }
+  const rnVarTxt = x => !x ? '' : (x.v > 0 ? '+' : x.v < 0 ? '−' : '') + nf0.format(Math.abs(Math.round(x.v))) + (x.pp ? ' p.p.' : '%');
+  function rnAuto(bid, ym) {
+    const b = state.barbers.find(x => x.id === bid) || {}, D = rnDados(bid, ym), ant = rnMesNome(addMonths(ym, -1)), prox = rnMesNome(addMonths(ym, 1));
+    const bom = [], ruim = [];
+    for (const i of D.inds) {
+      const a = D.at[i.key]; if (a == null) continue;
+      const x = D.vari(i.key), m = D.media[i.key], pct = i.fmt === 'pct';
+      const sobe = x && (pct ? x.v >= 3 : x.v >= 10), desce = x && (pct ? x.v <= -3 : x.v <= -10);
+      const acima = m != null && (pct ? a - m >= 5 : m > 0 && a / m >= 1.1), abaixo = m != null && (pct ? a - m <= -5 : m > 0 && a / m <= 0.85);
+      const lider = D.row && D.row.leads.includes(i.key);
+      const txt = `${i.label}: ${fmt(i, a)}${x ? ` (${rnVarTxt(x)} vs ${ant})` : ''}`;
+      if (sobe || acima || lider) bom.push({ k: i.key, p: (lider ? 100 : 0) + (x ? x.v : 0), t: txt + (lider ? ' · melhor da equipe' : acima ? ' · acima da média da equipe' : '') });
+      else if (desce || abaixo) ruim.push({ k: i.key, i, a, p: x ? x.v : 0, t: txt + (abaixo ? ' · abaixo da média da equipe' : '') });
+    }
+    bom.sort((p, q) => q.p - p.p); ruim.sort((p, q) => p.p - q.p);
+    const foco = ruim.slice(0, 4);
+    const meta = (i, a) => i.fmt === 'pct' ? Math.min(100, a + 5) : i.fmt === 'money2' ? a * 1.1 : Math.ceil(Math.max(a * 1.1, D.ant[i.key] || 0));
+    const metas = (foco.length ? foco : D.inds.filter(i => ['fat', 'prod', 'extra'].includes(i.key) && D.at[i.key] != null).map(i => ({ i, a: D.at[i.key] })))
+      .slice(0, 4).map(({ i, a }) => `${i.label}: de ${fmt(i, a)} para ${fmt(i, meta(i, a))}`);
+    const prox30 = new Date(); prox30.setDate(prox30.getDate() + 30);
+    const nome = String(b.name || '').split(' ')[0] || 'profissional';
+    return [
+      { id: 'capa', t: 'capa', titulo: 'Reunião individual', sub: '' },
+      { id: 'res', t: 'res', titulo: 'Resultado do profissional', sub: D.parcial ? `Mês em andamento, comparado com o mesmo período de ${ant}` : `Comparado com ${ant}` },
+      { id: 'ok', t: 'ok', titulo: 'O que foi bem', itens: bom.slice(0, 5).map(x => x.t).concat(bom.length ? [] : [`Vamos juntos achar o ponto forte do ${nome} neste mês.`]) },
+      { id: 'mal', t: 'mal', titulo: 'Pontos de atenção', itens: ruim.slice(0, 5).map(x => x.t).concat(ruim.length ? [] : ['Nenhum indicador caiu: o foco é manter o ritmo.']) },
+      { id: 'acao', t: 'acao', titulo: 'Plano de ação', itens: foco.length ? foco.map(x => RN_ACAO[x.k] || `${x.i.label}: combinar uma ação prática para melhorar.`) : ['Manter o que deu certo e ensinar a equipe o que está funcionando.'] },
+      { id: 'meta', t: 'meta', titulo: `Metas para ${prox}`, itens: metas },
+      { id: 'comb', t: 'comb', titulo: 'Combinados', itens: [`Compromisso do ${nome}: `, 'Apoio da gestão: ', `Próxima conversa: ${prox30.toLocaleDateString('pt-BR')}`] },
+    ];
+  }
+  const rnChave = () => `${ui.rnYm}|${ui.rnBid}`;
+  const rnSalvo = () => (state.reunioes || {})[rnChave()] || null;
+  const rnSlides = () => { const s = rnSalvo(); return s && Array.isArray(s.slides) ? s.slides : rnAuto(ui.rnBid, ui.rnYm); };
+  function rnGravar(slides) { state.reunioes = { ...(state.reunioes || {}), [rnChave()]: { slides, em: Date.now() } }; save(); }
+  function rnGrafico(evo) {
+    if (evo.length < 2) return `<p class="rn-vazio">A evolução aparece a partir do 2º mês com faturamento lançado.</p>`;
+    const W = 600, H = 150, max = Math.max(...evo.map(e => e.v)) * 1.1 || 1, min = Math.min(...evo.map(e => e.v)) * 0.8;
+    const x = i => 20 + i * (W - 40) / (evo.length - 1), y = v => H - 18 - (v - min) / (max - min || 1) * (H - 34);
+    const seg = evo.slice(1).map((e, i) => `<line x1="${x(i).toFixed(1)}" y1="${y(evo[i].v).toFixed(1)}" x2="${x(i + 1).toFixed(1)}" y2="${y(e.v).toFixed(1)}" class="${e.v >= evo[i].v ? 'rn-up' : 'rn-down'}"/>`).join('');
+    const pts = evo.map((e, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(e.v).toFixed(1)}" r="5" class="${i && e.v < evo[i - 1].v ? 'rn-down' : 'rn-up'}"><title>${esc(ymLabel(e.ym))}: ${money0(e.v)}</title></circle>
+      <text x="${x(i).toFixed(1)}" y="${H - 2}" text-anchor="middle">${esc(rnMesNome(e.ym).slice(0, 3).toUpperCase())}</text>`).join('');
+    return `<svg class="rn-graf" viewBox="0 0 ${W} ${H}" role="img" aria-label="Evolução do faturamento nos últimos meses">${seg}${pts}</svg>`;
+  }
+  function rnSlide(s, i, n, D, b) {
+    const pe = `<footer class="rn-pe"><span>${esc(state.company.name || '')}</span><span>${i + 1}/${n}</span></footer>`;
+    const nota = s.nota ? `<p class="rn-nota">${esc(s.nota)}</p>` : '';
+    if (s.t === 'capa') return `<div class="rn-sl rn-capa"><div class="rn-capa-in">${rpLogo('9cqw')}<span class="rn-kick">${esc(s.titulo || 'Reunião individual')}</span>
+      <div class="rn-capa-who">${avatar(b, 96)}<div><b>${esc(b.name || '')}</b><span>${esc(ymLabel(ui.rnYm))}${D.parcial ? ' · mês em andamento' : ''}</span>
+      ${D.row ? `<small>${ord(D.row.pos)} de ${D.R.rows.length} no ranking · ${score(D.row.overall)} pts</small>` : ''}</div></div>${s.sub ? `<p class="rn-sub">${esc(s.sub)}</p>` : ''}${nota}</div>${pe}</div>`;
+    if (s.t === 'res') {
+      const ks = ['fat', 'prod', 'extra', 'ticket'].map(k => D.inds.find(x => x.key === k)).filter(x => x && (D.at[x.key] != null || D.ant[x.key] != null));
+      const f = D.vari('fat'), est = !f ? '' : f.v <= -5 ? '<span class="rn-badge mal">▼ Em queda</span>' : f.v >= 5 ? '<span class="rn-badge ok">▲ Em alta</span>' : '<span class="rn-badge">● Estável</span>';
+      return `<div class="rn-sl rn-res"><div class="rn-hd"><div><h3>${esc(s.titulo)}</h3><small>${esc(s.sub || '')}</small></div>${est}</div>
+        <div class="rn-kpis">${ks.map(k => { const x = D.vari(k.key), c = !x ? '' : x.v <= -3 ? 'mal' : x.v >= 3 ? 'ok' : '';
+          return `<div class="rn-kpi ${c}"><span>${esc(k.label)}</span><b>${x ? rnVarTxt(x) : '—'}</b><small>${fmt(k, D.at[k.key])}${D.ant[k.key] != null ? ` · antes ${fmt(k, D.ant[k.key])}` : ''}</small></div>`; }).join('') || '<p class="rn-vazio">Sem números lançados neste mês.</p>'}</div>
+        <div class="rn-evo"><span>Evolução do faturamento</span>${rnGrafico(D.evo)}</div>${nota}${pe}</div>`;
+    }
+    const [, ic] = RN_TONS[s.t] || RN_TONS.livre, itens = (s.itens || []).filter(x => String(x).trim());
+    return `<div class="rn-sl rn-lista rn-${esc(s.t)}"><div class="rn-hd"><div><h3>${icon(ic)} ${esc(s.titulo || '')}</h3>${s.sub ? `<small>${esc(s.sub)}</small>` : ''}</div></div>
+      ${itens.length ? `<ul>${itens.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}${nota}${pe}</div>`;
+  }
+  function rnForm(s, i) {
+    const lista = !['capa', 'res'].includes(s.t);
+    return `<form class="form rn-form" data-form="rnSalvar" data-i="${i}" novalidate>
+      <label class="field"><span>Título</span><input class="input" name="titulo" maxlength="80" value="${esc(s.titulo || '')}"></label>
+      <label class="field"><span>Subtítulo</span><input class="input" name="sub" maxlength="140" value="${esc(s.sub || '')}"></label>
+      ${lista ? `<label class="field"><span>Itens (um por linha)</span><textarea class="input" name="itens" rows="6" maxlength="2000">${esc((s.itens || []).join('\n'))}</textarea></label>` : ''}
+      <label class="field"><span>Observação no slide</span><textarea class="input" name="nota" rows="2" maxlength="400">${esc(s.nota || '')}</textarea></label>
+      <div class="btn-row"><button class="btn" type="button" data-action="rnCancelar">Cancelar</button><button class="btn btn-primary" type="submit">${icon('check')} Salvar slide</button></div>
+    </form>`;
+  }
+  function pageReuniao(user) {
+    if (!isGestor(user)) return '<section class="section card"><p class="muted">Só o gestor abre as reuniões individuais.</p></section>';
+    const bs = state.barbers.filter(b => b.active !== false);
+    if (!bs.length) return '<section class="section card"><p class="muted">Cadastre os profissionais para montar as reuniões.</p></section>';
+    if (!bs.some(b => b.id === ui.rnBid)) ui.rnBid = bs[0].id;
+    if (!ui.rnYm || !repMonths().includes(ui.rnYm)) ui.rnYm = repMonths()[1] || curYm();
+    const b = bs.find(x => x.id === ui.rnBid), D = rnDados(b.id, ui.rnYm), sl = rnSlides(), salvo = rnSalvo();
+    if (ui.rnShow != null) {
+      const k = Math.max(0, Math.min(sl.length - 1, ui.rnShow));
+      return `<div class="rn-show" role="dialog" aria-label="Apresentação"><div class="rn-show-sl">${rnSlide(sl[k], k, sl.length, D, b)}</div>
+        <div class="rn-show-nav"><button class="icon-btn" data-action="rnIr" data-d="-1" aria-label="Slide anterior" ${k ? '' : 'disabled'}>${icon('left')}</button>
+        <span>${k + 1} / ${sl.length}</span><button class="icon-btn" data-action="rnIr" data-d="1" aria-label="Próximo slide" ${k < sl.length - 1 ? '' : 'disabled'}>${icon('right')}</button>
+        <button class="btn btn-sm" data-action="rnFechar">${icon('x')} Sair</button></div></div>`;
+    }
+    return `<section class="section card rn-bar">
+        <h2 class="section-title">${icon('users')} Reunião individual</h2>
+        <p class="section-note">Os slides saem prontos com os números do mês, comparados com o mês anterior: o que foi bem, os pontos de atenção, o plano de ação e as metas. Edite, acrescente, mude a ordem ou tire o que quiser antes da conversa.</p>
+        <div class="grid-2"><label class="field"><span>Profissional</span><select class="input" data-change="rnProf">${bs.map(x => `<option value="${esc(x.id)}" ${x.id === b.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+        <label class="field"><span>Mês</span><select class="input" data-change="rnMes">${repMonths().map(o => `<option value="${o}" ${o === ui.rnYm ? 'selected' : ''}>${esc(ymLabel(o))}${o === curYm() ? ' (em andamento)' : ''}</option>`).join('')}</select></label></div>
+        <div class="btn-row"><button class="btn btn-primary" data-action="rnApresentar">${icon('monitor')} Apresentar</button><button class="btn" data-action="rnPdf">${icon('download')} Baixar PDF</button>
+        ${salvo ? `<button class="btn ${ui.confirm === 'rnRefazer' ? 'btn-danger' : ''}" data-action="rnRefazer">${icon('undo')} ${ui.confirm === 'rnRefazer' ? 'Confirmar: gerar de novo' : 'Gerar de novo'}</button>` : ''}</div>
+        <small class="muted">${salvo ? `Versão editada, salva em ${new Date(salvo.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}. Os números do resultado continuam atualizados.` : 'Gerada automaticamente. Ao editar qualquer slide, esta versão fica salva.'}</small>
+      </section>
+      <div class="rn-lista-ed">${sl.map((s, i) => `<div class="rn-item">${rnSlide(s, i, sl.length, D, b)}
+        <div class="rn-tools"><button class="btn btn-sm" data-action="rnEditar" data-i="${i}">${icon('edit')} Editar</button>
+          <button class="icon-btn" data-action="rnMover" data-i="${i}" data-d="-1" aria-label="Subir slide" ${i ? '' : 'disabled'}>${icon('up')}</button>
+          <button class="icon-btn" data-action="rnMover" data-i="${i}" data-d="1" aria-label="Descer slide" ${i < sl.length - 1 ? '' : 'disabled'}>${icon('down')}</button>
+          <button class="icon-btn ${ui.confirm === 'rnDel' + i ? 'btn-danger' : ''}" data-action="rnRemover" data-i="${i}" aria-label="Tirar slide">${icon('trash')}</button></div>
+        ${ui.rnEd === i ? rnForm(s, i) : ''}</div>`).join('')}
+        <button class="btn rn-add" data-action="rnAdd">${icon('plus')} Adicionar slide</button></div>`;
+  }
   const PAGES = {
     inicio: { t: 'Início', r: pageInicio },
     fechamento: { t: 'Fechamento do mês', r: pageFechamento, g: 1, a: 1 },
@@ -10835,6 +10982,7 @@ Content-Type: application/json</pre>
     pops: { t: 'POPs · Guia do Sucesso', r: pagePops },
     precos: { t: 'Tabela de Preços e Planos', r: u => pagePops(u, 'precos') },
     time: { t: 'Performance da equipe', r: pageTime },
+    reuniao: { t: 'Reunião individual', r: pageReuniao, g: 1 },
     performance: { t: 'Minha performance', r: pagePerformance },
     lancamentos: { t: 'Lançamentos', r: pageLancamentos, g: 1, a: 1 },
     barbeiros: { t: 'Profissionais', r: pageBarbeiros, g: 1 },
@@ -11680,6 +11828,14 @@ Content-Type: application/json</pre>
     return true;
   }
   window.addEventListener('resize', () => { if (location.hash === '#apresentacao') fitTV(); });
+  document.addEventListener('keydown', e => {
+    if (ui.rnShow == null || !/^#reuniao/.test(location.hash)) return;
+    if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); ACTIONS.rnIr({ dataset: { d: 1 } }); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); ACTIONS.rnIr({ dataset: { d: -1 } }); }
+    else if (e.key === 'Escape') ACTIONS.rnFechar();
+  });
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && ui.rnShow != null && /^#reuniao/.test(location.hash)) { ui.rnShow = null; render(); } });
+  window.addEventListener('hashchange', () => { if (ui.rnShow != null && !/^#reuniao/.test(location.hash)) ui.rnShow = null; });
 
   async function keepAwake() {
     try { if (navigator.wakeLock && !ui.wake) { ui.wake = await navigator.wakeLock.request('screen'); ui.wake.addEventListener('release', () => { ui.wake = null; }); } } catch (e) { /* opcional */ }
@@ -11960,6 +12116,37 @@ Content-Type: application/json</pre>
   const validEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
   const ACTIONS = {
+    rnEditar(el) { ui.rnEd = Number(el.dataset.i); render(); },
+    rnCancelar() { ui.rnEd = null; render(); },
+    rnMover(el) {
+      const i = Number(el.dataset.i), j = i + Number(el.dataset.d), sl = rnSlides().slice(); if (j < 0 || j >= sl.length) return;
+      [sl[i], sl[j]] = [sl[j], sl[i]]; ui.rnEd = null; rnGravar(sl); render();
+    },
+    rnRemover(el) {
+      const i = Number(el.dataset.i), sl = rnSlides().slice(); if (!sl[i]) return;
+      if (sl.length <= 1) { toast('A apresentação precisa de pelo menos 1 slide.'); return; }
+      if (ui.confirm !== 'rnDel' + i) { ui.confirm = 'rnDel' + i; render(); toast('Toque de novo para tirar este slide.'); return; }
+      ui.confirm = null; ui.rnEd = null; sl.splice(i, 1); rnGravar(sl); render(); toast('Slide retirado.');
+    },
+    rnAdd() {
+      const sl = rnSlides().slice(); sl.push({ id: uid(), t: 'livre', titulo: 'Novo slide', itens: [] });
+      rnGravar(sl); ui.rnEd = sl.length - 1; render();
+      setTimeout(() => { const f = document.querySelector('.rn-form [name=titulo]'); if (f) { f.focus(); f.select(); f.scrollIntoView({ block: 'center' }); } }, 50);
+    },
+    rnRefazer() {
+      if (ui.confirm !== 'rnRefazer') { ui.confirm = 'rnRefazer'; render(); toast('Toque de novo: a versão editada será trocada pela automática.'); return; }
+      ui.confirm = null; ui.rnEd = null; const r = { ...(state.reunioes || {}) }; delete r[rnChave()]; state.reunioes = r; save(); render(); toast('Slides gerados de novo com os números do mês.');
+    },
+    rnApresentar() { ui.rnShow = 0; ui.rnEd = null; render(); window.scrollTo(0, 0); try { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {}); } catch { /* sem tela cheia */ } },
+    rnIr(el) { ui.rnShow = Math.max(0, Math.min(rnSlides().length - 1, (ui.rnShow || 0) + Number(el.dataset.d))); render(); },
+    rnFechar() { ui.rnShow = null; render(); try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch { /* ok */ } },
+    rnPdf() {
+      const t = document.title, b = state.barbers.find(x => x.id === ui.rnBid) || {};
+      document.title = `Reunião individual ${b.name || ''} - ${ymLabel(ui.rnYm)}`.replace(/\s+/g, ' ');
+      ui.rnEd = null; render();
+      document.body.classList.add('printing', 'printing-rn');
+      setTimeout(() => { window.print(); document.body.classList.remove('printing', 'printing-rn'); document.title = t; }, 150);
+    },
     // Financeiro (menu principal)
     finMes(el) { const P = ui.finP; P.ym = addMonths(P.ym, Number(el.dataset.d)); if (P.ym > addMonths(ymHoje(), 1)) P.ym = addMonths(ymHoje(), 1); P.ed = null; P.rasc = null; render(); },
     finPTab(el) { const P = ui.finP; P.tab = el.dataset.t; if (el.dataset.f) P.filtro = el.dataset.f; P.ed = null; P.rasc = null; render(); },
@@ -13242,6 +13429,13 @@ Content-Type: application/json</pre>
   }
 
   const FORMS = {
+    rnSalvar(f) {
+      const i = Number(f.dataset.i), sl = rnSlides().map(s => ({ ...s })), s = sl[i]; if (!s) return;
+      const E = f.elements, v = n => String((E[n] && E[n].value) || '').trim();
+      s.titulo = v('titulo'); s.sub = v('sub'); s.nota = v('nota');
+      if (E.itens) s.itens = String(E.itens.value || '').split('\n').map(x => x.trim()).filter(Boolean);
+      ui.rnEd = null; rnGravar(sl); render(); toast('Slide salvo.');
+    },
     async finLanc(f) {
       const r = finLancLer(f), id = f.dataset.id;
       if (!r.descricao) return setMsg(f, 'Digite a descrição.');
@@ -14619,6 +14813,8 @@ Content-Type: application/json</pre>
   };
 
   const CHANGES = {
+    rnProf(el) { ui.rnBid = el.value; ui.rnEd = null; ui.confirm = null; render(); },
+    rnMes(el) { ui.rnYm = el.value; ui.rnEd = null; ui.confirm = null; render(); },
     agEncForm() { agLerForm(); ui.confirm = null; render(); },
     agLivreSv(el) { ui.ag.livreSv = el.value || null; render(); },
     pacV(el) { pacVLer(el.form); render(); },
