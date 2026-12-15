@@ -2,6 +2,11 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-15-reuniao-individual', date: '2026-12-15', title: 'Reunião individual com cada profissional', items: [
+    ['novo', 'Novo em Gestão de pessoas: Reunião individual. Escolha o profissional e o mês e os slides saem prontos: resultado com faturamento, produtos, serviços extras e ticket comparados com o mês anterior (em alta, estável ou em queda), gráfico da evolução, o que foi bem, pontos de atenção, plano de ação, metas para o próximo mês e combinados.'],
+    ['novo', 'Você edita o texto de qualquer slide, acrescenta slides novos, muda a ordem e tira o que não quiser. A versão editada fica salva por profissional e mês.'],
+    ['novo', 'Botão Apresentar abre os slides em tela cheia (setas do teclado para passar) e Baixar PDF gera uma página por slide.'],
+  ] },
   { id: '2026-12-14-sofia-recepcao-presa', date: '2026-12-14', title: 'Sofia: conversa não fica presa com a recepção', items: [
     ['correcao', 'Quando a Sofia passava uma conversa para a recepção e ninguém da equipe respondia, a conversa podia ficar com a recepção para sempre, e a Sofia não respondia mais aquele cliente. Agora, depois de 2 horas sem resposta da equipe, ela volta a atender quando o cliente escreve.'],
   ] },
