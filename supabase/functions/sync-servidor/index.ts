@@ -381,7 +381,7 @@ Deno.serve(async (req) => {
   if (req.method === "GET" && url.searchParams.get("acao") === "lembretes") {
     const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
     const { data: ints, error } = await db.from("integrations")
-      .select("company_id, wa_app_estado, est_code, api_key, branch_code, pl_sem, oa_on, oa_daily, oa_text, cl_lead_pm, cl_pm_from, in_on, in_daily, in_min, in_beneficio, in_premio, in_text, ig_on, ig_token, rm_pedido, rv_pedido, fc_agenda, srv_update_req, srv_update_done, bo_on, bo_hour, bo_phone, bo_sent_on, bo_force, ia_report_phone, ac_status, cf_status, ac_on, ac_limit, ac_daily, ac_days, ac_text, pl_on, pl_chat, pl_daily, pl_days, pl_plans, pl_text, cf_on, cf_hour, cf_second, cf_before, cf_text, cf_text2, fv_on, fv_per, fv_daily, fv_lead, fv_days, fv_text, wa_on, wa_hour, wa_min, wa_text, cl_on, cl_lead, cl_text, cl_reply, cl_numero, fb_on, fb_text, fb_reply, fb_pro_text, wb_on, wb_daily, wb_min_days, wb_max_days, wb_text, wb_gift, wb_gift_done, cl_status, cl_status_at, rt_on, rt_daily, rt_lead, rt_text, tt_on, tt_notify, tt_days, upsell, bd_on, bd_text, ia_on, ia_name, ia_model, ia_hours, ia_pause, ia_notes, ia_report_phone, ia_alert_phone, fb_dono, ia_arts, names, rs_on, rs_dia, rs_hora, rs_sem, rs_teste_req, rs_teste_done, ga_on, ga_customer, ga_teto, ga_auto, ga_pedido").or("wa_on.eq.true,cl_on.eq.true,fb_on.eq.true,wb_on.eq.true,rt_on.eq.true,tt_on.eq.true,bd_on.eq.true,ia_on.eq.true,ga_on.eq.true");
+      .select("company_id, wa_app_estado, cl_qr_estado, est_code, api_key, branch_code, pl_sem, oa_on, oa_daily, oa_text, cl_lead_pm, cl_pm_from, in_on, in_daily, in_min, in_beneficio, in_premio, in_text, ig_on, ig_token, rm_pedido, rv_pedido, fc_agenda, srv_update_req, srv_update_done, bo_on, bo_hour, bo_phone, bo_sent_on, bo_force, ia_report_phone, ac_status, cf_status, ac_on, ac_limit, ac_daily, ac_days, ac_text, pl_on, pl_chat, pl_daily, pl_days, pl_plans, pl_text, cf_on, cf_hour, cf_second, cf_before, cf_text, cf_text2, fv_on, fv_per, fv_daily, fv_lead, fv_days, fv_text, wa_on, wa_hour, wa_min, wa_text, cl_on, cl_lead, cl_text, cl_reply, cl_numero, fb_on, fb_text, fb_reply, fb_pro_text, wb_on, wb_daily, wb_min_days, wb_max_days, wb_text, wb_gift, wb_gift_done, cl_status, cl_status_at, rt_on, rt_daily, rt_lead, rt_text, tt_on, tt_notify, tt_days, upsell, bd_on, bd_text, ia_on, ia_name, ia_model, ia_hours, ia_pause, ia_notes, ia_report_phone, ia_alert_phone, fb_dono, ia_arts, names, rs_on, rs_dia, rs_hora, rs_sem, rs_teste_req, rs_teste_done, ga_on, ga_customer, ga_teto, ga_auto, ga_pedido").or("wa_on.eq.true,cl_on.eq.true,fb_on.eq.true,wb_on.eq.true,rt_on.eq.true,tt_on.eq.true,bd_on.eq.true,ia_on.eq.true,ga_on.eq.true");
     if (error) return json({ erro: error.message }, 500);
     const { data: agc } = await db.from("ag_config").select("company_id, ativo");
     const agOn = new Set((agc || []).filter((x: any) => x.ativo).map((x: any) => x.company_id)), agUsa = new Set((agc || []).map((x: any) => x.company_id));
@@ -504,6 +504,11 @@ Deno.serve(async (req) => {
           return { fone, texto: await boletimTexto(db, i, co, hoje, barbers || [], entries || []) };
         })(),
       });
+      // Os números do servidor (principal e 2º chip) são da empresa dona do servidor: a que conectou o número pelo app ou
+      // usa a atendente IA ou os lembretes da equipe. Outra empresa só fala com os clientes pelo WhatsApp próprio (conectado
+      // pelo app); se ele cair, as mensagens dela esperam a reconexão, nunca saem pelo número de outra empresa.
+      if (!(i.cl_qr_estado || i.ia_on || i.wa_on)) Object.assign(empresas[empresas.length - 1], { feedback: null, aniversario: null, sofia: null, reconquista: null,
+        retorno: null, indicacao: null, otimizar: null, agendaCheia: null, planos: null, confirmacao: null, vagas: null, clientes: null, agendaApp: false, wa_clientes: null });
     }
     return json({ hoje, empresas });
   }

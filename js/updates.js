@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-15-whatsapp-empresa-certa', date: '2026-12-15', title: 'Mensagens sempre pelo WhatsApp da própria empresa', items: [
+    ['correcao', 'Quando o WhatsApp próprio de uma empresa (conectado pelo QR code no app) caía, os lembretes, confirmações e códigos da agenda dela podiam sair pelo número de outra empresa atendida pelo mesmo servidor. Agora cada empresa só manda mensagens pelo próprio WhatsApp; se ele cair, as mensagens esperam a reconexão.'],
+  ] },
   { id: '2026-12-15-reuniao-individual', date: '2026-12-15', title: 'Reunião individual com cada profissional', items: [
     ['novo', 'Novo em Gestão de pessoas: Reunião individual. Escolha o profissional e o mês e os slides saem prontos: resultado com faturamento, produtos, serviços extras e ticket comparados com o mês anterior (em alta, estável ou em queda), gráfico da evolução, o que foi bem, pontos de atenção, plano de ação, metas para o próximo mês e combinados.'],
     ['novo', 'Você edita o texto de qualquer slide, acrescenta slides novos, muda a ordem e tira o que não quiser. A versão editada fica salva por profissional e mês.'],
