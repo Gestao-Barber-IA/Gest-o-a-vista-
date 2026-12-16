@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-16-whatsapp-salao-aviso', date: '2026-12-16', title: 'WhatsApp do salão: aviso quando cair e contato na agenda online', items: [
+    ['novo', 'Em Configurações › WhatsApp do salão, escolha um número em "Avisar se desconectar". Se o WhatsApp do salão se desconectar do sistema, esse número recebe um aviso no WhatsApp com o passo a passo para religar.'],
+    ['melhoria', 'Agenda online: quando o código não pode ser enviado (WhatsApp do salão fora do ar), a cliente vê o botão "Falar com o salão no WhatsApp", com a mensagem já escrita, para marcar direto com vocês.'],
+  ] },
   { id: '2026-12-15-whatsapp-empresa-certa', date: '2026-12-15', title: 'Mensagens sempre pelo WhatsApp da própria empresa', items: [
     ['correcao', 'Quando o WhatsApp próprio de uma empresa (conectado pelo QR code no app) caía, os lembretes, confirmações e códigos da agenda dela podiam sair pelo número de outra empresa atendida pelo mesmo servidor. Agora cada empresa só manda mensagens pelo próprio WhatsApp; se ele cair, as mensagens esperam a reconexão.'],
   ] },

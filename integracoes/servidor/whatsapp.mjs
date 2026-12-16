@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.13";
+const VERSAO = "16.14";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -722,7 +722,12 @@ const sofiaVersao = () => (SOFIA && SOFIA.SOFIA_VERSAO) || "";
 let versaoAvisada = false;
 async function ciclo() {
   await atualizar();
-  const { empresas = [], hoje } = await api("GET", null, "?acao=lembretes");
+  const { empresas = [], hoje, avisosWaApp = [] } = await api("GET", null, "?acao=lembretes&avisos=1");
+  // WhatsApp do salão de uma empresa caiu: avisa o número que ela escolheu (o servidor entrega cada aviso uma vez).
+  for (const a of avisosWaApp) {
+    let ok = false; try { if (!sock || !aberto) throw new Error("desconectado"); await enviar(a.fone, a.texto); ok = true; log(`Aviso de WhatsApp do salão desconectado enviado (final ${String(a.fone).slice(-4)}).`); } catch (err) { log("Aviso de WhatsApp do salão: não enviado: " + err.message); }
+    if (!ok) await api("POST", { company_id: a.company_id, acao: "wa_app_avisado", ok: false }).catch(() => {});
+  }
   // Versão em uso (aparece no app); e o botão "Atualizar servidor agora" do app.
   if (CLI && !versaoAvisada && empresas.length) { versaoAvisada = true; for (const e of empresas) await api("POST", { company_id: e.company_id, acao: "srv_versao", versao: `${VERSAO} (wa ${BAILEYS_ATUAL})`, sofia: sofiaVersao(), papel: PAPEL }).catch(() => {}); }
   const pedidas = empresas.filter((e) => e.atualizar);
