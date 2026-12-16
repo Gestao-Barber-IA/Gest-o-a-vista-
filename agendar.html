@@ -44,6 +44,7 @@ input.cod { text-align:center; letter-spacing:.5em; font-family:"Archivo",sans-s
 .btn.sm { width:auto; font-size:15px; padding:8px 14px; border-radius:12px; }
 .btn:disabled { opacity:.5; cursor:default; }
 .btn + .btn { margin-top:10px; }
+.zap-falar { margin:4px 0 12px; background:#25d366; border-color:#25d366; color:#fff; text-decoration:none; }
 .btns2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; } .btns2 .btn + .btn { margin-top:0; }
 .lk { background:none; border:0; color:var(--ac); font:inherit; font-size:15px; font-weight:600; padding:8px 4px; cursor:pointer; text-decoration:underline; text-underline-offset:3px; }
 .msg { min-height:1.4em; margin:4px 0 12px; font-size:15px; color:var(--bad); } .msg.ok { color:var(--ok); }
@@ -351,7 +352,12 @@ body.sem-nav nav.bn { display:none; }
         if (!nome || !sob) return msg('Informe o nome e o sobrenome.');
         if (fone.length < 10 || fone.length > 11) return msg('Confira o WhatsApp com DDD.');
         st.nome = nome; st.sobrenome = sob; st.fone = fone; f.querySelector('button').disabled = true; msg('Enviando o código…', true);
-        chamar('codigo', { nome: nome, sobrenome: sob, fone: fone }).then(function () { st.enviadoEm = Date.now(); ir('codigo'); }).catch(function (er) { f.querySelector('button').disabled = false; msg(er.message); }); });
+        chamar('codigo', { nome: nome, sobrenome: sob, fone: fone }).then(function () { st.enviadoEm = Date.now(); ir('codigo'); }).catch(function (er) { f.querySelector('button').disabled = false;
+          // WhatsApp do salão fora do ar: o código não sai; a cliente pode marcar falando direto com o salão.
+          var z = er.status === 503 && zap('Olá! Quero agendar um horário. Sou ' + nome + ' ' + sob + '.'), old = m.querySelector('.zap-falar'); if (old) old.remove();
+          if (z) { msg('Não conseguimos enviar o código pelo WhatsApp agora. Tente em alguns minutos ou fale com a ' + (info.nome || 'equipe') + ':');
+            var a = document.createElement('a'); a.className = 'btn zap-falar'; a.href = z; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Falar com a ' + (info.nome || 'equipe') + ' no WhatsApp';
+            f.querySelector('.msg').insertAdjacentElement('afterend', a); } else msg(er.message); }); });
     },
     codigo: function () {
       pinta('<h1>Digite o código</h1><p class="sub">Mandamos um código de 4 números para o WhatsApp <b>' + esc(foneFmt(st.fone)) + '</b>.</p>' + (DEMO ? '<div class="aviso"><b>Demonstração:</b> o código é <b>1234</b>.</div>' : '') +

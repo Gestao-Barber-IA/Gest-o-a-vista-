@@ -510,7 +510,20 @@ Deno.serve(async (req) => {
       if (!(i.cl_qr_estado || i.ia_on || i.wa_on)) Object.assign(empresas[empresas.length - 1], { feedback: null, aniversario: null, sofia: null, reconquista: null,
         retorno: null, indicacao: null, otimizar: null, agendaCheia: null, planos: null, confirmacao: null, vagas: null, clientes: null, agendaApp: false, wa_clientes: null });
     }
-    return json({ hoje, empresas });
+    // WhatsApp do salão desconectado há mais de 3 minutos: avisa o número escolhido pela empresa (uma vez por queda).
+    // Quem pega o aviso primeiro (programa da equipe ou dos clientes) manda; se não conseguir, devolve (wa_app_avisado).
+    let avisosWaApp: unknown[] = [];
+    if (url.searchParams.get("avisos") === "1") {
+      const { data: av } = await db.from("integrations").update({ wa_app_avisado_em: new Date().toISOString() }).eq("wa_app_estado", "desconectado").not("wa_app_alerta", "is", null)
+        .is("wa_app_avisado_em", null).lt("wa_app_em", new Date(Date.now() - 3 * 60000).toISOString()).select("company_id, wa_app_alerta, wa_app_numero");
+      for (const a of av || []) {
+        const fone = String(a.wa_app_alerta || "").replace(/\D/g, ""); if (fone.length < 10) continue;
+        const { data: c } = await db.from("companies").select("name").eq("id", a.company_id).maybeSingle();
+        const fim = String(a.wa_app_numero || "").slice(-4);
+        avisosWaApp.push({ company_id: a.company_id, fone, texto: `⚠️ Gestão Barber IA: o WhatsApp da ${c?.name || "empresa"}${fim ? ` (final ${fim})` : ""} se desconectou do sistema.\n\nEnquanto ele estiver desconectado, as clientes não recebem lembretes, confirmações nem o código para agendar pelo link.\n\nPara religar: abra o app › Configurações › WhatsApp do salão › Conectar WhatsApp e leia o QR code com o celular do salão.` });
+      }
+    }
+    return json({ hoje, empresas, avisosWaApp });
   }
 
   if (req.method === "GET") {
@@ -712,6 +725,11 @@ Deno.serve(async (req) => {
       }
       return json({ ok: true });
     }
+    // Aviso de WhatsApp do salão desconectado que o servidor não conseguiu mandar: volta para a fila.
+    if (b.acao === "wa_app_avisado") {
+      if (!b.ok) await db.from("integrations").update({ wa_app_avisado_em: null }).eq("company_id", b.company_id).eq("wa_app_estado", "desconectado");
+      return json({ ok: true });
+    }
     if (b.acao === "wa_app_evento") {
       const agora = new Date().toISOString(), t = String(b.tipo || "");
       const { data: it } = await db.from("integrations").select("wa_app_estado").eq("company_id", b.company_id).maybeSingle();
@@ -723,7 +741,7 @@ Deno.serve(async (req) => {
       else if (t === "desconectado" && est === "conectado") up = { wa_app_estado: "desconectado", wa_app_qr: null, wa_app_msg: String(b.msg || "O WhatsApp foi desconectado no celular.").slice(0, 200) };
       else if (t === "saiu") up = { wa_app_estado: "desligado", wa_app_qr: null, wa_app_numero: null, wa_app_msg: null };
       else if (t === "erro") up = { wa_app_msg: String(b.msg || "").slice(0, 200) };
-      if (up) await db.from("integrations").update({ ...up, wa_app_em: agora }).eq("company_id", b.company_id);
+      if (up) await db.from("integrations").update({ ...up, wa_app_em: agora, ...(up.wa_app_estado ? { wa_app_avisado_em: null } : {}) }).eq("company_id", b.company_id);
       return json({ ok: true });
     }
     if (b.acao === "cl_qr_evento") {

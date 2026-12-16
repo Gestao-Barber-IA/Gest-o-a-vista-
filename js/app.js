@@ -5769,7 +5769,11 @@ Content-Type: application/json</pre>
       : est === 'pedido' ? `<p class="muted">${espera ? 'O servidor ainda não respondeu. Ele confere os pedidos a cada poucos segundos; se demorar mais de 2 minutos, fale com o suporte.' : 'Gerando o QR code… (alguns segundos)'}</p><div class="btn-row"><button class="btn btn-sm" type="button" data-action="waAppSair">Cancelar</button></div>`
       : `${it.wa_app_msg ? `<p class="form-msg">${esc(it.wa_app_msg)}</p>` : ''}<p class="section-note">Conecte o WhatsApp do salão lendo um QR code, como no WhatsApp Web. Por ele saem o código de confirmação que a cliente recebe ao se cadastrar no link de agendamento e as confirmações de horário.</p>
         <div class="btn-row"><button class="btn btn-primary" type="button" data-action="waAppConectar">${icon('phone')} Conectar WhatsApp</button></div>${!Cloud.enabled ? '<p class="muted as-msg">Na demonstração o QR code não é gerado.</p>' : ''}`;
-    return `<section class="section card as-card"><h2 class="section-title">${icon('phone')} WhatsApp do salão</h2>${corpo}</section>`;
+    const alerta = `<form class="form wa-alerta" data-form="waAppAlerta" novalidate><label class="field"><span>Avisar se desconectar</span>
+        <input class="input" name="fone" type="tel" inputmode="tel" maxlength="16" placeholder="(19) 99999-9999" value="${esc(it.wa_app_alerta ? foneBonito(it.wa_app_alerta) : '')}">
+        <small class="muted">Se o WhatsApp do salão se desconectar, este número recebe um aviso no WhatsApp para religar. Pode ser o próprio número do salão: o celular continua recebendo mensagens mesmo desconectado do sistema.</small></label>
+        <div class="btn-row"><button class="btn btn-sm" type="submit">${icon('check')} Salvar número</button></div><p class="form-msg" data-msg></p></form>`;
+    return `<section class="section card as-card"><h2 class="section-title">${icon('phone')} WhatsApp do salão</h2>${corpo}${alerta}</section>`;
   }
   function waAppSalvar(row, msg) {
     const cur = (Cloud.enabled ? ui.integ : state.integ) || {};
@@ -13429,6 +13433,11 @@ Content-Type: application/json</pre>
   }
 
   const FORMS = {
+    waAppAlerta(f) {
+      let d = String(f.elements.fone.value || '').replace(/\D/g, ''); if (d.length > 11 && d.startsWith('55')) d = d.slice(2);
+      if (d && (d.length < 10 || d.length > 11)) return setMsg(f, 'Confira o número com DDD.');
+      waAppSalvar({ wa_app_alerta: d || null }, d ? 'Número do aviso salvo.' : 'Aviso desligado.');
+    },
     rnSalvar(f) {
       const i = Number(f.dataset.i), sl = rnSlides().map(s => ({ ...s })), s = sl[i]; if (!s) return;
       const E = f.elements, v = n => String((E[n] && E[n].value) || '').trim();

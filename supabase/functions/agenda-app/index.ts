@@ -64,7 +64,7 @@ Deno.serve(async (req) => {
   }
   if (!/^[0-9a-f-]{36}$/i.test(empresa)) return erro("Link inválido. Peça o link certo para a barbearia.", 404);
   const [{ data: co }, { data: cfg0 }] = await Promise.all([
-    db.from("companies").select("name, logo, settings, sub_status, paid_until").eq("id", empresa).maybeSingle(),
+    db.from("companies").select("name, phone, logo, settings, sub_status, paid_until").eq("id", empresa).maybeSingle(),
     db.from("ag_config").select("*").eq("company_id", empresa).maybeSingle(),
   ]);
   const pago = co && ["active", "courtesy", "canceled"].includes(co.sub_status) && (co.paid_until ? new Date(co.paid_until + "T23:59:59Z").getTime() + 86400000 : 0) >= Date.now();
@@ -103,7 +103,7 @@ Deno.serve(async (req) => {
     return json({ ok: true, empresa, slug: cfg.slug || "", teste: !!(ext && ext.est_code && ext.active !== false), nome: co.name, logo: url(co.logo), marca: st.brand || "barber", aviso: cfg.aviso || "", tema: ["claro", "auto"].includes(cfg.tema) ? cfg.tema : "escuro", dias_max: cfg.dias_max, cancelar_horas: cfg.cancelar_horas, hoje: hojeSP(), fechados: fech,
       abre: padrao.open, fecha: padrao.close, semana: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].filter((d) => !fech.includes(d)).map((d) => [d, diaHor(padrao, d)])), chegar_antes: Number(cfg.chegar_antes) || 0, tem_cupom: (nCupons || 0) > 0,
       cashback: (cfg.cashback || {}).ativo && Number((cfg.cashback || {}).pct) > 0 ? { pct: Number(cfg.cashback.pct), minimo: Number(cfg.cashback.minimo) || 0, validade: Number(cfg.cashback.validade) || 0 } : null, capa: url(cfg.capa), banners: (Array.isArray(cfg.banners) ? cfg.banners : []).map((x: any) => url(x && x.url)).filter(Boolean).slice(0, 8),
-      endereco: limpo(cfg.endereco, 200), mapa: url(cfg.mapa), whatsapp: so(cfg.whatsapp).slice(0, 13), instagram: limpo(cfg.instagram, 60).replace(/^@/, "").replace(/[^\w.]/g, ""),
+      endereco: limpo(cfg.endereco, 200), mapa: url(cfg.mapa), whatsapp: so(cfg.whatsapp || co.phone).slice(0, 13), instagram: limpo(cfg.instagram, 60).replace(/^@/, "").replace(/[^\w.]/g, ""),
       faq: (Array.isArray(cfg.faq) ? cfg.faq : []).filter((x: any) => x && x.p && x.r).slice(0, 30).map((x: any) => ({ p: limpo(x.p, 200), r: String(x.r).replace(/[<>]/g, "").slice(0, 1500) })),
       termos: String(cfg.termos || "").replace(/[<>]/g, "").slice(0, 20000),
       planos: (Array.isArray(st.planos) ? st.planos : []).filter((p: any) => p && p.n && !(pInfo[p.id] || {}).ocultar).map((p: any) => ({ id: p.id, nome: limpo(p.n, 60), valor: Number(p.v) || 0, desc: String((pInfo[p.id] || {}).desc || "").replace(/[<>]/g, "").slice(0, 600) })),
