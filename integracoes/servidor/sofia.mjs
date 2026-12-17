@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.13";
+export const SOFIA_VERSAO = "13.14";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -874,7 +874,7 @@ const semAcM = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/
 const levM = (a, b) => { const d = Array.from({ length: b.length + 1 }, (_, k) => k); for (let i = 1; i <= a.length; i++) { let p = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = t; } } return d[b.length]; };
 const parecidoM = (a, b, n) => !!a && !!b && (a.slice(0, n) === b.slice(0, n) || levM(a, b) <= 2);
 export const mudouDeUnidade = (prof) => { const x = semAcM(prof).split(/\s+/); return MUDANCAS.find((m) => { const y = semAcM(m.nome).split(/\s+/); return parecidoM(x[0], y[0], 4) && (x.length < 2 || y.length < 2 || parecidoM(x[1], y[1], 3)); }) || null; };
-const outraUnidade = (prof, m) => `O(a) profissional de costume dele(a), ${prof}, agora atende na nossa unidade ${m.unidade}${m.dias ? ` (${m.dias})` : ""}${m.endereco ? `, ${m.endereco}` : ""}: não ofereça horário com ${primeiroNome(prof)} aqui nem diga que é "o de sempre" aqui. Se o cliente quiser ${primeiroNome(prof)}, explique a mudança com gentileza, passe o endereço${m.link ? ` e o link de agendamento da unidade ${m.unidade}: ${m.link}` : ""}, e ofereça também um horário aqui com outro profissional, se ele preferir. Nunca diga que ${primeiroNome(prof)} saiu da barbearia.`;
+const outraUnidade = (prof, m) => `O(a) profissional de costume dele(a), ${prof}, agora atende na nossa unidade ${m.unidade}${m.dias ? ` (${m.dias})` : ""}${m.endereco ? ` (${m.endereco}${m.mapa ? `, mapa: ${m.mapa}` : ""})` : ""}. Assim que o cliente falar em agendar (ou na primeira resposta, se ele já pediu horário), avise com gentileza dessa mudança, mande o link de agendamento da unidade ${m.unidade}${m.link ? ` (${m.link})` : ""} — lá ele agenda pelo sistema novo, não mais pela AppBarber — e pergunte se ele quer agendar com ${primeiroNome(prof)} na unidade ${m.unidade} ou prefere ser atendido aqui com outro profissional. Não ofereça horário com ${primeiroNome(prof)} aqui${m.dias ? " nos dias em que ele(a) está na outra unidade" : ""} nem diga que é "o de sempre" aqui. Nunca diga que ${primeiroNome(prof)} saiu da barbearia.`;
 const saiuDaCasa = (prof) => mudouDeUnidade(prof) ? outraUnidade(prof, mudouDeUnidade(prof)) : `O(a) profissional de costume dele(a), ${prof}, NÃO trabalha mais na barbearia: nunca ofereça horário com ${primeiroNome(prof)} nem diga que é "o de sempre" com ele(a). Se o cliente pedir por ${primeiroNome(prof)}, explique com gentileza que não atende mais aqui e pergunte se tem preferência entre os profissionais de hoje (ou ofereça o primeiro horário livre).`;
 export function costumeLinha(dir, fone, hoje = hojeSP(), atual) {
   let h; try { h = JSON.parse(readFileSync(join(dir, "retorno-historico.json"), "utf8")); } catch { return ""; }

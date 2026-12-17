@@ -424,16 +424,24 @@ Deno.serve(async (req) => {
         for (const b of aqui.barbers.filter((x: any) => x.active && inativosLa.has(normNome(x.name)) && recente(x)))
           out.push({ nome: b.name, unidade: aqui.nome, endereco: aqui.endereco, mapa: aqui.mapa, link: aqui.link, dias: "", mudou: true, aqui: true });
       }
-      return { unidade: aqui.nome, irmas: await Promise.all(ir.map(async (x) => { const u = await unidadeInfo(x); return { nome: u.nome, endereco: u.endereco, link: u.link }; })), lista: out.slice(0, 40) };
+      return { unidade: aqui.nome, endereco: aqui.endereco, mapa: aqui.mapa, irmas: await Promise.all(ir.map(async (x) => { const u = await unidadeInfo(x); return { nome: u.nome, endereco: u.endereco, mapa: u.mapa, link: u.link }; })), lista: out.slice(0, 40) };
     }
     const notaUnidades = (m: any) => {
       if (!m) return "";
-      const la = m.lista.filter((x: any) => !x.aqui);
-      const linhas = la.map((x: any) => x.dias
-        ? `- ${x.nome}: atende na unidade ${x.unidade} (${x.dias}); nos outros dias pode atender aqui (confira em ver_horarios).`
-        : `- ${x.nome}: agora atende só na unidade ${x.unidade}${x.mudou ? " (mudou para lá há pouco)" : ""}. Não ofereça horário com ele(a) aqui, mesmo que ainda apareça na agenda.`).join("\n");
-      const outras = m.irmas.map((u: any) => `unidade ${u.nome}${u.endereco ? ` (${u.endereco})` : ""}${u.link ? `, agendamento online: ${u.link}` : ""}`).join("; ");
-      return `\n\nUNIDADES: você atende a unidade ${m.unidade}. A barbearia também tem a ${outras}, com agenda separada (você não marca horários lá).${linhas ? `\nProfissionais da outra unidade:\n${linhas}` : ""}\nSe o cliente pedir horário com um profissional que atende na outra unidade (no dia pedido): explique com gentileza que ele agora atende na unidade ${m.irmas.map((u: any) => u.nome).join(" / ")}, passe o endereço e o link de agendamento online dessa unidade (se houver; o cliente marca por lá) e ofereça também um horário aqui com outro profissional, se ele preferir. Nunca diga que o profissional saiu da barbearia. Se o cliente falar de um horário marcado na outra unidade (remarcar, cancelar, atraso), use chamar_recepcao.`;
+      const la = m.lista.filter((x: any) => !x.aqui), outras = m.irmas, nomesOutras = outras.map((u: any) => u.nome).join(" / ");
+      const und = (u: any) => `- Unidade ${u.nome}: ${u.endereco || "endereço com a recepção"}${u.mapa ? ` (mapa: ${u.mapa})` : ""}. Agenda separada, no sistema novo (NÃO é mais pela AppBarber): você não vê nem marca horários lá; o cliente agenda pelo link ${u.link || "(peça à recepção)"}.`;
+      const equipe = la.map((x: any) => `- ${x.nome}${x.dias ? `: na unidade ${x.unidade} às ${x.dias}; nos outros dias pode atender aqui (confira em ver_horarios)` : `: agora atende só na unidade ${x.unidade}${x.mudou ? " (mudou para lá há pouco)" : ""}; não ofereça horário com ele(a) aqui, mesmo que ainda apareça na agenda`}.`).join("\n");
+      return `\n\nUNIDADES (a barbearia tem mais de uma unidade, com este mesmo WhatsApp):
+- Unidade ${m.unidade} (esta): ${m.endereco || "endereço nas informações da casa"}${m.mapa ? ` (mapa: ${m.mapa})` : ""}. É aqui que você marca, remarca e cancela pelas ferramentas.
+${outras.map(und).join("\n")}
+Profissionais da unidade ${nomesOutras}:
+${equipe || "- (equipe ainda não cadastrada)"}
+Regras das unidades:
+1. Quando o cliente quiser agendar e ainda não tiver dito a unidade, pergunte em qual unidade ele quer ser atendido: ${m.unidade} ou ${nomesOutras}. Se o profissional de costume dele agora atende na outra unidade, já avise a mudança nessa mesma mensagem e pergunte se ele quer agendar com esse profissional na unidade ${nomesOutras} ou ficar na ${m.unidade} com outro profissional.
+2. Cliente escolheu a ${m.unidade} e pediu um profissional que agora atende na ${nomesOutras}: avise com gentileza que ele(a) mudou para a unidade ${nomesOutras} e pergunte se quer agendar com ele(a) lá. Se sim, mande o endereço e o link de agendamento dessa unidade. Se não, ofereça horários aqui com outro profissional.
+3. Cliente escolheu a ${nomesOutras}: mande o endereço e o link de agendamento de lá (ele marca pelo link, no sistema novo). Se ele pedir um profissional que não é da equipe da ${nomesOutras} (atende aqui), avise que esse profissional atende na unidade ${m.unidade} e pergunte se prefere agendar com ele(a) aqui (aí você marca normalmente) ou com alguém da ${nomesOutras} pelo link.
+4. Nunca diga que um profissional que mudou de unidade saiu da barbearia.
+5. Horário marcado na ${nomesOutras} (remarcar, cancelar, atraso) ou dúvida de em qual unidade é o horário do cliente: confira com consultar_cliente; se o horário não estiver aqui, use chamar_recepcao (você não vê a agenda de lá).`;
     };
     const empresas = [];
     for (const i of ints || []) {
