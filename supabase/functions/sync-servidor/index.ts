@@ -635,16 +635,17 @@ Deno.serve(async (req) => {
     }
     // Lista de serviços da AppBarber (código e nome) para o app sugerir os nomes ao montar as ofertas.
     // Cópia para outra unidade da mesma barbearia (só para uma empresa irmã, com o mesmo dono).
-    if (b.acao === "copia_servicos" || b.acao === "copia_clientes" || b.acao === "copia_feita") {
+    if (b.acao === "copia_servicos" || b.acao === "copia_clientes" || b.acao === "copia_feita" || b.acao === "copia_erro") {
       const { data: donos } = await db.from("company_members").select("user_id").eq("company_id", b.company_id).eq("role", "gestor").eq("status", "ativo");
       const { data: ok } = await db.from("company_members").select("company_id").eq("company_id", String(b.para || "")).eq("role", "gestor").eq("status", "ativo").in("user_id", (donos || []).map((d: any) => d.user_id)).limit(1);
       if (!ok || !ok.length) return json({ erro: "A empresa de destino não é outra unidade desta barbearia." }, 403);
       const para = String(b.para);
+      if (b.acao === "copia_erro") { await db.from("integrations").update({ copia_resumo: String(b.erro || "erro").slice(0, 300) }).eq("company_id", b.company_id); return json({ ok: true }); }
       if (b.acao === "copia_servicos") {
         const { data: ex } = await db.from("ag_servicos").select("nome").eq("company_id", para);
         const tem = new Set((ex || []).map((x: any) => String(x.nome).toLowerCase().trim()));
         const novos = (Array.isArray(b.lista) ? b.lista : []).slice(0, 400).map((x: any, k: number) => ({ company_id: para, nome: String(x.nome || "").trim().slice(0, 80), duracao: Math.max(5, Math.min(600, Number(x.minutos) || 30)),
-          preco: Number(x.preco) >= 0 ? Number(x.preco) : 0, ativo: true, online: true, ordem: k, descricao: String(x.obs || "").slice(0, 500) || null })).filter((x: any) => x.nome && !tem.has(x.nome.toLowerCase()));
+          preco: Number(x.preco) >= 0 ? Number(x.preco) : 0, ativo: true, online: true, ordem: k, descricao: String(x.obs || "").slice(0, 500) })).filter((x: any) => x.nome && !tem.has(x.nome.toLowerCase()));
         if (novos.length) { const { error } = await db.from("ag_servicos").insert(novos); if (error) return json({ erro: error.message }, 500); }
         return json({ ok: true, novos: novos.length });
       }

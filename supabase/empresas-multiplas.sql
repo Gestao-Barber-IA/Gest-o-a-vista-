@@ -100,3 +100,7 @@ grant execute on function public.unidades_ranking(date, date) to authenticated;
 -- Unidade que usa o WhatsApp de outra unidade da mesma barbearia, e cópia única (serviços e clientes da AppBarber).
 alter table public.integrations add column if not exists wa_numero_de uuid;
 alter table public.integrations add column if not exists copia_pedido text, add column if not exists copia_feita timestamptz, add column if not exists copia_resumo text;
+
+-- A função do servidor (service_role) lê os vínculos; o app lê só os próprios (política acima).
+grant select, insert, update, delete on public.company_members to service_role;
+grant select on public.company_members to authenticated;
