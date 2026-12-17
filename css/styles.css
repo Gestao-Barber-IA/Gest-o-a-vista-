@@ -4579,3 +4579,7 @@ input.input[type="date"]::-webkit-date-and-time-value, input.input[type="time"]:
 .geral-bar { flex-wrap: wrap; align-items: center; }
 .rank-un { display: inline-block; margin-right: 6px; padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 600; background: rgba(127,127,127,.16); vertical-align: middle; white-space: nowrap; }
 .pd-un { font-size: 11px; font-weight: 600; opacity: .75; margin-top: 2px; }
+.ag-sv-precos { flex: 1 1 100%; }
+.ag-sv-precos > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted, inherit); padding: 2px 0; }
+.ag-pdias, .ag-pprof { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.ag-pdias .ag-mini .input, .ag-pprof .ag-mini .input { width: 82px; }

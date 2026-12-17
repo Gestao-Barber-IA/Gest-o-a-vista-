@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-17-precos', date: '2026-12-17', title: 'Preço por dia da semana e por profissional', items: [
+    ['novo', 'Na Agenda > Serviços, cada serviço tem "Preço por dia e por profissional": dá para fazer promoção em dias da semana (ex.: segunda a quarta mais barato) e cobrar um preço próprio de um profissional.'],
+    ['melhoria', 'O link de agendamento, a Sofia e a comanda já usam o preço certo do dia e do profissional. O preço do profissional tem prioridade sobre o do dia.'],
+  ] },
   { id: '2026-12-17-unidades', date: '2026-12-17', title: 'Duas unidades com o mesmo login e ranking geral', items: [
     ['novo', 'Quem tem acesso a mais de uma unidade (empresa) troca de unidade direto no menu, sem sair da conta. Cada unidade tem a própria equipe, agenda, metas e números.'],
     ['novo', 'No Início, o dono pode ver o "Ranking geral das unidades": o pódio e o ranking juntam os profissionais de todas as unidades, com o nome da unidade de cada um.'],

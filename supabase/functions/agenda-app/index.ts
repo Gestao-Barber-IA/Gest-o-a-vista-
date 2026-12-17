@@ -79,7 +79,7 @@ Deno.serve(async (req) => {
     if (c && c.sessao_expira && new Date(c.sessao_expira).getTime() > Date.now()) cli = c;
   }
   const precisaLogin = () => erro("Entre de novo com o seu WhatsApp, por favor.", 401);
-  const servicosAtivos = async () => ((await db.from("ag_servicos").select("id, nome, duracao, preco, online, ativo, ordem, icone, descricao, categoria, extra_sem_tempo, recomenda, recomenda_produtos").eq("company_id", empresa).eq("ativo", true).order("ordem")).data || []).filter((s: any) => s.online);
+  const servicosAtivos = async () => ((await db.from("ag_servicos").select("id, nome, duracao, preco, precos, online, ativo, ordem, icone, descricao, categoria, extra_sem_tempo, recomenda, recomenda_produtos").eq("company_id", empresa).eq("ativo", true).order("ordem")).data || []).filter((s: any) => s.online);
   const profsAtivos = async () => {
     // Sem cadastro na agenda: entra com o horário da empresa (menos quem é da recepção), como no app da equipe.
     const [{ data: ps }, { data: bs }] = await Promise.all([db.from("ag_profissionais").select("*").eq("company_id", empresa), db.from("barbers").select("id, name, photo, active, role, unit").eq("company_id", empresa)]);
@@ -197,11 +197,20 @@ Deno.serve(async (req) => {
 
   // ---------- Agendamento e funil de venda ----------
   const servs = await servicosAtivos(), porId = (id: string) => servs.find((s: any) => s.id === id);
+  // Preço: próprio do profissional > do dia da semana > preço base.
+  const precoDe = (s: any, pid: string | null, dia: string) => {
+    const pr = (s.precos || {}) as any, num = (v: any) => (v === null || v === undefined || v === "" || !isFinite(Number(v)) ? null : Number(v));
+    const vp = pid && pr.prof ? num(pr.prof[pid]) : null; if (vp !== null) return vp;
+    const vd = /^\d{4}-\d{2}-\d{2}$/.test(dia) && pr.dias ? num(pr.dias[String(new Date(dia + "T12:00:00Z").getUTCDay())]) : null; if (vd !== null) return vd;
+    return Number(s.base ?? s.preco) || 0;
+  };
+  const reprecar = (pid: string | null, dia: string) => { let mudou = false; for (const s of servs) { if (s.base === undefined) s.base = s.preco; const v = precoDe(s, pid, dia); if (Number(s.preco) !== v) { s.preco = v; mudou = true; } } return mudou; };
   const escolhidos = (Array.isArray(d.servicos) ? d.servicos : []).slice(0, 6).map((id: string) => porId(id)).filter(Boolean);
   const durDe = (l: any[]) => l.reduce((t: number, s: any) => t + (Number(s.duracao) || 30), 0);
   const dur = durDe(escolhidos), data = String(d.data || "");
   const hoje = hojeSP(), limiteDia = somaDias(hoje, Math.max(1, Number(cfg.dias_max) || 30));
   const dataOk = /^\d{4}-\d{2}-\d{2}$/.test(data) && data >= hoje && data <= limiteDia;
+  reprecar(null, data);
   const r2 = (n: number) => Math.round(n * 100) / 100;
   const un = d.unidade ? String(d.unidade) : "";
   // Ocupação (horários e bloqueios) de um período, carregada uma vez.
@@ -294,8 +303,12 @@ Deno.serve(async (req) => {
   // Tela de confirmar: recomendados (com "cabe" para extras que ocupam tempo), totais, cupom, crédito e cashback.
   if (acao === "cotar" || acao === "agendar") {
     if (!escolhidos.length || !dataOk || !/^\d{2}:\d{2}$/.test(String(d.hora || ""))) return erro("Confira o serviço, o dia e o horário.");
-    const o = await orcamento(), prefer = d.profissional ? String(d.profissional) : null, oc = await ocupacao(data, data);
+    let o = await orcamento();
+    const prefer = d.profissional ? String(d.profissional) : null, oc = await ocupacao(data, data);
     const candidatos = async (duracao: number) => (await disponiveis(data, prefer, duracao, [...escolhidos, ...o.extras], oc, true)).filter((p: any) => p.horarios.includes(d.hora)).sort((a: any, b: any) => a.carga - b.carga);
+    // Quem vai atender define o preço (se tiver preço próprio).
+    const cands0 = await candidatos(o.durTotal), pid = prefer || (cands0[0] && cands0[0].id) || null;
+    if (pid && reprecar(pid, data)) o = await orcamento();
     if (acao === "cotar") {
       const cabe: Record<string, boolean> = {};
       for (const s of o.rs) cabe[s.id] = s.extra_sem_tempo ? true : (await candidatos(o.durTotal + (Number(s.duracao) || 30))).length > 0;
@@ -309,7 +322,8 @@ Deno.serve(async (req) => {
     if ((futuros || 0) >= 4) return erro("Você já tem 4 horários marcados. Para marcar mais, fale com a barbearia.");
     const cands = await candidatos(o.durTotal);
     if (!cands.length) return erro(o.extras.some((s: any) => !s.extra_sem_tempo) ? "Com o extra escolhido, o horário não cabe mais. Tire o extra ou escolha outro horário." : "Esse horário acabou de ser ocupado. Escolha outro, por favor.", 409);
-    const p = cands[0], t = mins(d.hora);
+    const p = cands.find((x: any) => x.id === pid) || cands[0], t = mins(d.hora);
+    if (p.id !== pid && reprecar(p.id, data)) o = await orcamento();
     const linhas = [...escolhidos.map((s: any) => ({ id: s.id, nome: s.nome, duracao: s.duracao, preco: Number(s.preco) || 0 })),
       ...o.extras.map((s: any) => ({ id: s.id, nome: s.nome, duracao: s.extra_sem_tempo ? 0 : s.duracao, preco: Number(s.preco) || 0, extra: true }))];
     const { data: ag, error } = await db.from("ag_agendamentos").insert({ company_id: empresa, barber_id: p.id, cliente_id: cli.id, cliente_nome: `${cli.nome} ${cli.sobrenome}`.trim(), cliente_fone: cli.fone,
@@ -341,7 +355,7 @@ Deno.serve(async (req) => {
         const dia = diaDe(a.inicio), lista = await disponiveis(dia, a.barber_id, Math.round((new Date(a.fim).getTime() - new Date(a.inicio).getTime()) / 60000) + extra, [], undefined, true, a.id);
         if (!lista.length || !lista[0].horarios.includes(hhmm(minDe(a.inicio)))) continue;
       }
-      const de = Number(s.preco) || 0, por = r2(de * (1 - Math.max(0, Math.min(90, Number(r.desconto) || 0)) / 100));
+      const de = precoDe(s, a.barber_id, diaDe(a.inicio)), por = r2(de * (1 - Math.max(0, Math.min(90, Number(r.desconto) || 0)) / 100));
       return { a, oferta: { id: s.id, nome: s.nome, descricao: limpo(s.descricao, 80), de, por, duracao: extra, icone: /^[a-z]{2,20}$/.test(s.icone || "") ? s.icone : urlOk(s.icone) } };
     }
     return { a, oferta: null };
