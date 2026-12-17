@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.15";
+const VERSAO = "16.16";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -336,6 +336,11 @@ function motivo(t) {
 // "21/12/2026 14:30" → minutos desde 00:00 do dia, e o dia em ISO
 const hm = (s) => { const m = String(s || "").match(/^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2})/); return m ? { dia: `${m[3]}-${m[2]}-${m[1]}`, min: +m[4] * 60 + +m[5] } : null; };
 const hhmm = (n) => `${String(Math.floor(n / 60)).padStart(2, "0")}h${String(n % 60).padStart(2, "0")}`.replace(/h00$/, "h");
+const semAc = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+// Mesmo profissional com o nome escrito diferente na AppBarber e no Gestão (ex.: "Nicolas Anthony" e "Nicolas Antony").
+const lev = (a, b) => { const d = Array.from({ length: b.length + 1 }, (_, k) => k); for (let i = 1; i <= a.length; i++) { let p = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = t; } } return d[b.length]; };
+const parecido = (a, b, n) => !!a && !!b && (a.slice(0, n) === b.slice(0, n) || lev(a, b) <= 2);
+const mesmoProf = (a, b) => { const x = semAc(a).split(/\s+/), y = semAc(b).split(/\s+/); return parecido(x[0], y[0], 4) && (x.length < 2 || y.length < 2 || parecido(x[1], y[1], 3)); };
 const primeiro = (n) => { const w = String(n || "").trim().split(/\s+/)[0] || ""; return w ? w[0].toUpperCase() + w.slice(1).toLowerCase() : ""; };
 const TEXTO_CLI = "Olá, {cliente}! 👋 Passando para lembrar do seu horário hoje às {hora} com {profissional} ({servico}) na {barbearia}.\n\nTe esperamos! 💈 Se não puder vir, avise a barbearia para liberarmos o horário.";
 // Versões do texto padrão, sorteadas a cada envio (mensagens idênticas em série parecem spam).
@@ -414,7 +419,11 @@ async function lembretesClientes(e, hoje) {
     const ultHora = ritmo.envios.filter((t) => Date.now() - t < 3600000).length;
     if (ultHora >= L.hora || ritmo.envios.length >= L.dia) { log(`${e.nome}: limite de envios atingido (${ultHora}/h, ${ritmo.envios.length}/dia); o resto fica para o próximo ciclo.`); break; }
     let texto = versoes[Math.floor(Math.random() * versoes.length)].replace(/\{cliente\}/g, b.nome || "tudo bem").replace(/\{hora\}/g, hhmm(b.min)).replace(/\{profissional\}/g, junta(b.profs) || "a nossa equipe")
-      .replace(/\{servico\}/g, junta(b.servs) || "seu atendimento").replace(/\{barbearia\}/g, e.nome).replace(/ \(\)/g, "");
+      .replace(/\{servico\}/g, junta(b.servs) || "seu atendimento").replace(/\{barbearia\}/g, e.nome).replace(/ \(\)/g, "")
+      .replace(/\{endereco\}/g, e.endereco || "").replace(/^[ \t]*📍?[ \t]*$\n?/gm, "").replace(/\n{3,}/g, "\n\n");
+    // Profissional que mudou de unidade há pouco: o lembrete avisa onde ele atende agora.
+    const mud = (e.mudancas || []).find((x) => x.mudou && b.profs.some((p) => mesmoProf(p, x.nome)));
+    if (mud) texto += `\n\n📍 Atenção: ${primeiro(mud.nome)} agora atende na nossa unidade ${mud.unidade}${mud.endereco ? `: ${mud.endereco}` : ""}.`;
     if (principal) texto = texto.replace(/https?:\/\/\S+/gi, "").replace(/[ \t]+\n/g, "\n").replace(/:\s*$/gm, ".").trim(); // sem links no número principal
     try {
       const env1 = await enviar(b.fone, texto); n++; erroSeguido = 0; ritmo.envios.push(Date.now());
@@ -423,7 +432,7 @@ async function lembretesClientes(e, hoje) {
         const q = `hoje às ${hhmm(b.min)}${b.profs.length ? ` com ${junta(b.profs)}` : ""}${b.servs.length ? ` (${junta(b.servs)})` : ""}`;
         sofia.conviteEnviado(env1.jid, env1.id, { fone: so(b.fone).length <= 11 ? "55" + so(b.fone) : so(b.fone), nome: b.nome || "", texto, horas: Math.max(1, (b.min - agora) / 60 + 1), origem: "lembrete",
           tipo: `lembrete do horário marcado ${q}`,
-          detalhe: `[O cliente já tem horário marcado ${q}. Se ele só cumprimentar, agradecer ou confirmar (ex.: "bom dia", "ok", 👍), responda curto e simpático lembrando que o esperamos hoje às ${hhmm(b.min)}; NÃO ofereça outro agendamento. Se avisar que vai atrasar, lembre a tolerância com gentileza. Se não puder vir, ofereça 2 ou 3 horários próximos com o mesmo profissional.]` });
+          detalhe: `[${e.unidade ? `Este horário é na unidade ${e.unidade}${e.numeroDe ? " (agenda separada: você não consegue consultar nem mudar; para remarcar, cancelar ou atraso, use chamar_recepcao)" : ""}. ` : ""}${mud ? `${mud.nome} agora atende na unidade ${mud.unidade}${mud.endereco ? ` (${mud.endereco})` : ""}. ` : ""}O cliente já tem horário marcado ${q}. Se ele só cumprimentar, agradecer ou confirmar (ex.: "bom dia", "ok", 👍), responda curto e simpático lembrando que o esperamos hoje às ${hhmm(b.min)}; NÃO ofereça outro agendamento. Se avisar que vai atrasar, lembre a tolerância com gentileza. Se não puder vir, ofereça 2 ou 3 horários próximos com o mesmo profissional.]` });
       }
     }
     catch (err) {
@@ -516,6 +525,29 @@ async function abGet(e, caminho) {
   else if (/saldo insuficiente/i.test(r.text)) api("POST", { company_id: e.company_id, acao: "ab_uso", creditos: 0, sem_saldo: true }).catch(() => {});
   if (!r.ok) throw new Error(`AppBarber respondeu ${r.status}${motivo(r.text)}`);
   return (JSON.parse(r.text).data) || [];
+}
+let copiando = false; const copiasTentadas = new Set(); // uma tentativa por pedido (erro: o dono pede de novo)
+async function copiarUnidade(e) {
+  const para = e.copia.para; log(`${e.nome}: copiando serviços e clientes da AppBarber para a outra unidade…`);
+  let servs = 0, clis = 0;
+  if (SOFIA && SOFIA.ferramentasAppBarber) {
+    const ab = SOFIA.ferramentasAppBarber({ cfg: e.appbarber, creditos: (n, z) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: "copia_unidade", creditos: n, ...(z ? { sem_saldo: true } : {}) }).catch(() => {}) });
+    const lista = (await ab.servicos()).filter((x) => x.tipo === 1 || !x.tipo).map((x) => ({ nome: x.nome, minutos: x.minutos, preco: Number(x.preco) || 0, obs: x.obs || "" }));
+    const r = await api("POST", { company_id: e.company_id, acao: "copia_servicos", para, lista }); servs = (r && r.novos) || 0;
+  }
+  let lote = [];
+  const manda = async () => { if (!lote.length) return; const r = await api("POST", { company_id: e.company_id, acao: "copia_clientes", para, lista: lote }); clis += (r && r.novos) || 0; lote = []; };
+  for (let pg = 0, total = 1; pg < total && pg < 400; pg++) {
+    const d = await abGet(e, `/v1/establishment/clients?pages=${pg}`);
+    if (!d.length) break;
+    total = Number(d[0].total_pages) || total;
+    for (const x of d) { const f = so(x.person_cellphone || x.person_phone); if (f.length >= 10) lote.push({ nome: String(x.person_name || "").trim(), fone: f, nascimento: x.person_birth_date || x.birth_date || "" }); }
+    if (lote.length >= 1500) await manda();
+    await espera(2500);
+  }
+  await manda();
+  await api("POST", { company_id: e.company_id, acao: "copia_feita", para, resumo: `${servs} serviço(s) e ${clis} cliente(s) copiados` });
+  log(`${e.nome}: cópia para a outra unidade concluída (${servs} serviço(s), ${clis} cliente(s)).`);
 }
 async function baixarClientes(e, hoje) {
   const lista = [];
@@ -752,6 +784,8 @@ async function ciclo() {
   if (CLI && SOFIA && SOFIA.criarTotem) { if (!totem) totem = SOFIA.criarTotem({ dir: DIR, log, api, sock: () => (aberto ? sock : null), resultados: SOFIA.resultadosDe ? SOFIA.resultadosDe(DIR, api, log) : null }); try { totem.configurar(minhas.find((e) => e.totem)); } catch (err) { log("Totem: " + err.message); } }
   // Agente de tráfego do Google Ads: não depende do WhatsApp (roda em segundo plano, sem travar os lembretes).
   if (CLI && TRAFEGO) { const eG = minhas.find((e) => e.trafego); if (eG && SOFIA) { if (!trafego) trafego = TRAFEGO.criarTrafego({ dir: DIR, log, api, carregarSDK: SOFIA.carregarSDK }); trafego.rodar(eG).catch(() => {}); } }
+  // Nova unidade da barbearia: copia uma vez os serviços e clientes da AppBarber para ela (em segundo plano).
+  if (CLI) { const eCp = minhas.find((e) => e.copia && e.appbarber && !copiasTentadas.has(e.copia.em)); if (eCp && !copiando) { copiando = true; copiasTentadas.add(eCp.copia.em); copiarUnidade(eCp).catch((err) => log("Cópia para a unidade: " + err.message)).finally(() => { copiando = false; }); } }
   if (CLI) await sentinelaPrincipal().catch((err) => log("Sentinela: " + err.message));
   if (CLI) await vigiaRecebimento();
   // Chaves para os clientes abrirem conversa com este aparelho ("pre-keys"): cada cliente novo gasta uma. A biblioteca só

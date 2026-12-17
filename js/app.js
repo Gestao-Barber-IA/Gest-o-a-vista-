@@ -319,9 +319,14 @@
     </span>`;
 
   // Menu: com o logo da empresa cliente, mostra o logo e o nome dela; o nome do sistema fica pequeno, em cima.
+  // Troca de unidade: o mesmo login com acesso a mais de uma empresa (ex.: duas unidades da barbearia).
+  const unidades = () => (Cloud.enabled && Array.isArray(Cloud.empresas) ? Cloud.empresas : []);
+  const unidadeNome = (e) => e.unidade || e.nome;
+  const unidadeAtual = () => (unidades().find(e => e.atual) || {});
+  const unitSwitch = (cls = '') => unidades().length > 1 ? `<div class="un-switch ${cls}" role="group" aria-label="Unidade">${unidades().map(e => `<button type="button" class="un-opt" data-action="trocarUnidade" data-id="${esc(e.id)}" aria-pressed="${!!e.atual}">${icon('building')}<span>${esc(unidadeNome(e))}</span></button>`).join('')}</div>` : '';
   const drawerBrand = () => state.company && state.company.logo
     ? `<span class="brand brand-co"><img class="brand-mark" src="${esc(state.company.logo)}" alt="${esc(state.company.name || 'Logo da empresa')}">
-      <span class="brand-text"><span class="brand-sys">${esc(B().name)}</span><span class="brand-name brand-co-name">${esc(state.company.name || '')}</span></span></span>`
+      <span class="brand-text"><span class="brand-sys">${esc(B().name)}</span><span class="brand-name brand-co-name">${esc(state.company.name || '')}${unidades().length > 1 && unidadeAtual().unidade ? ` <small class="brand-un">· ${esc(unidadeAtual().unidade)}</small>` : ''}</span></span></span>`
     : brand();
   // Logo da empresa cliente (ou o do sistema, se ainda não enviou).
   const coLogo = cls => state.company && state.company.logo ? `<img class="brand-mark ${cls}" src="${esc(state.company.logo)}" alt="${esc(state.company.name || 'Logo')}">` : logo(cls);
@@ -853,6 +858,7 @@
       <nav class="drawer" aria-label="Menu principal">
         <button type="button" class="nav-rail-btn" data-action="openDrawer" aria-label="Abrir o menu" title="Abrir o menu">${icon('right')}</button>
         ${drawerBrand()}
+        ${unitSwitch('un-drawer')}
         ${groups}
         <div class="nav-sep"></div>
         ${!DEMO_ON && isGestor(user) ? `<button class="nav-item" data-action="startDemo" data-b="${MARCA}">${icon('monitor')}<span>Modo apresentação</span></button>` : ''}
@@ -870,6 +876,7 @@
         <div class="popover-head">${avatar(who, 64)}<div><b>${esc(user.name)}</b><span>${esc(user.email)}</span>${isGestor(user) ? `<span>${esc(c.name)}</span>` : ''}</div></div>
         <label class="btn btn-dark btn-block" style="cursor:pointer">${icon('camera')} ${isGestor(user) ? 'Trocar logo da barbearia' : 'Atualizar foto'}
           <input type="file" accept="image/*" hidden data-change="${isGestor(user) ? 'companyLogo' : 'myPhoto'}"></label>
+        ${unitSwitch('un-pop')}
         <a class="btn btn-block" href="#cadastro">${icon('idcard')} Meu cadastro</a>
         <button class="btn btn-danger btn-block" data-action="logout">${icon('logout')} Sair</button>
       </div>`;
@@ -1114,7 +1121,7 @@
             ${place === 1 ? `<div class="pd-crown${sn ? ' pd-topper' : ''}">${sn ? seasonTopper(sn.k) : crownSvg(tier)}</div>` : `<div class="pd-gem">${gemSvg(place)}</div>`}
             <div class="pd-frame"><div class="pd-inner">
               ${pdPhoto(b)}
-              <div class="pd-name">${esc(b.name)}</div>
+              <div class="pd-name">${esc(b.name)}</div>${b._un ? `<div class="pd-un">${esc(b._un)}</div>` : ''}
               <hr class="pd-line">
               ${place === 1 ? middle : ''}
               <div class="pd-pts">${score(row.overall)}<small>pts</small></div>
@@ -1159,7 +1166,7 @@
         return `<li><a class="rank-row is-entering" data-id="${esc(r.barber.id)}" href="#perfil-${esc(r.barber.id)}">
         <span class="rank-pos num" title="Ainda sem os dias mínimos para disputar posição">—</span>
         ${avatar(r.barber, 46)}
-        <span class="rank-who"><b><span class="rank-name">${esc(r.barber.name)}</span><span class="rank-money num">${money0(r.sums.fat)}</span></b><small class="rank-sub" title="Entrando no ranking: faltam ${r.needDays} dia(s) trabalhado(s) para disputar posição">Entrando · falta${r.needDays > 1 ? 'm' : ''} ${r.needDays} dia${r.needDays > 1 ? 's' : ''}</small></span>
+        <span class="rank-who"><b><span class="rank-name">${esc(r.barber.name)}</span><span class="rank-money num">${money0(r.sums.fat)}</span></b><small class="rank-sub" title="Entrando no ranking: faltam ${r.needDays} dia(s) trabalhado(s) para disputar posição">${r.barber._un ? `<span class="rank-un">${esc(r.barber._un)}</span>` : ''}Entrando · falta${r.needDays > 1 ? 'm' : ''} ${r.needDays} dia${r.needDays > 1 ? 's' : ''}</small></span>
         <span class="rank-score num muted">—</span>
       </a></li>`;
       }
@@ -1177,10 +1184,10 @@
       const zone = r.pos <= 3 ? 'top' : (n >= 5 && r.pos > n - 2 ? 'low' : '');
       const nowD = liveRecent(R, r.barber.id);
       const nowChip = nowD ? `<span class="rk-now ${nowD > 0 ? 'up' : 'down'}" title="Mudança nos últimos 15 minutos">${nowD > 0 ? '↑' : '↓'}${Math.abs(nowD)} agora</span>` : '';
-      return `<li><a class="rank-row ${zone}" data-id="${esc(r.barber.id)}" data-pos="${r.pos}" href="#perfil-${esc(r.barber.id)}">
+      return `<li><a class="rank-row ${zone}" data-id="${esc(r.barber.id)}" data-pos="${r.pos}" href="${r.barber._fora ? '#inicio' : '#perfil-' + esc(r.barber.id)}">
         <span class="rank-pos num">${ord(r.pos)}</span>
         ${avatar(r.barber, 46)}
-        <span class="rank-who"><b><span class="rank-name">${esc(r.barber.name)}</span><span class="rank-money num">${money0(r.sums.fat)}</span></b>${sub.replace('</small>', nowChip + '</small>')}</span>
+        <span class="rank-who"><b><span class="rank-name">${esc(r.barber.name)}</span><span class="rank-money num">${money0(r.sums.fat)}</span></b>${(r.barber._un ? sub.replace(/^(\s*<small[^>]*>)/, `$1<span class="rank-un">${esc(r.barber._un)}</span>`) : sub).replace('</small>', nowChip + '</small>')}</span>
         <span class="rank-score num">${score(r.overall)}</span>
         ${trend}
       </a></li>`;
@@ -1453,9 +1460,10 @@
     const R = computeRanking(rkState(), range());
     const w = darkFor(range());
     if (w) return `${periodBar()}${suspenseCard(w)}${ownNumbers(R, user.barberId, ui.period === 'mes' ? range().start.slice(0, 7) : null)}${howLink()}`;
-    liveDetect(R);
+    if (!geralOn()) liveDetect(R);
     return `
       ${periodBar()}
+      ${geralBar()}
       ${unitBar()}
       ${isGestor(user) ? suspenseNote() + gestorGuide() : ''}
       ${monthOnlyData(R) ? `<div class="card week-note"><p>${icon('help')}<span>Os resultados lançados à mão são <b>totais do mês</b>, por isso não aparecem na visão por semana. A Semana mostra só resultados diários (da integração ou do checklist).</span></p>
@@ -1679,7 +1687,33 @@
   // ---------- Unidades (lojas): ranking por unidade e geral ----------
   const unitsList = () => (Array.isArray(state.units) ? state.units : []).filter(Boolean);
   const curUnit = () => { const u = DB.pref.get('unit', ''); return unitsList().includes(u) ? u : ''; };
-  const rkState = () => { const u = curUnit(); return u ? { ...state, barbers: state.barbers.filter(b => b.unit === u) } : state; };
+  // Ranking geral das unidades (dono com acesso a mais de uma empresa): junta os profissionais e resultados das outras
+  // unidades (unidades_ranking) aos desta e calcula com as regras desta unidade.
+  const geralPode = () => Cloud.enabled && unidades().length > 1 && isGestor(currentUser() || {});
+  const geralOn = () => geralPode() && DB.pref.get('rkGeral', '') === '1';
+  let geralDados = { key: '', data: null, loading: false, erro: '' };
+  async function geralCarregar(r) {
+    const key = r.start + '|' + r.end; if (geralDados.key === key && (geralDados.data || geralDados.loading)) return;
+    geralDados = { key, data: null, loading: true, erro: '' };
+    try { geralDados.data = await Cloud.unidadesRanking(r.start, r.end); } catch (e) { geralDados.erro = Cloud.message(e); }
+    geralDados.loading = false; if (geralDados.key === key) { rkCache = {}; render(); }
+  }
+  function geralState(r) {
+    const d = geralDados.key === r.start + '|' + r.end ? geralDados.data : null;
+    if (!d) { geralCarregar(r); return null; }
+    const nomeUn = Object.fromEntries((d.unidades || []).map(u => [u.id, u.nome])), aqui = unidadeNome(unidadeAtual());
+    const starts = { ...(state.starts || {}) }; for (const v of Object.values(d.starts || {})) Object.assign(starts, v || {});
+    return { ...state, starts,
+      barbers: [...state.barbers.filter(b => b.active !== false).map(b => ({ ...b, _un: aqui })), ...(d.barbers || []).map(b => ({ ...b, _un: nomeUn[b.company_id] || '', _fora: true }))],
+      entries: [...(state.entries || []), ...(d.entries || []).map(e => ({ id: e.id, barberId: e.barber_id, date: e.date, source: e.source, ...(e.data || {}) }))],
+      monthly: [...(state.monthly || []), ...(d.monthly || []).map(m => ({ barberId: m.barber_id, month: m.month, ...(m.data || {}) }))],
+      pop: [...(state.pop || []), ...(d.pop || []).map(x => ({ barberId: x.barber_id, day: x.day, ...(x.data || {}) }))] };
+  }
+  const rkState = () => { if (geralOn()) { const g = geralState(range()); if (g) return g; } const u = curUnit(); return u ? { ...state, barbers: state.barbers.filter(b => b.unit === u) } : state; };
+  const geralBar = () => geralPode() ? `<div class="unit-bar geral-bar" role="toolbar" aria-label="Ranking das unidades">
+    <button type="button" class="btn btn-sm ${geralOn() ? '' : 'btn-primary'}" data-action="rkGeral" data-v="">${icon('building')} ${esc(unidadeNome(unidadeAtual()))}</button>
+    <button type="button" class="btn btn-sm ${geralOn() ? 'btn-primary' : ''}" data-action="rkGeral" data-v="1">${icon('trophy')} Ranking geral das unidades</button>
+    ${geralOn() && geralDados.loading ? '<small class="muted">Carregando as outras unidades…</small>' : ''}${geralOn() && geralDados.erro ? `<small class="form-msg">Não consegui carregar as outras unidades: ${esc(geralDados.erro)}</small>` : ''}</div>` : '';
   const unitBar = () => unitsList().length ? `<div class="unit-bar" role="toolbar" aria-label="Unidade">${['', ...unitsList()].map(u => `<button type="button" class="btn btn-sm ${curUnit() === u ? 'btn-primary' : ''}" data-action="unitPick" data-u="${esc(u)}">${u ? esc(u) : 'Todas as unidades'}</button>`).join('')}</div>` : '';
   function unitsCard() {
     const us = unitsList();
@@ -12223,6 +12257,16 @@ Content-Type: application/json</pre>
     openDrawer() { $('.drawer').classList.add('open'); $('.scrim').hidden = false; pageLock(true); },
     closeDrawer() { $('.drawer').classList.remove('open'); $('.scrim').hidden = true; pageLock(false); },
     togglePopover() { const p = $('.popover'); p.hidden = !p.hidden; },
+    async trocarUnidade(el) {
+      const id = el.dataset.id, alvo = unidades().find(e => e.id === id);
+      if (!alvo || alvo.atual) return;
+      try {
+        if (Cloud.busy()) await Cloud.saveNow(state); // grava o que estava pendente na unidade atual antes de trocar
+        toast(`Abrindo a unidade ${unidadeNome(alvo)}…`, 6000, 'building');
+        await Cloud.trocarEmpresa(id);
+        location.hash = ''; location.reload();
+      } catch (e) { toast('Não consegui trocar de unidade: ' + Cloud.message(e), 5000); }
+    },
     async logout() {
       if (DB.demo) { ACTIONS.demoExit(); return; } // na demonstração, "Sair" volta para a entrada da conta de verdade
       if (Cloud.enabled) { await Cloud.signOut(); state = blankState(); rkCache = {}; }
@@ -12568,6 +12612,7 @@ Content-Type: application/json</pre>
       if (!confirm('Apagar este registro?')) return;
       try { await DISC.del(el.dataset.id); ui.discEdit = null; ui.discData = null; toast('Registro apagado.'); render(); } catch (e) { toast(Cloud.enabled ? Cloud.message(e) : e.message); }
     },
+    rkGeral(el) { DB.pref.set('rkGeral', el.dataset.v || ''); rkCache = {}; render(); },
     unitPick(el) { DB.pref.set('unit', el.dataset.u || ''); rkCache = {}; render(); },
     unitDel(el) {
       const u = el.dataset.u; if (!confirm(`Remover a unidade "${u}"? Os profissionais dela ficam sem unidade.`)) return;

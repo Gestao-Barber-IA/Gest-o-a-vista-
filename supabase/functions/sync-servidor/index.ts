@@ -381,7 +381,7 @@ Deno.serve(async (req) => {
   if (req.method === "GET" && url.searchParams.get("acao") === "lembretes") {
     const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
     const { data: ints, error } = await db.from("integrations")
-      .select("company_id, wa_app_estado, cl_qr_estado, est_code, api_key, branch_code, pl_sem, oa_on, oa_daily, oa_text, cl_lead_pm, cl_pm_from, in_on, in_daily, in_min, in_beneficio, in_premio, in_text, ig_on, ig_token, rm_pedido, rv_pedido, fc_agenda, srv_update_req, srv_update_done, bo_on, bo_hour, bo_phone, bo_sent_on, bo_force, ia_report_phone, ac_status, cf_status, ac_on, ac_limit, ac_daily, ac_days, ac_text, pl_on, pl_chat, pl_daily, pl_days, pl_plans, pl_text, cf_on, cf_hour, cf_second, cf_before, cf_text, cf_text2, fv_on, fv_per, fv_daily, fv_lead, fv_days, fv_text, wa_on, wa_hour, wa_min, wa_text, cl_on, cl_lead, cl_text, cl_reply, cl_numero, fb_on, fb_text, fb_reply, fb_pro_text, wb_on, wb_daily, wb_min_days, wb_max_days, wb_text, wb_gift, wb_gift_done, cl_status, cl_status_at, rt_on, rt_daily, rt_lead, rt_text, tt_on, tt_notify, tt_days, upsell, bd_on, bd_text, ia_on, ia_name, ia_model, ia_hours, ia_pause, ia_notes, ia_report_phone, ia_alert_phone, fb_dono, ia_arts, names, rs_on, rs_dia, rs_hora, rs_sem, rs_teste_req, rs_teste_done, ga_on, ga_customer, ga_teto, ga_auto, ga_pedido").or("wa_on.eq.true,cl_on.eq.true,fb_on.eq.true,wb_on.eq.true,rt_on.eq.true,tt_on.eq.true,bd_on.eq.true,ia_on.eq.true,ga_on.eq.true");
+      .select("company_id, wa_app_estado, cl_qr_estado, wa_numero_de, copia_pedido, copia_feita, est_code, api_key, branch_code, pl_sem, oa_on, oa_daily, oa_text, cl_lead_pm, cl_pm_from, in_on, in_daily, in_min, in_beneficio, in_premio, in_text, ig_on, ig_token, rm_pedido, rv_pedido, fc_agenda, srv_update_req, srv_update_done, bo_on, bo_hour, bo_phone, bo_sent_on, bo_force, ia_report_phone, ac_status, cf_status, ac_on, ac_limit, ac_daily, ac_days, ac_text, pl_on, pl_chat, pl_daily, pl_days, pl_plans, pl_text, cf_on, cf_hour, cf_second, cf_before, cf_text, cf_text2, fv_on, fv_per, fv_daily, fv_lead, fv_days, fv_text, wa_on, wa_hour, wa_min, wa_text, cl_on, cl_lead, cl_text, cl_reply, cl_numero, fb_on, fb_text, fb_reply, fb_pro_text, wb_on, wb_daily, wb_min_days, wb_max_days, wb_text, wb_gift, wb_gift_done, cl_status, cl_status_at, rt_on, rt_daily, rt_lead, rt_text, tt_on, tt_notify, tt_days, upsell, bd_on, bd_text, ia_on, ia_name, ia_model, ia_hours, ia_pause, ia_notes, ia_report_phone, ia_alert_phone, fb_dono, ia_arts, names, rs_on, rs_dia, rs_hora, rs_sem, rs_teste_req, rs_teste_done, ga_on, ga_customer, ga_teto, ga_auto, ga_pedido").or("wa_on.eq.true,cl_on.eq.true,fb_on.eq.true,wb_on.eq.true,rt_on.eq.true,tt_on.eq.true,bd_on.eq.true,ia_on.eq.true,ga_on.eq.true");
     if (error) return json({ erro: error.message }, 500);
     const { data: agc } = await db.from("ag_config").select("company_id, ativo");
     const agOn = new Set((agc || []).filter((x: any) => x.ativo).map((x: any) => x.company_id)), agUsa = new Set((agc || []).map((x: any) => x.company_id));
@@ -389,6 +389,52 @@ Deno.serve(async (req) => {
     const base = (Deno.env.get("SUPABASE_URL") || "").replace(/\/$/, "") + "/functions/v1/agenda-api";
     const assinar = async (cid: string) => { const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(token), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
       return cid + "." + [...new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(cid)))].map((x) => x.toString(16).padStart(2, "0")).join("").slice(0, 40); };
+    // Unidades da mesma barbearia (empresas separadas com o mesmo dono, via company_members): cada uma sabe quem atende
+    // na outra, e uma unidade pode usar o WhatsApp da outra (integrations.wa_numero_de).
+    const { data: mem } = await db.from("company_members").select("user_id, company_id").eq("role", "gestor").eq("status", "ativo");
+    const porDono = new Map<string, Set<string>>(); for (const m of mem || []) { if (!porDono.has(m.user_id)) porDono.set(m.user_id, new Set()); porDono.get(m.user_id)!.add(m.company_id); }
+    const irmas = (cid: string) => { const out = new Set<string>(); for (const set of porDono.values()) if (set.has(cid)) for (const x of set) if (x !== cid) out.add(x); return [...out]; };
+    const unCache = new Map<string, any>();
+    const unidadeInfo = async (cid: string) => {
+      if (unCache.has(cid)) return unCache.get(cid);
+      const [{ data: c }, { data: bs }, { data: cfg }, { data: hs }] = await Promise.all([
+        db.from("companies").select("name, settings").eq("id", cid).maybeSingle(),
+        db.from("barbers").select("id, name, active, created_at").eq("company_id", cid),
+        db.from("ag_config").select("endereco, mapa, slug").eq("company_id", cid).maybeSingle(),
+        db.from("ag_profissionais").select("barber_id, horarios").eq("company_id", cid)]);
+      const site = (Deno.env.get("SITE_URL") || "https://gestaoperformance.vercel.app").replace(/\/$/, "");
+      const v = { id: cid, nome: String(c?.settings?.unidadeNome || c?.name || ""), endereco: String(cfg?.endereco || "").slice(0, 200), mapa: String(cfg?.mapa || "").slice(0, 300),
+        link: cfg?.slug ? `${site}/agendar/${cfg.slug}` : "", barbers: bs || [], horarios: new Map((hs || []).map((h: any) => [h.barber_id, h.horarios || {}])) };
+      unCache.set(cid, v); return v;
+    };
+    const normNome = (t: string) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+    const DIAS_N = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+    const diasDe = (h: any) => { const d = Object.keys(h || {}).filter((k) => Array.isArray(h[k]) && h[k].length).map(Number).sort(); return d.length && d.length < 6 ? d.map((x) => DIAS_N[x]).join(", ") : ""; };
+    // Quem atende na outra unidade (e não nesta) e quem mudou há pouco (até 60 dias): vai para a Sofia e para o lembrete.
+    async function mudancasDe(cid: string) {
+      const ir = irmas(cid); if (!ir.length) return null;
+      const aqui = await unidadeInfo(cid), out: any[] = [], recente = (b: any) => Date.now() - new Date(b.created_at).getTime() < 60 * 86400000;
+      const ativosAqui = new Set(aqui.barbers.filter((b: any) => b.active).map((b: any) => normNome(b.name)));
+      const inativosAqui = new Set(aqui.barbers.filter((b: any) => !b.active).map((b: any) => normNome(b.name)));
+      for (const oid of ir) {
+        const la = await unidadeInfo(oid);
+        const inativosLa = new Set(la.barbers.filter((b: any) => !b.active).map((b: any) => normNome(b.name)));
+        for (const b of la.barbers.filter((x: any) => x.active && !ativosAqui.has(normNome(x.name))))
+          out.push({ nome: b.name, unidade: la.nome, endereco: la.endereco, mapa: la.mapa, link: la.link, dias: diasDe(la.horarios.get(b.id)), mudou: inativosAqui.has(normNome(b.name)) && recente(b), aqui: false });
+        for (const b of aqui.barbers.filter((x: any) => x.active && inativosLa.has(normNome(x.name)) && recente(x)))
+          out.push({ nome: b.name, unidade: aqui.nome, endereco: aqui.endereco, mapa: aqui.mapa, link: aqui.link, dias: "", mudou: true, aqui: true });
+      }
+      return { unidade: aqui.nome, irmas: await Promise.all(ir.map(async (x) => { const u = await unidadeInfo(x); return { nome: u.nome, endereco: u.endereco, link: u.link }; })), lista: out.slice(0, 40) };
+    }
+    const notaUnidades = (m: any) => {
+      if (!m) return "";
+      const la = m.lista.filter((x: any) => !x.aqui);
+      const linhas = la.map((x: any) => x.dias
+        ? `- ${x.nome}: atende na unidade ${x.unidade} (${x.dias}); nos outros dias pode atender aqui (confira em ver_horarios).`
+        : `- ${x.nome}: agora atende só na unidade ${x.unidade}${x.mudou ? " (mudou para lá há pouco)" : ""}. Não ofereça horário com ele(a) aqui, mesmo que ainda apareça na agenda.`).join("\n");
+      const outras = m.irmas.map((u: any) => `unidade ${u.nome}${u.endereco ? ` (${u.endereco})` : ""}${u.link ? `, agendamento online: ${u.link}` : ""}`).join("; ");
+      return `\n\nUNIDADES: você atende a unidade ${m.unidade}. A barbearia também tem a ${outras}, com agenda separada (você não marca horários lá).${linhas ? `\nProfissionais da outra unidade:\n${linhas}` : ""}\nSe o cliente pedir horário com um profissional que atende na outra unidade (no dia pedido): explique com gentileza que ele agora atende na unidade ${m.irmas.map((u: any) => u.nome).join(" / ")}, passe o endereço e o link de agendamento online dessa unidade (se houver; o cliente marca por lá) e ofereça também um horário aqui com outro profissional, se ele preferir. Nunca diga que o profissional saiu da barbearia. Se o cliente falar de um horário marcado na outra unidade (remarcar, cancelar, atraso), use chamar_recepcao.`;
+    };
     const empresas = [];
     for (const i of ints || []) {
       const { data: co } = await db.from("companies").select("id, name, settings, sub_status, paid_until").eq("id", i.company_id).maybeSingle();
@@ -507,7 +553,18 @@ Deno.serve(async (req) => {
       // Os números do servidor (principal e 2º chip) são da empresa dona do servidor: a que conectou o número pelo app ou
       // usa a atendente IA ou os lembretes da equipe. Outra empresa só fala com os clientes pelo WhatsApp próprio (conectado
       // pelo app); se ele cair, as mensagens dela esperam a reconexão, nunca saem pelo número de outra empresa.
-      if (!(i.cl_qr_estado || i.ia_on || i.wa_on)) Object.assign(empresas[empresas.length - 1], { feedback: null, aniversario: null, sofia: null, reconquista: null,
+      const emp: any = empresas[empresas.length - 1], mud = await mudancasDe(co.id);
+      if (mud) {
+        emp.unidade = mud.unidade; emp.mudancas = mud.lista; emp.endereco = (await unidadeInfo(co.id)).endereco; emp.nome = `${co.name} (${mud.unidade})`;
+        if (emp.sofia) emp.sofia = { ...emp.sofia, notas: (emp.sofia.notas + notaUnidades(mud)).slice(0, 10000), mudancas: mud.lista };
+      }
+      // Unidade que usa o WhatsApp de outra unidade da mesma barbearia (wa_numero_de): fala pelos números dela.
+      const numeroDaIrma = !!(i.wa_numero_de && irmas(co.id).includes(i.wa_numero_de) && (ints || []).some((x: any) => x.company_id === i.wa_numero_de && (x.cl_qr_estado || x.ia_on || x.wa_on)));
+      if (numeroDaIrma) emp.numeroDe = i.wa_numero_de;
+      // Cópia única dos serviços e clientes da AppBarber para outra unidade (copia_pedido = "<empresa destino>@<quando>").
+      const cp = String(i.copia_pedido || "").match(/^([0-9a-f-]{36})@(.+)$/);
+      if (cp && fonte && !fonte.propria && irmas(co.id).includes(cp[1]) && (!i.copia_feita || new Date(i.copia_feita).getTime() < new Date(cp[2]).getTime())) emp.copia = { para: cp[1], em: cp[2] };
+      if (!(i.cl_qr_estado || i.ia_on || i.wa_on || numeroDaIrma)) Object.assign(empresas[empresas.length - 1], { feedback: null, aniversario: null, sofia: null, reconquista: null,
         retorno: null, indicacao: null, otimizar: null, agendaCheia: null, planos: null, confirmacao: null, vagas: null, clientes: null, agendaApp: false, wa_clientes: null });
     }
     // WhatsApp do salão desconectado há mais de 3 minutos: avisa o número escolhido pela empresa (uma vez por queda).
@@ -577,6 +634,35 @@ Deno.serve(async (req) => {
       return json({ ok: true });
     }
     // Lista de serviços da AppBarber (código e nome) para o app sugerir os nomes ao montar as ofertas.
+    // Cópia para outra unidade da mesma barbearia (só para uma empresa irmã, com o mesmo dono).
+    if (b.acao === "copia_servicos" || b.acao === "copia_clientes" || b.acao === "copia_feita") {
+      const { data: donos } = await db.from("company_members").select("user_id").eq("company_id", b.company_id).eq("role", "gestor").eq("status", "ativo");
+      const { data: ok } = await db.from("company_members").select("company_id").eq("company_id", String(b.para || "")).eq("role", "gestor").eq("status", "ativo").in("user_id", (donos || []).map((d: any) => d.user_id)).limit(1);
+      if (!ok || !ok.length) return json({ erro: "A empresa de destino não é outra unidade desta barbearia." }, 403);
+      const para = String(b.para);
+      if (b.acao === "copia_servicos") {
+        const { data: ex } = await db.from("ag_servicos").select("nome").eq("company_id", para);
+        const tem = new Set((ex || []).map((x: any) => String(x.nome).toLowerCase().trim()));
+        const novos = (Array.isArray(b.lista) ? b.lista : []).slice(0, 400).map((x: any, k: number) => ({ company_id: para, nome: String(x.nome || "").trim().slice(0, 80), duracao: Math.max(5, Math.min(600, Number(x.minutos) || 30)),
+          preco: Number(x.preco) >= 0 ? Number(x.preco) : 0, ativo: true, online: true, ordem: k, descricao: String(x.obs || "").slice(0, 500) || null })).filter((x: any) => x.nome && !tem.has(x.nome.toLowerCase()));
+        if (novos.length) { const { error } = await db.from("ag_servicos").insert(novos); if (error) return json({ erro: error.message }, 500); }
+        return json({ ok: true, novos: novos.length });
+      }
+      if (b.acao === "copia_clientes") {
+        const nasc = (t: any) => { const v = String(t || ""), m = v.match(/^(\d{2})\/(\d{2})\/(\d{4})/) || v.match(/^(\d{4})-(\d{2})-(\d{2})/); if (!m) return null; const iso = m[1].length === 4 ? `${m[1]}-${m[2]}-${m[3]}` : `${m[3]}-${m[2]}-${m[1]}`; return /^(19|20)\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(iso) ? iso : null; };
+        const vistos = new Set<string>(), rows: any[] = [];
+        for (const x of (Array.isArray(b.lista) ? b.lista : []).slice(0, 2000)) {
+          let f = String(x.fone || "").replace(/\D/g, ""); if (f.length > 11 && f.startsWith("55")) f = f.slice(2); if (f.length < 10 || f.length > 11 || vistos.has(f)) continue; vistos.add(f);
+          const nome = String(x.nome || "").trim().replace(/\s+/g, " "), k = nome.indexOf(" ");
+          rows.push({ company_id: para, nome: (k > 0 ? nome.slice(0, k) : nome).slice(0, 40) || "Cliente", sobrenome: k > 0 ? nome.slice(k + 1).slice(0, 60) : "", fone: f, nascimento: nasc(x.nascimento),
+            historico: { origem: "appbarber_unidade", importado_em: new Date().toISOString() } });
+        }
+        let n = 0; for (let k = 0; k < rows.length; k += 500) { const { data, error } = await db.from("ag_clientes").upsert(rows.slice(k, k + 500), { onConflict: "company_id,fone", ignoreDuplicates: true }).select("id"); if (error) return json({ erro: error.message }, 500); n += (data || []).length; }
+        return json({ ok: true, novos: n });
+      }
+      await db.from("integrations").update({ copia_feita: new Date().toISOString(), copia_resumo: String(b.resumo || "").slice(0, 300) }).eq("company_id", b.company_id);
+      return json({ ok: true });
+    }
     if (b.acao === "ab_servicos") {
       const lista = (Array.isArray(b.lista) ? b.lista : []).slice(0, 400).map((x: any) => ({ codigo: Number(x.codigo) || 0, nome: String(x.nome || "").slice(0, 80), preco: Number(x.preco) || null, minutos: Number(x.minutos) || null })).filter((x: any) => x.nome);
       const { error } = await db.from("integrations").update({ ab_services: lista }).eq("company_id", b.company_id);
