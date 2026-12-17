@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.21";
+const VERSAO = "16.22";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -543,8 +543,8 @@ async function copiarPrecos(e) {
   const vistos = new Set(), soma = (d, n) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }, h0 = hoje.toISOString().slice(0, 10);
   for (const [ini, fim, st] of [[soma(h0, -90), soma(h0, -61), "2"], [soma(h0, -60), soma(h0, -31), "2"], [soma(h0, -30), h0, "2"], [h0, soma(h0, 30), "1"]]) {
     try { for (const a of await ab.agenda(ini, fim, st)) { const m = String(a.scheduling_start || "").match(/^(\d{2})\/(\d{2})\/(\d{4})/); if (!m) continue;
-      const dow = new Date(`${m[3]}-${m[2]}-${m[1]}T12:00:00Z`).getUTCDay(), v = Number(String(a.service_value ?? "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")) || 0;
-      const x = { servico: String(a.service_description || "").trim(), dia: "h:" + dow, prof: String(a.employee_name || "").trim(), valor: v, desconto: 0 }, k = JSON.stringify(x);
+      const v = Number(String(a.service_value ?? "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")) || 0;
+      const x = { servico: String(a.service_description || "").trim(), dia: `${m[3]}-${m[2]}-${m[1]}`, prof: String(a.employee_name || "").trim(), valor: v, desconto: 0 }, k = JSON.stringify(x);
       if (x.servico && x.prof && v > 0 && !vistos.has(k)) { vistos.add(k); lista.push(x); } } } catch (err) { if (/saldo/i.test(err.message)) throw err; }
     await espera(1200);
   }
