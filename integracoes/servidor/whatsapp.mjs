@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.16";
+const VERSAO = "16.17";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -535,6 +535,7 @@ async function copiarUnidade(e) {
     const lista = (await ab.servicos()).filter((x) => x.tipo === 1 || !x.tipo).map((x) => ({ nome: x.nome, minutos: x.minutos, preco: Number(x.preco) || 0, obs: x.obs || "" }));
     const r = await api("POST", { company_id: e.company_id, acao: "copia_servicos", para, lista }); servs = (r && r.novos) || 0;
   }
+  api("POST", { company_id: e.company_id, acao: "copia_erro", para, erro: `andamento: ${servs} serviço(s) copiados; buscando os clientes…` }).catch(() => {});
   let lote = [];
   const manda = async () => { if (!lote.length) return; const r = await api("POST", { company_id: e.company_id, acao: "copia_clientes", para, lista: lote }); clis += (r && r.novos) || 0; lote = []; };
   for (let pg = 0, total = 1; pg < total && pg < 400; pg++) {
@@ -785,7 +786,7 @@ async function ciclo() {
   // Agente de tráfego do Google Ads: não depende do WhatsApp (roda em segundo plano, sem travar os lembretes).
   if (CLI && TRAFEGO) { const eG = minhas.find((e) => e.trafego); if (eG && SOFIA) { if (!trafego) trafego = TRAFEGO.criarTrafego({ dir: DIR, log, api, carregarSDK: SOFIA.carregarSDK }); trafego.rodar(eG).catch(() => {}); } }
   // Nova unidade da barbearia: copia uma vez os serviços e clientes da AppBarber para ela (em segundo plano).
-  if (CLI) { const eCp = minhas.find((e) => e.copia && e.appbarber && !copiasTentadas.has(e.copia.em)); if (eCp && !copiando) { copiando = true; copiasTentadas.add(eCp.copia.em); copiarUnidade(eCp).catch((err) => log("Cópia para a unidade: " + err.message)).finally(() => { copiando = false; }); } }
+  if (CLI) { const eCp = minhas.find((e) => e.copia && e.appbarber && !copiasTentadas.has(e.copia.em)); if (eCp && !copiando) { copiando = true; copiasTentadas.add(eCp.copia.em); copiarUnidade(eCp).catch((err) => { log("Cópia para a unidade: " + err.message); api("POST", { company_id: eCp.company_id, acao: "copia_erro", para: eCp.copia.para, erro: String(err.message || err).slice(0, 250) }).catch(() => {}); }).finally(() => { copiando = false; }); } }
   if (CLI) await sentinelaPrincipal().catch((err) => log("Sentinela: " + err.message));
   if (CLI) await vigiaRecebimento();
   // Chaves para os clientes abrirem conversa com este aparelho ("pre-keys"): cada cliente novo gasta uma. A biblioteca só
