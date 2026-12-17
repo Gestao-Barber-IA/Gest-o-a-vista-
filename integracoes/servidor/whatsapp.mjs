@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.19";
+const VERSAO = "16.20";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -533,7 +533,7 @@ async function copiarPrecos(e) {
   if (!ab) throw new Error("Sofia não carregada");
   const hoje = new Date(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()) + "T12:00:00Z");
   const prox = (dow) => { const d = new Date(hoje); d.setUTCDate(d.getUTCDate() + 1 + ((dow - d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); };
-  const dias = [prox(1), prox(4)], lista = [];
+  const dias = e.copia.dias && e.copia.dias.length ? e.copia.dias : [prox(1), prox(4)], lista = [];
   const servs = (await ab.servicos()).filter((x) => x.tipo === 1 || !x.tipo);
   for (const s of servs) for (const dia of dias) {
     try { for (const p of await ab.horarios(dia, s.codigo)) { const v = Object.values(p.precos || {})[0]; if (v) lista.push({ servico: s.nome, dia, prof: p.completo || p.nome, valor: Number(String(v[0]).replace(",", ".")) || 0, desconto: Number(String(v[1] ?? 0).replace(",", ".")) || 0 }); } } catch (err) { if (/saldo/i.test(err.message)) throw err; }
