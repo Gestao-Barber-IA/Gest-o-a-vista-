@@ -104,3 +104,4 @@ alter table public.integrations add column if not exists copia_pedido text, add 
 -- A função do servidor (service_role) lê os vínculos; o app lê só os próprios (política acima).
 grant select, insert, update, delete on public.company_members to service_role;
 grant select on public.company_members to authenticated;
+alter table integrations add column if not exists copia_precos jsonb;

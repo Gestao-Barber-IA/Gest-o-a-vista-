@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.18";
+const VERSAO = "16.19";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -527,7 +527,23 @@ async function abGet(e, caminho) {
   return (JSON.parse(r.text).data) || [];
 }
 let copiando = false; const copiasTentadas = new Set(); // uma tentativa por pedido (erro: o dono pede de novo)
+// Lê da AppBarber o preço de cada serviço por profissional numa segunda e numa quinta (promoção x preço cheio).
+async function copiarPrecos(e) {
+  const ab = SOFIA && SOFIA.ferramentasAppBarber ? SOFIA.ferramentasAppBarber({ cfg: e.appbarber, creditos: (n, z) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: "copia_unidade", creditos: n, ...(z ? { sem_saldo: true } : {}) }).catch(() => {}) }) : null;
+  if (!ab) throw new Error("Sofia não carregada");
+  const hoje = new Date(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()) + "T12:00:00Z");
+  const prox = (dow) => { const d = new Date(hoje); d.setUTCDate(d.getUTCDate() + 1 + ((dow - d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); };
+  const dias = [prox(1), prox(4)], lista = [];
+  const servs = (await ab.servicos()).filter((x) => x.tipo === 1 || !x.tipo);
+  for (const s of servs) for (const dia of dias) {
+    try { for (const p of await ab.horarios(dia, s.codigo)) { const v = Object.values(p.precos || {})[0]; if (v) lista.push({ servico: s.nome, dia, prof: p.completo || p.nome, valor: Number(String(v[0]).replace(",", ".")) || 0, desconto: Number(String(v[1] ?? 0).replace(",", ".")) || 0 }); } } catch (err) { if (/saldo/i.test(err.message)) throw err; }
+    await espera(1200);
+  }
+  await api("POST", { company_id: e.company_id, acao: "copia_precos", para: e.copia.para, lista });
+  log(`${e.nome}: ${lista.length} preço(s) lidos da AppBarber para a outra unidade.`);
+}
 async function copiarUnidade(e) {
+  if (e.copia.modo === "precos") return copiarPrecos(e);
   const para = e.copia.para; log(`${e.nome}: copiando serviços e clientes da AppBarber para a outra unidade…`);
   let servs = 0, clis = 0;
   if (SOFIA && SOFIA.ferramentasAppBarber) {
