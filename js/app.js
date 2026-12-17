@@ -8333,6 +8333,15 @@ Content-Type: application/json</pre>
   const AG_ST = { agendado: 'Agendado', confirmado: 'Confirmado', chegou: 'No local', finalizado: 'Realizado', faltou: 'Ausência', cancelado: 'Cancelado' };
   const AG_OR = { equipe: 'Equipe', app: 'Web app', atendente: 'Atendente IA', totem: 'Totem' };
   const AG_DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+  // Preço do serviço para um profissional num dia: preço próprio do profissional > preço do dia da semana > preço normal.
+  const agPreco = (s, bid, dia) => {
+    const p = (s && s.precos) || {}, num = v => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
+    if (bid && p.prof && num(p.prof[bid]) != null) return num(p.prof[bid]);
+    const dw = /^\d{4}-\d{2}-\d{2}$/.test(dia || '') ? new Date(dia + 'T12:00:00Z').getUTCDay() : -1;
+    if (dw >= 0 && p.dias && num(p.dias[dw]) != null) return num(p.dias[dw]);
+    return Number(s && s.preco) || 0;
+  };
+  const agPrecosTem = s => { const p = (s && s.precos) || {}; return Object.values(p.dias || {}).some(v => v !== '' && v != null) || Object.values(p.prof || {}).some(v => v !== '' && v != null); };
   const agHm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
   const agMinOf = d => { const t = new Date(d); return t.getHours() * 60 + t.getMinutes(); };
   const agAt = (dia, m) => { const [y, mo, d] = dia.split('-').map(Number); return new Date(y, mo - 1, d, Math.floor(m / 60), m % 60).toISOString(); };
@@ -8908,7 +8917,7 @@ Content-Type: application/json</pre>
     // Serviços do catálogo + os que já estão no horário (mesmo que tenham saído do catálogo), para não perder nada ao editar.
     const servs = [...a.servicos.filter(s => s.ativo !== false || (e.sv || []).includes(s.id)), ...(e.servicos || []).filter(v => !a.servicos.some(s => s.id === v.id))];
     const sv = (e.sv && e.sv.length ? e.sv : ['']), porId = id => servs.find(s => s.id === id);
-    const dur = sv.reduce((t, id) => t + (Number((porId(id) || {}).duracao) || 0), 0) || 30, valor = sv.reduce((t, id) => t + (Number((porId(id) || {}).preco) || 0), 0);
+    const dur = sv.reduce((t, id) => t + (Number((porId(id) || {}).duracao) || 0), 0) || 30, valor = sv.reduce((t, id) => { const x = porId(id); if (!x) return t; const ja = (e.servicos || []).find(v => v.id === id); return t + (ja && ja.preco !== undefined ? Number(ja.preco) || 0 : agPreco(x, e.barber_id, e.dia)); }, 0);
     const fone4 = e.cliente_fone4 || String(e.cliente_fone || '').slice(-4), cf4 = e.cli && (e.cli.fone4 || String(e.cli.fone || '').slice(-4));
     // Comanda fechada: só o dono reabre ou cancela. Remarcar, marcar falta e cancelar dependem dos Parâmetros.
     const lock = !novo && e.status === 'finalizado' && !agDono(), remarca = novo || agP('remarcar');
@@ -9034,6 +9043,11 @@ Content-Type: application/json</pre>
         <select class="input ag-ico" name="icone" aria-label="Ícone de ${esc(s.nome)}">${AG_ICONES.map(([k, t]) => `<option value="${k}" ${(s.icone || '') === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
         <input class="input ag-desc" name="descricao" maxlength="80" value="${esc(s.descricao || '')}" placeholder="Descrição curta (ex.: até 4 anos)" aria-label="Descrição de ${esc(s.nome)}">
         <button class="icon-btn" type="submit" aria-label="Salvar ${esc(s.nome)}">${icon('check')}</button>
+        <details class="ag-sv-precos" ${agPrecosTem(s) ? 'open' : ''}><summary>Preço por dia e por profissional${agPrecosTem(s) ? ' · em uso' : ''}</summary>
+          <p class="section-note">Em branco = preço normal (R$ ${esc(String(Number(s.preco) || 0))}). O preço do profissional vale em todos os dias e tem prioridade sobre o do dia.</p>
+          <div class="ag-pdias">${AG_DIAS.map((d, i) => `<label class="ag-mini"><span>${d.slice(0, 3)}</span><input class="input num" type="number" name="pd${i}" min="0" step="0.01" value="${esc(String((((s.precos || {}).dias || {})[i]) ?? ''))}" aria-label="Preço de ${esc(s.nome)} na ${d}"></label>`).join('')}</div>
+          <div class="ag-pprof">${state.barbers.filter(b => b.active !== false).map(b => `<label class="ag-mini"><span>${esc(b.apelido || String(b.name).split(' ')[0])}</span><input class="input num" type="number" name="pp_${esc(b.id)}" min="0" step="0.01" value="${esc(String((((s.precos || {}).prof || {})[b.id]) ?? ''))}" aria-label="Preço de ${esc(s.nome)} com ${esc(b.name)}"></label>`).join('')}</div>
+        </details>
         <button class="icon-btn ${ui.confirm === 'ags' + s.id ? 'btn-danger' : ''}" type="button" data-action="agServDel" data-id="${esc(s.id)}" aria-label="${ui.confirm === 'ags' + s.id ? 'Confirmar: apagar' : 'Apagar'} ${esc(s.nome)}">${ui.confirm === 'ags' + s.id ? icon('check') : icon('trash')}</button>
       </form>`).join('')}`).join('')}</div>` : '<p class="muted">Nenhum serviço ainda.</p>'}
       <datalist id="ag-cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
@@ -10362,7 +10376,7 @@ Content-Type: application/json</pre>
   const agR2 = v => Math.round((Number(v) || 0) * 100) / 100;
   function agCmdDe(e) {
     const pg = e.pagamento || {}, pt = agPartes(pg, e.valor);
-    return { id: e.id, sv: (e.servicos || []).map(s => ({ ...s, preco: Number(s.preco) || 0 })), pr: (e.produtos || []).map(p => ({ ...p, preco: Number(p.preco) || 0, qtd: Number(p.qtd) || 1, qtd0: Number(p.qtd) || 1 })),
+    return { id: e.id, bid: e.barber_id, dia: e.dia || (e.inicio ? iso(new Date(e.inicio)) : ''), sv: (e.servicos || []).map(s => ({ ...s, preco: Number(s.preco) || 0 })), pr: (e.produtos || []).map(p => ({ ...p, preco: Number(p.preco) || 0, qtd: Number(p.qtd) || 1, qtd0: Number(p.qtd) || 1 })),
       desc: Number(e.desconto_manual) || 0, gorjeta: Number(pg.gorjeta) || 0, recebido: pg.recebido || '',
       partes: (l => (e.sinal_pago && Number(e.sinal_valor) > 0 && !l.some(x => x.sinal) && e.status !== 'finalizado' ? [...l, { forma: 'pix', valor: Number(e.sinal_valor), parcelas: 1, sinal: true }] : l))(pt.length ? pt.map((x, i) => ({ forma: x.forma, valor: i ? Number(x.valor) || 0 : 0, parcelas: Number(x.parcelas) || 1, maq: x.maq || '', band: x.band || '', ...(x.sinal ? { sinal: true } : {}) })) : [{ forma: '', valor: 0, parcelas: 1 }]),
       vDesc: Number(e.desconto_manual) > 0, vGor: Number(pg.gorjeta) > 0, add: null };
@@ -12994,7 +13008,7 @@ Content-Type: application/json</pre>
     agCmdTirar(el) { agCmdLer(); const c = ui.ag.cmd; (el.dataset.t === 'sv' ? c.sv : c.pr).splice(Number(el.dataset.i), 1); render(); },
     agCmdAdd(el) {
       agCmdLer(); const a = ui.ag, c = a.cmd, f = document.querySelector('form[data-form="agCmdFechar"]'); if (!f) return;
-      if (el.dataset.t === 'sv') { const s = a.servicos.find(x => x.id === f.elements.addsv.value); if (s) c.sv.push({ id: s.id, nome: s.nome, duracao: 0, preco: Number(s.preco) || 0, extra: true, novo: true }); }
+      if (el.dataset.t === 'sv') { const s = a.servicos.find(x => x.id === f.elements.addsv.value); if (s) c.sv.push({ id: s.id, nome: s.nome, duracao: 0, preco: agPreco(s, c.bid, c.dia), extra: true, novo: true }); }
       else { const p = (a.prods || []).find(x => x.id === f.elements.addpr.value); if (p) { const ja = c.pr.find(x => x.id === p.id); if (ja) ja.qtd++; else c.pr.push({ id: p.id, nome: p.nome, preco: Number(p.preco) || 0, qtd: 1, novo: true }); } }
       render();
     },
@@ -13009,7 +13023,7 @@ Content-Type: application/json</pre>
     },
     agCmdPick(el) {
       agCmdLer(); const a = ui.ag, c = a.cmd;
-      if (el.dataset.t === 'sv') { const s = a.servicos.find(x => x.id === el.dataset.id); if (s) c.sv.push({ id: s.id, nome: s.nome, duracao: 0, preco: Number(s.preco) || 0, extra: true, novo: true }); }
+      if (el.dataset.t === 'sv') { const s = a.servicos.find(x => x.id === el.dataset.id); if (s) c.sv.push({ id: s.id, nome: s.nome, duracao: 0, preco: agPreco(s, c.bid, c.dia), extra: true, novo: true }); }
       else { const p = (a.prods || []).find(x => x.id === el.dataset.id); if (p) { const ja = c.pr.find(x => x.id === p.id); if (ja) ja.qtd++; else c.pr.push({ id: p.id, nome: p.nome, preco: Number(p.preco) || 0, qtd: 1, novo: true }); } }
       c.add = null; render(); toast(`${el.querySelector('span')?.textContent.split(' · ')[0] || 'Item'} adicionado.`, 1800, 'check');
     },
@@ -14377,7 +14391,7 @@ Content-Type: application/json</pre>
       if (!e.id && !agPodeEm(E.barber.value)) return setMsg(f, 'Você só pode marcar na sua própria agenda.');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(dia) || !/^\d{2}:\d{2}$/.test(hora)) return setMsg(f, 'Escolha o dia e o horário.');
       const antes = new Map((e.servicos || []).map(s => [s.id, s]));
-      const servicos = (e.sv || []).filter(Boolean).map(id => antes.get(id) ? { ...antes.get(id) } : a.servicos.find(s => s.id === id)).filter(Boolean).map(s => (s.preco !== undefined && antes.has(s.id) ? s : { id: s.id, nome: s.nome, duracao: Number(s.duracao) || 30, preco: Number(s.preco) || 0 }));
+      const servicos = (e.sv || []).filter(Boolean).map(id => antes.get(id) ? { ...antes.get(id) } : a.servicos.find(s => s.id === id)).filter(Boolean).map(s => (s.preco !== undefined && antes.has(s.id) ? s : { id: s.id, nome: s.nome, duracao: Number(s.duracao) || 30, preco: agPreco(s, E.barber.value, dia) }));
       const somaD = servicos.reduce((t, s) => t + (Number(s.duracao) || 0), 0), d2 = dur >= 5 ? dur : somaD || 30;
       const ini = hmMin(hora), barber_id = E.barber.value;
       const row = { ...(e.id ? { id: e.id } : {}), barber_id, cliente_id, cliente_nome, cliente_fone, inicio: agAt(dia, ini), fim: agAt(dia, ini + d2), servicos, ...(E.sempref ? { sem_pref: !!E.sempref.checked } : !e.id && e.sem_pref ? { sem_pref: true } : {}), ...(agP('cl_obs') ? { obs: String(e.obs || '').trim().slice(0, 300) } : {}) };
@@ -14543,7 +14557,11 @@ Content-Type: application/json</pre>
       const aviso = t => { if (msg && msg.tagName === 'FORM') toast(t); else if (msg) { msg.textContent = t; msg.className = 'form-msg err'; } };
       if (!nome) return aviso('Digite o nome do serviço.');
       if (duracao < 5 || duracao > 600) return aviso('Duração: de 5 a 600 minutos.');
-      const row = { ...(f.dataset.id ? { id: f.dataset.id } : { ordem: ui.ag.servicos.length }), nome, duracao, preco: Math.max(0, preco), online: !!E.online.checked, ativo: E.ativo.type === 'hidden' ? true : !!E.ativo.checked, icone: AG_ICONES.some(([k]) => k === E.icone.value) ? E.icone.value : '', ...(E.categoria ? { categoria: E.categoria.value.trim().replace(/\s+/g, ' ').slice(0, 40) } : {}), descricao: E.descricao.value.trim().slice(0, 80), extra_sem_tempo: !!(E.extra_sem_tempo && E.extra_sem_tempo.checked) };
+      const lerP = v => { const t = String(v == null ? '' : v).trim(); return t === '' ? null : Math.max(0, Math.round(Number(t) * 100) / 100); };
+      const precos = { dias: {}, prof: {} };
+      for (let i = 0; i < 7; i++) { const v = E['pd' + i] ? lerP(E['pd' + i].value) : null; if (v != null) precos.dias[i] = v; }
+      f.querySelectorAll('input[name^="pp_"]').forEach(x => { const v = lerP(x.value); if (v != null) precos.prof[x.name.slice(3)] = v; });
+      const row = { ...(f.dataset.id ? { id: f.dataset.id } : { ordem: ui.ag.servicos.length }), nome, duracao, preco: Math.max(0, preco), ...(f.dataset.id ? { precos } : {}), online: !!E.online.checked, ativo: E.ativo.type === 'hidden' ? true : !!E.ativo.checked, icone: AG_ICONES.some(([k]) => k === E.icone.value) ? E.icone.value : '', ...(E.categoria ? { categoria: E.categoria.value.trim().replace(/\s+/g, ' ').slice(0, 40) } : {}), descricao: E.descricao.value.trim().slice(0, 80), extra_sem_tempo: !!(E.extra_sem_tempo && E.extra_sem_tempo.checked) };
       AG().servSave(row).then(() => { toast(f.dataset.id ? 'Serviço salvo.' : 'Serviço adicionado.'); agCarregar('base'); }).catch(err => aviso(Cloud.message ? Cloud.message(err) : String(err)));
     },
     agProfSalvar(f) {

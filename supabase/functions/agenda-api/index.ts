@@ -46,7 +46,14 @@ Deno.serve(async (req) => {
   if (!co) return json({ message: "Empresa não encontrada." }, 404);
   const cfg = cfg0 || { passo: 20 }, o = (co.settings || {}).ocup || {}, padrao = { open: typeof o.open === "string" ? o.open : "09:00", close: typeof o.close === "string" ? o.close : "20:00" };
   const fech = Array.isArray(o.closed) ? o.closed.map(Number) : [0];
-  const servicos = async () => (await db.from("ag_servicos").select("id, codigo, nome, duracao, preco, descricao, ativo").eq("company_id", empresa).eq("ativo", true).order("ordem")).data || [];
+  const servicos = async () => (await db.from("ag_servicos").select("id, codigo, nome, duracao, preco, precos, descricao, ativo").eq("company_id", empresa).eq("ativo", true).order("ordem")).data || [];
+  // Preço: próprio do profissional > do dia da semana > preço base.
+  const precoDe = (s: any, pid: string | null, dia: string) => {
+    const pr = (s.precos || {}) as any, num = (v: any) => (v === null || v === undefined || v === "" || !isFinite(Number(v)) ? null : Number(v));
+    const vp = pid && pr.prof ? num(pr.prof[pid]) : null; if (vp !== null) return vp;
+    const vd = /^\d{4}-\d{2}-\d{2}$/.test(dia) && pr.dias ? num(pr.dias[String(new Date(dia + "T12:00:00Z").getUTCDay())]) : null; if (vd !== null) return vd;
+    return Number(s.preco) || 0;
+  };
   const profs = async () => {
     const [{ data: ps }, { data: bs }] = await Promise.all([db.from("ag_profissionais").select("*").eq("company_id", empresa), db.from("barbers").select("id, name, active, role, ag_codigo").eq("company_id", empresa)]);
     const by = new Map((ps || []).map((p: any) => [p.barber_id, p]));
@@ -79,7 +86,7 @@ Deno.serve(async (req) => {
     return ok((await profs()).filter((p: any) => fazServico(p, s.id)).map((p: any) => {
       const oc = ocup(p.barber_id), livres: string[] = [];
       for (const [a, b] of faixasDe(p, dia)) for (let t = Math.ceil(mins(a) / passo) * passo; t + dur <= mins(b); t += passo) if (t >= desde && !oc.some(([x, y]) => t < y && t + dur > x)) livres.push(hhmm(t));
-      return { employee_code: p.codigo, employee_nickname: p.nome, employee_name: p.nome, available: livres.map((h) => ({ scheduling_time: h + ":00", scheduling_value: Number(s.preco) || 0, scheduling_discount: 0 })) };
+      return { employee_code: p.codigo, employee_nickname: p.nome, employee_name: p.nome, available: livres.map((h) => ({ scheduling_time: h + ":00", scheduling_value: precoDe(s, p.barber_id, dia), scheduling_discount: 0 })) };
     }));
   }
   // Assinantes: os "Planos mensais vendidos" registrados nos Lançamentos (valem 30 dias a partir da venda).
@@ -189,7 +196,7 @@ Deno.serve(async (req) => {
     let cli: any = null;
     if (fone.length >= 10) { cli = (await db.from("ag_clientes").select("id, nome, sobrenome").eq("company_id", empresa).eq("fone", fone).maybeSingle()).data;
       if (!cli) { const [n, ...r] = nome.split(/\s+/); cli = (await db.from("ag_clientes").insert({ company_id: empresa, fone, nome: (n || "Cliente").slice(0, 40), sobrenome: r.join(" ").slice(0, 60) }).select("id, nome, sobrenome").single()).data; } }
-    const linhas = lista.map((s: any) => ({ id: s.id, nome: s.nome, duracao: s.duracao, preco: Number(s.preco) || 0 })), valor = linhas.reduce((v: number, s: any) => v + s.preco, 0);
+    const linhas = lista.map((s: any) => ({ id: s.id, nome: s.nome, duracao: s.duracao, preco: precoDe(s, p.barber_id, dia) })), valor = linhas.reduce((v: number, s: any) => v + s.preco, 0);
     const { data: ag, error } = await db.from("ag_agendamentos").insert({ company_id: empresa, barber_id: p.barber_id, cliente_id: cli ? cli.id : null, cliente_nome: nome || (cli ? `${cli.nome} ${cli.sobrenome}`.trim() : "Cliente"), cliente_fone: fone,
       inicio: quando(dia, t), fim: quando(dia, t + dur), servicos: linhas, subtotal: valor, valor, origem: /totem/i.test(obs) ? "totem" : "atendente", obs }).select("codigo").single();
     if (error) return falha(/ag_sem_conflito|exclusion/i.test(error.message) ? "Choque de horário com outro agendamento." : "Não consegui marcar.");
