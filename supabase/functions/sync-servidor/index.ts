@@ -570,8 +570,8 @@ Regras das unidades:
       const numeroDaIrma = !!(i.wa_numero_de && irmas(co.id).includes(i.wa_numero_de) && (ints || []).some((x: any) => x.company_id === i.wa_numero_de && (x.cl_qr_estado || x.ia_on || x.wa_on)));
       if (numeroDaIrma) emp.numeroDe = i.wa_numero_de;
       // Cópia única dos serviços e clientes da AppBarber para outra unidade (copia_pedido = "<empresa destino>@<quando>").
-      const cp = String(i.copia_pedido || "").match(/^([0-9a-f-]{36})@([^#]+)(#precos)?$/);
-      if (cp && fonte && !fonte.propria && irmas(co.id).includes(cp[1]) && (!i.copia_feita || new Date(i.copia_feita).getTime() < new Date(cp[2]).getTime())) emp.copia = { para: cp[1], em: cp[2], ...(cp[3] ? { modo: "precos" } : {}) };
+      const cp = String(i.copia_pedido || "").match(/^([0-9a-f-]{36})@([^#]+)(#precos(?::([0-9,-]+))?)?$/);
+      if (cp && fonte && !fonte.propria && irmas(co.id).includes(cp[1]) && (!i.copia_feita || new Date(i.copia_feita).getTime() < new Date(cp[2]).getTime())) emp.copia = { para: cp[1], em: cp[2], ...(cp[3] ? { modo: "precos", dias: String(cp[4] || "").split(",").filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)).slice(0, 4) } : {}) };
       if (!(i.cl_qr_estado || i.ia_on || i.wa_on || numeroDaIrma)) Object.assign(empresas[empresas.length - 1], { feedback: null, aniversario: null, sofia: null, reconquista: null,
         retorno: null, indicacao: null, otimizar: null, agendaCheia: null, planos: null, confirmacao: null, vagas: null, clientes: null, agendaApp: false, wa_clientes: null });
     }
