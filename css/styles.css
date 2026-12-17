@@ -4565,3 +4565,17 @@ input.input[type="date"]::-webkit-date-and-time-value, input.input[type="time"]:
   body.printing-rn .rn-item:last-of-type { break-after: auto; }
   body.printing-rn .rn-sl { width: 297mm; height: 210mm; aspect-ratio: auto; border-radius: 0; border: 0; box-shadow: none; }
 }
+
+/* Troca de unidade (um login com acesso a mais de uma empresa) */
+.un-switch { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--surface-2, rgba(127,127,127,.12)); }
+.un-switch .un-opt { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 6px 8px; border: 0; border-radius: 9px; background: transparent; color: inherit; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.un-switch .un-opt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.un-switch .un-opt svg { width: 15px; height: 15px; flex: none; }
+.un-switch .un-opt[aria-pressed="true"] { background: var(--primary, #c9a227); color: var(--on-primary, #111); }
+.un-switch .un-opt:focus-visible { outline: 2px solid var(--primary, #c9a227); outline-offset: 2px; }
+.un-drawer { margin: 6px 12px 10px; }
+.un-pop { margin: 4px 0 8px; }
+.brand-un { font-size: .78em; font-weight: 600; opacity: .8; }
+.geral-bar { flex-wrap: wrap; align-items: center; }
+.rank-un { display: inline-block; margin-right: 6px; padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 600; background: rgba(127,127,127,.16); vertical-align: middle; white-space: nowrap; }
+.pd-un { font-size: 11px; font-weight: 600; opacity: .75; margin-top: 2px; }

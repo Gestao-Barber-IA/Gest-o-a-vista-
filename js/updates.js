@@ -2,6 +2,12 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-17-unidades', date: '2026-12-17', title: 'Duas unidades com o mesmo login e ranking geral', items: [
+    ['novo', 'Quem tem acesso a mais de uma unidade (empresa) troca de unidade direto no menu, sem sair da conta. Cada unidade tem a própria equipe, agenda, metas e números.'],
+    ['novo', 'No Início, o dono pode ver o "Ranking geral das unidades": o pódio e o ranking juntam os profissionais de todas as unidades, com o nome da unidade de cada um.'],
+    ['melhoria', 'Uma unidade pode usar o WhatsApp da outra para os lembretes. O lembrete pode trazer o endereço da unidade (escreva {endereco} no texto) e, por 60 dias, avisa quando o profissional do cliente mudou de unidade.'],
+    ['melhoria', 'A Sofia sabe quais profissionais atendem na outra unidade: ela explica a mudança, passa o endereço e o link de agendamento da outra unidade, e nunca diz que o profissional saiu da barbearia.'],
+  ] },
   { id: '2026-12-16-sofia-outro-dia', date: '2026-12-16', title: 'Sofia já sugere horários quando o cliente quer outro dia', items: [
     ['melhoria', 'Quando o cliente pede para remarcar "para outro dia" sem dizer qual, a Sofia não pergunta mais em aberto: ela já oferece 2 ou 3 horários nos próximos dias com o mesmo profissional, perto do dia e horário de costume do cliente. O horário atual só é trocado quando ele escolhe o novo.'],
   ] },

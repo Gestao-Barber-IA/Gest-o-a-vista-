@@ -102,6 +102,8 @@
     } catch (e) { /* segue e deixa o Supabase responder */ }
     return c.auth.signInWithOAuth({ provider, options: { redirectTo: Cloud.base() } });
   };
+  Cloud.trocarEmpresa = async cid => { const { error } = await c.rpc('trocar_empresa', { cid }); if (error) throw error; Cloud.unsubscribe(); Cloud.last = null; };
+  Cloud.unidadesRanking = async (desde, ate) => { const { data, error } = await c.rpc('unidades_ranking', { desde, ate }); if (error) throw error; return data || {}; };
   Cloud.signOut = async () => { Cloud.unsubscribe(); Cloud.last = null; Cloud.profile = null; await c.auth.signOut(); Cloud.user = null; };
   Cloud.getInvite = async code => { const { data, error } = await c.rpc('get_invite', { p_code: code }); if (error) throw error; return data; };
   // Assinatura no Asaas (função "assinatura" no Supabase).
@@ -448,7 +450,7 @@
       out.tables[t] = map;
     }
     const co = s.company;
-    out.company = JSON.stringify({ name: co.name, cnpj: co.cnpj || '', phone: co.phone || '', email: co.email || '', logo: co.logo || null, settings: { weights: s.weights, goals: s.goals, hidden: s.hidden, org: s.org || null, pop: s.popCfg || null, reveal: s.reveal || null, ocup: s.ocupCfg || null, pops: s.pops || null, precos: Array.isArray(s.precos) && s.precos.length ? s.precos : null, bonusTypes: Array.isArray(s.bonusTypes) && s.bonusTypes.length ? s.bonusTypes : null, bonusTypesAt: s.bonusTypesAt || null, terms: s.terms && s.terms.text ? s.terms : null, brand: s.brand || null, theme: s.theme || null, houseGoals: s.houseGoals || null, houseGoalsM: s.houseGoalsM || null, fcNum: s.fcNum && Object.keys(s.fcNum).length ? s.fcNum : null, music: s.podiumMusic || null, births: s.births || null, saidas: s.saidas && Object.keys(s.saidas).length ? s.saidas : null, starts: s.starts || null, demoKit: s.demoKit || null, com: s.comCfg || null, fin: s.finCfg || null, dreams: s.dreams || null, reunioes: s.reunioes && Object.keys(s.reunioes).length ? s.reunioes : null, units: s.units || null, prize: s.prize || null, planos: s.planCatalog || null, customInds: Array.isArray(s.customInds) && s.customInds.length ? s.customInds : null, indMode: s.indMode && (s.indMode.serv === 'valor' || s.indMode.prod === 'valor' || s.indMode.extra === 'valor') ? s.indMode : null, extraInit: s.extraInit || null, retInit: s.retInit || null, extraTrad: Array.isArray(s.extraTrad) && s.extraTrad.length ? s.extraTrad : null, extraCombo: s.extraCombo && Object.keys(s.extraCombo).length ? s.extraCombo : null, notices: s.notices || null, logoColors: s.logoColors === false ? false : null } });
+    out.company = JSON.stringify({ name: co.name, cnpj: co.cnpj || '', phone: co.phone || '', email: co.email || '', logo: co.logo || null, settings: { weights: s.weights, goals: s.goals, hidden: s.hidden, org: s.org || null, pop: s.popCfg || null, reveal: s.reveal || null, ocup: s.ocupCfg || null, pops: s.pops || null, precos: Array.isArray(s.precos) && s.precos.length ? s.precos : null, bonusTypes: Array.isArray(s.bonusTypes) && s.bonusTypes.length ? s.bonusTypes : null, bonusTypesAt: s.bonusTypesAt || null, terms: s.terms && s.terms.text ? s.terms : null, brand: s.brand || null, theme: s.theme || null, houseGoals: s.houseGoals || null, houseGoalsM: s.houseGoalsM || null, fcNum: s.fcNum && Object.keys(s.fcNum).length ? s.fcNum : null, music: s.podiumMusic || null, births: s.births || null, saidas: s.saidas && Object.keys(s.saidas).length ? s.saidas : null, starts: s.starts || null, demoKit: s.demoKit || null, com: s.comCfg || null, fin: s.finCfg || null, dreams: s.dreams || null, reunioes: s.reunioes && Object.keys(s.reunioes).length ? s.reunioes : null, units: s.units || null, unidadeNome: s.unidadeNome || null, unidadeDe: s.unidadeDe || null, mudancas: Array.isArray(s.mudancas) && s.mudancas.length ? s.mudancas : null, prize: s.prize || null, planos: s.planCatalog || null, customInds: Array.isArray(s.customInds) && s.customInds.length ? s.customInds : null, indMode: s.indMode && (s.indMode.serv === 'valor' || s.indMode.prod === 'valor' || s.indMode.extra === 'valor') ? s.indMode : null, extraInit: s.extraInit || null, retInit: s.retInit || null, extraTrad: Array.isArray(s.extraTrad) && s.extraTrad.length ? s.extraTrad : null, extraCombo: s.extraCombo && Object.keys(s.extraCombo).length ? s.extraCombo : null, notices: s.notices || null, logoColors: s.logoColors === false ? false : null } });
     for (const u of s.users) out.users[u.id] = JSON.stringify({ name: u.name, phone: u.phone || '', status: u.status });
     return out;
   }
@@ -489,6 +491,8 @@
       q(c.from('plans').select('*').eq('active', true).order('sort')),
     ]);
     Cloud.billing = billing; Cloud.plans = plans;
+    // Unidades (empresas) em que este login tem acesso: com mais de uma, o app mostra a troca de unidade.
+    Cloud.empresas = await c.rpc('minhas_empresas').then(r => (r.error || !Array.isArray(r.data) ? [] : r.data), () => []);
     if (billing && billing.access === 'blocked') {
       const co = await q(c.from('companies').select('name, email, phone, logo').eq('id', cid).single());
       Cloud.last = null;
@@ -545,6 +549,7 @@
       reunioes: st.reunioes || null,
       notices: Array.isArray(st.notices) ? st.notices : [],
       units: st.units || null,
+      unidadeNome: st.unidadeNome || null, unidadeDe: st.unidadeDe || null, mudancas: Array.isArray(st.mudancas) ? st.mudancas : [],
       prize: st.prize || null,
       logoColors: st.logoColors === false ? false : undefined,
       ocupCfg: st.ocup || null,
