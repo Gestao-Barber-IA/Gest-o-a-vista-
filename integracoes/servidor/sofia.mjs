@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.17";
+export const SOFIA_VERSAO = "13.18";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -1603,11 +1603,11 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
     if (!b && alvo.includes(" ")) { const sn = alvo.split(" ").at(-1), achados = eq.filter((x) => normN(x.name).split(" ").at(-1) === sn); if (achados.length === 1) b = achados[0]; }
     return b || null;
   }
-  // Atendimentos marcados por profissional num dia (agendados + realizados), guardado por 30 minutos (só ordena
+  // Atendimentos marcados por profissional num dia (agendados + realizados), guardado por 5 minutos (ordena
   // quem oferecer primeiro). Dia futuro ainda não tem "realizado": consulta só os agendados (1 crédito em vez de 2).
   const cargaCache = new Map();
   async function cargaDoDia(data) {
-    const c = cargaCache.get(data); if (c && Date.now() - c.em < 1800000) return c.m;
+    const c = cargaCache.get(data); if (c && Date.now() - c.em < 300000) return c.m;
     const m = new Map();
     for (const st of data > hojeSP() ? ["1"] : ["1", "2"]) for (const a of await ab.agenda(data, data, st)) { const n = a.employee_name || ""; if (n) m.set(n, (m.get(n) || 0) + 1); }
     cargaCache.set(data, { em: Date.now(), m }); if (cargaCache.size > 20) cargaCache.delete(cargaCache.keys().next().value);
