@@ -563,7 +563,7 @@ Regras das unidades:
       // pelo app); se ele cair, as mensagens dela esperam a reconexão, nunca saem pelo número de outra empresa.
       const emp: any = empresas[empresas.length - 1], mud = await mudancasDe(co.id);
       if (mud) {
-        emp.unidade = mud.unidade; emp.mudancas = mud.lista; emp.endereco = (await unidadeInfo(co.id)).endereco; emp.nome = `${co.name} (${mud.unidade})`;
+        emp.unidade = mud.unidade; emp.mudancas = mud.lista; emp.endereco = (await unidadeInfo(co.id)).endereco; emp.agendaLink = (await unidadeInfo(co.id)).link; emp.nome = `${co.name} (${mud.unidade})`;
         if (emp.sofia) emp.sofia = { ...emp.sofia, notas: (emp.sofia.notas + notaUnidades(mud)).slice(0, 10000), mudancas: mud.lista };
       }
       // Unidade que usa o WhatsApp de outra unidade da mesma barbearia (wa_numero_de): fala pelos números dela.
