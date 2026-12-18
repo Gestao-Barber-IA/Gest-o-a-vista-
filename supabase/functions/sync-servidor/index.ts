@@ -433,7 +433,7 @@ Deno.serve(async (req) => {
       const equipe = la.map((x: any) => `- ${x.nome}${x.dias ? `: na unidade ${x.unidade} só às ${x.dias}; se também atende aqui, é só nos dias das informações da casa (não diga que atende aqui em outros dias)` : `: agora atende só na unidade ${x.unidade}${x.mudou ? " (mudou para lá há pouco)" : ""}; não ofereça horário com ele(a) aqui, mesmo que ainda apareça na agenda`}.`).join("\n");
       const pode = outras.some((u: any) => u.sofia);
       return `\n\nUNIDADES (a barbearia tem mais de uma unidade, com este mesmo WhatsApp):
-- Unidade ${m.unidade} (esta): ${m.endereco || "endereço nas informações da casa"}${m.mapa ? ` (mapa: ${m.mapa})` : ""}. ${pode ? "As ferramentas começam na agenda desta unidade." : "É aqui que você marca, remarca e cancela pelas ferramentas."}
+- Unidade ${m.unidade} (esta): ${m.endereco || "endereço nas informações da casa"}${m.mapa ? ` (mapa: ${m.mapa})` : ""}. ${pode ? "As ferramentas começam na agenda desta unidade. Você atende as duas unidades por este WhatsApp: ao se apresentar, diga só o nome da barbearia, sem citar a unidade." : "É aqui que você marca, remarca e cancela pelas ferramentas."}
 ${outras.map(und).join("\n")}
 Profissionais da unidade ${nomesOutras}:
 ${equipe || "- (equipe ainda não cadastrada)"}
@@ -572,7 +572,7 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
         const unSofia = emp.sofia && fonte && !fonte.propria ? await Promise.all(irmas(co.id).filter((x) => agUsa.has(x) && !(ints || []).some((y: any) => y.company_id === x && y.est_code)).map(async (x) => { const u = await unidadeInfo(x);
           return { id: x, nome: u.nome, endereco: u.endereco, mapa: u.mapa, link: u.link, equipe: u.barbers.filter((b: any) => b.active).map((b: any) => b.name), cfg: { codigo_estabelecimento: x, codigo_filial: "", appbarber_api_key: await assinar(x), api_base: base, propria: true } }; })) : [];
         const ids = new Set(unSofia.map((u: any) => u.nome)); mud.irmas = mud.irmas.map((u: any) => ({ ...u, sofia: ids.has(u.nome) }));
-        if (emp.sofia) emp.sofia = { ...emp.sofia, notas: (emp.sofia.notas + notaUnidades(mud)).slice(0, 10000), mudancas: mud.lista, unidades: unSofia };
+        if (emp.sofia) emp.sofia = { ...emp.sofia, notas: (emp.sofia.notas + notaUnidades(mud)).slice(0, 10000), mudancas: mud.lista, unidades: unSofia, ...(unSofia.length ? { barbearia: co.name } : {}) };
       }
       // Unidade que usa o WhatsApp de outra unidade da mesma barbearia (wa_numero_de): fala pelos números dela.
       const numeroDaIrma = !!(i.wa_numero_de && irmas(co.id).includes(i.wa_numero_de) && (ints || []).some((x: any) => x.company_id === i.wa_numero_de && (x.cl_qr_estado || x.ia_on || x.wa_on)));
