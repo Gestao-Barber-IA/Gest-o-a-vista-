@@ -570,8 +570,8 @@ Regras das unidades:
       const numeroDaIrma = !!(i.wa_numero_de && irmas(co.id).includes(i.wa_numero_de) && (ints || []).some((x: any) => x.company_id === i.wa_numero_de && (x.cl_qr_estado || x.ia_on || x.wa_on)));
       if (numeroDaIrma) emp.numeroDe = i.wa_numero_de;
       // Cópia única dos serviços e clientes da AppBarber para outra unidade (copia_pedido = "<empresa destino>@<quando>").
-      const cp = String(i.copia_pedido || "").match(/^([0-9a-f-]{36})@([^#]+)(#precos(?::([0-9,-]+))?)?$/);
-      if (cp && fonte && !fonte.propria && irmas(co.id).includes(cp[1]) && (!i.copia_feita || new Date(i.copia_feita).getTime() < new Date(cp[2]).getTime())) emp.copia = { para: cp[1], em: cp[2], ...(cp[3] ? { modo: "precos", dias: String(cp[4] || "").split(",").filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)).slice(0, 4) } : {}) };
+      const cp = String(i.copia_pedido || "").match(/^([0-9a-f-]{36})@([^#]+)(#precos(?::([0-9,-]+))?|#agenda)?$/);
+      if (cp && fonte && !fonte.propria && irmas(co.id).includes(cp[1]) && (!i.copia_feita || new Date(i.copia_feita).getTime() < new Date(cp[2]).getTime())) emp.copia = { para: cp[1], em: cp[2], ...(cp[3] === "#agenda" ? { modo: "agenda" } : cp[3] ? { modo: "precos", dias: String(cp[4] || "").split(",").filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)).slice(0, 4) } : {}) };
       if (!(i.cl_qr_estado || i.ia_on || i.wa_on || numeroDaIrma)) Object.assign(empresas[empresas.length - 1], { feedback: null, aniversario: null, sofia: null, reconquista: null,
         retorno: null, indicacao: null, otimizar: null, agendaCheia: null, planos: null, confirmacao: null, vagas: null, clientes: null, agendaApp: false, wa_clientes: null });
     }
@@ -643,12 +643,17 @@ Regras das unidades:
     }
     // Lista de serviços da AppBarber (código e nome) para o app sugerir os nomes ao montar as ofertas.
     // Cópia para outra unidade da mesma barbearia (só para uma empresa irmã, com o mesmo dono).
-    if (b.acao === "copia_servicos" || b.acao === "copia_clientes" || b.acao === "copia_feita" || b.acao === "copia_erro" || b.acao === "copia_precos") {
+    if (b.acao === "copia_servicos" || b.acao === "copia_clientes" || b.acao === "copia_feita" || b.acao === "copia_erro" || b.acao === "copia_precos" || b.acao === "copia_agenda") {
       const { data: donos } = await db.from("company_members").select("user_id").eq("company_id", b.company_id).eq("role", "gestor").eq("status", "ativo");
       const { data: ok } = await db.from("company_members").select("company_id").eq("company_id", String(b.para || "")).eq("role", "gestor").eq("status", "ativo").in("user_id", (donos || []).map((d: any) => d.user_id)).limit(1);
       if (!ok || !ok.length) return json({ erro: "A empresa de destino não é outra unidade desta barbearia." }, 403);
       const para = String(b.para);
       if (b.acao === "copia_erro") { await db.from("integrations").update({ copia_resumo: String(b.erro || "erro").slice(0, 300) }).eq("company_id", b.company_id); return json({ ok: true }); }
+      if (b.acao === "copia_agenda") { // agendamentos futuros da AppBarber (lançados na outra unidade depois, com conferência)
+        const lista = (Array.isArray(b.lista) ? b.lista : []).slice(0, 3000).filter((x: any) => x && typeof x === "object" && JSON.stringify(x).length < 4000);
+        await db.from("integrations").update({ copia_agenda: lista, copia_feita: new Date().toISOString(), copia_resumo: `${lista.length} agendamento(s) lidos da AppBarber` }).eq("company_id", b.company_id);
+        return json({ ok: true, n: lista.length });
+      }
       if (b.acao === "copia_precos") { // tabela de preços por profissional e dia lida da AppBarber (aplicada depois, com conferência)
         const lista = (Array.isArray(b.lista) ? b.lista : []).slice(0, 3000).map((x: any) => ({ servico: String(x.servico || "").slice(0, 80), dia: String(x.dia || "").slice(0, 10), prof: String(x.prof || "").slice(0, 80), valor: Number(x.valor) || 0, desconto: Number(x.desconto) || 0 }));
         await db.from("integrations").update({ copia_precos: lista, copia_feita: new Date().toISOString(), copia_resumo: `${lista.length} preço(s) lidos da AppBarber` }).eq("company_id", b.company_id);
