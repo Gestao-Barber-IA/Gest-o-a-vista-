@@ -105,3 +105,5 @@ alter table public.integrations add column if not exists copia_pedido text, add 
 grant select, insert, update, delete on public.company_members to service_role;
 grant select on public.company_members to authenticated;
 alter table integrations add column if not exists copia_precos jsonb;
+alter table integrations add column if not exists copia_agenda jsonb;
+alter table ag_agendamentos add column if not exists ab_id text; -- código do agendamento na AppBarber (passado para a outra unidade)

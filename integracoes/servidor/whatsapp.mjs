@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.27";
+const VERSAO = "16.28";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -574,8 +574,19 @@ async function copiarPrecos(e) {
   await api("POST", { company_id: e.company_id, acao: "copia_precos", para: e.copia.para, lista });
   log(`${e.nome}: ${lista.length} preço(s) lidos da AppBarber para a outra unidade.`);
 }
+// Agendamentos futuros da AppBarber (hoje a 60 dias), brutos, para passar os de quem mudou de unidade para a agenda de lá.
+async function copiarAgenda(e) {
+  const ab = SOFIA && SOFIA.ferramentasAppBarber ? SOFIA.ferramentasAppBarber({ cfg: e.appbarber, creditos: (n, z) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: "copia_unidade", creditos: n, ...(z ? { sem_saldo: true } : {}) }).catch(() => {}) }) : null;
+  if (!ab) throw new Error("Sofia não carregada");
+  const h0 = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()), soma = (d, n) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  const lista = [];
+  for (const [ini, fim] of [[h0, soma(h0, 30)], [soma(h0, 31), soma(h0, 60)]]) { for (const a of await ab.agenda(ini, fim, "1")) lista.push(a); await espera(1500); }
+  await api("POST", { company_id: e.company_id, acao: "copia_agenda", para: e.copia.para, lista: lista.slice(0, 3000) });
+  log(`${e.nome}: ${lista.length} agendamento(s) futuros lidos da AppBarber para a outra unidade.`);
+}
 async function copiarUnidade(e) {
   if (e.copia.modo === "precos") return copiarPrecos(e);
+  if (e.copia.modo === "agenda") return copiarAgenda(e);
   const para = e.copia.para; log(`${e.nome}: copiando serviços e clientes da AppBarber para a outra unidade…`);
   let servs = 0, clis = 0;
   if (SOFIA && SOFIA.ferramentasAppBarber) {
