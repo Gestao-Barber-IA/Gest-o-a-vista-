@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.18";
+export const SOFIA_VERSAO = "13.19";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -252,7 +252,8 @@ export function ferramentasAppBarber({ cfg, creditos = () => {}, req = abReq }) 
   // Guardada por 6 horas quando o período já passou, 10 minutos quando inclui hoje (2 minutos para "agendado", que traz a confirmação).
   function agenda(ini, fim, st) {
     const hoje = hojeSP(), ms = fim < hoje ? 6 * 3600000 : st === "1" || st === "3" ? 120000 : 600000;
-    return memo(`ag:${ini}:${fim}:${st}`, ms, async () => { const q = new URLSearchParams({ start_date: ini, end_date: fim, status_type: st }); if (filial) q.set("branch_code", filial); return (await chamar("GET", "/v1/appointments/history?" + q)).data || []; });
+    return memo(`ag:${ini}:${fim}:${st}`, ms, async () => { const q = new URLSearchParams({ start_date: ini, end_date: fim, status_type: st }); if (filial) q.set("branch_code", filial); return (await chamar("GET", "/v1/appointments/history?" + q)).data || []; })
+      .then((l) => (st === "1" && !cfg.api_base && MOVIDOS.size ? l.filter((a) => !MOVIDOS.has(String(a.invoice_code))) : l));
   }
   // Marca o cliente como "No local" (chegou na barbearia) no agendamento.
   async function noLocal(codigo) {
@@ -876,6 +877,9 @@ export async function costumeLinhaAtual(dir, fone, ab, hoje = hojeSP()) {
 }
 // Profissionais que atendem na outra unidade da barbearia (sync-servidor › mudancas): não "saíram da casa".
 let MUDANCAS = [];
+// Comandas da AppBarber que passaram para a agenda própria de outra unidade: somem das listas de agendados daqui.
+let MOVIDOS = new Set();
+export const definirMovidos = (l) => { MOVIDOS = new Set((Array.isArray(l) ? l : []).map(String)); };
 export const definirMudancas = (l) => { MUDANCAS = Array.isArray(l) ? l.filter((x) => x && x.nome && !x.aqui) : []; };
 const semAcM = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 const levM = (a, b) => { const d = Array.from({ length: b.length + 1 }, (_, k) => k); for (let i = 1; i <= a.length; i++) { let p = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = t; } } return d[b.length]; };

@@ -570,6 +570,12 @@ Regras das unidades:
       const numeroDaIrma = !!(i.wa_numero_de && irmas(co.id).includes(i.wa_numero_de) && (ints || []).some((x: any) => x.company_id === i.wa_numero_de && (x.cl_qr_estado || x.ia_on || x.wa_on)));
       if (numeroDaIrma) emp.numeroDe = i.wa_numero_de;
       // Cópia única dos serviços e clientes da AppBarber para outra unidade (copia_pedido = "<empresa destino>@<quando>").
+      // Agendamentos da AppBarber que passaram para a agenda própria de outra unidade (ab_id = comanda de origem):
+      // esta unidade não manda lembrete/confirmação nem conta na previsão deles (a outra unidade cuida).
+      if (fonte && !fonte.propria && irmas(co.id).length) {
+        const { data: mv } = await db.from("ag_agendamentos").select("ab_id").in("company_id", irmas(co.id)).not("ab_id", "is", null).gte("inicio", new Date(Date.now() - 86400000).toISOString()).limit(5000);
+        (emp as any).abMovidos = [...new Set((mv || []).map((x: any) => String(x.ab_id)))];
+      }
       const cp = String(i.copia_pedido || "").match(/^([0-9a-f-]{36})@([^#]+)(#precos(?::([0-9,-]+))?|#agenda)?$/);
       if (cp && fonte && !fonte.propria && irmas(co.id).includes(cp[1]) && (!i.copia_feita || new Date(i.copia_feita).getTime() < new Date(cp[2]).getTime())) emp.copia = { para: cp[1], em: cp[2], ...(cp[3] === "#agenda" ? { modo: "agenda" } : cp[3] ? { modo: "precos", dias: String(cp[4] || "").split(",").filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)).slice(0, 4) } : {}) };
       if (!(i.cl_qr_estado || i.ia_on || i.wa_on || numeroDaIrma)) Object.assign(empresas[empresas.length - 1], { feedback: null, aniversario: null, sofia: null, reconquista: null,
