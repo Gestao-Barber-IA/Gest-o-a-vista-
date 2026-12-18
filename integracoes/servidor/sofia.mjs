@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync, existsSync } from "node:
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.22";
+export const SOFIA_VERSAO = "13.23";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -2131,6 +2131,20 @@ export function combinaDia(visitas, dia) {
   const rec = (visitas || []).filter((x) => x && x[0]).sort((a, b) => a[0].localeCompare(b[0])).slice(-8); if (!rec.length) return false;
   const alvo = diaDaSemana(dia), perto = (d) => { const x = Math.abs(d - alvo) % 7; return Math.min(x, 7 - x) <= 1; };
   return rec.filter((x) => perto(diaDaSemana(x[0]))).length / rec.length >= 0.4;
+}
+// Visitas desta unidade (AppBarber, histórico de 12 meses já guardado: não gasta crédito) para as outras unidades da
+// barbearia com agenda própria: lá o cliente que já veio aqui não aparece como "primeira vez". A cada 3 horas.
+let visitasIrmasEm = 0;
+export async function enviarVisitasIrmas(e, dir, api, log = () => {}) {
+  if (!e || !Array.isArray(e.abMovidos) || Date.now() - visitasIrmasEm < 3 * 3600000) return;
+  let h; try { h = JSON.parse(readFileSync(join(dir, "retorno-historico.json"), "utf8")); } catch { return; }
+  if (!h || h.cid !== e.company_id || !h.cli) return;
+  visitasIrmasEm = Date.now();
+  const lista = [];
+  for (const [k, c] of Object.entries(h.cli)) { const d = (c.v || []).map((x) => x[0]).filter(Boolean).sort(); if (d.length && /^\d{10}$/.test(k)) lista.push([k, d.length, d[d.length - 1], d[0]]); }
+  if (!lista.length) return;
+  const r = await api("POST", { company_id: e.company_id, acao: "visitas_irmas", lista: lista.slice(0, 20000) }).catch((err) => ({ erro: err.message }));
+  if (r && r.erro) { visitasIrmasEm = Date.now() - 2.5 * 3600000; log("Visitas para a outra unidade: " + r.erro); } else log(`Visitas de ${lista.length} cliente(s) enviadas para a outra unidade${r && Number.isFinite(r.n) ? ` (${r.n} cadastro(s) atualizados)` : ""}.`);
 }
 // Já está na hora de oferecer? No dia oferecido, precisa ter passado ao menos ~80% do intervalo de costume dele
 // (quem vem a cada 14 dias não é chamado 3 dias depois da última visita).

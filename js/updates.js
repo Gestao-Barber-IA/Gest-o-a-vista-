@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-19-primeira-vez-unidades', date: '2026-12-19', title: 'Troféu de primeira vez vale para a barbearia toda', items: [
+    ['correcao', 'Na agenda de uma unidade, o cliente que já foi atendido em outra unidade da barbearia não aparece mais como "primeira vez". O troféu fica só para quem nunca veio em nenhuma unidade.'],
+    ['correcao', 'Os horários trazidos da AppBarber não mostram mais "undefined" no cartão da agenda: agora aparece "AppBarber".'],
+  ] },
   { id: '2026-12-18-creditos', date: '2026-12-18', title: 'Contador de créditos da AppBarber mais fiel', items: [
     ['melhoria', 'Quando a AppBarber avisa que o saldo acabou, o sistema mede quanto o contador estava abaixo do real e passa a corrigir a estimativa com esse valor.'],
     ['novo', 'Se a AppBarber volta a funcionar depois de zerar, o app avisa "Recarga detectada" e pede para registrar quantos créditos foram comprados.'],

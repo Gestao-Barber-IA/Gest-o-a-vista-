@@ -656,6 +656,21 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
       return json({ ok: true });
     }
     // Lista de serviços da AppBarber (código e nome) para o app sugerir os nomes ao montar as ofertas.
+    // Visitas dos clientes nesta unidade (histórico da AppBarber) para as outras unidades da barbearia com agenda
+    // própria (mesmo dono): lá quem já veio aqui não aparece como "primeira vez".
+    if (b.acao === "visitas_irmas") {
+      const { data: donos } = await db.from("company_members").select("user_id").eq("company_id", b.company_id).eq("role", "gestor").eq("status", "ativo");
+      const { data: irm } = await db.from("company_members").select("company_id").eq("role", "gestor").eq("status", "ativo").in("user_id", (donos || []).map((d: any) => d.user_id)).neq("company_id", b.company_id);
+      const ids = [...new Set((irm || []).map((x: any) => x.company_id))];
+      const { data: comAg } = ids.length ? await db.from("ag_config").select("company_id").in("company_id", ids) : { data: [] };
+      const { data: co } = await db.from("companies").select("name, settings").eq("id", b.company_id).maybeSingle();
+      const fonte = String(co?.settings?.unidadeNome || co?.name || "outra unidade").slice(0, 60);
+      const lista = (Array.isArray(b.lista) ? b.lista : []).slice(0, 20000).filter((x: any) => Array.isArray(x) && /^\d{10}$/.test(String(x[0])))
+        .map((x: any) => [String(x[0]), Math.max(0, Math.min(9999, Number(x[1]) || 0)), String(x[2] || "").slice(0, 10), String(x[3] || "").slice(0, 10)]);
+      let n = 0;
+      for (const c of comAg || []) { const { data, error } = await db.rpc("ag_visitas_unidade", { p_para: c.company_id, p_lista: lista, p_fonte: fonte }); if (error) return json({ erro: error.message }, 500); n += Number(data) || 0; }
+      return json({ ok: true, n });
+    }
     // Cópia para outra unidade da mesma barbearia (só para uma empresa irmã, com o mesmo dono).
     if (b.acao === "copia_servicos" || b.acao === "copia_clientes" || b.acao === "copia_feita" || b.acao === "copia_erro" || b.acao === "copia_precos" || b.acao === "copia_agenda") {
       const { data: donos } = await db.from("company_members").select("user_id").eq("company_id", b.company_id).eq("role", "gestor").eq("status", "ativo");
