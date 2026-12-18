@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.16";
+export const SOFIA_VERSAO = "13.17";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -508,6 +508,9 @@ export async function executar(nomeTool, input, ctx) {
     case "ver_horarios": {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(input.data || "")) return { erro: "data precisa ser AAAA-MM-DD" };
       if (input.data < hojeSP()) return { erro: "essa data já passou" };
+      // Profissional que mudou para a outra unidade: não oferece horário aqui (mesmo que a agenda daqui ainda mostre vaga).
+      const mudou = input.profissional ? mudouDeUnidade(String(input.profissional)) : null;
+      if (mudou) return { mudou_de_unidade: true, profissional: input.profissional, unidade: mudou.unidade, link: mudou.link || null, nota: outraUnidade(String(input.profissional), mudou) + " Não ofereça horário com ele(a) nesta unidade; se o cliente preferir ficar aqui, chame ver_horarios sem profissional." };
       let lista = await ab.horarios(input.data, input.servico);
       if (input.data === hojeSP()) lista = lista.map((p) => ({ ...p, horarios: p.horarios.filter((h) => mins(h) >= agoraSP() + 15) }));
       // O nome pedido pode ser o do cadastro no sistema ("Izaque Macedo") e a agenda ter outro ("Izaquias Macedo"):
