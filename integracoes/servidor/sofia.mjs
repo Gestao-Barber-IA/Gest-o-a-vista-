@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.15";
+export const SOFIA_VERSAO = "13.16";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -522,8 +522,10 @@ export async function executar(nomeTool, input, ctx) {
           // Ele faz esse serviço? Então está com a agenda completa nesse dia: procura o próximo dia com horário dele (até 6 dias).
           const faz = (await ab.profissionais(input.servico).catch(() => [])).some((p) => bate(p.nome, p.completo)) || lista.some((p) => bate(p.nome, p.completo));
           if (!faz) return { aviso: `${input.profissional} não faz esse serviço (ou não foi encontrado)`, outros_com_horario: lista.filter((p) => p.horarios.length).map((p) => p.nome) };
+          // Fora da equipe cadastrada no sistema: nem procura nos próximos dias (cada dia é 1 crédito).
+          const foraDaEquipe = (ctx.equipe || []).length && !(ctx.equipe || []).some((n) => mesmoNome(n, input.profissional) || semAcentoP(n).includes(semAcentoP(input.profissional)));
           let proximo = null;
-          for (let i = 1; i <= 6 && !proximo; i++) {
+          for (let i = 1; i <= 6 && !proximo && !foraDaEquipe; i++) {
             const dd = new Date(input.data + "T12:00:00Z"); dd.setUTCDate(dd.getUTCDate() + i); const iso = dd.toISOString().slice(0, 10);
             const p = (await ab.horarios(iso, input.servico).catch(() => [])).find((x) => bate(x.nome, x.completo) && x.horarios.length);
             if (p) proximo = { dia: `${DIAS[dd.getUTCDay()]}, ${iso.split("-").reverse().join("/")}`, data: iso, primeiros: p.horarios.slice(0, 4), valor_com_ele_nesse_dia: reais(((p.precos || {})[p.horarios[0]] || [])[0]) || "confira com ver_horarios" };
@@ -1598,12 +1600,13 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
     if (!b && alvo.includes(" ")) { const sn = alvo.split(" ").at(-1), achados = eq.filter((x) => normN(x.name).split(" ").at(-1) === sn); if (achados.length === 1) b = achados[0]; }
     return b || null;
   }
-  // Atendimentos marcados por profissional num dia (agendados + realizados), guardado por 5 minutos.
+  // Atendimentos marcados por profissional num dia (agendados + realizados), guardado por 30 minutos (só ordena
+  // quem oferecer primeiro). Dia futuro ainda não tem "realizado": consulta só os agendados (1 crédito em vez de 2).
   const cargaCache = new Map();
   async function cargaDoDia(data) {
-    const c = cargaCache.get(data); if (c && Date.now() - c.em < 300000) return c.m;
+    const c = cargaCache.get(data); if (c && Date.now() - c.em < 1800000) return c.m;
     const m = new Map();
-    for (const st of ["1", "2"]) for (const a of await ab.agenda(data, data, st)) { const n = a.employee_name || ""; if (n) m.set(n, (m.get(n) || 0) + 1); }
+    for (const st of data > hojeSP() ? ["1"] : ["1", "2"]) for (const a of await ab.agenda(data, data, st)) { const n = a.employee_name || ""; if (n) m.set(n, (m.get(n) || 0) + 1); }
     cargaCache.set(data, { em: Date.now(), m }); if (cargaCache.size > 20) cargaCache.delete(cargaCache.keys().next().value);
     return m;
   }
