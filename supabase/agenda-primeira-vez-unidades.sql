@@ -16,6 +16,7 @@ begin
   get diagnostics n = row_count; return n;
 end $$;
 revoke execute on function public.ag_visitas_unidade(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function public.ag_visitas_unidade(uuid, jsonb, text) to service_role;
 
 create or replace function public.ag_vis(a ag_agendamentos, m jsonb)
  returns jsonb language sql stable as $function$
