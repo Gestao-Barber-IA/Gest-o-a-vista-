@@ -4255,6 +4255,13 @@ body:has(.cmd-foot) .fab, body:has(.ag-hor) .fab, body:has(.nb-wrap) .fab { disp
 .ag-rec .ag-filtro summary .ico { width: 16px; height: 16px; }
 .ag-rec-meta { display: flex; flex-direction: column; gap: 5px; padding: 8px 16px; border: 1.5px solid var(--accent); border-radius: 14px; min-width: 220px; background: var(--surface); box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 14%, transparent); }
 .ag-rec-meta b { font-size: 12.5px; white-space: nowrap; text-align: center; }
+/* Notebook com o menu lateral aberto: os botões da direita descem para uma segunda linha para a Meta não ficar por cima da data */
+@media (min-width: 1100px) and (max-width: 1499px) {
+  body.has-nav:not(.ag-full) .ag-rec { grid-template-columns: auto minmax(0, 1fr); row-gap: 8px; }
+  body.has-nav:not(.ag-full) .ag-rec-c { justify-content: flex-start; }
+  body.has-nav:not(.ag-full) .ag-rec-r { grid-column: 1 / -1; justify-content: flex-start; flex-wrap: wrap; }
+  body.has-nav:not(.ag-full) .ag-rec-on .ag-grade { height: calc(100vh - 184px); }
+}
 .ag-rec-d { display: inline-flex; align-items: center; gap: 4px; position: relative; }
 .ag-rec-seta { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; padding: 0; }
 .ag-rec-seta .ico { width: 14px; height: 14px; }
