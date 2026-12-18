@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync, existsSync } from "node:
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.20";
+export const SOFIA_VERSAO = "13.21";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -274,6 +274,8 @@ export function ferramentasAppBarber({ cfg, creditos = () => {}, req = abReq }) 
 const obj = (props, req) => ({ type: "object", properties: props, required: req, additionalProperties: false });
 export const TOOLS = [
   { name: "ver_servicos", description: "Lista os serviços da barbearia com código, nome, duração em minutos e preço de TABELA (cobranca 'A partir de' = preço mínimo). Em alguns dias pode haver promoção: o valor de um dia específico vem em ver_horarios.", strict: true, input_schema: obj({}, []) },
+  { name: "escolher_unidade", description: "Troca a agenda em que as ferramentas trabalham, quando a barbearia tem mais de uma unidade. Use SÓ depois que o cliente deixou claro em qual unidade quer ser atendido (ele disse, ou confirmou quando você perguntou). Depois disso ver_servicos, ver_horarios, consultar_cliente, ultimo_atendimento, agendar, remarcar, cancelar e confirmar_presenca usam a agenda dessa unidade (serviços, preços, profissionais e códigos de lá).", strict: true,
+    input_schema: obj({ unidade: { type: "string", description: "Nome da unidade escolhida pelo cliente (ex.: Dois Córregos)" } }, ["unidade"]) },
   { name: "ver_horarios", description: "Horários livres de um dia para um serviço, por profissional, com o VALOR DAQUELE DIA (já com promoções/descontos do dia). Use o código do serviço de ver_servicos. Para mais de um serviço juntos (ex.: corte + barba), consulte pelo primeiro serviço e confira que há tempo seguido para os dois.", strict: true,
     input_schema: obj({ data: { type: "string", description: "Dia no formato AAAA-MM-DD" }, servico: { type: "integer", description: "Código do serviço" }, profissional: { type: ["string", "null"], description: "Nome do profissional que o cliente pediu, ou null para todos" } }, ["data", "servico", "profissional"]) },
   { name: "salvar_cadastro", description: "Cadastra o cliente na barbearia (quando a linha [Cadastro…] diz que não tem cadastro) ou acrescenta a data de nascimento num cadastro que não tem. Use depois que o cliente informou nome e sobrenome; a data de nascimento é opcional (só se ele quiser informar).", strict: true,
@@ -502,6 +504,17 @@ export async function executar(nomeTool, input, ctx) {
     return "";
   };
   switch (nomeTool) {
+    case "escolher_unidade": {
+      const us = ctx.unidades || [], q = semAcM(input.unidade).replace(/^unidade\s+/, "");
+      if (!us.length) return { erro: "a barbearia só tem esta unidade; continue normalmente" };
+      const bate = (n) => { const x = semAcM(n); return !!q && !!x && (x.includes(q) || q.includes(x)); };
+      if (ctx.unidadeAqui && bate(ctx.unidadeAqui)) { conv.unidade = null; conv.agenda = null; return { ok: true, unidade: ctx.unidadeAqui, nota: `As ferramentas voltaram para a agenda da unidade ${ctx.unidadeAqui}. Se já consultou serviços/horários da outra unidade, consulte de novo (códigos e preços mudam).` }; }
+      const u = us.find((x) => bate(x.nome));
+      if (!u) return { erro: `unidade não encontrada; as unidades são: ${[ctx.unidadeAqui, ...us.map((x) => x.nome)].filter(Boolean).join(", ")}` };
+      conv.unidade = u.nome; conv.agenda = null;
+      return { ok: true, unidade: u.nome, endereco: u.endereco || null, mapa: u.mapa || null, profissionais_de_la: u.equipe || [],
+        nota: `Agora ver_servicos, ver_horarios, consultar_cliente, ultimo_atendimento, agendar, remarcar, cancelar e confirmar_presenca usam a agenda da unidade ${u.nome}. Os serviços, preços e códigos de lá são outros: chame ver_servicos antes de ver_horarios. Ao confirmar o horário marcado, diga que é na unidade ${u.nome} e mande o endereço${u.mapa ? " (e o mapa)" : ""}. Se o cliente mudar de ideia e quiser a unidade ${ctx.unidadeAqui || "principal"}, chame escolher_unidade de novo.` };
+    }
     case "ver_servicos": {
       const s = await ab.servicos();
       return s.map((x) => ({ codigo: x.codigo, nome: x.nome, minutos: x.minutos, preco: `${x.cobranca === "A partir de" ? "a partir de " : ""}R$ ${String(x.preco).replace(".", ",")}`, ...(x.obs ? { obs: x.obs } : {}) }));
@@ -510,8 +523,8 @@ export async function executar(nomeTool, input, ctx) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(input.data || "")) return { erro: "data precisa ser AAAA-MM-DD" };
       if (input.data < hojeSP()) return { erro: "essa data já passou" };
       // Profissional que mudou para a outra unidade: não oferece horário aqui (mesmo que a agenda daqui ainda mostre vaga).
-      const mudou = input.profissional ? mudouDeUnidade(String(input.profissional)) : null;
-      if (mudou) return { mudou_de_unidade: true, profissional: input.profissional, unidade: mudou.unidade, link: mudou.link || null, nota: outraUnidade(String(input.profissional), mudou) + " Não ofereça horário com ele(a) nesta unidade; se o cliente preferir ficar aqui, chame ver_horarios sem profissional." };
+      const mudou = input.profissional && !ctx.naOutraUnidade ? mudouDeUnidade(String(input.profissional)) : null;
+      if (mudou) return { mudou_de_unidade: true, profissional: input.profissional, unidade: mudou.unidade, link: mudou.link || null, nota: outraUnidade(String(input.profissional), mudou) + " Não ofereça horário com ele(a) nesta unidade; se o cliente preferir ficar aqui, chame ver_horarios sem profissional." + (UN_SOFIA.has(mudou.unidade) ? ` Se o cliente quiser ser atendido por ele(a) na unidade ${mudou.unidade}, chame escolher_unidade com "${mudou.unidade}" e consulte de novo (ver_servicos e ver_horarios de lá).` : "") };
       let lista = await ab.horarios(input.data, input.servico);
       if (input.data === hojeSP()) lista = lista.map((p) => ({ ...p, horarios: p.horarios.filter((h) => mins(h) >= agoraSP() + 15) }));
       // O nome pedido pode ser o do cadastro no sistema ("Izaque Macedo") e a agenda ter outro ("Izaquias Macedo"):
@@ -621,7 +634,10 @@ export async function executar(nomeTool, input, ctx) {
       if (!fone) return { aviso: "telefone do cliente desconhecido: peça o número de celular com DDD" };
       const [nome, ag] = await Promise.all([conv.cadastro ? conv.cadastro.nome : ab.nomeDe(fone).catch(() => ""), ab.agendamentosDe(fone)]);
       conv.agenda = ag; if (nome) conv.nome = nome;
-      return { nome: nome || (ag[0] && ag[0].nome) || null, cadastrado: !!nome, horarios_marcados: ag.map((a) => ({ codigo: a.codigo, quando: a.quando, servico: a.servico, profissional: a.profissional, ...(a.plano ? { do_plano: true } : {}) })),
+      // Horários nas outras unidades da barbearia (cada unidade tem a sua agenda).
+      const outras = (await Promise.all((ctx.outrasAgendas || []).map(async (u) => ({ unidade: u.nome, horarios: (await u.ab.agendamentosDe(fone).catch(() => [])).map((a) => ({ codigo: a.codigo, quando: a.quando, servico: a.servico, profissional: a.profissional })) })))).filter((x) => x.horarios.length);
+      return { ...(ctx.unidadeAtual ? { unidade: ctx.unidadeAtual } : {}), nome: nome || (ag[0] && ag[0].nome) || null, cadastrado: !!nome, horarios_marcados: ag.map((a) => ({ codigo: a.codigo, quando: a.quando, servico: a.servico, profissional: a.profissional, ...(a.plano ? { do_plano: true } : {}) })),
+        ...(outras.length ? { horarios_em_outra_unidade: outras, nota_unidades: `horarios_marcados são da unidade ${ctx.unidadeAtual || "atual"}. Para remarcar, cancelar ou confirmar um horário de horarios_em_outra_unidade, chame antes escolher_unidade com a unidade dele e consulte de novo (os códigos são da agenda de cada unidade).` } : {}),
         ...(ag.some((a) => a.plano) ? { nota_plano: "Horários com do_plano são do plano mensal: só podem ser remarcados com o MESMO profissional, na MESMA semana (segunda a domingo) e nos dias que o plano permite (veja as Informações da casa)." } : {}) };
     }
     case "agendar": {
@@ -882,13 +898,16 @@ export async function costumeLinhaAtual(dir, fone, ab, hoje = hojeSP()) {
 let MUDANCAS = [];
 // Comandas da AppBarber que passaram para a agenda própria de outra unidade: somem das listas de agendados daqui.
 let MOVIDOS = new Set();
+// Unidades em que a Sofia desta unidade também marca (agenda própria; escolher_unidade).
+let UN_SOFIA = new Set();
+export const definirUnidadesSofia = (l) => { UN_SOFIA = new Set((l || []).map((u) => String(u.nome))); };
 export const definirMovidos = (l) => { MOVIDOS = new Set((Array.isArray(l) ? l : []).map(String)); };
 export const definirMudancas = (l) => { MUDANCAS = Array.isArray(l) ? l.filter((x) => x && x.nome && !x.aqui) : []; };
 const semAcM = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 const levM = (a, b) => { const d = Array.from({ length: b.length + 1 }, (_, k) => k); for (let i = 1; i <= a.length; i++) { let p = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = t; } } return d[b.length]; };
 const parecidoM = (a, b, n) => !!a && !!b && (a.slice(0, n) === b.slice(0, n) || levM(a, b) <= 2);
 export const mudouDeUnidade = (prof) => { const x = semAcM(prof).split(/\s+/); return MUDANCAS.find((m) => { const y = semAcM(m.nome).split(/\s+/); return parecidoM(x[0], y[0], 4) && (x.length < 2 || y.length < 2 || parecidoM(x[1], y[1], 3)); }) || null; };
-const outraUnidade = (prof, m) => `O(a) profissional de costume dele(a), ${prof}, agora atende na nossa unidade ${m.unidade}${m.dias ? ` (${m.dias})` : ""}${m.endereco ? ` (${m.endereco}${m.mapa ? `, mapa: ${m.mapa}` : ""})` : ""}. Assim que o cliente falar em agendar (ou na primeira resposta, se ele já pediu horário), avise com gentileza dessa mudança, mande o link de agendamento da unidade ${m.unidade}${m.link ? ` (${m.link})` : ""} — lá ele agenda pelo sistema novo, não mais pela AppBarber — e pergunte se ele quer agendar com ${primeiroNome(prof)} na unidade ${m.unidade} ou prefere ser atendido aqui com outro profissional. Não ofereça horário com ${primeiroNome(prof)} aqui${m.dias ? " nos dias em que ele(a) está na outra unidade" : ""} nem diga que é "o de sempre" aqui. Nunca diga que ${primeiroNome(prof)} saiu da barbearia.`;
+const outraUnidade = (prof, m) => `O(a) profissional de costume dele(a), ${prof}, agora atende na nossa unidade ${m.unidade}${m.dias ? ` (${m.dias})` : ""}${m.endereco ? ` (${m.endereco}${m.mapa ? `, mapa: ${m.mapa}` : ""})` : ""}. Assim que o cliente falar em agendar (ou na primeira resposta, se ele já pediu horário), avise com gentileza dessa mudança${UN_SOFIA.has(m.unidade) ? "" : `, mande o link de agendamento da unidade ${m.unidade}${m.link ? ` (${m.link})` : ""} — lá ele agenda pelo sistema novo, não mais pela AppBarber —`} e pergunte se ele quer agendar com ${primeiroNome(prof)} na unidade ${m.unidade} ou prefere ser atendido aqui com outro profissional. Não ofereça horário com ${primeiroNome(prof)} aqui${m.dias ? " nos dias em que ele(a) está na outra unidade" : ""} nem diga que é "o de sempre" aqui. Nunca diga que ${primeiroNome(prof)} saiu da barbearia.${UN_SOFIA.has(m.unidade) ? ` Se ele quiser com ${primeiroNome(prof)} na unidade ${m.unidade}, chame escolher_unidade com "${m.unidade}" e marque você mesma lá.` : ""}`;
 const saiuDaCasa = (prof) => mudouDeUnidade(prof) ? outraUnidade(prof, mudouDeUnidade(prof)) : `O(a) profissional de costume dele(a), ${prof}, NÃO trabalha mais na barbearia: nunca ofereça horário com ${primeiroNome(prof)} nem diga que é "o de sempre" com ele(a). Se o cliente pedir por ${primeiroNome(prof)}, explique com gentileza que não atende mais aqui e pergunte se tem preferência entre os profissionais de hoje (ou ofereça o primeiro horário livre).`;
 export function costumeLinha(dir, fone, hoje = hojeSP(), atual) {
   let h; try { h = JSON.parse(readFileSync(join(dir, "retorno-historico.json"), "utf8")); } catch { return ""; }
@@ -936,6 +955,16 @@ export async function verificarCadastro(ab, fone, conv) {
 // Primeira linha de cada mensagem do cliente: dia, hora e WhatsApp (fica no histórico, que nunca é reescrito).
 export const agoraTexto = (fone) => `[Agora: ${DIAS[diaSemanaSP()]}, ${hojeSP().split("-").reverse().join("/")}, ${String(Math.floor(agoraSP() / 60)).padStart(2, "0")}:${String(agoraSP() % 60).padStart(2, "0")} (horário de Brasília) · WhatsApp do cliente: ${fone ? "+" + fone : "desconhecido"}]`;
 
+// Unidade escolhida na conversa (escolher_unidade): as ferramentas usam a agenda dela, com a equipe dela, e os
+// resultados contam para ela. Sem escolha, fica a agenda desta unidade (a do WhatsApp).
+export function contextoDaUnidade(ctx, conv) {
+  const us = ctx.unidades || [], un = conv && conv.unidade ? us.find((x) => x.nome === conv.unidade) : null;
+  const aqui = { nome: ctx.unidadeAqui || "desta unidade", ab: ctx.ab };
+  if (!un) return { ...ctx, conv, unidadeAtual: us.length ? ctx.unidadeAqui || null : null, outrasAgendas: us };
+  return { ...ctx, conv, ab: un.ab, equipe: un.equipe || [], carga: null, fidelizacao: null, naOutraUnidade: un.nome, unidadeAtual: un.nome,
+    outrasAgendas: [aqui, ...us.filter((x) => x !== un)], evento: ctx.eventoEm && un.id ? (ev) => ctx.eventoEm(un.id, ev) : ctx.evento };
+}
+
 // Uma rodada: manda a conversa ao Claude, executa as ferramentas e devolve o texto para o cliente.
 export async function rodada({ client, modelo, sistema, conv, ctx, maxPassos = 8 }) {
   const fallback = modelo !== "claude-haiku-5-5"; // o Haiku não tem plano B no servidor
@@ -966,7 +995,7 @@ export async function rodada({ client, modelo, sistema, conv, ctx, maxPassos = 8
     const resultados = [];
     for (const u of usos) {
       let out, erro = false;
-      try { out = await executar(u.name, u.input || {}, { ...ctx, conv }); }
+      try { out = await executar(u.name, u.input || {}, contextoDaUnidade(ctx, conv)); }
       catch (e) { out = { erro: e.message }; erro = true; if (ctx.registro) ctx.registro(`a ferramenta ${u.name} deu erro: ${String(e.message).slice(0, 160)}`); }
       // Falha ao gravar na AppBarber: fica no log do servidor e no recado para a recepção (no card).
       if (out && out.erro && /^(agendar|remarcar|cancelar|salvar_cadastro)$/.test(u.name) && !/não cabe|não está mais livre|já passou|não atende esse serviço|CHOQUE/.test(String(out.erro)) && ctx.falha) ctx.falha(`${u.name} não deu certo: ${String(out.erro).slice(0, 200)}`);
@@ -1275,7 +1304,7 @@ async function valorAgendamento(ab, servs, profissional, data, hora) {
   } catch { return servs.reduce((t, s) => t + (Number(s.preco) || 0), 0); }
 }
 export function criarSofia({ dir, log, api, sock, resultados = null, conectado = () => true, cmdConectar = () => "gbia-whatsapp-conectar-principal", baixarMidia = null, transcrever = transcreverAudio, abReq = null }) {
-  let Anthropic = null, client = null, cfg = null, ab = null, abKey = "";
+  let Anthropic = null, client = null, cfg = null, ab = null, abKey = "", unidadesAB = [], unidadesKey = "";
   const conversas = new Map(); // jid → { mensagens, ultima, ultimaSofia, humanoEm, contexto, nome, agenda, recepcao, fone, fila, ocupado }
   // As conversas sobrevivem a reinícios (atualização, instalador): ficam num arquivo do servidor por até 6 horas.
   const CONV = join(dir, "sofia-conversas.json");
@@ -1366,6 +1395,11 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
       abKey = e.appbarber.appbarber_api_key + e.appbarber.codigo_estabelecimento;
       ab = ferramentasAppBarber({ cfg: e.appbarber, ...(abReq ? { req: abReq } : {}), creditos: (n, zero, cam) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: fonteSofia(cam), creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) });
     }
+    // Outras unidades da barbearia com agenda própria (sync-servidor › sofia.unidades): a Sofia marca lá quando o cliente escolhe.
+    const unL = (Array.isArray(e.sofia.unidades) ? e.sofia.unidades : []).filter((u) => u && u.nome && u.cfg && u.cfg.api_base && u.cfg.codigo_estabelecimento && u.cfg.appbarber_api_key);
+    const unK = JSON.stringify(unL.map((u) => [u.id, u.nome, u.cfg.codigo_estabelecimento, u.cfg.appbarber_api_key, u.endereco, u.mapa, u.equipe]));
+    if (unK !== unidadesKey) { unidadesKey = unK; unidadesAB = unL.map((u) => ({ id: u.id || "", nome: String(u.nome), endereco: String(u.endereco || ""), mapa: String(u.mapa || ""), equipe: Array.isArray(u.equipe) ? u.equipe : [], ab: ferramentasAppBarber({ cfg: u.cfg, ...(abReq ? { req: abReq } : {}) }) })); }
+    cfg.unidadeAqui = e.unidade || ""; definirUnidadesSofia(unidadesAB);
     if (!process.env.ANTHROPIC_API_KEY) { if (Date.now() - statusEm > 3600000) await status("erro: falta a chave da Anthropic no servidor. No servidor, rode: gbia-sofia-chave"); return; }
     if (!client) {
       try { Anthropic = Anthropic || await carregarSDK(dir, log); client = new Anthropic({ maxRetries: 3, timeout: 90000 }); log(`Sofia ${SOFIA_VERSAO} pronta (${cfg.modelo}).`); }
@@ -1862,7 +1896,8 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
           : novas.join("\n")) });
         if (!c.contada) { c.contada = true; zera(); stats.conversas++; if (resultados) resultados.evento(cfg.company_id, { tipo: "conversa", origem: c.origem || "whatsapp" }); }
         if (!c.artes) c.artes = cfg.artes; // congeladas junto com as instruções
-        const ctx = { ab, fone: c.fone, stats, simular: false, evento: (ev) => ev && resultados && cfg && resultados.evento(cfg.company_id, { origem: c.origem || "whatsapp", ...ev }), dir, indicacao: cfg.indicacao || null, jaVeio: !!(c.fone && jaVeioAntes(c.fone)), lembrar: (t) => guardarMemoria(c, t), esquecer: () => apagarMemoria(c), carga: cargaDoDia, fidelizacao: (n) => { const b = barbeiroDoAB(n); return b && Number.isFinite(b.fid) ? b.fid : null; }, parabens: cfg.parabens || "", equipe: [...(cfg.equipe || []).map((b) => b.name), cfg.barbearia].filter(Boolean), /* o dono costuma ter o nome da barbearia */ artes: c.artes, enviarArte: (a) => enviarArte(jid, a), registro: (t) => log(`Sofia: ${t}.`),
+        const ctx = { ab, fone: c.fone, stats, simular: false, evento: (ev) => ev && resultados && cfg && resultados.evento(cfg.company_id, { origem: c.origem || "whatsapp", ...ev }), dir,
+          unidades: unidadesAB, unidadeAqui: cfg.unidadeAqui, eventoEm: (cid, ev) => ev && resultados && resultados.evento(cid, { origem: c.origem || "whatsapp", ...ev }), indicacao: cfg.indicacao || null, jaVeio: !!(c.fone && jaVeioAntes(c.fone)), lembrar: (t) => guardarMemoria(c, t), esquecer: () => apagarMemoria(c), carga: cargaDoDia, fidelizacao: (n) => { const b = barbeiroDoAB(n); return b && Number.isFinite(b.fid) ? b.fid : null; }, parabens: cfg.parabens || "", equipe: [...(cfg.equipe || []).map((b) => b.name), cfg.barbearia].filter(Boolean), /* o dono costuma ter o nome da barbearia */ artes: c.artes, enviarArte: (a) => enviarArte(jid, a), registro: (t) => log(`Sofia: ${t}.`),
           falha: (t) => { log(`Sofia: (…${String(c.fone).slice(-4)}) ${t}`); pendencias.push(`(${c.fone ? "…" + c.fone.slice(-4) : "sem fone"}) ${t}`); status().catch(() => {}); },
           listaEspera: (x) => listaEspera(jid, c, x), alertar: (t) => alertaEquipe(c, t), avisarProfissional: (nome, t) => avisarProfissional(c, nome, t), avisarDono: (t) => avisarDono(c, t), pendencia: (t) => { c.motivo = t; pendencias.push(`${c.nome ? c.nome.split(" ")[0] + " " : ""}(${c.fone ? "…" + c.fone.slice(-4) : "sem fone"}) ${t}`); } };
         const antesStats = { agendou: stats.agendados, remarcou: stats.remarcados, cancelou: stats.cancelados };
@@ -2448,7 +2483,7 @@ export function criarConfirmacao({ dir, log = () => {}, api = async () => ({}), 
     const s = sock(), amanha = somaDias(hoje, 1);
     // Próximo dia aberto (ex.: no sábado, com domingo fechado, pede os horários de segunda).
     let alvo = amanha; for (let i = 0; i < 3 && fechados.includes(diaDaSemana(alvo)); i++) alvo = somaDias(alvo, 1);
-    const detalhe = (b, dia) => outra ? `[confirmação de presença da unidade ${e.unidade || e.nome} (agenda própria, não é a AppBarber): ${dia} ${hhmm(b.min)} com ${b.prof} (${juntos(b.servs)}), códigos ${b.cods.join(", ")}${e.endereco ? `, endereço ${e.endereco}` : ""}. Se o cliente confirmar (sim, confirmo, 👍, estarei aí), use confirmar_presenca com esses códigos e agradeça curto. Se não puder vir ou quiser trocar o horário, seja gentil: mande o link para ele remarcar na unidade ${e.unidade || ""} (${e.agendaLink || "peça à recepção"}) e, se ele preferir, use chamar_recepcao para a recepção remarcar ou cancelar (você não marca nessa agenda). Responda sempre em texto livre, sem pedir para digitar números.]` : `[confirmação de presença: ${dia} ${hhmm(b.min)} com ${b.prof} (${juntos(b.servs)}), códigos ${b.cods.join(", ")}. Se o cliente confirmar (sim, confirmo, 👍, estarei aí), use confirmar_presenca com esses códigos e agradeça curto. Se não puder vir, seja gentil e já ofereça 2 ou 3 horários próximos com o mesmo profissional e serviços (ver_horarios), sem perguntar \"cancelar ou remarcar?\"; se ele escolher, use remarcar; se não quiser remarcar, cancele para liberar a vaga. Nunca insista. Se ele só agradecer, não precisa responder de novo.]`;
+    const detalhe = (b, dia) => outra ? `[confirmação de presença da unidade ${e.unidade || e.nome} (agenda própria, não é a AppBarber): ${dia} ${hhmm(b.min)} com ${b.prof} (${juntos(b.servs)}), códigos ${b.cods.join(", ")}${e.endereco ? `, endereço ${e.endereco}` : ""}. Se o cliente confirmar (sim, confirmo, 👍, estarei aí), use confirmar_presenca com esses códigos e agradeça curto. Este horário é da unidade ${e.unidade || e.nome}: antes de remarcar ou cancelar, chame escolher_unidade com "${e.unidade || e.nome}" (as ferramentas passam a usar a agenda de lá). Se não puder vir, seja gentil e já ofereça 2 ou 3 horários próximos com o mesmo profissional e serviços nessa unidade (ver_servicos e ver_horarios depois de escolher_unidade), sem perguntar \"cancelar ou remarcar?\"; se ele escolher, use remarcar; se não quiser remarcar, cancele para liberar a vaga. Nunca insista. Responda sempre em texto livre, sem pedir para digitar números.]` : `[confirmação de presença: ${dia} ${hhmm(b.min)} com ${b.prof} (${juntos(b.servs)}), códigos ${b.cods.join(", ")}. Se o cliente confirmar (sim, confirmo, 👍, estarei aí), use confirmar_presenca com esses códigos e agradeça curto. Se não puder vir, seja gentil e já ofereça 2 ou 3 horários próximos com o mesmo profissional e serviços (ver_horarios), sem perguntar \"cancelar ou remarcar?\"; se ele escolher, use remarcar; se não quiser remarcar, cancele para liberar a vaga. Nunca insista. Se ele só agradecer, não precisa responder de novo.]`;
     // 1) Véspera: a partir do horário escolhido até 20h30, em dia aberto, para os horários de amanhã.
     if (s && pode() && !fechados.includes(diaDaSemana(hoje)) && !fechados.includes(diaDaSemana(alvo)) && agora >= mins(c.hora || "17:00") && agora <= 20 * 60 + 30) {
       let n = 0;
