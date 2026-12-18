@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync, existsSync } from "node:
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.23";
+export const SOFIA_VERSAO = "13.24";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -2440,7 +2440,7 @@ export function criarConfirmacao({ dir, log = () => {}, api = async () => ({}), 
   const ler = (f, pad) => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { return pad; } };
   const gravar = (v) => { try { writeFileSync(EST, JSON.stringify(v), { mode: 0o600 }); } catch (e) { log("Confirmação: não gravei o arquivo: " + e.message); } };
   const estDe = (cid) => { const f = join(dir, `confirmacao-estado-${cid}.json`); if (!existsSync(f)) { const v = ler(EST0, {}); if (v.cid === cid) try { writeFileSync(f, JSON.stringify(v), { mode: 0o600 }); } catch { /* sem disco */ } } return f; };
-  let ab = null, abChave = "", ocupado = false, statusEm = 0;
+  let ab = null, abChave = "", ocupado = false; const statusEm = new Map(); // a situação de cada unidade, a cada 15 min
   const cache = new Map(); // dia → { em, lista }
   async function doDia(d, st) { const k = abChave + d + st, c = cache.get(k); if (c && Date.now() - c.em < 20 * 60000) return c.lista; const lista = await ab.agenda(d, d, st); cache.set(k, { em: Date.now(), lista }); return lista; }
   // Um pedido por cliente para cada bloco de horários seguidos no dia (ex.: corte 14h + barba 14h40).
@@ -2535,14 +2535,17 @@ export function criarConfirmacao({ dir, log = () => {}, api = async () => ({}), 
       gravar(st);
     }
     // Situação: pedidos de hoje e de amanhã, confirmados e quem ainda não respondeu (risco de falta).
-    if (Date.now() - statusEm > 15 * 60000) {
-      statusEm = Date.now();
+    if (Date.now() - (statusEm.get(e.company_id) || 0) > 15 * 60000) {
+      statusEm.set(e.company_id, Date.now());
       const so2 = sofia(), vals = Object.values(st.env).filter((v) => v.jid);
       for (const v of vals) if (!v.ok && v.dia === hoje && so2 && so2.respondeu && so2.respondeu(v.jid, v.em1)) v.ok = "respondeu";
       const amanhaN = vals.filter((v) => v.dia === alvo).length;
       const risco = vals.filter((v) => v.dia === hoje && !v.ok && v.min > agora).sort((p, q) => p.min - q.min);
       const quando = new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
-      await api("POST", { company_id: e.company_id, acao: "cf_status", status: `ok: ${quando} · ${amanhaN} pedido(s) de confirmação para ${alvo === amanha ? "amanhã" : alvo.split("-").reverse().slice(0, 2).join("/")} · hoje: ${vals.filter((v) => v.dia === hoje && v.ok).length} responderam${risco.length ? ` · sem resposta (risco de falta): ${risco.slice(0, 12).map((v) => `${horaTexto(hhmm(v.min))} (…${v.f4})`).join(", ")}` : ""}` }).catch(() => {});
+      // Agenda própria (outra unidade): quantos horários há para o dia (não gasta crédito) e quantos ficaram sem WhatsApp ou com erro.
+      const semZap = Object.values(st.env).filter((v) => v.dia === alvo && v.semZap).length, comErro = Object.values(st.env).filter((v) => v.dia === alvo && v.erro).length;
+      const naAgenda = outra ? await doDia(alvo, "1").then((l) => blocos(l, alvo).length).catch((err) => `erro ao ler a agenda (${String(err.message).slice(0, 80)})`) : null;
+      await api("POST", { company_id: e.company_id, acao: "cf_status", status: `ok: ${quando}${naAgenda != null ? ` · na agenda de ${alvo === amanha ? "amanhã" : alvo.split("-").reverse().slice(0, 2).join("/")}: ${naAgenda} cliente(s) com WhatsApp` : ""}${semZap ? ` · ${semZap} sem WhatsApp` : ""}${comErro ? ` · ${comErro} com erro no envio` : ""} · ${amanhaN} pedido(s) de confirmação para ${alvo === amanha ? "amanhã" : alvo.split("-").reverse().slice(0, 2).join("/")} · hoje: ${vals.filter((v) => v.dia === hoje && v.ok).length} responderam${risco.length ? ` · sem resposta (risco de falta): ${risco.slice(0, 12).map((v) => `${horaTexto(hhmm(v.min))} (…${v.f4})`).join(", ")}` : ""}` }).catch(() => {});
       gravar(st);
     }
   }
