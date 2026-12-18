@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-19-cores-comanda', date: '2026-12-19', title: 'Cores da comanda pela ação', items: [
+    ['melhoria', 'Na agenda, a cor da comanda mostra a etapa: agendado em azul médio, confirmado em azul escuro, cliente no local em laranja e finalizado em verde.'],
+  ] },
   { id: '2026-12-19-primeira-vez-unidades', date: '2026-12-19', title: 'Troféu de primeira vez vale para a barbearia toda', items: [
     ['correcao', 'Na agenda de uma unidade, o cliente que já foi atendido em outra unidade da barbearia não aparece mais como "primeira vez". O troféu fica só para quem nunca veio em nenhuma unidade.'],
     ['correcao', 'Os horários trazidos da AppBarber não mostram mais "undefined" no cartão da agenda: agora aparece "AppBarber".'],
