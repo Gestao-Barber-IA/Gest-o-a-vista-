@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.32";
+const VERSAO = "16.33";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -831,6 +831,7 @@ async function ciclo() {
   if (CLI) await escolherNumero(minhas);
   // Sofia: atende o número dos clientes da primeira barbearia com a atendente IA ligada.
   if (SOFIA && SOFIA.definirMovidos) SOFIA.definirMovidos([].concat(...minhas.map((e) => e.abMovidos || [])));
+  if (CLI && SOFIA && SOFIA.enviarVisitasIrmas) { const eM = minhas.find((e) => Array.isArray(e.abMovidos)); if (eM) await SOFIA.enviarVisitasIrmas(eM, DIR, api, log).catch((err) => log("Visitas para a outra unidade: " + err.message)); }
   if (CLI && SOFIA) { if (!sofia) sofia = SOFIA.criarSofia({ dir: DIR, log, api, sock: () => sockMisto(), resultados: SOFIA.resultadosDe ? SOFIA.resultadosDe(DIR, api, log) : null, conectado: () => aberto, cmdConectar: () => CMD,
     baixarMidia: (msg) => downloadMediaMessage(msg, "buffer", {}, { logger: pino({ level: "silent" }), reuploadRequest: sock.updateMediaMessage }) }); await sofia.configurar(minhas.find((e) => e.sofia)).catch((err) => log("Sofia: " + err.message)); }
   if (CLI) { saidaEmpresas = minhas.filter((e) => e.agendaApp).map((e) => e.company_id); if (saidaEmpresas.length && !saidaRodando) saidaLaco(); }
