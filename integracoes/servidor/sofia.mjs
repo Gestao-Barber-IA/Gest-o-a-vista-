@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.14";
+export const SOFIA_VERSAO = "13.15";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -135,16 +135,16 @@ export function ferramentasAppBarber({ cfg, creditos = () => {}, req = abReq }) 
   async function chamar(metodo, caminho, corpo) {
     const url = `${base}${caminho}${metodo === "GET" ? `${caminho.includes("?") ? "&" : "?"}establishment_code=${encodeURIComponent(est)}` : ""}`;
     const r = await req(metodo, url, chave, corpo);
-    if (r.ok) creditos(1, false); else if (/saldo insuficiente/i.test(r.text)) creditos(0, true);
+    if (r.ok) creditos(1, false, caminho); else if (/saldo insuficiente/i.test(r.text)) creditos(0, true, caminho);
     if (!r.ok) throw new Error(`AppBarber respondeu ${r.status}${msgErro(r.text) ? ": " + msgErro(r.text) : ""}`);
     try { return JSON.parse(r.text); } catch { return {}; }
   }
   const servicos = () => memo("servicos", 6 * 3600000, async () => ((await chamar("GET", "/v1/services")).data || [])
     .map((s) => ({ codigo: s.service_code, combo: s.combo_code || null, nome: String(s.service_description || "").trim(), minutos: Number(s.service_interval) || 30, preco: s.service_value, cobranca: s.service_charge_type || "Igual a", obs: s.service_observation || "", tipo: Number(s.item_type) || 1 }))
     .filter((s) => s.nome));
-  const profissionais = (servico) => memo("prof:" + servico, 6 * 3600000, async () => ((await chamar("GET", `/v1/professionals?service_code=${encodeURIComponent(servico)}`)).data || [])
+  const profissionais = (servico) => memo("prof:" + servico, 24 * 3600000, async () => ((await chamar("GET", `/v1/professionals?service_code=${encodeURIComponent(servico)}`)).data || [])
     .map((p) => ({ codigo: p.employee_code, nome: String(p.employee_nickname || p.employee_name || "").trim() })));
-  const horarios = (data, servico) => memo(`disp:${data}:${servico}`, 180000, async () => ((await chamar("GET", `/v1/availability?start_date=${data}&service_code=${encodeURIComponent(servico)}`)).data || [])
+  const horarios = (data, servico) => memo(`disp:${data}:${servico}`, 300000, async () => ((await chamar("GET", `/v1/availability?start_date=${data}&service_code=${encodeURIComponent(servico)}`)).data || [])
     .map((p) => { const lista = (p.available || p.avaliable || []).filter((h) => h.scheduling_time);
       // Valor de cada horário (a AppBarber já aplica as promoções do dia, ex.: desconto de segunda a quarta).
       const precos = {}; for (const h of lista) precos[String(h.scheduling_time).slice(0, 5)] = [h.scheduling_value, h.scheduling_discount];
@@ -249,9 +249,9 @@ export function ferramentasAppBarber({ cfg, creditos = () => {}, req = abReq }) 
     return true;
   }
   // Linhas da agenda num período (até 31 dias; 1 crédito). status "1" = agendado, "2" = realizado.
-  // Guardada por 6 horas quando o período já passou, 3 minutos quando inclui hoje (1 minuto para "agendado", que traz a confirmação).
+  // Guardada por 6 horas quando o período já passou, 10 minutos quando inclui hoje (2 minutos para "agendado", que traz a confirmação).
   function agenda(ini, fim, st) {
-    const hoje = hojeSP(), ms = fim < hoje ? 6 * 3600000 : st === "1" || st === "3" ? 60000 : 180000;
+    const hoje = hojeSP(), ms = fim < hoje ? 6 * 3600000 : st === "1" || st === "3" ? 120000 : 600000;
     return memo(`ag:${ini}:${fim}:${st}`, ms, async () => { const q = new URLSearchParams({ start_date: ini, end_date: fim, status_type: st }); if (filial) q.set("branch_code", filial); return (await chamar("GET", "/v1/appointments/history?" + q)).data || []; });
   }
   // Marca o cliente como "No local" (chegou na barbearia) no agendamento.
@@ -455,6 +455,8 @@ const mesmoNome = (a, b) => { if (!a || !b) return false; const A = semAcentoP(a
   const sa = ultimoDe_(a), sb = ultimoDe_(b), pa = primeiroDe(a), pb = primeiroDe(b);
   return !!sa && sa === sb && pa.slice(0, 4) === pb.slice(0, 4) && Math.min(pa.length, pb.length) >= 4; };
 // Nome do profissional como está na agenda hoje (procura nos profissionais dos serviços mais comuns).
+// Créditos da Sofia separados pelo tipo de consulta (para ver onde gasta).
+const fonteSofia = (cam) => { const c = String(cam || ""); return "sofia_" + (/availability/.test(c) ? "horarios" : /appointments\/history/.test(c) ? "agenda" : /clients/.test(c) ? "cliente" : /subscri/.test(c) ? "planos" : /services|professionals/.test(c) ? "cadastros" : /appointments|invoice/.test(c) ? "marcar" : "outros"); };
 async function nomeNaAgendaAtual(ab, nome) {
   // Primeiro os serviços mais comuns; se não achar, todos os outros, para não dar como "saiu" quem só faz um serviço
   // diferente (ex.: só depilação). Cada lista fica guardada 6 h. Se a agenda não respondeu nada, não conclui (undefined).
@@ -1350,7 +1352,7 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
     aplicarMemoriasDoApp(e.memorias);
     if (abKey !== e.appbarber.appbarber_api_key + e.appbarber.codigo_estabelecimento) {
       abKey = e.appbarber.appbarber_api_key + e.appbarber.codigo_estabelecimento;
-      ab = ferramentasAppBarber({ cfg: e.appbarber, ...(abReq ? { req: abReq } : {}), creditos: (n, zero) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: "sofia", creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) });
+      ab = ferramentasAppBarber({ cfg: e.appbarber, ...(abReq ? { req: abReq } : {}), creditos: (n, zero, cam) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: fonteSofia(cam), creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) });
     }
     if (!process.env.ANTHROPIC_API_KEY) { if (Date.now() - statusEm > 3600000) await status("erro: falta a chave da Anthropic no servidor. No servidor, rode: gbia-sofia-chave"); return; }
     if (!client) {
