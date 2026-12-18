@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const VERSAO = "3.9";
+const VERSAO = "3.10";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const TESTE = process.argv.includes("--teste");
 const CARGA = process.argv.includes("--carga"); // carga inicial: lê todas as comandas no ritmo máximo permitido
@@ -88,6 +88,8 @@ const dia = (s) => { const m = String(s || "").match(/^(\d{2})\/(\d{2})\/(\d{4})
 const USO = { n: 0, zero: false };
 // Ao terminar, informa ao servidor quantas consultas foram feitas (ele soma no contador de créditos do app).
 process.on("exit", () => { if (USO.n || USO.zero) console.log(`CREDITOS_USADOS=${USO.n}${USO.zero ? " SEM_SALDO" : ""}`); });
+// Interrompido pelo servidor (passou do tempo): sai pelo caminho normal para informar as consultas já feitas.
+process.on("SIGTERM", () => process.exit(143));
 async function getExato(url, headers) {
   const u = new URL(url);
   const mod = await import(u.protocol === "http:" ? "node:http" : "node:https");
@@ -101,7 +103,7 @@ async function getExato(url, headers) {
         ok(r);
       });
     });
-    req.on("error", fail); req.setTimeout(60000, () => req.destroy(new Error("a AppBarber não respondeu em 60 segundos.")));
+    req.on("error", fail); req.setTimeout(60000, () => { if (url.startsWith(BASE)) USO.n++; /* a consulta chegou e pode ter sido cobrada */ req.destroy(new Error("a AppBarber não respondeu em 60 segundos.")); });
     req.end();
   });
 }
