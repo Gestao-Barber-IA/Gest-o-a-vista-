@@ -430,7 +430,7 @@ Deno.serve(async (req) => {
       if (!m) return "";
       const la = m.lista.filter((x: any) => !x.aqui), outras = m.irmas, nomesOutras = outras.map((u: any) => u.nome).join(" / ");
       const und = (u: any) => `- Unidade ${u.nome}: ${u.endereco || "endereço com a recepção"}${u.mapa ? ` (mapa: ${u.mapa})` : ""}. Agenda separada, no sistema novo (NÃO é mais pela AppBarber): você não vê nem marca horários lá; o cliente agenda pelo link ${u.link || "(peça à recepção)"}.`;
-      const equipe = la.map((x: any) => `- ${x.nome}${x.dias ? `: na unidade ${x.unidade} às ${x.dias}; nos outros dias pode atender aqui (confira em ver_horarios)` : `: agora atende só na unidade ${x.unidade}${x.mudou ? " (mudou para lá há pouco)" : ""}; não ofereça horário com ele(a) aqui, mesmo que ainda apareça na agenda`}.`).join("\n");
+      const equipe = la.map((x: any) => `- ${x.nome}${x.dias ? `: na unidade ${x.unidade} só às ${x.dias}; se também atende aqui, é só nos dias das informações da casa (não diga que atende aqui em outros dias)` : `: agora atende só na unidade ${x.unidade}${x.mudou ? " (mudou para lá há pouco)" : ""}; não ofereça horário com ele(a) aqui, mesmo que ainda apareça na agenda`}.`).join("\n");
       return `\n\nUNIDADES (a barbearia tem mais de uma unidade, com este mesmo WhatsApp):
 - Unidade ${m.unidade} (esta): ${m.endereco || "endereço nas informações da casa"}${m.mapa ? ` (mapa: ${m.mapa})` : ""}. É aqui que você marca, remarca e cancela pelas ferramentas.
 ${outras.map(und).join("\n")}
