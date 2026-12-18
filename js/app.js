@@ -12135,7 +12135,7 @@ Content-Type: application/json</pre>
       ${notifPanel(user, pending)}`;
     document.body.classList.add('has-nav');
     // Agenda no computador: o menu lateral recolhe para caber a agenda de todos os profissionais (o ☰ do topo abre o menu).
-    document.body.classList.toggle('nav-off', route === 'agenda');
+    document.body.classList.remove('nav-off'); // menu lateral fica sempre aberto, inclusive na Agenda
     if (route !== 'agenda' && document.body.classList.contains('ag-full')) { document.body.classList.remove('ag-full'); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
     { const g = document.querySelector('.ag-rec-on .ag-grade'), A = ui.ag || {};
       if (g && gPos && gPos[2] === A.dia) { g.scrollTop = gPos[0]; g.scrollLeft = gPos[1]; }

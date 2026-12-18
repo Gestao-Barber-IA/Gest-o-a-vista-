@@ -4245,7 +4245,7 @@ body:has(.cmd-foot) .fab, body:has(.ag-hor) .fab, body:has(.nb-wrap) .fab { disp
   .tb-who > span:not(.avatar) { display: flex; flex-direction: column; line-height: 1.1; text-align: left; }
   .tb-who b { font-size: 13px; } .tb-who small { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
   .tb-who .ico { width: 14px; height: 14px; color: var(--muted); }
-  body.nav-off .main:has(.ag-rec) { padding-top: 10px; padding-bottom: 16px; gap: 10px; }
+  .main:has(.ag-rec) { padding-top: 10px; padding-bottom: 16px; gap: 10px; }
 }
 .ag-rec { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; margin: 0; }
 .ag-rec-l { display: flex; justify-content: flex-start; min-width: 0; }
@@ -4355,7 +4355,7 @@ body.ag-full .ag-painel { top: 66px; }
 :root[data-theme="dark"] .ag-st-confirmado { --ag-c: #1e40af; --ag-mix: 68%; } :root[data-theme="dark"] .ag-st-agendado { --ag-mix: 45%; }
 /* Modo recepção: tela cheia, sem menu e sem topo */
 body.ag-full .topbar, body.ag-full .drawer, body.ag-full .demo-bar, body.ag-full .trial-banner, body.ag-full .help-btn { display: none !important; }
-body.has-nav.nav-off.ag-full { padding-left: 0; }
+body.has-nav.ag-full { padding-left: 0; }
 body.ag-full .main { padding-top: 12px; }
 body.ag-full .ag-rec-on .ag-grade { height: calc(100vh - 84px); }
 /* Agenda, 2ª etapa: Sem cadastro (roxo), Sem preferência (escuro), Lista de espera */
