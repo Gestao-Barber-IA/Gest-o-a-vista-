@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.28";
+const VERSAO = "16.29";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -386,7 +386,8 @@ async function agendaHoje(e, hoje) {
   if (c.api_base) { /* agenda própria: sem créditos */ } else if (r.ok) api("POST", { company_id: k, acao: "ab_uso", fonte: "lembrete", creditos: 1 }).catch(() => {});
   else if (/saldo insuficiente/i.test(r.text)) api("POST", { company_id: k, acao: "ab_uso", creditos: 0, sem_saldo: true }).catch(() => {});
   if (!r.ok) throw new Error(`AppBarber respondeu ${r.status}${motivo(r.text)}`);
-  const lista = ((JSON.parse(r.text).data) || []).filter((a) => !a.scheduling_status || /agendad|confirmad/i.test(a.scheduling_status));
+  const movidos = new Set((e.abMovidos || []).map(String)); // passaram para a agenda da outra unidade: ela manda o lembrete
+  const lista = ((JSON.parse(r.text).data) || []).filter((a) => (!a.scheduling_status || /agendad|confirmad/i.test(a.scheduling_status)) && !movidos.has(String(a.invoice_code)));
   agendaCache[k] = { dia: hoje, em: Date.now(), lista };
   return lista;
 }
@@ -829,6 +830,7 @@ async function ciclo() {
   empresasConhecidas = minhas.map((e) => e.company_id);
   if (CLI) await escolherNumero(minhas);
   // Sofia: atende o número dos clientes da primeira barbearia com a atendente IA ligada.
+  if (SOFIA && SOFIA.definirMovidos) SOFIA.definirMovidos([].concat(...minhas.map((e) => e.abMovidos || [])));
   if (CLI && SOFIA) { if (!sofia) sofia = SOFIA.criarSofia({ dir: DIR, log, api, sock: () => sockMisto(), resultados: SOFIA.resultadosDe ? SOFIA.resultadosDe(DIR, api, log) : null, conectado: () => aberto, cmdConectar: () => CMD,
     baixarMidia: (msg) => downloadMediaMessage(msg, "buffer", {}, { logger: pino({ level: "silent" }), reuploadRequest: sock.updateMediaMessage }) }); await sofia.configurar(minhas.find((e) => e.sofia)).catch((err) => log("Sofia: " + err.message)); }
   if (CLI) { saidaEmpresas = minhas.filter((e) => e.agendaApp).map((e) => e.company_id); if (saidaEmpresas.length && !saidaRodando) saidaLaco(); }
