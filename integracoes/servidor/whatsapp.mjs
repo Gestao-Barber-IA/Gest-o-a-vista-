@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.26";
+const VERSAO = "16.27";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -252,7 +252,30 @@ async function conectar({ qr = false, codigo = "", app = "" } = {}) {
 
 // ---------- estado no app (Integração › Lembretes no WhatsApp) ----------
 let empresasConhecidas = [], avisouOff = 0;
+// Créditos da AppBarber: em vez de um envio por consulta (que se perdia quando falhava), junta por empresa e
+// função e manda a cada 30 s; se o envio falhar, guarda e manda de novo depois.
+const usoFila = new Map();
+let usoEnviando = false;
+async function enviarUso() {
+  if (usoEnviando || !usoFila.size) return; usoEnviando = true;
+  const itens = [...usoFila.values()]; usoFila.clear();
+  for (const x of itens) {
+    try { await apiDireto("POST", { company_id: x.company_id, acao: "ab_uso", fonte: x.fonte, creditos: x.n, ...(x.zero ? { sem_saldo: true } : {}) }); }
+    catch { const k = x.company_id + "|" + x.fonte, y = usoFila.get(k); usoFila.set(k, y ? { ...y, n: y.n + x.n, zero: y.zero || x.zero } : x); }
+  }
+  usoEnviando = false;
+}
+setInterval(() => { enviarUso().catch(() => {}); }, 30000);
 async function api(method, body, q = "") {
+  if (body && body.acao === "ab_uso" && body.company_id && !q) {
+    const fonte = String(body.fonte || "sem_fonte"), k = body.company_id + "|" + fonte, y = usoFila.get(k) || { company_id: body.company_id, fonte, n: 0, zero: false };
+    y.n += Math.max(0, Number(body.creditos) || 0); y.zero = y.zero || body.sem_saldo === true; usoFila.set(k, y);
+    if (body.sem_saldo === true) enviarUso().catch(() => {}); // "saldo insuficiente": avisa na hora
+    return { ok: true };
+  }
+  return apiDireto(method, body, q);
+}
+async function apiDireto(method, body, q = "") {
   const r = await fetch(SYNC_URL + q, { method, headers: { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.erro || `HTTP ${r.status}`);
@@ -759,7 +782,7 @@ async function atualizar(forcar = false, empresas = []) {
     // O agente de tráfego (trafego.mjs) também.
     const rt = await fetch(`${SITE}/integracoes/servidor/trafego.mjs?v=${Date.now()}`, { cache: "no-store" }).catch(() => null);
     if (rt && rt.ok) { const nt = await rt.text(), tt = join(DIR, "trafego.novo.mjs"); writeFileSync(tt, nt); if (nt.length > 1000 && spawnSync(process.execPath, ["--check", tt]).status === 0) renameSync(tt, join(DIR, "trafego.mjs")); else rmSync(tt, { force: true }); }
-    renameSync(tmp, eu); log(`Atualizado para a versão ${v}. Reiniciando…`); if (sofia && sofia.salvar) sofia.salvar(); process.exit(0);
+    renameSync(tmp, eu); log(`Atualizado para a versão ${v}. Reiniciando…`); if (sofia && sofia.salvar) sofia.salvar(); await enviarUso().catch(() => {}); process.exit(0);
   } catch { /* sem internet: tenta depois */ }
 }
 
@@ -999,6 +1022,7 @@ async function vigiaRecebimento() {
   log(semRecibo && !semClientes ? `Vigia: ${enviosSemRecibo} mensagens enviadas sem nenhum recibo de entrega há ${Math.round((Date.now() - ultimoRecibo) / 60000)} min; reiniciando o programa.` : `Vigia: ${min} min sem receber mensagem de cliente depois de ${enviosSemResposta} envios; reiniciando o programa.`);
   await status(`ok: o WhatsApp principal ficou ${min} min sem entregar mensagens de clientes ao servidor; o programa foi reiniciado sozinho para voltar a receber (${hoje}ª vez hoje).`).catch(() => {});
   if (sofia && sofia.salvar) sofia.salvar();
+  await enviarUso().catch(() => {});
   process.exit(0);
 }
 

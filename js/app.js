@@ -471,7 +471,7 @@
     return `<div class="notif-panel" role="dialog" aria-label="Notificações">
       <div class="notif-head"><b>Notificações</b><button class="icon-btn" data-action="notifOpen" aria-label="Fechar">${icon('x')}</button></div>
       ${pending ? `<a class="notif-item notif-app" href="#barbeiros">${icon('users')}<span><b>${pending} aprovação${pending > 1 ? 'ões' : ''} pendente${pending > 1 ? 's' : ''}</b><small>Toque para aprovar em Cadastros › Profissionais</small></span></a>` : ''}
-      ${(() => { const ab = abAviso(); return ab ? `<p class="notif-sub">${icon('wallet')} Créditos da AppBarber</p><ul class="notif-list"><li class="notif-item new notif-pen"><a class="notif-penbtn" href="#creditos">${icon('alert')}<span><span><b>${ab.nivel === 'zero' ? 'Os créditos acabaram' : 'Créditos acabando'}</b></span><small>${ab.nivel === 'zero' ? 'A sincronização e o lembrete dos clientes pararam. Recarregue na AppBarber e registre a recarga.' : `Saldo estimado: ${nf0.format(ab.saldo)}${ab.restam !== null ? ` · dura cerca de ${nf0.format(Math.floor(ab.restam))} dias` : ''}`} · toque para abrir</small></span></a></li></ul>` : ''; })()}
+      ${(() => { const ab = abAviso(); return ab ? `<p class="notif-sub">${icon('wallet')} Créditos da AppBarber</p><ul class="notif-list"><li class="notif-item new notif-pen"><a class="notif-penbtn" href="#creditos">${icon('alert')}<span><span><b>${ab.nivel === 'zero' ? 'Os créditos acabaram' : ab.nivel === 'recarga' ? 'Recarga detectada' : 'Créditos acabando'}</b></span><small>${ab.nivel === 'zero' ? 'A sincronização e o lembrete dos clientes pararam. Recarregue na AppBarber e registre a recarga.' : ab.nivel === 'recarga' ? 'A AppBarber voltou a responder depois de zerar: registre quantos créditos você comprou para o contador voltar a valer.' : `Saldo estimado: ${nf0.format(ab.saldo)}${ab.restam !== null ? ` · dura cerca de ${nf0.format(Math.floor(ab.restam))} dias` : ''}`} · toque para abrir</small></span></a></li></ul>` : ''; })()}
       ${relUnseen(user) ? `<p class="notif-sub">${icon('chart')} Relatório da Fiscalização</p><ul class="notif-list"><li class="notif-item new notif-pen"><button class="notif-penbtn" data-action="relOpen">${icon('chart')}<span><span><b>Relatório de ${esc(monthRange(relPrevYm()).label)} pronto</b></span><small>Resumo do mês, quem precisa de atenção e sugestões de atitudes · toque para abrir</small></span></button></li></ul>` : ''}
       ${(() => { const pu = penUnseen(user); if (!pu) return ''; const l = penList().slice().sort((a, b) => String(b.created_at || b.day).localeCompare(String(a.created_at || a.day))).slice(0, pu); return `<p class="notif-sub">${icon('alert')} Penalidades novas</p><ul class="notif-list">${l.map(x => `<li class="notif-item new notif-pen"><button class="notif-penbtn" data-action="penOpen">${avatar(barberById(x.barber_id) || { name: '?' }, 36)}<span><span><b>${esc((barberById(x.barber_id) || { name: 'Profissional' }).name)}</b> levou penalidade (${esc((DISC_KIND[x.kind] || ['falta'])[0].toLowerCase())})</span><small>${dayLabel(String(x.day).slice(0, 10))} · toque para ver em Fiscalização</small></span></button></li>`).join('')}</ul>`; })()}
       <p class="notif-sub">${icon('trophy')} Ultrapassagens no ranking</p>
@@ -4830,29 +4830,34 @@ Content-Type: application/json</pre>
     return ui.agUsa === true;
   }
   // ---------- Créditos da API da AppBarber (pré-paga) ----------
-  // A API não informa o saldo: o servidor conta as consultas e o dono registra cada recarga.
+  // A API não informa o saldo: o servidor conta as consultas e o dono registra cada recarga. O contador é corrigido
+  // pelo fator medido na última vez que a AppBarber disse "saldo insuficiente" (consultas que ela cobra e não chegam ao contador).
   function abCred(it) {
     if (!it || !it.est_code) return null;
-    const pack = Number(it.ab_pack) || 0, used = Number(it.ab_used) || 0, since = it.ab_reset_at ? new Date(it.ab_reset_at).getTime() : 0;
+    const fator = Math.min(1.5, Math.max(1, Number(it.ab_fator) || 1));
+    const pack = Number(it.ab_pack) || 0, used = Math.round((Number(it.ab_used) || 0) * fator), since = it.ab_reset_at ? new Date(it.ab_reset_at).getTime() : 0;
     const dias = since ? Math.max(1, (Date.now() - since) / 86400000) : 0, porDia = dias ? used / dias : 0, saldo = Math.max(0, pack - used);
-    const zero = !!it.ab_zero_at && (!since || new Date(it.ab_zero_at).getTime() >= since);
+    const zeroEm = it.ab_zero_at ? new Date(it.ab_zero_at).getTime() : 0, voltou = !!it.ab_recarga_at && new Date(it.ab_recarga_at).getTime() > zeroEm;
+    const zero0 = !!zeroEm && (!since || zeroEm >= since), recarga = zero0 && voltou, zero = zero0 && !voltou;
     const restam = porDia > 0 ? saldo / porDia : null;
-    const nivel = zero ? 'zero' : !pack ? 'sem' : (saldo <= pack * 0.15 || (restam !== null && restam <= 5)) ? 'baixo' : 'ok';
-    return { pack, used, saldo, porDia, restam, zero, nivel, since };
+    const nivel = zero ? 'zero' : recarga ? 'recarga' : !pack ? 'sem' : (saldo <= pack * 0.15 || (restam !== null && restam <= 5)) ? 'baixo' : 'ok';
+    return { pack, used, saldo, porDia, restam, zero, recarga, nivel, since, fator };
   }
   // Avisa no sino (dono) quando os créditos estão acabando ou acabaram.
-  const abAviso = () => { const u = currentUser(); if (!u || !isGestor(u) || !Cloud.enabled) return null; if (ui.integ === undefined) { ui.integ = null; Cloud.integ.get().then(r => { ui.integ = r || {}; render(); }).catch(() => { ui.integ = { erro: true }; }); } const c = abCred(ui.integ); return c && (c.nivel === 'zero' || c.nivel === 'baixo') ? c : null; };
+  const abAviso = () => { const u = currentUser(); if (!u || !isGestor(u) || !Cloud.enabled) return null; if (ui.integ === undefined) { ui.integ = null; Cloud.integ.get().then(r => { ui.integ = r || {}; render(); }).catch(() => { ui.integ = { erro: true }; }); } const c = abCred(ui.integ); return c && (c.nivel === 'zero' || c.nivel === 'baixo' || c.nivel === 'recarga') ? c : null; };
   function abCard() {
     if (!isGestor(currentUser())) return '';
     const it = Cloud.enabled ? ui.integ : (state.integ || {});
     if (!it || it.erro || !it.est_code) return '';
     const c = abCred(it);
-    const chip = c.nivel === 'zero' ? '<span class="chip chip-bad">Créditos acabaram</span>' : c.nivel === 'baixo' ? '<span class="chip chip-bad">Créditos acabando</span>' : c.nivel === 'sem' ? '<span class="chip">Registre a sua recarga</span>' : '<span class="chip chip-ok">Saldo ok</span>';
+    const chip = c.nivel === 'zero' ? '<span class="chip chip-bad">Créditos acabaram</span>' : c.nivel === 'recarga' ? '<span class="chip chip-bad">Recarga detectada: registre abaixo</span>' : c.nivel === 'baixo' ? '<span class="chip chip-bad">Créditos acabando</span>' : c.nivel === 'sem' ? '<span class="chip">Registre a sua recarga</span>' : '<span class="chip chip-ok">Saldo ok</span>';
     return `<section class="section card as-card" id="creditos-ab">
       <h2 class="section-title">${icon('wallet')} Créditos da API AppBarber</h2>
       <p class="section-note">A API da AppBarber é pré-paga: cada consulta gasta 1 crédito (R$ 100 = 5.000 créditos). Ela não informa o saldo, então o sistema <b>conta as consultas</b> que faz e compara com a recarga que você registrar aqui. Estimativa para a sua barbearia: cerca de 4.700 por mês.</p>
       <div class="as-status">${chip}</div>
       ${c.nivel === 'zero' ? `<p class="section-note">${icon('alert')} A AppBarber respondeu <b>"Saldo insuficiente"</b>: a sincronização dos números e o lembrete dos clientes pararam. Recarregue no painel da AppBarber (Configurações › Créditos da API Externa) e registre a recarga abaixo.</p>` : ''}
+      ${c.nivel === 'recarga' ? `<p class="section-note">${icon('alert')} A AppBarber tinha respondido "saldo insuficiente" e voltou a funcionar: houve uma recarga. Registre abaixo quantos créditos você comprou (comece do zero) para o saldo estimado voltar a valer.</p>` : ''}
+      ${c.fator > 1.005 ? `<p class="section-note">O contador já inclui uma correção de ${nf0.format(Math.round((c.fator - 1) * 100))}%: na última vez que zerou, a AppBarber tinha cobrado mais consultas do que o sistema contou.</p>` : ''}
       ${c.pack ? `<div class="pc-totals rel-kpis">
         <div class="pc-stat"><span>Saldo estimado</span><b class="num">${nf0.format(c.saldo)}</b><small>de ${nf0.format(c.pack)} na última recarga</small></div>
         <div class="pc-stat"><span>Usados desde a recarga</span><b class="num">${nf0.format(c.used)}</b><small>${c.since ? 'desde ' + new Date(c.since).toLocaleDateString('pt-BR') : ''}</small></div>
@@ -4862,7 +4867,7 @@ Content-Type: application/json</pre>
       <form class="form" data-form="abRecarga" novalidate>
         <div class="grid-2">
           <label class="field"><span>Créditos comprados nesta recarga</span><input class="input num" type="number" name="n" min="1" step="1" value="5000"></label>
-          <label class="field"><span>Saldo antes da recarga</span><select class="input" name="modo"><option value="soma">Somar ao saldo estimado (${nf0.format(c.saldo)})</option><option value="zero" ${c.zero || !c.pack ? 'selected' : ''}>Começar do zero (o saldo tinha acabado)</option></select></label>
+          <label class="field"><span>Saldo antes da recarga</span><select class="input" name="modo"><option value="soma">Somar ao saldo estimado (${nf0.format(c.saldo)})</option><option value="zero" ${c.zero || c.recarga || !c.pack ? 'selected' : ''}>Começar do zero (o saldo tinha acabado)</option></select></label>
         </div>
         <p class="form-msg" data-msg></p>
         <div><button class="btn btn-primary" type="submit">${icon('check')} Registrar recarga</button></div>
