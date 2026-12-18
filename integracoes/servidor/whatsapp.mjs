@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.33";
+const VERSAO = "16.34";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -456,7 +456,7 @@ async function lembretesClientes(e, hoje) {
         const q = `hoje às ${hhmm(b.min)}${b.profs.length ? ` com ${junta(b.profs)}` : ""}${b.servs.length ? ` (${junta(b.servs)})` : ""}`;
         sofia.conviteEnviado(env1.jid, env1.id, { fone: so(b.fone).length <= 11 ? "55" + so(b.fone) : so(b.fone), nome: b.nome || "", texto, horas: Math.max(1, (b.min - agora) / 60 + 1), origem: "lembrete",
           tipo: `lembrete do horário marcado ${q}`,
-          detalhe: `[${e.unidade ? `Este horário é na unidade ${e.unidade}${e.numeroDe ? " (agenda separada: você não consegue consultar nem mudar; para remarcar, cancelar ou atraso, use chamar_recepcao)" : ""}. ` : ""}${mud ? `${mud.nome} agora atende na unidade ${mud.unidade}${mud.endereco ? ` (${mud.endereco})` : ""}. ` : ""}O cliente já tem horário marcado ${q}. Se ele só cumprimentar, agradecer ou confirmar (ex.: "bom dia", "ok", 👍), responda curto e simpático lembrando que o esperamos hoje às ${hhmm(b.min)}; NÃO ofereça outro agendamento. Se avisar que vai atrasar, lembre a tolerância com gentileza. Se não puder vir, ofereça 2 ou 3 horários próximos com o mesmo profissional.]` });
+          detalhe: `[${e.unidade ? `Este horário é na unidade ${e.unidade}${e.numeroDe ? ` (agenda própria dessa unidade: para consultar, remarcar ou cancelar, chame antes escolher_unidade com "${e.unidade}")` : ""}. ` : ""}${mud ? `${mud.nome} agora atende na unidade ${mud.unidade}${mud.endereco ? ` (${mud.endereco})` : ""}. ` : ""}O cliente já tem horário marcado ${q}. Se ele só cumprimentar, agradecer ou confirmar (ex.: "bom dia", "ok", 👍), responda curto e simpático lembrando que o esperamos hoje às ${hhmm(b.min)}; NÃO ofereça outro agendamento. Se avisar que vai atrasar, lembre a tolerância com gentileza. Se não puder vir, ofereça 2 ou 3 horários próximos com o mesmo profissional.]` });
       }
     }
     catch (err) {
