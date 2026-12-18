@@ -11,11 +11,11 @@
 // Relatório semanal (domingo à noite): o servidor guarda por 30 dias um registro curto das conversas (telefone só com os
 // 4 últimos dígitos); a IA lê as que deram problema e sugere regras novas, que o dono aprova no app.
 
-import { readFileSync, writeFileSync, statSync, rmSync } from "node:fs";
+import { readFileSync, writeFileSync, statSync, rmSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.19";
+export const SOFIA_VERSAO = "13.20";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -727,12 +727,15 @@ export async function executar(nomeTool, input, ctx) {
     }
     case "confirmar_presenca": {
       if (!fone) return { erro: "telefone do cliente desconhecido" };
-      const ag = await ab.agendamentosDe(fone), pedidos = (input.codigos || []).map(Number);
+      const pedidos = (input.codigos || []).map(Number);
+      // Código de outra unidade (confirmação enviada pela agenda própria dela): confirma lá.
+      const un = pedidos.length ? cfUnidadeDe(ctx.dir, pedidos[0]) : null, abX = un ? ferramentasAppBarber({ cfg: un.cfg }) : ab;
+      const ag = await abX.agendamentosDe(fone);
       const meus = ag.filter((a) => pedidos.includes(a.codigo));
       if (!meus.length) return { erro: "esses horários não são deste cliente (ou já passaram/foram cancelados); use consultar_cliente" };
       if (simular) return { ok: true, simulado: true };
       const feitos = [];
-      for (const a of meus) { if (!a.confirmado) await ab.confirmar(a.codigo); feitos.push(a.quando); }
+      for (const a of meus) { if (!a.confirmado) await abX.confirmar(a.codigo); feitos.push(a.quando); }
       marcarConfirmados(ctx.dir, meus.map((a) => a.codigo));
       conv.agenda = null; ctx.registro(`confirmou presença em ${feitos.join(", ")}`);
       if (ctx.evento) ctx.evento({ tipo: "confirmado", ref: `cfok:${meus.map((a) => a.codigo).sort((x, y) => x - y).join(",")}`, dados: { quando: meus[0].quando, profissional: meus[0].profissional } });
@@ -2371,18 +2374,26 @@ export function criarVagas({ dir, log = () => {}, api = async () => ({}), sock =
 // Na véspera (a partir do horário escolhido), pede ao cliente que confirme o horário de amanhã. A atendente IA lê a
 // resposta: confirma na agenda (status "Confirmado"), remarca ou cancela; o horário cancelado entra no Preencher vagas.
 // Quem não respondeu recebe um 2º aviso no dia, algumas horas antes; quem não responde nenhum fica como "risco de falta".
+// Confirmação de outra unidade (agenda própria, mesmo WhatsApp): código do horário → empresa, e empresa → acesso à
+// agenda dela, para a Sofia confirmar a presença no lugar certo quando o cliente responder.
+const CF_UNIDADES = new Map(); // company_id → cfg
+export const cfUnidadeDe = (dir, cod) => { let m = {}; try { m = JSON.parse(readFileSync(join(dir, "confirmacao-unidades.json"), "utf8")); } catch { /* vazio */ } const cid = m[String(cod)]; return cid && CF_UNIDADES.get(cid) ? { cid, cfg: CF_UNIDADES.get(cid) } : null; };
+function cfUnidadeGuardar(dir, cods, cid) { let m = {}; try { m = JSON.parse(readFileSync(join(dir, "confirmacao-unidades.json"), "utf8")); } catch { /* vazio */ } for (const c of cods) m[String(c)] = cid; const ks = Object.keys(m); for (const k of ks.slice(0, Math.max(0, ks.length - 3000))) delete m[k]; try { writeFileSync(join(dir, "confirmacao-unidades.json"), JSON.stringify(m), { mode: 0o600 }); } catch { /* sem disco */ } }
 export const TEXTOS_CF = [
   "{Saudacao}, {cliente}! 😊\nPassando para confirmar seu horário de *{dia} às {hora}* com {profissional} ({servico}) aqui na {barbearia}.\nVocê confirma sua presença? Se não puder vir, me avise que eu remarco pra você.",
   "{Saudacao}, {cliente}! Tudo bem? 😊\nSeu horário está marcado para *{dia} às {hora}* com {profissional}. Posso confirmar sua presença?\nSe tiver algum imprevisto, me fala que a gente encontra outro horário.",
 ];
 export const TEXTO_CF2 = "{cliente}, passando para lembrar: seu horário é *hoje às {hora}* com {profissional}. Se ainda não confirmou, consegue confirmar pra mim? 😊 Se já confirmou, pode desconsiderar.";
 export function criarConfirmacao({ dir, log = () => {}, api = async () => ({}), sock = () => null, sofia = () => null, resultados = null, req = null, pode = () => true, esperaEntre = [20000, 45000], relogio = agoraSP }) {
-  const EST = join(dir, "confirmacao-estado.json");
+  // Um arquivo de controle por empresa (o servidor pode confirmar mais de uma unidade); o antigo vale para a 1ª.
+  const EST0 = join(dir, "confirmacao-estado.json");
+  let EST = EST0;
   const ler = (f, pad) => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { return pad; } };
   const gravar = (v) => { try { writeFileSync(EST, JSON.stringify(v), { mode: 0o600 }); } catch (e) { log("Confirmação: não gravei o arquivo: " + e.message); } };
+  const estDe = (cid) => { const f = join(dir, `confirmacao-estado-${cid}.json`); if (!existsSync(f)) { const v = ler(EST0, {}); if (v.cid === cid) try { writeFileSync(f, JSON.stringify(v), { mode: 0o600 }); } catch { /* sem disco */ } } return f; };
   let ab = null, abChave = "", ocupado = false, statusEm = 0;
   const cache = new Map(); // dia → { em, lista }
-  async function doDia(d, st) { const k = d + st, c = cache.get(k); if (c && Date.now() - c.em < 20 * 60000) return c.lista; const lista = await ab.agenda(d, d, st); cache.set(k, { em: Date.now(), lista }); return lista; }
+  async function doDia(d, st) { const k = abChave + d + st, c = cache.get(k); if (c && Date.now() - c.em < 20 * 60000) return c.lista; const lista = await ab.agenda(d, d, st); cache.set(k, { em: Date.now(), lista }); return lista; }
   // Um pedido por cliente para cada bloco de horários seguidos no dia (ex.: corte 14h + barba 14h40).
   function blocos(lista, dia) {
     const porCli = new Map();
@@ -2412,7 +2423,7 @@ export function criarConfirmacao({ dir, log = () => {}, api = async () => ({}), 
     let t = versoes[Math.floor(Math.random() * versoes.length)];
     if (!nome) t = t.replace(/,\s*\{cliente\}/g, "").replace(/\{cliente\},?\s*/g, "");
     return t.replace(/\{Saudacao\}/g, sd).replace(/\{saudacao\}/g, sd.toLowerCase()).replace(/\{cliente\}/g, nome).replace(/\{dia\}/g, diaTxt).replace(/\{hora\}/g, horaTexto(`${String(Math.floor(b.min / 60)).padStart(2, "0")}:${String(b.min % 60).padStart(2, "0")}`))
-      .replace(/\{profissional\}/g, primeiroNome(b.prof) || "a nossa equipe").replace(/\{servico\}/g, juntos(b.servs) || "seu atendimento").replace(/\{barbearia\}/g, e.nome || "")
+      .replace(/\{profissional\}/g, primeiroNome(b.prof) || "a nossa equipe").replace(/\{servico\}/g, juntos(b.servs) || "seu atendimento").replace(/\{barbearia\}/g, e.nome || "").replace(/\{endereco\}/g, e.endereco || "")
       .replace(/ \(\)/g, "").replace(/https?:\/\/\S+/gi, "").trim();
   }
   async function mandar(s, b, txt, detalhe, horas, e) {
@@ -2430,12 +2441,14 @@ export function criarConfirmacao({ dir, log = () => {}, api = async () => ({}), 
     if (agora < 8 * 60 || agora > 21 * 60) return;
     const k = `${c.codigo_estabelecimento}|${c.appbarber_api_key}`;
     if (!ab || abChave !== k) { abChave = k; ab = ferramentasAppBarber({ cfg: c, ...(req ? { req } : {}), creditos: (n, zero) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: "confirmacao", creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) }); }
+    EST = estDe(e.company_id);
     const st = ler(EST, {}); if (st.cid !== e.company_id) { st.cid = e.company_id; st.env = {}; }
     st.env = st.env || {}; for (const [x, v] of Object.entries(st.env)) if (v.dia < somaDias(hoje, -2)) delete st.env[x];
+    const outra = !!c.api_base; if (outra) CF_UNIDADES.set(e.company_id, c); // agenda própria de outra unidade
     const s = sock(), amanha = somaDias(hoje, 1);
     // Próximo dia aberto (ex.: no sábado, com domingo fechado, pede os horários de segunda).
     let alvo = amanha; for (let i = 0; i < 3 && fechados.includes(diaDaSemana(alvo)); i++) alvo = somaDias(alvo, 1);
-    const detalhe = (b, dia) => `[confirmação de presença: ${dia} ${hhmm(b.min)} com ${b.prof} (${juntos(b.servs)}), códigos ${b.cods.join(", ")}. Se o cliente confirmar (sim, confirmo, 👍, estarei aí), use confirmar_presenca com esses códigos e agradeça curto. Se não puder vir, seja gentil e já ofereça 2 ou 3 horários próximos com o mesmo profissional e serviços (ver_horarios), sem perguntar \"cancelar ou remarcar?\"; se ele escolher, use remarcar; se não quiser remarcar, cancele para liberar a vaga. Nunca insista. Se ele só agradecer, não precisa responder de novo.]`;
+    const detalhe = (b, dia) => outra ? `[confirmação de presença da unidade ${e.unidade || e.nome} (agenda própria, não é a AppBarber): ${dia} ${hhmm(b.min)} com ${b.prof} (${juntos(b.servs)}), códigos ${b.cods.join(", ")}${e.endereco ? `, endereço ${e.endereco}` : ""}. Se o cliente confirmar (sim, confirmo, 👍, estarei aí), use confirmar_presenca com esses códigos e agradeça curto. Se não puder vir ou quiser trocar o horário, seja gentil: mande o link para ele remarcar na unidade ${e.unidade || ""} (${e.agendaLink || "peça à recepção"}) e, se ele preferir, use chamar_recepcao para a recepção remarcar ou cancelar (você não marca nessa agenda). Responda sempre em texto livre, sem pedir para digitar números.]` : `[confirmação de presença: ${dia} ${hhmm(b.min)} com ${b.prof} (${juntos(b.servs)}), códigos ${b.cods.join(", ")}. Se o cliente confirmar (sim, confirmo, 👍, estarei aí), use confirmar_presenca com esses códigos e agradeça curto. Se não puder vir, seja gentil e já ofereça 2 ou 3 horários próximos com o mesmo profissional e serviços (ver_horarios), sem perguntar \"cancelar ou remarcar?\"; se ele escolher, use remarcar; se não quiser remarcar, cancele para liberar a vaga. Nunca insista. Se ele só agradecer, não precisa responder de novo.]`;
     // 1) Véspera: a partir do horário escolhido até 20h30, em dia aberto, para os horários de amanhã.
     if (s && pode() && !fechados.includes(diaDaSemana(hoje)) && !fechados.includes(diaDaSemana(alvo)) && agora >= mins(c.hora || "17:00") && agora <= 20 * 60 + 30) {
       let n = 0;
@@ -2445,7 +2458,7 @@ export function criarConfirmacao({ dir, log = () => {}, api = async () => ({}), 
         if (n >= 8) break; // no máximo 8 por rodada (a próxima continua)
         const txt = texto(c.texto || TEXTOS_CF.join("\n---\n"), b, alvo, hoje, agora, e);
         st.env[kb] = { dia: alvo, min: b.min, f4: b.f.slice(-4), em1: Date.now(), nome: primeiroNome(b.nome) || "", prof: primeiroNome(b.prof) || "" }; gravar(st);
-        try { const jid = await mandar(s, b, txt, detalhe(b, alvo), 30, e); if (!jid) { st.env[kb].semZap = true; } else { st.env[kb].jid = jid; n++;
+        try { if (outra) cfUnidadeGuardar(dir, b.cods, e.company_id); const jid = await mandar(s, b, txt, detalhe(b, alvo), 30, e); if (!jid) { st.env[kb].semZap = true; } else { st.env[kb].jid = jid; n++;
           if (resultados) resultados.evento(e.company_id, { tipo: "confirmacao", origem: "confirmacao", ref: `cf:${kb}` }); log(`Confirmação: pedido enviado (${primeiroNome(b.nome) || "cliente"} → ${alvo} ${hhmm(b.min)}).`); } }
         catch (err) { if (err.limite) { delete st.env[kb]; gravar(st); log("Confirmação: esperando — " + err.message); break; } st.env[kb].erro = String(err.message).slice(0, 80); log("Confirmação: não enviada: " + err.message); }
         gravar(st); await espera(esperaEntre[0] + Math.random() * (esperaEntre[1] - esperaEntre[0]));

@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.29";
+const VERSAO = "16.30";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -889,8 +889,7 @@ async function ciclo() {
       catch (err) { log("Avaliações no Google: " + err.message); }
     }
     // Confirmação de presença: na véspera pede a confirmação; no dia, 2º aviso para quem não respondeu.
-    const eCf = minhas.find((e) => e.confirmacao);
-    if (eCf && SOFIA && SOFIA.criarConfirmacao) {
+    for (const eCf of minhas.filter((e) => e.confirmacao)) if (SOFIA && SOFIA.criarConfirmacao) { // cada unidade com a sua confirmação
       if (!confirmacao) confirmacao = SOFIA.criarConfirmacao({ dir: DIR, log, api, sock: () => (aberto ? sock : null), sofia: () => sofia, resultados: SOFIA.resultadosDe ? SOFIA.resultadosDe(DIR, api, log) : null, pode: () => pausadoDia !== hoje });
       await confirmacao.rodar(eCf, hoje).catch((err) => { log(`${eCf.nome}: confirmação: ${err.message}`); api("POST", { company_id: eCf.company_id, acao: "cf_status", status: "erro: " + err.message }).catch(() => {}); });
     }
