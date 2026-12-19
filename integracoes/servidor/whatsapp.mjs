@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.45";
+const VERSAO = "16.46";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -42,7 +42,7 @@ const HIST = join(DIR, "historico-recente.json");
 // Proteção do número dos clientes contra restrição do WhatsApp por "envio em massa": no máximo NOVAS_HORA conversas novas
 // por hora e NOVAS_DIA por dia, somando tudo o que o servidor manda (lembretes, confirmações, convites) e o que a recepção
 // começa pelo celular. Conversa nova = cliente sem nenhuma mensagem trocada nas últimas 24 h. Respostas não contam.
-const NOVAS = join(DIR, "conversas-novas.json"), NOVAS_HORA = 15, NOVAS_DIA = 80;
+const NOVAS = join(DIR, "conversas-novas.json"); let NOVAS_HORA = 15, NOVAS_DIA = 80;
 let novasEst = (() => { try { const x = JSON.parse(readFileSync(NOVAS, "utf8")); return { envios: x.envios || [], vistos: x.vistos || {} }; } catch { return { envios: [], vistos: {} }; } })();
 const ehPessoa = (j) => /@(s\.whatsapp\.net|lid)$/.test(String(j || ""));
 function novasGravar() {
@@ -841,7 +841,11 @@ async function ciclo() {
   let { empresas = [], hoje, avisosWaApp = [] } = await api("GET", null, EMPRESA ? "?acao=lembretes" : "?acao=lembretes&avisos=1");
   if (CLI && !EMPRESA) { unidadesProprias(empresas); proprias = new Set(empresas.filter((e) => e.numeroProprio).map((e) => e.company_id)); empresas = empresas.filter((e) => !e.proprioOk); }
   if (EMPRESA) { empresas = empresas.filter((e) => e.company_id === EMPRESA); empresasConhecidas = empresas.map((e) => e.company_id);
-    if (!empresas.length || !empresas[0].proprioOk) return; } // ainda não conectou o número: só atende o QR code do app
+    if (!empresas.length || !empresas[0].proprioOk) return; // ainda não conectou o número: só atende o QR code do app
+    // Limite próprio do número da unidade (ex.: aquecimento de número novo, definido em integrations.wa_limites).
+    const lim = (empresas[0].wa_clientes && empresas[0].wa_clientes.limites) || null, nn = (v, d, a, b) => Math.max(a, Math.min(b, Math.round(Number(v)) || d));
+    NOVAS_HORA = lim ? nn(lim.hora, 15, 1, 40) : 15; NOVAS_DIA = lim ? nn(lim.dia, 80, 1, 300) : 80;
+    LIMITE.principal.hora = Math.min(20, NOVAS_HORA); LIMITE.principal.dia = Math.min(150, NOVAS_DIA); }
   // WhatsApp do salão de uma empresa caiu: avisa o número que ela escolheu (o servidor entrega cada aviso uma vez).
   for (const a of avisosWaApp) {
     let ok = false; try { if (!sock || !aberto) throw new Error("desconectado"); await enviar(a.fone, a.texto); ok = true; log(`Aviso de WhatsApp do salão desconectado enviado (final ${String(a.fone).slice(-4)}).`); } catch (err) { log("Aviso de WhatsApp do salão: não enviado: " + err.message); }
