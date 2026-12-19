@@ -4698,3 +4698,10 @@ body.ag-pro .pro-ver + .pro-top, body.ag-pro .pro-ver ~ * .pro-top { top: 40px; 
 .ag-link-st { margin: 4px 0 10px; font-size: 14px; } .ag-link-st b { font-size: 18px; }
 .ag-origem { margin-top: 14px; display: flex; flex-direction: column; gap: 4px; } .ag-origem > b { display: flex; align-items: center; gap: 6px; }
 .ag-origem-t { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.lk-rk-l { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.lk-rk-l li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; }
+.lk-rk-l li.on { border-color: color-mix(in srgb, #d4af37 60%, var(--line)); background: color-mix(in srgb, #d4af37 8%, transparent); }
+.lk-rk-p { width: 28px; text-align: center; font-weight: 700; }
+.lk-rk-n { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; } .lk-rk-n small { color: var(--muted); font-size: 12px; }
+.lk-rk-n i { display: block; height: 4px; border-radius: 4px; background: #d4af37; min-width: 2px; }
+.lk-rk-l .num small { font-weight: 400; color: var(--muted); font-size: 12px; }

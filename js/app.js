@@ -3507,7 +3507,30 @@
       <div id="tm-prof" class="tm-block">${profTable(ym)}</div>
       <div id="tm-insights" class="tm-block">${ui.profSel ? teamInsights(ui.profSel, ym) : ''}</div>
       <div id="tm-cmp" class="tm-block">${compareCard(ym)}</div>
-      <div id="tm-top" class="tm-block">${teamTop(ym)}</div>`;
+      <div id="tm-top" class="tm-block">${teamTop(ym)}</div>
+      <div id="tm-link" class="tm-block">${linkRanking(ym)}</div>`;
+  }
+  // Ranking "Quem mais trouxe clientes pelo link": clientes que marcaram pelo web app pelo link pessoal do profissional
+  // (contado pelo dia em que o cliente marcou, sem cancelados). É um destaque à parte: não muda a pontuação geral.
+  function linkRanking(ym) {
+    if (!Cloud.enabled || geralOn()) return '';
+    const k = (Cloud.companyId || '') + '|' + ym, c = ui.linkRk;
+    if (!c || c.k !== k) {
+      ui.linkRk = { k, l: null }; const [y, m] = ym.split('-').map(Number);
+      Cloud.ag.linksRanking(new Date(y, m - 1, 1).toISOString(), new Date(y, m, 1).toISOString())
+        .then(l => { if (ui.linkRk && ui.linkRk.k === k) { ui.linkRk.l = l || []; const el = document.getElementById('tm-link'); if (el) el.innerHTML = linkRanking(ym); } })
+        .catch(() => { if (ui.linkRk && ui.linkRk.k === k) ui.linkRk.l = []; });
+      return '';
+    }
+    if (!c.l) return '';
+    const bs = state.barbers.filter(b => b.active !== false && b.ranking !== false);
+    const rows = bs.map(b => ({ b, x: c.l.find(r => r.link === b.id) || { clientes: 0, qtd: 0, feitos: 0 } })).sort((p, q) => q.x.clientes - p.x.clientes || q.x.feitos - p.x.feitos || String(p.b.name).localeCompare(q.b.name));
+    const max = Math.max(1, ...rows.map(r => r.x.clientes)), md = ['🥇', '🥈', '🥉'];
+    const algum = rows.some(r => r.x.clientes);
+    return `<section class="section card lk-rk"><h2 class="section-title">${icon('share')} Quem mais trouxe clientes pelo link</h2>
+      <p class="section-note">Clientes que marcaram pelo link pessoal de cada profissional neste mês (sem os cancelados). É um destaque à parte: não entra na pontuação geral.</p>
+      ${algum ? '' : '<p class="muted">Ninguém trouxe cliente pelo link ainda neste mês. Cada profissional encontra o link dele em Clientes (celular) ou em Agenda › Meu horário.</p>'}
+      <ol class="lk-rk-l">${rows.map((r, i) => `<li class="${r.x.clientes && i === 0 ? 'on' : ''}"><span class="lk-rk-p">${r.x.clientes && i < 3 ? md[i] : (i + 1) + 'º'}</span>${avatar(r.b, 34)}<span class="lk-rk-n"><b>${esc(r.b.name)}</b><small>${r.x.qtd} agendamento${r.x.qtd === 1 ? '' : 's'} · ${r.x.feitos} atendido${r.x.feitos === 1 ? '' : 's'}</small><i style="width:${Math.round(r.x.clientes / max * 100)}%"></i></span><b class="num">${r.x.clientes}<small> cliente${r.x.clientes === 1 ? '' : 's'}</small></b></li>`).join('')}</ol></section>`;
   }
 
   function pageLancamentos(user) {
@@ -8496,6 +8519,7 @@ Content-Type: application/json</pre>
     return {
       slugLivre: () => Promise.resolve(true),
       linksResumo: () => Promise.resolve([]),
+      linksRanking: () => Promise.resolve([]),
       prods: () => Promise.resolve([...(L().prods || [])]), prodSave: row => { const l = L().prods = L().prods || [], i = l.findIndex(x => x.id === row.id); if (i >= 0) l[i] = { ...l[i], ...row }; else l.push({ ativo: true, online: true, foto: '', ...row, id: id() }); return ok(); },
       prodDel: pid => { L().prods = (L().prods || []).filter(x => x.id !== pid); return ok(); },
       cups: () => Promise.resolve([...(L().cups || [])]), cupSave: row => { const l = L().cups = L().cups || [], i = l.findIndex(x => x.id === row.id); if (i >= 0) l[i] = { ...l[i], ...row }; else l.push({ usos: 0, ...row, id: id() }); return ok(); },
