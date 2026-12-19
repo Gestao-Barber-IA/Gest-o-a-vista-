@@ -8495,6 +8495,7 @@ Content-Type: application/json</pre>
     const ok = v => { save(); return Promise.resolve(v); };
     return {
       slugLivre: () => Promise.resolve(true),
+      linksResumo: () => Promise.resolve([]),
       prods: () => Promise.resolve([...(L().prods || [])]), prodSave: row => { const l = L().prods = L().prods || [], i = l.findIndex(x => x.id === row.id); if (i >= 0) l[i] = { ...l[i], ...row }; else l.push({ ativo: true, online: true, foto: '', ...row, id: id() }); return ok(); },
       prodDel: pid => { L().prods = (L().prods || []).filter(x => x.id !== pid); return ok(); },
       cups: () => Promise.resolve([...(L().cups || [])]), cupSave: row => { const l = L().cups = L().cups || [], i = l.findIndex(x => x.id === row.id); if (i >= 0) l[i] = { ...l[i], ...row }; else l.push({ usos: 0, ...row, id: id() }); return ok(); },
@@ -9263,6 +9264,17 @@ Content-Type: application/json</pre>
     const n1 = pn(b);
     return n1 && ativos.filter(x => pn(x) === n1).length === 1 ? n1 : agSlugDe(b.name) || bid;
   }
+  // Agendamentos que chegaram pelo web app no mês (por link de profissional e pelo link geral). Carrega uma vez por mês.
+  function agLinksMes() {
+    const a = ui.ag = ui.ag || {}, d = new Date(), mes = iso(d).slice(0, 7);
+    if (!a.links || a.links.mes !== mes) {
+      a.links = { mes, l: null };
+      const ini = new Date(d.getFullYear(), d.getMonth(), 1), fim = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+      AG().linksResumo(ini.toISOString(), fim.toISOString()).then(l => { if (a.links && a.links.mes === mes) { a.links.l = l || []; render(); } }).catch(() => { if (a.links) a.links.l = []; });
+    }
+    return a.links.l;
+  }
+  const agMesNome = () => new Date().toLocaleDateString('pt-BR', { month: 'long' });
   function agLinkProf(c, bid) {
     const base = agLinkApp(c), sl = agProfSlug(bid); if (!sl) return base;
     return base.includes('#') ? `${base}&p=${encodeURIComponent(sl)}` : `${base}/${sl}`;
@@ -9273,6 +9285,8 @@ Content-Type: application/json</pre>
     const link = agLinkProf(a.cfg || {}, bid);
     return `<section class="section card ag-meulink"><h2 class="section-title">${icon('share')} Meu link de agendamento</h2>
       <p class="section-note">Mande para os seus clientes: o link abre o agendamento da barbearia já com você escolhido.</p>
+      ${(() => { const l = agLinksMes(); if (!l) return ''; const x = l.find(r => r.link === bid) || { qtd: 0, clientes: 0 };
+        return `<p class="ag-link-st"><b>${x.qtd}</b> agendamento${x.qtd === 1 ? '' : 's'} pelo seu link em ${agMesNome()}${x.qtd ? ` · ${x.clientes} cliente${x.clientes === 1 ? '' : 's'}` : ''}</p>`; })()}
       <div class="ag-link"><input class="input" id="ag-url-p" readonly value="${esc(link)}"><button class="btn btn-sm" type="button" data-action="agCopiarP">${icon('copy')} Copiar</button>${navigator.share ? `<button class="btn btn-sm" type="button" data-action="agCompartP">${icon('share')} Enviar</button>` : `<a class="btn btn-sm" href="${esc(link)}" target="_blank" rel="noopener">${icon('share')} Abrir</a>`}</div></section>`;
   }
   function agConfig() {
@@ -9283,6 +9297,12 @@ Content-Type: application/json</pre>
       <p class="section-note">${icon('alert')} O código e a confirmação saem pelo número do servidor do WhatsApp dos clientes: ele precisa estar ligado.</p>
       ${agExterna() ? `<p class="section-note">${icon('alert')} Com a AppBarber conectada, o web app abre em <b>modo de teste</b> (o cliente vê o aviso). Use para testar antes de divulgar o link.</p>` : ''}
       ${DB.demo && !Cloud.enabled ? `<p class="section-note">${icon('monitor')} <b>Demonstração:</b> abra o link para ver o app como o cliente vê. O código de confirmação é <b>1234</b> e o que você marcar lá aparece aqui na Agenda.</p>` : ''}${Cloud.enabled || DB.demo ? `<div class="ag-link"><input class="input" id="ag-url" readonly value="${esc(link)}"><button class="btn btn-sm" type="button" data-action="agCopiar">${icon('copy')} Copiar link</button><a class="btn btn-sm" href="${esc(link)}" target="_blank" rel="noopener">${icon('share')} Abrir</a></div>
+      ${(() => { const l = agLinksMes(); if (!l) return ''; const tot = l.reduce((t, r) => t + Number(r.qtd || 0), 0), ger = l.find(r => !r.link) || { qtd: 0, feitos: 0, valor: 0 };
+        const pl = l.filter(r => r.link).sort((x, y) => y.qtd - x.qtd);
+        return `<div class="ag-origem"><b>${icon('chart')} Origem dos agendamentos pelo web app · ${agMesNome()}</b><small class="muted">Contados pelo dia em que o cliente marcou (sem os cancelados). Atendidos = comanda finalizada.</small>
+          <ul class="ag-links-pl">${pl.map(r => `<li><span><b>Link de ${esc((barberById(r.link) || {}).name || 'profissional')}</b><small>${r.clientes} cliente${r.clientes === 1 ? '' : 's'} · ${r.feitos} atendido${r.feitos === 1 ? '' : 's'}${Number(r.valor) ? ' · ' + money2(Number(r.valor)) : ''}</small></span><b class="num">${r.qtd}</b></li>`).join('')}
+          <li><span><b>Link geral da barbearia</b><small>${ger.feitos || 0} atendido${ger.feitos === 1 ? '' : 's'}${Number(ger.valor) ? ' · ' + money2(Number(ger.valor)) : ''}</small></span><b class="num">${ger.qtd || 0}</b></li>
+          <li class="ag-origem-t"><span><b>Total pelo web app</b></span><b class="num">${tot}</b></li></ul></div>`; })()}
       <details class="ag-links-p"><summary>${icon('users')} Link de cada profissional</summary><p class="section-note">Cada profissional vê o próprio link no login dele. O cliente que abrir já marca direto com esse profissional.</p>
       <ul class="ag-links-pl">${agProfs(a.profs).map(({ b }) => { const l = agLinkProf(c, b.id); return `<li><span><b>${esc(b.name)}</b><small>${esc(l.replace(/^https?:\/\//, ''))}</small></span><button class="btn btn-sm" type="button" data-action="agCopiarL" data-l="${esc(l)}">${icon('copy')} Copiar</button></li>`; }).join('')}</ul></details>` : '<p class="section-note">O link do web app aparece quando a conta estiver na nuvem.</p>'}
       <form class="form" data-form="agCfgSalvar" novalidate>
