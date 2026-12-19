@@ -323,7 +323,7 @@
   const unidades = () => (Cloud.enabled && Array.isArray(Cloud.empresas) ? Cloud.empresas : []);
   const unidadeNome = (e) => e.unidade || e.nome;
   const unidadeAtual = () => (unidades().find(e => e.atual) || {});
-  const unitSwitch = (cls = '') => unidades().length > 1 ? `<div class="un-switch ${cls}" role="group" aria-label="Unidade">${unidades().map(e => `<button type="button" class="un-opt" data-action="trocarUnidade" data-id="${esc(e.id)}" aria-pressed="${!!e.atual}">${icon('building')}<span>${esc(unidadeNome(e))}</span></button>`).join('')}</div>` : '';
+  const unitSwitch = (cls = '') => unidades().length > 1 ? `<div class="un-switch ${cls}" role="group" aria-label="Unidade">${unidades().map(e => `<button type="button" class="un-opt" data-action="trocarUnidade" data-id="${esc(e.id)}" aria-pressed="${!!e.atual}" title="${esc(unidadeNome(e))}" data-ini="${esc(String(unidadeNome(e)).split(/\s+/).filter(w => w.length > 2 || /^[A-ZÀ-Ú]/.test(w)).map(w => w[0]).join('').slice(0, 2).toUpperCase())}">${icon('building')}<span>${esc(unidadeNome(e))}</span></button>`).join('')}</div>` : '';
   const drawerBrand = () => state.company && state.company.logo
     ? `<span class="brand brand-co"><img class="brand-mark" src="${esc(state.company.logo)}" alt="${esc(state.company.name || 'Logo da empresa')}">
       <span class="brand-text"><span class="brand-sys">${esc(B().name)}</span><span class="brand-name brand-co-name">${esc(state.company.name || '')}${unidades().length > 1 && unidadeAtual().unidade ? ` <small class="brand-un">· ${esc(unidadeAtual().unidade)}</small>` : ''}</span></span></span>`
