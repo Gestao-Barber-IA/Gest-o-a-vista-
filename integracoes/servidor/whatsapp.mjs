@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.47";
+const VERSAO = "16.48";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -615,8 +615,8 @@ async function copiarComissoes(e) {
   const nm = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim().split(/\s+/)[0] || "";
   const alvo = new Set((e.copia.nomes || []).map(nm).filter(Boolean));
   const h0 = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()), soma = (d, n) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
-  const porPar = new Map();
-  for (let i = 0; i < 3; i++) {
+  const porPar = new Map(), soProd = !!e.copia.soProdutos;
+  for (let i = 0; i < (soProd ? 0 : 3); i++) {
     const fim = soma(h0, -1 - 30 * i), ini = soma(fim, -29);
     for (const a of await ab.agenda(ini, fim, "2")) {
       if (!a.invoice_code || (alvo.size && !alvo.has(nm(a.employee_name)))) continue;
@@ -637,9 +637,12 @@ async function copiarComissoes(e) {
     } catch (err) { if (/saldo/i.test(err.message)) throw err; }
     await espera(1200);
   }
-  let produtos = [];
-  try { produtos = (((await ab.ler("/v1/products")).data) || []).map((p) => Object.fromEntries(Object.entries(p).filter(([k]) => /code|descr|name|commis|value|categ/i.test(k) && !/bar_code/i.test(k)))); } catch (err) { log("Comissões: catálogo de produtos: " + err.message); }
-  await api("POST", { company_id: e.company_id, acao: "copia_comissoes", para: e.copia.para, lista: { itens: itens.slice(0, 3000), produtos: produtos.slice(0, 1000), comandas: comandas.length } });
+  let produtos = [], erroProd = "";
+  if (!soProd) await espera(20000); // a AppBarber limita chamadas seguidas
+  try { const rp = await ab.ler("/v1/products"); const lp = Array.isArray(rp.data) ? rp.data : Array.isArray(rp.data && rp.data.products) ? rp.data.products : Array.isArray(rp) ? rp : [];
+    if (!lp.length) erroProd = "catálogo vazio (" + Object.keys(rp || {}).join(",").slice(0, 60) + ")";
+    produtos = lp.map((p) => Object.fromEntries(Object.entries(p).filter(([k]) => /code|descr|name|commis|value|categ/i.test(k) && !/bar_code/i.test(k)))); } catch (err) { erroProd = err.message; log("Comissões: catálogo de produtos: " + err.message); }
+  await api("POST", { company_id: e.company_id, acao: "copia_comissoes", para: e.copia.para, lista: { ...(soProd ? { soProdutos: true } : { itens: itens.slice(0, 3000), comandas: comandas.length }), produtos: produtos.slice(0, 1000), ...(erroProd ? { erroProd: String(erroProd).slice(0, 200) } : {}) } });
   log(`${e.nome}: comissões lidas da AppBarber (${comandas.length} comanda(s), ${itens.length} item(ns), ${produtos.length} produto(s)).`);
 }
 async function copiarUnidade(e) {
