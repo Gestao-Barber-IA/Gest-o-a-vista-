@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.34";
+const VERSAO = "16.35";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -86,6 +86,7 @@ async function carregarSofiaMod() {
   try { return await import("./sofia.mjs"); } catch (e) { console.log("Sofia indisponível: " + e.message); return null; }
 }
 const SOFIA = CLI ? await carregarSofiaMod() : null;
+if (SOFIA && SOFIA.carregarCacheAB) { SOFIA.carregarCacheAB(DIR); setInterval(() => SOFIA.gravarCacheAB(DIR), 5 * 60000); }
 // Agente de tráfego do Google Ads (trafego.mjs, ao lado deste arquivo): baixa do site se ainda não estiver no servidor.
 async function carregarTrafegoMod() {
   const f = join(DIR, "trafego.mjs");
@@ -1179,7 +1180,7 @@ async function qrLaco() {
 }
 if (CLI) qrLaco();
 // Parada do serviço (reinício, instalador, atualização): grava as conversas da Sofia antes de sair.
-for (const sinal of ["SIGTERM", "SIGINT"]) process.on(sinal, () => { try { if (sofia && sofia.salvar) sofia.salvar(); } catch { /* sai assim mesmo */ } process.exit(0); });
+for (const sinal of ["SIGTERM", "SIGINT"]) process.on(sinal, () => { try { if (sofia && sofia.salvar) sofia.salvar(); } catch { /* sai assim mesmo */ } try { if (SOFIA && SOFIA.gravarCacheAB) SOFIA.gravarCacheAB(DIR); } catch { /* idem */ } process.exit(0); });
 for (;;) {
   await ciclo().catch((e) => log("ERRO no ciclo: " + e.message));
   if (saiu) { await espera(600000); continue; }

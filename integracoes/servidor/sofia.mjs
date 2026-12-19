@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync, existsSync } from "node:
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.24";
+export const SOFIA_VERSAO = "13.25";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -113,6 +113,17 @@ export function lerConfirmados(dir) { try { return JSON.parse(readFileSync(join(
 // Memória das consultas à AppBarber, compartilhada por todas as funções do servidor (Sofia, vagas, lembretes, totem…)
 // da mesma barbearia: a mesma consulta feita por duas funções em seguida paga 1 crédito só.
 const AB_CACHES = new WeakMap();
+// Listas que mudam pouco (serviços, profissionais de cada serviço: guardadas por 6 a 24 h) ficam também em disco, para
+// um reinício do servidor (atualização) não gastar de novo um crédito por serviço para reler tudo.
+const AB_DISCO = new Map(), AB_DISCO_ARQ = "cache-appbarber.json", AB_LONGO = 6 * 3600000; let abDiscoSujo = false;
+export function carregarCacheAB(dir) {
+  try { const o = JSON.parse(readFileSync(join(dir, AB_DISCO_ARQ), "utf8")); for (const [k, x] of Object.entries(o || {})) if (x && x.em && Date.now() - x.em < 24 * 3600000) AB_DISCO.set(k, x); } catch { /* sem cache ainda */ }
+}
+export function gravarCacheAB(dir) {
+  if (!abDiscoSujo) return; abDiscoSujo = false;
+  for (const [k, x] of AB_DISCO) if (Date.now() - x.em > 24 * 3600000) AB_DISCO.delete(k);
+  try { writeFileSync(join(dir, AB_DISCO_ARQ), JSON.stringify(Object.fromEntries(AB_DISCO)), { mode: 0o600 }); } catch { abDiscoSujo = true; }
+}
 export function ferramentasAppBarber({ cfg, creditos = () => {}, req = abReq }) {
   const est = String(cfg.codigo_estabelecimento), chave = cfg.appbarber_api_key, filial = cfg.codigo_filial ? String(cfg.codigo_filial) : "";
   // Agenda própria (sem API externa): a mesma conversa, no endereço da agenda-api do sistema, e sem créditos da AppBarber.
@@ -126,8 +137,10 @@ export function ferramentasAppBarber({ cfg, creditos = () => {}, req = abReq }) 
     const c = cache.get(k);
     if (c && c.p) return c.p;
     if (c && Date.now() - c.em < ms) return Promise.resolve(c.v);
+    const dk = `${ck}|${k}`, d = !c && ms >= AB_LONGO ? AB_DISCO.get(dk) : null;
+    if (d && Date.now() - d.em < ms) { cache.set(k, { em: d.em, v: d.v }); return Promise.resolve(d.v); }
     if (cache.size > 3000) { const velho = Date.now() - 6 * 3600000; cache.forEach((x, kk) => { if (!x.p && x.em < velho) cache.delete(kk); }); }
-    const p = Promise.resolve().then(fn).then((v) => { cache.set(k, { em: Date.now(), v }); return v; }, (e) => { cache.delete(k); throw e; });
+    const p = Promise.resolve().then(fn).then((v) => { const em = Date.now(); cache.set(k, { em, v }); if (ms >= AB_LONGO) { AB_DISCO.set(dk, { em, v }); abDiscoSujo = true; } return v; }, (e) => { cache.delete(k); throw e; });
     cache.set(k, { p }); return p;
   };
   // Depois de marcar, cancelar, confirmar ou fazer check-in: esquece os horários livres e a agenda de hoje em diante.
