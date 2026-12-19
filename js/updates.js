@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-19-link-profissional', date: '2026-12-19', title: 'Link de agendamento de cada profissional', items: [
+    ['novo', 'Cada profissional tem o próprio link: o link da barbearia com /nome do profissional no final (ex.: …/agendar/nunosantosdoiscorregos/izaquias). O cliente que abrir já marca direto com ele.'],
+    ['novo', 'O profissional vê o link dele em Clientes (no celular) e em Meu horário, com os botões Copiar e Enviar. O dono vê o link de todos em Agenda › Configurar › Link de cada profissional.'],
+  ] },
   { id: '2026-12-19-ver-profissional', date: '2026-12-19', title: 'Ver como o profissional vê', items: [
     ['novo', 'No menu do dono, "Ver como o profissional vê": escolha um profissional e veja a agenda, as comandas, as comissões e os clientes do jeito que aparecem no celular dele, com os dados reais. Toque em Sair na faixa amarela para voltar.'],
   ] },
