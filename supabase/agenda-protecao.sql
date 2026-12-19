@@ -89,16 +89,24 @@ drop trigger if exists ag_sinal_retido on ag_agendamentos;
 create trigger ag_sinal_retido after update of status on ag_agendamentos for each row execute function public.ag_sinal_retido();
 
 -- Sinal automático: cliente com N faltas (na agenda + histórico importado) marca horário com sinal pendente.
+-- modo 'total' (padrão): o pagamento antecipado é o valor total do horário; modo 'fixo': o valor configurado.
 create or replace function public.ag_sinal_auto() returns trigger language plpgsql security definer set search_path = public as $$
-declare s jsonb; f int;
+declare s jsonb; f int; v numeric;
 begin
-  if new.cliente_id is null or new.sinal_valor is not null or new.status in ('cancelado', 'faltou', 'finalizado') then return new; end if;
+  if new.cliente_id is null or new.status in ('cancelado', 'faltou', 'finalizado') then return new; end if;
   select sinal into s from ag_config where company_id = new.company_id;
-  if not coalesce((s->>'on')::boolean, false) or coalesce((s->>'valor')::numeric, 0) <= 0 then return new; end if;
+  if not coalesce((s->>'on')::boolean, false) then return new; end if;
+  v := case when coalesce(s->>'modo', 'fixo') = 'total' then coalesce(new.valor, new.subtotal, 0) else coalesce((s->>'valor')::numeric, 0) end;
+  if tg_op = 'UPDATE' then
+    -- Mudou o valor do horário (serviço trocado) e o sinal do modo total ainda não foi pago: acompanha.
+    if new.sinal_valor is not null and not coalesce(new.sinal_pago, false) and coalesce(s->>'modo', 'fixo') = 'total' and v > 0 then new.sinal_valor := v; end if;
+    return new;
+  end if;
+  if new.sinal_valor is not null or v <= 0 then return new; end if;
   select count(*) + coalesce((select (c.historico->>'faltas')::int from ag_clientes c where c.id = new.cliente_id), 0) into f
     from ag_agendamentos o where o.company_id = new.company_id and o.cliente_id = new.cliente_id and o.status = 'faltou';
-  if f >= greatest(1, coalesce((s->>'faltas')::int, 2)) then new.sinal_valor := (s->>'valor')::numeric; end if;
+  if f >= greatest(1, coalesce((s->>'faltas')::int, 2)) then new.sinal_valor := v; end if;
   return new;
 end $$;
 drop trigger if exists ag_sinal_auto on ag_agendamentos;
-create trigger ag_sinal_auto before insert on ag_agendamentos for each row execute function public.ag_sinal_auto();
+create trigger ag_sinal_auto before insert or update of valor on ag_agendamentos for each row execute function public.ag_sinal_auto();

@@ -2,6 +2,11 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-19-ausentes', date: '2026-12-19', title: 'Ausentes: comanda vermelha e pagamento antecipado', items: [
+    ['melhoria', 'Comanda marcada como Ausente (o cliente faltou sem avisar) agora fica vermelha na agenda.'],
+    ['novo', 'Com 2 ausências, o cliente só garante o próximo horário pagando antes no Pix. Na Proteção da agenda dá para escolher o número de faltas, a chave Pix e se o pagamento é o valor total do serviço ou um sinal fixo.'],
+    ['novo', 'No WhatsApp, a Sofia e a Luna dão a notícia com delicadeza, mandam o valor e a chave Pix, marcam o horário quando chega o comprovante e avisam a recepção para conferir o pagamento.'],
+  ] },
   { id: '2026-12-19-fora-ranking', date: '2026-12-19', title: 'Profissional fora do ranking', items: [
     ['novo', 'Em Equipe, cada profissional tem a opção Participa do ranking. Desmarcada (ex.: o dono, que atende mas não disputa), ele some do ranking da unidade e do ranking geral das unidades, e a agenda dele continua normal.'],
   ] },

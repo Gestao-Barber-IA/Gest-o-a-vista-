@@ -577,6 +577,13 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
       // Unidade que usa o WhatsApp de outra unidade da mesma barbearia (wa_numero_de): fala pelos números dela.
       // Unidade com WhatsApp próprio (wa_proprio): o servidor abre um processo só para ela. Até o número dela ser
       // conectado pelo QR code (cl_qr_estado = ok), continua falando pelo número da unidade irmã.
+      // Pagamento antecipado para quem faltou sem avisar (ag_config.sinal): a atendente cobra o Pix antes de marcar.
+      if (emp.sofia) {
+        const { data: sc } = await db.from("ag_config").select("sinal").eq("company_id", co.id).maybeSingle();
+        const s = (sc && sc.sinal) || {};
+        emp.sofia = { ...emp.sofia, antecipado: s.on && String(s.pix || "").trim() ? { faltas: Math.max(1, Number(s.faltas) || 2), modo: s.modo === "fixo" ? "fixo" : "total", valor: Number(s.valor) || 0,
+          pix: String(s.pix).slice(0, 120), titular: String(s.titular || "").slice(0, 80) } : null };
+      }
       emp.numeroProprio = !!i.wa_proprio; emp.proprioOk = !!i.wa_proprio && i.cl_qr_estado === "ok";
       if (emp.numeroProprio && !emp.proprioOk) emp.sofia = null; // a Sofia desta unidade só liga no número dela
       const numeroDaIrma = !emp.proprioOk && !!(i.wa_numero_de && irmas(co.id).includes(i.wa_numero_de) && (ints || []).some((x: any) => x.company_id === i.wa_numero_de && (x.cl_qr_estado || x.ia_on || x.wa_on)));

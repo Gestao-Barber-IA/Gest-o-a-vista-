@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync, existsSync } from "node:
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.27";
+export const SOFIA_VERSAO = "13.28";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -195,6 +195,22 @@ export function ferramentasAppBarber({ cfg, creditos = () => {}, req = abReq }) 
     }
     return null;
   }
+  // Dias em que este telefone faltou sem avisar (status "5" = ausente) nos últimos 12 meses. Janelas por mês do
+  // calendário (as passadas ficam guardadas 24 h e servem para todos os clientes: ~1 crédito por mês consultado por dia).
+  async function faltasDe(fone) {
+    const k = chaveFone(fone), ontem = somaDias(hojeSP(), -1); if (!k) return [];
+    const dias = new Set();
+    for (let i = 0; i < 12; i++) {
+      const [y, m] = ontem.split("-").map(Number), d = new Date(Date.UTC(y, m - 1 - i, 1)), ini = d.toISOString().slice(0, 10);
+      const fimMes = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).toISOString().slice(0, 10), fim = fimMes < ontem ? fimMes : ontem;
+      if (fim < ini) continue;
+      for (const a of await agenda(ini, fim, "5")) {
+        if (chaveFone(a.client_phone) !== k) continue;
+        const mm = String(a.scheduling_start || "").match(/^(\d{2})\/(\d{2})\/(\d{4})/); if (mm) dias.add(`${mm[3]}-${mm[2]}-${mm[1]}`);
+      }
+    }
+    return [...dias].sort();
+  }
   // Cadastro do cliente pelo celular: { codigo, nome, nascimento } ou null.
   const cliOut = (c) => ({ codigo: Number(c.person_code) || null, nome: String(c.person_name || "").trim(), nascimento: String(c.person_birth_date || "").trim(), celular: so(c.person_cellphone || c.person_phone) });
   const listaCli = (d) => (Array.isArray(d) ? d : (d && (d.items || d.clients)) || []);
@@ -264,7 +280,7 @@ export function ferramentasAppBarber({ cfg, creditos = () => {}, req = abReq }) 
   // Linhas da agenda num período (até 31 dias; 1 crédito). status "1" = agendado, "2" = realizado.
   // Guardada por 6 horas quando o período já passou, 10 minutos quando inclui hoje (2 minutos para "agendado", que traz a confirmação).
   function agenda(ini, fim, st) {
-    const hoje = hojeSP(), ms = fim < hoje ? 6 * 3600000 : st === "1" || st === "3" ? 120000 : 600000;
+    const hoje = hojeSP(), ms = fim < hoje ? (st === "5" ? 24 * 3600000 : 6 * 3600000) : st === "1" || st === "3" ? 120000 : 600000;
     return memo(`ag:${ini}:${fim}:${st}`, ms, async () => { const q = new URLSearchParams({ start_date: ini, end_date: fim, status_type: st }); if (filial) q.set("branch_code", filial); return (await chamar("GET", "/v1/appointments/history?" + q)).data || []; })
       .then((l) => (st === "1" && !cfg.api_base && MOVIDOS.size ? l.filter((a) => !MOVIDOS.has(String(a.invoice_code))) : l));
   }
@@ -280,7 +296,7 @@ export function ferramentasAppBarber({ cfg, creditos = () => {}, req = abReq }) 
     if (Number(r.error) > 0) throw new Error(r.result || "a AppBarber não aceitou a confirmação");
     return true;
   }
-  return { servicos, profissionais, horarios, assinaturaDe, assinantesTodos, agendamentosDe, ultimoDe, buscarClientes, nomeDe, clienteDe, salvarCliente, criar, cancelarComanda, agenda, noLocal, confirmar };
+  return { servicos, profissionais, horarios, assinaturaDe, assinantesTodos, agendamentosDe, ultimoDe, faltasDe, buscarClientes, nomeDe, clienteDe, salvarCliente, criar, cancelarComanda, agenda, noLocal, confirmar };
 }
 
 // ---------- o que a Sofia pode fazer (ferramentas para o Claude) ----------
@@ -418,6 +434,7 @@ Regras (muito importantes):
 - Se o cliente corrigir você depois de uma crítica registrada ("entendeu errado", "foi elogio", "a recepção também foi ótima"), use desfazer_critica, peça desculpas pela confusão de forma leve e agradeça o elogio.
 - Crítica ou reclamação sobre um atendimento (feedback negativo: corte, profissional, espera, ambiente): agradeça a sinceridade, peça desculpas sem discutir, use registrar_critica com o profissional e as palavras do cliente, e diga que a gerência vai entrar em contato para resolver.
 - Outra reclamação, cliente irritado, desconto, pagamento, assunto delicado, algo fora de agenda/serviços/preços, ou se o cliente pedir uma pessoa: use chamar_recepcao e avise que a equipe já vai responder.
+- Pagamento antecipado: se consultar_cliente trouxer pagamento_antecipado, ou agendar responder erro "pagamento_antecipado", o cliente só garante um NOVO horário pagando antes (os horários que ele já tem continuam valendo). Dê a notícia com muito carinho e de forma eufêmica, sem acusar e sem usar "falta", "faltou" ou "ausência" (ex.: "Como tivemos alguns desencontros nos últimos horários, para garantir o seu a casa pede o pagamento antecipado 😊"). Siga a conversa normal (serviço, profissional, horário); quando o cliente escolher, chame agendar: ele devolve o valor e a chave Pix. Mande o valor e a chave (a chave sozinha numa linha, para copiar) e peça a foto ou o arquivo do comprovante. Não marque, não segure o horário e não prometa a vaga antes do comprovante. Quando o comprovante chegar ("[mandou um(a) foto]" ou documento), chame agendar de novo com os mesmos dados e diga que a equipe vai conferir o Pix e que está tudo certo. Se o cliente só disser que pagou, peça a foto do comprovante. Não negocie a regra: se ele insistir ou reclamar, use chamar_recepcao.
 - Se uma ferramenta der erro, não tente adivinhar: peça desculpas e use chamar_recepcao. Exceção: se o erro for de horário (não cabe, choque, não está livre), explique com naturalidade e ofereça outros horários ou outro profissional, sem chamar a recepção.
 - Não fale de outros clientes nem mostre códigos internos.
 - Cada mensagem do cliente começa com [Agora: …], com o dia e a hora atuais e o WhatsApp do cliente. Use para saber "hoje", "amanhã" e que horários já passaram; não comente essa linha com o cliente.
@@ -516,6 +533,18 @@ export async function executar(nomeTool, input, ctx) {
     if (!p.horarios.includes(hora)) return `esse horário não está mais livre; livres com ${p.nome}: ${p.horarios.slice(0, 12).join(", ") || "nenhum"}`;
     return "";
   };
+  // Pagamento antecipado: o cliente com N faltas sem avisar (somando as unidades da barbearia) só marca depois de
+  // mandar o comprovante do Pix. Guardado na conversa por 30 min.
+  const antecipado = async () => {
+    const pa = ctx.antecipado; if (!pa || !fone || !conv) return null;
+    if (!conv.antecipado || Date.now() - conv.antecipado.em > 30 * 60000) {
+      const listas = await Promise.all([ab, ...(ctx.outrasAgendas || []).map((u) => u.ab)].filter((x, i, l) => x && x.faltasDe && l.indexOf(x) === i).map((x) => x.faltasDe(fone).catch(() => [])));
+      const n = listas.reduce((t, l) => t + l.length, 0);
+      conv.antecipado = { em: Date.now(), faltas: n, exige: n >= pa.faltas, pedidoEm: conv.antecipado && conv.antecipado.pedidoEm || 0 };
+    }
+    return conv.antecipado.exige ? { ...pa, faltas: conv.antecipado.faltas } : null;
+  };
+  const comprovanteChegou = () => !!(conv && conv.antecipado && conv.antecipado.pedidoEm && conv.midiaEm && conv.midiaEm > conv.antecipado.pedidoEm);
   switch (nomeTool) {
     case "escolher_unidade": {
       const us = ctx.unidades || [], q = semAcM(input.unidade).replace(/^unidade\s+/, "");
@@ -651,6 +680,7 @@ export async function executar(nomeTool, input, ctx) {
       const outras = (await Promise.all((ctx.outrasAgendas || []).map(async (u) => ({ unidade: u.nome, horarios: (await u.ab.agendamentosDe(fone).catch(() => [])).map((a) => ({ codigo: a.codigo, quando: a.quando, servico: a.servico, profissional: a.profissional })) })))).filter((x) => x.horarios.length);
       return { ...(ctx.unidadeAtual ? { unidade: ctx.unidadeAtual } : {}), nome: nome || (ag[0] && ag[0].nome) || null, cadastrado: !!nome, horarios_marcados: ag.map((a) => ({ codigo: a.codigo, quando: a.quando, servico: a.servico, profissional: a.profissional, ...(a.plano ? { do_plano: true } : {}) })),
         ...(outras.length ? { horarios_em_outra_unidade: outras, nota_unidades: `horarios_marcados são da unidade ${ctx.unidadeAtual || "atual"}. Para remarcar, cancelar ou confirmar um horário de horarios_em_outra_unidade, chame antes escolher_unidade com a unidade dele e consulte de novo (os códigos são da agenda de cada unidade).` } : {}),
+        ...(await antecipado().then((pa) => pa ? { pagamento_antecipado: { exigido: true, motivo: "faltou sem avisar em horários marcados", nota: "Novo horário só com pagamento antecipado no Pix (valor total do serviço). Veja a regra 'Pagamento antecipado' das instruções. Os horários já marcados continuam valendo." } } : {}).catch(() => ({}))),
         ...(ag.some((a) => a.plano) ? { nota_plano: "Horários com do_plano são do plano mensal: só podem ser remarcados com o MESMO profissional, na MESMA semana (segunda a domingo) e nos dias que o plano permite (veja as Informações da casa)." } : {}) };
     }
     case "agendar": {
@@ -658,11 +688,22 @@ export async function executar(nomeTool, input, ctx) {
       const servs = await servicosPorCodigo(input.servicos || []);
       if (!servs.length) return { erro: "serviço não encontrado; use ver_servicos" };
       const prob = await confere(servs, input.profissional, input.data_hora); if (prob) return { erro: prob };
+      const pa = await antecipado().catch(() => null);
+      let pagoAntes = 0;
+      if (pa) {
+        const [dA, hA] = String(input.data_hora).split(" ");
+        pagoAntes = pa.modo === "fixo" && pa.valor > 0 ? pa.valor : await valorAgendamento(ab, servs, input.profissional, dA, hA);
+        if (!comprovanteChegou()) {
+          conv.antecipado.pedidoEm = Date.now(); conv.antecipado.valor = pagoAntes;
+          return { erro: "pagamento_antecipado", valor: pagoAntes, pix: pa.pix, titular: pa.titular || null,
+            nota: `NÃO marquei: este cliente só pode marcar com pagamento antecipado. Com muita delicadeza (sem dizer "falta" nem "ausência" de forma dura; ex.: "como tivemos alguns desencontros em horários anteriores, a casa pede que o próximo seja garantido com o pagamento antecipado"), explique que para reservar ${String(input.data_hora).split(" ")[1]} é só fazer o Pix de ${reais(pagoAntes)} (o valor do serviço, que já fica pago) para a chave ${pa.pix}${pa.titular ? ` (${pa.titular})` : ""} e mandar a foto ou o arquivo do comprovante aqui. Quando o comprovante chegar, chame agendar de novo com os mesmos dados. Mande a chave Pix sozinha numa linha, para o cliente copiar.` };
+        }
+      }
       // Marcou em cima da hora (até 20 min antes): avisa o profissional.
       const [diaA, horaA] = String(input.data_hora).split(" "), emCima = diaA === hojeSP() && mins(horaA) - agoraSP() <= 20;
       const nomeProf = emCima ? (((await ab.horarios(diaA, servs[0].codigo)).find((x) => Number(x.codigo) === Number(input.profissional))) || {}).completo || "" : "";
       if (simular) { ctx.stats.agendados++; if (emCima) ctx.registro(`avisaria ${nomeProf} do novo cliente às ${horaA}`); return { ok: true, simulado: true }; }
-      const obs = [String(input.observacao || "").trim().slice(0, 300), "Agendado pela Sofia (atendente IA) no WhatsApp"].filter(Boolean).join(" · ");
+      const obs = [String(input.observacao || "").trim().slice(0, 300), pa ? `Pagamento antecipado ${reais(pagoAntes)} no Pix: comprovante enviado no WhatsApp (conferir)` : "", "Agendado pela Sofia (atendente IA) no WhatsApp"].filter(Boolean).join(" · ");
       const valor = await valorAgendamento(ab, servs, input.profissional, diaA, horaA);
       let r;
       try { r = await ab.criar({ fone, nome: input.nome_cliente, servicos: servs, profissional: input.profissional, quando: input.data_hora, obs }); }
@@ -673,6 +714,8 @@ export async function executar(nomeTool, input, ctx) {
         ctx.evento({ tipo: adicional && conv.jaAgendou ? "adicional" : "agendamento", valor, ref: `ag:${[...(r.codigos || [])].map(Number).sort((x, y) => x - y).join(",")}`, dados: { data: diaA, hora: horaA, profissional: prof, servicos: servs.map((s) => s.nome).join(" + "), codigos: r.codigos || [] } });
         conv.jaAgendou = true; }
       if (ctx.listaEspera) ctx.listaEspera({ sair: true, data: diaA });
+      if (pa) { const t = `confira o Pix antecipado de ${reais(pagoAntes)} de ${input.nome_cliente} (horário ${diaA.split("-").reverse().join("/")} às ${horaA}): o comprovante chegou no WhatsApp`;
+        ctx.pendencia(t); if (ctx.alertar) await ctx.alertar(`💵 Pagamento antecipado: ${t}. O horário já foi marcado.`).catch(() => {}); conv.antecipado = null; }
       if (emCima && ctx.avisarProfissional) await ctx.avisarProfissional(nomeProf, `✂️ Novo cliente hoje às ${horaA.replace(":", "h")}: ${input.nome_cliente} (${servs.map((s) => s.nome).join(" + ")})${input.observacao ? ` · ${String(input.observacao).slice(0, 150)}` : ""}`);
       if (conv.indicacao && !simular && ctx.dir) registrarUsoIndicacao(ctx.dir, { codigo: conv.indicacao.codigo, fone, nome: input.nome_cliente || conv.nome, codigos: r.codigos || [], data: String(input.data_hora).slice(0, 10) });
       return { ok: true, codigos: r.codigos };
@@ -1321,7 +1364,7 @@ export function criarSofia({ dir, log, api, sock, ignorar = () => new Set(), res
   const conversas = new Map(); // jid → { mensagens, ultima, ultimaSofia, humanoEm, contexto, nome, agenda, recepcao, fone, fila, ocupado }
   // As conversas sobrevivem a reinícios (atualização, instalador): ficam num arquivo do servidor por até 6 horas.
   const CONV = join(dir, "sofia-conversas.json");
-  const CAMPOS = ["recepcaoEm", "parabenizou", "critica", "criticaEm", "criticaProf", "criticaRevista", "origem", "jaAgendou", "mensagens", "inicio", "ultima", "ultimaSofia", "humanoEm", "contexto", "contada", "nome", "recepcao", "fone", "cadastro", "verificado", "sistema", "artes", "feitos", "gasto", "motivo", "pushName", "esperaAte", "esperaDe", "registrada", "regId", "fila", "noturna", "pendTipo", "ultimaCliente", "lid"];
+  const CAMPOS = ["antecipado", "midiaEm", "recepcaoEm", "parabenizou", "critica", "criticaEm", "criticaProf", "criticaRevista", "origem", "jaAgendou", "mensagens", "inicio", "ultima", "ultimaSofia", "humanoEm", "contexto", "contada", "nome", "recepcao", "fone", "cadastro", "verificado", "sistema", "artes", "feitos", "gasto", "motivo", "pushName", "esperaAte", "esperaDe", "registrada", "regId", "fila", "noturna", "pendTipo", "ultimaCliente", "lid"];
   // Mensagens esperando resposta (fila) também ficam salvas: um reinício não faz ninguém ficar sem resposta.
   // Áudio não dá para guardar (o arquivo fica no WhatsApp): vira um aviso para a Sofia pedir de novo.
   let avisouSemAudio = false;
@@ -1401,6 +1444,7 @@ export function criarSofia({ dir, log, api, sock, ignorar = () => new Set(), res
     if (!e || !e.sofia || !e.appbarber) { cfg = null; return; }
     const novo = { company_id: e.company_id, barbearia: e.sofia.barbearia || e.nome, brand: e.brand, nome: e.sofia.nome || "Sofia", modelo: MODELOS.includes(e.sofia.modelo) ? e.sofia.modelo : MODELO_PADRAO,
       janelas: e.sofia.janelas || JANELAS_PADRAO, horario: e.horario || null, artes: Array.isArray(e.sofia.artes) ? e.sofia.artes.filter((a) => a && a.url && a.nome) : [], avisar: so(e.sofia.avisar || ""), alerta: so(e.sofia.alerta || ""), critica: so(e.sofia.critica || ""), semanal: e.sofia.semanal || null, equipe: Array.isArray(e.barbers) ? e.barbers : [], nomesAB: (e.sofia && e.sofia.nomes) || {}, pausaMin: Math.max(15, Math.min(1440, Number(e.sofia.pausa) || 60)), parabens: (e.feedback && e.feedback.parabens) || "", aniversario: (e.aniversario && e.aniversario.texto) || "", indicacao: e.indicacao ? { beneficio: e.indicacao.beneficio, premio: e.indicacao.premio } : null, revisaoPedido: e.revisao_pedido || null, mensalPedido: e.mensal_pedido || null, mensalPedidoEm: e.mensal_pedido_em || "", planos: e.planos || null, notas: e.sofia.notas || "", upsell: Array.isArray(e.sofia.upsell) ? e.sofia.upsell : [], ab: e.appbarber };
+    novo.antecipado = e.sofia.antecipado && e.sofia.antecipado.pix ? e.sofia.antecipado : null;
     cfg = novo;
     definirMudancas(e.sofia.mudancas);
     aplicarMemoriasDoApp(e.memorias);
@@ -1910,7 +1954,7 @@ export function criarSofia({ dir, log, api, sock, ignorar = () => new Set(), res
         if (!c.contada) { c.contada = true; zera(); stats.conversas++; if (resultados) resultados.evento(cfg.company_id, { tipo: "conversa", origem: c.origem || "whatsapp" }); }
         if (!c.artes) c.artes = cfg.artes; // congeladas junto com as instruções
         const ctx = { ab, fone: c.fone, stats, simular: false, evento: (ev) => ev && resultados && cfg && resultados.evento(cfg.company_id, { origem: c.origem || "whatsapp", ...ev }), dir,
-          unidades: unidadesAB, unidadeAqui: cfg.unidadeAqui, eventoEm: (cid, ev) => ev && resultados && resultados.evento(cid, { origem: c.origem || "whatsapp", ...ev }), indicacao: cfg.indicacao || null, jaVeio: !!(c.fone && jaVeioAntes(c.fone)), lembrar: (t) => guardarMemoria(c, t), esquecer: () => apagarMemoria(c), carga: cargaDoDia, fidelizacao: (n) => { const b = barbeiroDoAB(n); return b && Number.isFinite(b.fid) ? b.fid : null; }, parabens: cfg.parabens || "", equipe: [...(cfg.equipe || []).map((b) => b.name), cfg.barbearia].filter(Boolean), /* o dono costuma ter o nome da barbearia */ artes: c.artes, enviarArte: (a) => enviarArte(jid, a), registro: (t) => log(`Sofia: ${t}.`),
+          unidades: unidadesAB, unidadeAqui: cfg.unidadeAqui, eventoEm: (cid, ev) => ev && resultados && resultados.evento(cid, { origem: c.origem || "whatsapp", ...ev }), indicacao: cfg.indicacao || null, antecipado: cfg.antecipado || null, jaVeio: !!(c.fone && jaVeioAntes(c.fone)), lembrar: (t) => guardarMemoria(c, t), esquecer: () => apagarMemoria(c), carga: cargaDoDia, fidelizacao: (n) => { const b = barbeiroDoAB(n); return b && Number.isFinite(b.fid) ? b.fid : null; }, parabens: cfg.parabens || "", equipe: [...(cfg.equipe || []).map((b) => b.name), cfg.barbearia].filter(Boolean), /* o dono costuma ter o nome da barbearia */ artes: c.artes, enviarArte: (a) => enviarArte(jid, a), registro: (t) => log(`Sofia: ${t}.`),
           falha: (t) => { log(`Sofia: (…${String(c.fone).slice(-4)}) ${t}`); pendencias.push(`(${c.fone ? "…" + c.fone.slice(-4) : "sem fone"}) ${t}`); status().catch(() => {}); },
           listaEspera: (x) => listaEspera(jid, c, x), alertar: (t) => alertaEquipe(c, t), avisarProfissional: (nome, t) => avisarProfissional(c, nome, t), avisarDono: (t) => avisarDono(c, t), pendencia: (t) => { c.motivo = t; pendencias.push(`${c.nome ? c.nome.split(" ")[0] + " " : ""}(${c.fone ? "…" + c.fone.slice(-4) : "sem fone"}) ${t}`); } };
         const antesStats = { agendou: stats.agendados, remarcou: stats.remarcados, cancelou: stats.cancelados };
@@ -2034,7 +2078,7 @@ export function criarSofia({ dir, log, api, sock, ignorar = () => new Set(), res
         continue;
       }
       if ((m.type !== "notify" && !reenvio) || !conteudo) continue;
-      const c = obter(jid, msg); c.ultima = Date.now(); c.ultimaMsg = msg; c.ultimaCliente = Date.now();
+      const c = obter(jid, msg); c.ultima = Date.now(); c.ultimaMsg = msg; c.ultimaCliente = Date.now(); if (md === "foto" || md === "documento") c.midiaEm = Date.now();
       respostas[jid] = Date.now(); if (c.fone) respostas["f" + chaveFone(c.fone)] = Date.now(); respostasMudou = true;
       if (/@instagram$/.test(jid) && !c.origem) c.origem = "instagram";
       // Cliente que veio do anúncio do Google (o link do WhatsApp no anúncio já traz "vim pelo Google"): o agendamento

@@ -9602,9 +9602,10 @@ Content-Type: application/json</pre>
     const s = c.sinal || {};
     return `<form class="form" data-form="agProtSalvar" novalidate>
       <label class="check"><input type="checkbox" name="espera" ${c.espera_auto ? 'checked' : ''}><span><b>Avisar a lista de espera quando abrir vaga</b><small>Quando um horário é cancelado (com mais de 30 min de antecedência), a Sofia manda no WhatsApp para até 3 pessoas da lista de espera daquele dia e período, com o link para marcar. Quem marcar primeiro fica com o horário.</small></span></label>
-      <label class="check"><input type="checkbox" name="sinal" ${s.on ? 'checked' : ''}><span><b>Pedir sinal no Pix para quem falta muito</b><small>O cliente com faltas recebe o pedido de sinal ao marcar. A recepção marca "Sinal recebido" no botão direito e o valor é descontado na comanda. Se ele faltar de novo, o sinal fica com a casa.</small></span></label>
+      <label class="check"><input type="checkbox" name="sinal" ${s.on ? 'checked' : ''}><span><b>Pagamento antecipado no Pix para quem falta sem avisar</b><small>Comanda marcada como Ausente conta como falta. Com o número de faltas abaixo, o cliente só garante o próximo horário pagando antes: a Sofia (ou a atendente da unidade) explica com delicadeza no WhatsApp, manda a chave Pix e marca quando chegar o comprovante, avisando a recepção para conferir. A recepção marca "Sinal recebido" no botão direito e o valor é descontado na comanda. Se ele faltar de novo, o valor fica com a casa.</small></span></label>
       <div class="grid-2"><label class="field"><span>A partir de quantas faltas</span><input class="input num" type="number" name="faltas" min="1" max="10" value="${Number(s.faltas) || 2}"></label>
-        <label class="field"><span>Valor do sinal (R$)</span><input class="input num" type="number" name="valor" min="0" step="1" value="${Number(s.valor) || 20}"></label></div>
+        <label class="field"><span>Quanto pagar antes</span><select class="input" name="modo"><option value="total" ${s.modo !== 'fixo' ? 'selected' : ''}>Valor total do serviço</option><option value="fixo" ${s.modo === 'fixo' ? 'selected' : ''}>Um valor fixo (sinal)</option></select></label></div>
+      <label class="field"><span>Valor fixo do sinal (R$) · só no modo valor fixo</span><input class="input num" type="number" name="valor" min="0" step="1" value="${Number(s.valor) || 20}"></label>
       <div class="grid-2"><label class="field"><span>Chave Pix</span><input class="input" name="pix" maxlength="120" value="${esc(s.pix || '')}" placeholder="CNPJ, e-mail, telefone ou chave aleatória"></label>
         <label class="field"><span>Nome de quem recebe</span><input class="input" name="titular" maxlength="80" value="${esc(s.titular || '')}" placeholder="Ex.: Nuno Santos Barbearia"></label></div>
       <p class="form-msg" data-msg></p><div><button class="btn btn-primary btn-sm" type="submit">${icon('check')} Salvar</button></div></form>`;
@@ -14631,8 +14632,8 @@ Content-Type: application/json</pre>
       AG().cfgSave(row).then(r => { ui.ag.cfg = { ...ui.ag.cfg, ...(r || row) }; toast(cashback.ativo ? 'Cashback ligado.' : 'Salvo.'); render(); }).catch(err => setMsg(f, Cloud.message ? Cloud.message(err) : String(err)));
     },
     agProtSalvar(f) {
-      const E = f.elements, sinal = { on: !!E.sinal.checked, faltas: Math.max(1, Math.min(10, Math.round(Number(E.faltas.value) || 2))), valor: Math.max(0, Math.round((Number(E.valor.value) || 0) * 100) / 100), pix: E.pix.value.trim().slice(0, 120), titular: E.titular.value.trim().slice(0, 80) };
-      if (sinal.on && !(sinal.valor > 0)) return setMsg(f, 'Digite o valor do sinal.');
+      const E = f.elements, sinal = { on: !!E.sinal.checked, faltas: Math.max(1, Math.min(10, Math.round(Number(E.faltas.value) || 2))), valor: Math.max(0, Math.round((Number(E.valor.value) || 0) * 100) / 100), pix: E.pix.value.trim().slice(0, 120), titular: E.titular.value.trim().slice(0, 80), modo: E.modo.value === 'fixo' ? 'fixo' : 'total' };
+      if (sinal.on && sinal.modo === 'fixo' && !(sinal.valor > 0)) return setMsg(f, 'Digite o valor do sinal.');
       if (sinal.on && !sinal.pix) return setMsg(f, 'Digite a chave Pix para o cliente pagar o sinal.');
       setMsg(f, 'Salvando…', true);
       const row = { espera_auto: !!E.espera.checked, sinal };
