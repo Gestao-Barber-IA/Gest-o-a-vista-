@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-19-ranking-link', date: '2026-12-19', title: 'Ranking: quem mais trouxe clientes pelo link', items: [
+    ['novo', 'Em Performance da equipe, novo quadro "Quem mais trouxe clientes pelo link": mostra no mês quantos clientes cada profissional trouxe pelo link pessoal dele, com medalhas para os 3 primeiros. Toda a equipe vê. É um destaque à parte e não muda a pontuação geral.'],
+  ] },
   { id: '2026-12-19-origem-link', date: '2026-12-19', title: 'Origem dos agendamentos pelo link', items: [
     ['novo', 'Todo horário marcado pelo web app guarda de onde veio: o link de qual profissional ou o link geral da barbearia.'],
     ['novo', 'Em Agenda › Configurar › Web app do cliente, o dono vê no mês quantos agendamentos cada link trouxe, quantos clientes, quantos foram atendidos e o valor. O profissional vê no card do link dele quantos agendamentos o link dele trouxe no mês.'],
