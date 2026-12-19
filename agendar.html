@@ -226,8 +226,10 @@ body.sem-nav nav.bn { display:none; }
   var esc = function (t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var reais = function (v) { return 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
   // Link personalizado (/agendar/nunosantos) ou o link com o código da empresa (agendar.html#e=…).
-  var emp = '', slug = ((location.pathname.match(/\/agendar\/([a-z0-9-]{3,40})\/?$/i) || [])[1] || '').toLowerCase();
-  try { emp = new URLSearchParams(location.hash.slice(1)).get('e') || ''; } catch (e) { emp = ''; }
+  // Link do profissional: /agendar/<barbearia>/<nome-do-profissional> (ou #e=…&p=nome) já abre o agendamento com ele.
+  var mUrl = location.pathname.match(/\/agendar\/([a-z0-9-]{3,40})(?:\/([a-z0-9-]{1,60}))?\/?$/i) || [];
+  var emp = '', slug = (mUrl[1] || '').toLowerCase(), profSlug = (mUrl[2] || '').toLowerCase();
+  try { var hp = new URLSearchParams(location.hash.slice(1)); emp = hp.get('e') || ''; profSlug = profSlug || (hp.get('p') || '').toLowerCase(); } catch (e) { emp = ''; }
   if (!emp && !slug) { try { emp = localStorage.getItem('gbAgEmp') || ''; } catch (e) { emp = ''; } }
   var KEY = '', token = '';
   var DEMO = emp === 'demo' && typeof window.GBAgDemo === 'function';
@@ -293,7 +295,7 @@ body.sem-nav nav.bn { display:none; }
       pinta('<div class="ola">' + (info.logo ? '<img src="' + esc(info.logo) + '" alt="">' : '') + '<div class="tx"><b>Olá' + (c ? ' <span>' + esc(c.nome) + '</span>' : '!') + '</b><small>' + DIASL[hoje.getDay()].charAt(0).toUpperCase() + DIASL[hoje.getDay()].slice(1) + ', ' + hoje.getDate() + ' de ' + hoje.toLocaleDateString('pt-BR', { month: 'long' }) + ' de ' + hoje.getFullYear() + '</small></div></div>' +
         testeAviso() + (info.aviso ? '<div class="aviso">' + esc(info.aviso) + '</div>' : '') + bn +
         (prox ? '<div class="card prox"><span class="eti">Seu próximo horário</span>' + cardAg(prox, true).replace('class="card ag"', 'class="ag"') + '</div>' : '') +
-        '<div class="' + (ult ? 'btns2' : '') + '"><button class="btn pri" data-a="novo">Agendar horário</button>' + (ult ? '<button class="btn" data-a="repetir" data-id="' + esc(ult.id) + '">Repetir último</button>' : '') + '</div>' +
+        '<div class="' + (ult ? 'btns2' : '') + '"><button class="btn pri" data-a="novo">' + (st.linkProf ? 'Agendar com ' + esc(st.linkNome) : 'Agendar horário') + '</button>' + (ult ? '<button class="btn" data-a="repetir" data-id="' + esc(ult.id) + '">Repetir último</button>' : '') + '</div>' +
         (!c ? '<p class="centro"><button class="lk" data-a="entrar">Já é cliente? Entrar</button></p>' : '') + un + rodape(), true);
       var b = $('bns'), p = $('pts'); if (b && p) b.addEventListener('scroll', function () { var i = Math.round(b.scrollLeft / b.clientWidth); [].forEach.call(p.children, function (x, k) { x.classList.toggle('on', k === i); }); }, { passive: true });
     },
@@ -561,6 +563,7 @@ body.sem-nav nav.bn { display:none; }
   // Começa o agendamento (do botão, de um serviço, de um profissional ou repetindo um horário). Sem login, entra antes.
   function comecar(x) {
     x = x || {};
+    if (!x.prof && st.linkProf) { x.prof = st.linkProf; if (st.linkUn) st.unidade = st.linkUn; }
     if (!token || !eu) { st.depois = x; return ir('entrar'); }
     st.sel = (x.sel || []).filter(servPor); st.prof = x.prof && info.profissionais.some(function (p) { return p.id === x.prof; }) ? x.prof : null; st.profFixo = !!st.prof; st.data = null; st.porDia = {}; st.mes = null; st.mapas = {}; st.mapaChave = ''; st.ex = []; st.pr = {}; st.cupom = ''; st.usarCred = false; st.cot = null;
     if (st.prof && st.sel.length) return ir('dia');
@@ -574,11 +577,11 @@ body.sem-nav nav.bn { display:none; }
     if (a === 'loja') { st.unidade = b.dataset.u || null; st.lojaAba = 'servicos'; st.busca = ''; return ir('loja'); }
     if (a === 'lojaAba') { st.lojaAba = b.dataset.t; return ir('loja'); }
     if (['perfil', 'favoritos', 'cashback', 'planos', 'avals', 'faq', 'termos', 'entrar'].indexOf(a) >= 0) { if ((a === 'perfil' || a === 'favoritos' || a === 'cashback') && !eu) return ir('entrar'); return ir(a); }
-    if (a === 'sair') { chamar('sair').catch(function () {}); guardar(''); eu = null; st = { aba: 'inicio' }; return ir('inicio'); }
+    if (a === 'sair') { chamar('sair').catch(function () {}); guardar(''); eu = null; st = { aba: 'inicio', linkProf: st.linkProf, linkNome: st.linkNome, linkUn: st.linkUn }; return ir('inicio'); }
     if (a === 'sair_fluxo') return ir(st.aba || 'inicio');
     if (a === 'reenviar') { if (Date.now() - (st.enviadoEm || 0) < 60000) return msg('Aguarde 1 minuto para pedir outro código.');
       msg('Enviando…', true); return chamar('codigo', { nome: st.nome, sobrenome: st.sobrenome, fone: st.fone }).then(function () { st.enviadoEm = Date.now(); msg('Código reenviado.', true); }).catch(function (er) { msg(er.message); }); }
-    if (a === 'novo') { if (info.unidades.length && !st.unidade) { st.lojaAba = 'servicos'; return ir('inicio_un'); } return comecar({}); }
+    if (a === 'novo') { if (st.linkProf) return comecar({}); if (info.unidades.length && !st.unidade) { st.lojaAba = 'servicos'; return ir('inicio_un'); } return comecar({}); }
     if (a === 'agServ') return comecar({ sel: [b.dataset.id] });
     if (a === 'agProf') return comecar({ prof: b.dataset.id });
     if (a === 'repetir') { var r = eu && eu.agendamentos.filter(function (x) { return x.id === b.dataset.id; })[0]; if (!r) return; return comecar({ sel: r.servico_ids, prof: r.profissional_id }); }
@@ -666,6 +669,12 @@ body.sem-nav nav.bn { display:none; }
   else chamar('info').then(function (r) {
     if (r.empresa && r.empresa !== emp) usarEmpresa(r.empresa);
     info = r; ['banners', 'faq', 'planos', 'unidades', 'servicos', 'profissionais', 'fechados'].forEach(function (k) { if (!Array.isArray(info[k])) info[k] = []; });
+    if (profSlug) {
+      var sg = function (t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''); };
+      var achou = info.profissionais.filter(function (p) { return p.id === profSlug || sg(p.nome) === profSlug; })[0];
+      if (!achou) { var por1 = info.profissionais.filter(function (p) { return sg(String(p.nome).split(/\s+/)[0]) === profSlug; }); if (por1.length === 1) achou = por1[0]; }
+      if (achou) { st.linkProf = achou.id; st.linkNome = String(achou.nome).split(/\s+/)[0]; st.linkUn = achou.unidade || null; }
+    }
     document.title = (r.nome || 'Agendar horário');
     aplicarTema(r.tema);
     if (r.tema === 'auto' && window.matchMedia) { var mq = matchMedia('(prefers-color-scheme: light)'), muda = function () { aplicarTema('auto'); if (r.logo) aplicarCores(r.logo); }; if (mq.addEventListener) mq.addEventListener('change', muda); }

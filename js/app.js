@@ -8666,7 +8666,7 @@ Content-Type: application/json</pre>
     const lista = c.res ? (c.res.length ? c.res.map(x => `<button type="button" class="pro-cli${c.sel && c.sel.id === x.id ? ' on' : ''}" data-action="proCliVer" data-id="${esc(x.id)}"><span class="pro-cli-av">${esc(String(x.nome || '?')[0].toUpperCase())}</span><span><b>${esc([x.nome, x.sobrenome].filter(Boolean).join(' '))}</b><small>${x.fone4 || x.fone ? 'final ' + esc(String(x.fone4 || x.fone).slice(-4)) : ''}</small></span>${icon('right')}</button>`).join('') : '<p class="muted pro-pad">Nenhum cliente encontrado.</p>') : '<p class="muted pro-pad">Digite o nome ou o final do telefone.</p>';
     const hist = c.sel ? `<section class="pro-hist"><h3 class="pro-sub">${esc(c.sel.nome)}</h3>${c.hist ? c.hist.length ? c.hist.slice(0, 20).map(h => `<div class="pro-h"><b>${new Date(h.inicio).toLocaleDateString('pt-BR')} ${agHm(agMinOf(h.inicio))}</b><span>${esc((h.servicos || []).map(v => v.nome || v).join(' + '))}</span><small>${esc((barberById(h.barber_id) || {}).name || '')} · ${AG_ST[h.status] || h.status || ''}</small></div>`).join('') : '<p class="muted">Sem histórico na agenda.</p>' : '<p class="muted">Carregando…</p>'}
       <button type="button" class="btn btn-primary pro-buscar" data-action="proCliMarcar">${icon('plus')} Marcar horário</button></section>` : '';
-    return `<header class="pro-h1"><h1>Clientes</h1></header><label class="pro-filtro">${icon('search')}<input class="input" type="search" data-pro-cli value="${esc(c.q)}" placeholder="Buscar cliente" autocomplete="off"></label>${hist}<div class="pro-clis">${lista}</div>`;
+    return `<header class="pro-h1"><h1>Clientes</h1></header>${agMeuLinkCard(agProMeu())}<label class="pro-filtro">${icon('search')}<input class="input" type="search" data-pro-cli value="${esc(c.q)}" placeholder="Buscar cliente" autocomplete="off"></label>${hist}<div class="pro-clis">${lista}</div>`;
   }
   function pageVerPro() {
     const bs = state.barbers.filter(b => b.active !== false);
@@ -8708,7 +8708,7 @@ Content-Type: application/json</pre>
     const a = ui.ag, oc = GB.ocupCfgOf(state), bid = agMeu(), b = barberById(bid) || { name: '' };
     const p = (a.profs || []).find(x => x.barber_id === bid) || { servicos: [], horarios: {} }, temH = Object.keys(p.horarios || {}).length, ss = new Set(p.servicos || []);
     const servs = (a.servicos || []).filter(s => s.ativo !== false);
-    return `<section class="section card"><h2 class="section-title">${icon('clock')} Meu horário na agenda · ${esc(b.name)}</h2>
+    return agMeuLinkCard(bid) + `<section class="section card"><h2 class="section-title">${icon('clock')} Meu horário na agenda · ${esc(b.name)}</h2>
       <form class="form" data-form="agMeuSalvar" novalidate>
         ${agP('meu_horario') ? `<p class="section-note">Escreva as faixas de cada dia, como <b>09:00-12:00, 13:00-20:00</b>. Em branco = folga.</p>
         <div class="ag-semana">${[1, 2, 3, 4, 5, 6, 0].map(dw => { const f = (p.horarios || {})[dw], pad = GB.ocupDia(oc, dw) ? GB.ocupDia(oc, dw).join('-') : '';
@@ -9256,6 +9256,25 @@ Content-Type: application/json</pre>
     if (DB.demo && !Cloud.enabled) return new URL('agendar.html#e=demo&m=' + DB.demo, location.href).href;
     return c.slug ? `${siteBase()}/agendar/${c.slug}` : `${siteBase()}/agendar.html#e=${encodeURIComponent(Cloud.companyId || '')}`;
   }
+  // Link de cada profissional: o do web app + /primeiro-nome (ou nome-sobrenome se houver dois com o mesmo primeiro nome).
+  function agProfSlug(bid) {
+    const b = barberById(bid); if (!b) return '';
+    const ativos = state.barbers.filter(x => x.active !== false), pn = x => agSlugDe(String(x.name || '').split(/\s+/)[0]);
+    const n1 = pn(b);
+    return n1 && ativos.filter(x => pn(x) === n1).length === 1 ? n1 : agSlugDe(b.name) || bid;
+  }
+  function agLinkProf(c, bid) {
+    const base = agLinkApp(c), sl = agProfSlug(bid); if (!sl) return base;
+    return base.includes('#') ? `${base}&p=${encodeURIComponent(sl)}` : `${base}/${sl}`;
+  }
+  // Card "Meu link de agendamento" do profissional (Clientes no celular e Meu horário).
+  function agMeuLinkCard(bid) {
+    const a = ui.ag || {}; if (!bid || !(Cloud.enabled || DB.demo)) return '';
+    const link = agLinkProf(a.cfg || {}, bid);
+    return `<section class="section card ag-meulink"><h2 class="section-title">${icon('share')} Meu link de agendamento</h2>
+      <p class="section-note">Mande para os seus clientes: o link abre o agendamento da barbearia já com você escolhido.</p>
+      <div class="ag-link"><input class="input" id="ag-url-p" readonly value="${esc(link)}"><button class="btn btn-sm" type="button" data-action="agCopiarP">${icon('copy')} Copiar</button>${navigator.share ? `<button class="btn btn-sm" type="button" data-action="agCompartP">${icon('share')} Enviar</button>` : `<a class="btn btn-sm" href="${esc(link)}" target="_blank" rel="noopener">${icon('share')} Abrir</a>`}</div></section>`;
+  }
   function agConfig() {
     const a = ui.ag, c = a.cfg || {}, link = agLinkApp(c);
     const servs = a.servicos, oc = GB.ocupCfgOf(state);
@@ -9263,7 +9282,9 @@ Content-Type: application/json</pre>
       <p class="section-note">O cliente abre o link, faz um cadastro rápido (nome, sobrenome e WhatsApp, com um código de 4 números enviado pelo WhatsApp da barbearia) e marca sozinho: serviço, profissional (ou sem preferência), dia e horário. Depois ele completa o cadastro e vê ou cancela os horários dele.</p>
       <p class="section-note">${icon('alert')} O código e a confirmação saem pelo número do servidor do WhatsApp dos clientes: ele precisa estar ligado.</p>
       ${agExterna() ? `<p class="section-note">${icon('alert')} Com a AppBarber conectada, o web app abre em <b>modo de teste</b> (o cliente vê o aviso). Use para testar antes de divulgar o link.</p>` : ''}
-      ${DB.demo && !Cloud.enabled ? `<p class="section-note">${icon('monitor')} <b>Demonstração:</b> abra o link para ver o app como o cliente vê. O código de confirmação é <b>1234</b> e o que você marcar lá aparece aqui na Agenda.</p>` : ''}${Cloud.enabled || DB.demo ? `<div class="ag-link"><input class="input" id="ag-url" readonly value="${esc(link)}"><button class="btn btn-sm" type="button" data-action="agCopiar">${icon('copy')} Copiar link</button><a class="btn btn-sm" href="${esc(link)}" target="_blank" rel="noopener">${icon('share')} Abrir</a></div>` : '<p class="section-note">O link do web app aparece quando a conta estiver na nuvem.</p>'}
+      ${DB.demo && !Cloud.enabled ? `<p class="section-note">${icon('monitor')} <b>Demonstração:</b> abra o link para ver o app como o cliente vê. O código de confirmação é <b>1234</b> e o que você marcar lá aparece aqui na Agenda.</p>` : ''}${Cloud.enabled || DB.demo ? `<div class="ag-link"><input class="input" id="ag-url" readonly value="${esc(link)}"><button class="btn btn-sm" type="button" data-action="agCopiar">${icon('copy')} Copiar link</button><a class="btn btn-sm" href="${esc(link)}" target="_blank" rel="noopener">${icon('share')} Abrir</a></div>
+      <details class="ag-links-p"><summary>${icon('users')} Link de cada profissional</summary><p class="section-note">Cada profissional vê o próprio link no login dele. O cliente que abrir já marca direto com esse profissional.</p>
+      <ul class="ag-links-pl">${agProfs(a.profs).map(({ b }) => { const l = agLinkProf(c, b.id); return `<li><span><b>${esc(b.name)}</b><small>${esc(l.replace(/^https?:\/\//, ''))}</small></span><button class="btn btn-sm" type="button" data-action="agCopiarL" data-l="${esc(l)}">${icon('copy')} Copiar</button></li>`; }).join('')}</ul></details>` : '<p class="section-note">O link do web app aparece quando a conta estiver na nuvem.</p>'}
       <form class="form" data-form="agCfgSalvar" novalidate>
         <label class="field"><span>Seu link (personalize)</span><div class="ag-slug"><small>${esc(siteBase().replace(/^https?:\/\//, ''))}/agendar/</small><input class="input" name="slug" maxlength="40" value="${esc(c.slug || '')}" placeholder="${esc(agSlugDe(state.company.name) || 'suaempresa')}" autocomplete="off" autocapitalize="none" spellcheck="false"></div><small class="muted">Só letras minúsculas, números e hífen (3 a 40). Esse é o link que você manda para os clientes. Se mudar, o link antigo para de funcionar.</small></label>
         <label class="check"><input type="checkbox" name="ativo" ${c.ativo ? 'checked' : ''}><span><b>Agendamento online ligado</b><small>Desligado, o link mostra que o agendamento online está fechado.</small></span></label>
@@ -13312,6 +13333,9 @@ Content-Type: application/json</pre>
       PAC().usar(el.dataset.id, el.dataset.b || null, el.dataset.ag).then(() => { toast('Sessão do plano usada neste horário.'); if (a) a.pacCli = {}; if (ui.pac) ui.pac.ok = false; render(); })
         .catch(err => { el.disabled = false; toast(agErro(err)); });
     },
+    agCopiarP() { copyText(document.getElementById('ag-url-p')?.value || '', document.getElementById('ag-url-p'), 'Seu link de agendamento foi copiado.'); },
+    agCompartP() { const l = document.getElementById('ag-url-p')?.value || ''; navigator.share({ title: state.company.name || 'Agendar horário', text: 'Agende seu horário comigo:', url: l }).catch(() => {}); },
+    agCopiarL(el) { copyText(el.dataset.l || '', el, 'Link copiado.'); },
     agCopiar() { copyText(document.getElementById('ag-url')?.value || '', document.getElementById('ag-url'), 'Link do agendamento copiado.'); },
     gaRecarregar() { gaCarregar(true); },
     gaLigar() {
