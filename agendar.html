@@ -274,7 +274,7 @@ body.sem-nav nav.bn { display:none; }
     if (a.pode_avaliar) ac.push('<button class="lk" data-a="avaliar" data-id="' + esc(a.id) + '">Avaliar atendimento</button>');
     if (!botoes && a.status !== 'cancelado' && a.servico_ids && a.servico_ids.length) ac.push('<button class="lk" data-a="repetir" data-id="' + esc(a.id) + '">Agendar de novo</button>');
     return '<div class="card ag"><div class="dt"><small>' + DIAS[d.getDay()] + '</small><b>' + String(d.getDate()).padStart(2, '0') + '</b><small>' + d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '') + '</small></div>' +
-      '<div class="tx"><b>' + esc(dataTxt(iso, true)) + ' às ' + h.replace(':', 'h') + '</b><small>' + esc(a.servicos.join(' + ')) + (a.profissional ? ' · com ' + esc(a.profissional.split(' ')[0]) : '') + '</small>' + (a.produtos && a.produtos.length ? '<br><small>Reservado: ' + esc(a.produtos.join(', ')) + '</small>' : '') + (a.valor ? '<br><small>' + reais(a.valor) + (a.cashback && ['agendado', 'confirmado', 'chegou'].indexOf(a.status) >= 0 ? ' · ganha ' + reais(a.cashback) + ' de cashback' : '') + '</small>' : '') + '<br><span class="st ' + esc(a.status) + '">' + esc(a.status) + '</span>' +
+      '<div class="tx"><b>' + esc(dataTxt(iso, true)) + ' às ' + h.replace(':', 'h') + '</b><small>' + esc(a.servicos.join(' + ')) + (a.profissional ? ' · com ' + esc(a.profissional.split(' ')[0]) : '') + '</small>' + (a.unidade ? '<br><small>Unidade ' + esc(a.unidade) + '</small>' : '') + (a.produtos && a.produtos.length ? '<br><small>Reservado: ' + esc(a.produtos.join(', ')) + '</small>' : '') + (a.valor ? '<br><small>' + reais(a.valor) + (a.cashback && ['agendado', 'confirmado', 'chegou'].indexOf(a.status) >= 0 ? ' · ganha ' + reais(a.cashback) + ' de cashback' : '') + '</small>' : '') + '<br><span class="st ' + esc(a.status) + '">' + esc(a.status) + '</span>' +
       (botoes && !a.pode_cancelar && ['agendado', 'confirmado'].indexOf(a.status) >= 0 ? '<br><small>Para cancelar agora, fale com ' + aEmp() + '.</small>' : '') +
       (ac.length ? '<div class="acoes">' + ac.join('') + '</div>' : '') + '</div></div>';
   }
@@ -300,7 +300,7 @@ body.sem-nav nav.bn { display:none; }
     agendamentos: function () {
       st.aba = 'agendamentos';
       if (!eu) return pinta('<h1>Agendamentos</h1><p class="sub">Entre com o seu WhatsApp para ver e marcar seus horários.</p><button class="btn pri" data-a="entrar">Entrar</button>' + rodape(), true);
-      var prox = proximos(), pass = eu.agendamentos.filter(function (a) { return prox.indexOf(a) < 0; }).reverse().slice(0, 30);
+      var prox = proximos(), pass = eu.agendamentos.filter(function (a) { return prox.indexOf(a) < 0; }).reverse().slice(0, 40);
       pinta('<h1>Agendamentos</h1><button class="btn pri" data-a="novo">Agendar horário</button><h2>Próximos</h2>' + (prox.length ? prox.map(function (a) { return cardAg(a, true); }).join('') : '<p class="vazio">Nenhum horário marcado.</p>') +
         (pass.length ? '<h2>Histórico</h2>' + pass.map(function (a) { return cardAg(a, false); }).join('') : '') + rodape(), true);
     },

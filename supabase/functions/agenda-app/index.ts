@@ -151,6 +151,33 @@ Deno.serve(async (req) => {
 
   if (acao === "sair") { await db.from("ag_clientes").update({ sessao_hash: null, sessao_expira: null }).eq("id", cli.id); return json({ ok: true }); }
 
+  // Visitas e horários marcados do cliente na AppBarber (ag_historico_ext, enviados pelo servidor), desta unidade e
+  // das unidades irmãs (mesmo dono). Itens só de leitura; "Agendar de novo" usa os serviços e profissionais daqui.
+  const chaveFone = (f: string) => { let d = String(f || "").replace(/\D/g, ""); if (d.length > 11 && d.startsWith("55")) d = d.slice(2); d = d.replace(/^0+/, ""); if (d.length === 11) d = d.slice(0, 2) + d.slice(3); return d.slice(-10); };
+  const semAc = (t: string) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+  async function historicoExterno(fone: string, nm: Map<any, any>) {
+    const k = chaveFone(fone); if (!/^\d{10}$/.test(k)) return [];
+    const { data: donos } = await db.from("company_members").select("user_id").eq("company_id", empresa).eq("role", "gestor").eq("status", "ativo");
+    const { data: irm } = (donos || []).length ? await db.from("company_members").select("company_id").eq("role", "gestor").eq("status", "ativo").in("user_id", (donos || []).map((d: any) => d.user_id)) : { data: [] };
+    const ids = [...new Set([empresa, ...(irm || []).map((x: any) => x.company_id)])];
+    const { data: rows } = await db.from("ag_historico_ext").select("company_id, visitas, futuros").eq("fone_key", k).in("company_id", ids);
+    if (!rows || !rows.length) return [];
+    const [{ data: cos }, { data: sv }] = await Promise.all([db.from("companies").select("id, name, settings").in("id", rows.map((r: any) => r.company_id)), db.from("ag_servicos").select("id, nome").eq("company_id", empresa).eq("ativo", true)]);
+    const unNome = new Map((cos || []).map((c: any) => [c.id, String(c.settings?.unidadeNome || c.name || "")]));
+    const svN = new Map((sv || []).map((x: any) => [semAc(x.nome), x.id])), profs = [...nm.entries()].map(([id, n]) => ({ id, n: semAc(n) }));
+    const prof = (n: string) => { const a = semAc(n); return profs.find((p) => p.n === a) || profs.find((p) => p.n.split(" ")[0].slice(0, 4) === a.split(" ")[0].slice(0, 4) && p.n.split(" ").slice(-1)[0] === a.split(" ").slice(-1)[0]) || null; };
+    const agora = Date.now(), out: any[] = [];
+    for (const r of rows) for (const [lista, fut] of [[r.visitas, false], [r.futuros, true]] as any) for (const v of Array.isArray(lista) ? lista : []) {
+      if (!Array.isArray(v) || !/^\d{4}-\d\d-\d\d$/.test(String(v[0]))) continue;
+      const m = Number(v[1]) || 0, inicio = `${v[0]}T${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}:00-03:00`;
+      if (fut && new Date(inicio).getTime() < agora - 3600000) continue;
+      const servs = String(v[3] || "").split(" + ").map((x) => x.trim()).filter(Boolean), p = prof(String(v[2] || ""));
+      const ids2 = servs.map((x) => svN.get(semAc(x))).filter(Boolean);
+      out.push({ id: `ext:${r.company_id.slice(0, 8)}:${v[0]}:${m}`, inicio, profissional: p ? nm.get(p.id) : String(v[2] || ""), servicos: servs, produtos: [], valor: 0, cashback: 0, status: fut ? "agendado" : "finalizado",
+        profissional_id: p ? p.id : null, servico_ids: ids2.length === servs.length ? ids2 : [], avaliado: false, pode_avaliar: false, pode_cancelar: false, externo: true, unidade: r.company_id !== empresa ? unNome.get(r.company_id) || "" : "" });
+    }
+    return out;
+  }
   if (acao === "eu") {
     const { data: ags } = await db.from("ag_agendamentos").select("id, barber_id, inicio, fim, servicos, produtos, valor, status, cashback, desconto, credito_usado").eq("company_id", empresa).eq("cliente_id", cli.id).gte("inicio", new Date(Date.now() - 365 * 86400000).toISOString()).order("inicio").limit(80);
     const [{ data: bs }, { data: avd }, { data: saldo }, { data: ext }] = await Promise.all([db.from("barbers").select("id, name").eq("company_id", empresa), db.from("ag_avaliacoes").select("agendamento_id").eq("cliente_id", cli.id),
@@ -158,11 +185,16 @@ Deno.serve(async (req) => {
     const avaliado = new Set((avd || []).map((x: any) => x.agendamento_id));
     const nm = new Map((bs || []).map((x: any) => [x.id, x.name]));
     const lim = (Number(cfg.cancelar_horas) || 0) * 3600000;
+    const proprios = (ags || []).map((a: any) => ({ id: a.id, inicio: a.inicio, profissional: nm.get(a.barber_id) || "", servicos: (a.servicos || []).map((s: any) => s.nome), produtos: (a.produtos || []).map((p: any) => (p.qtd > 1 ? p.qtd + "x " : "") + p.nome), valor: Number(a.valor) || 0, cashback: Number(a.cashback) || 0, status: a.status, profissional_id: a.barber_id, servico_ids: (a.servicos || []).filter((s: any) => !s.extra).map((s: any) => s.id).filter(Boolean),
+        avaliado: avaliado.has(a.id), pode_avaliar: !!cfg.avaliacoes_on && a.status === "finalizado" && !avaliado.has(a.id),
+        pode_cancelar: ["agendado", "confirmado"].includes(a.status) && new Date(a.inicio).getTime() - Date.now() > lim }));
+    // Histórico da AppBarber (desta unidade e das outras unidades da mesma barbearia): visitas e horários marcados.
+    const externos = await historicoExterno(cli.fone, nm).catch(() => []);
+    const vistos = new Set(proprios.map((a: any) => new Date(a.inicio).getTime()));
+    const todos = [...proprios, ...externos.filter((x: any) => !vistos.has(new Date(x.inicio).getTime()))].sort((x: any, y: any) => new Date(x.inicio).getTime() - new Date(y.inicio).getTime());
     return json({ ok: true, cliente: { nome: cli.nome, sobrenome: cli.sobrenome, fone: cli.fone, email: cli.email, nascimento: cli.nascimento, favorito: cli.favorito || null },
       cashback: { saldo: Number(saldo) || 0, extrato: (ext || []).map((x: any) => ({ tipo: x.tipo, valor: Number(x.valor), status: x.status, expira: x.expira, em: String(x.criado_em).slice(0, 10) })) },
-      agendamentos: (ags || []).map((a: any) => ({ id: a.id, inicio: a.inicio, profissional: nm.get(a.barber_id) || "", servicos: (a.servicos || []).map((s: any) => s.nome), produtos: (a.produtos || []).map((p: any) => (p.qtd > 1 ? p.qtd + "x " : "") + p.nome), valor: Number(a.valor) || 0, cashback: Number(a.cashback) || 0, status: a.status, profissional_id: a.barber_id, servico_ids: (a.servicos || []).filter((s: any) => !s.extra).map((s: any) => s.id).filter(Boolean),
-        avaliado: avaliado.has(a.id), pode_avaliar: !!cfg.avaliacoes_on && a.status === "finalizado" && !avaliado.has(a.id),
-        pode_cancelar: ["agendado", "confirmado"].includes(a.status) && new Date(a.inicio).getTime() - Date.now() > lim })) });
+      agendamentos: todos });
   }
 
   if (acao === "favorito") {

@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync, existsSync } from "node:
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.28";
+export const SOFIA_VERSAO = "13.29";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -2224,6 +2224,34 @@ export async function enviarVisitasIrmas(e, dir, api, log = () => {}) {
   const r = await api("POST", { company_id: e.company_id, acao: "visitas_irmas", lista: lista.slice(0, 20000) }).catch((err) => ({ erro: err.message }));
   if (r && r.erro) { visitasIrmasEm = Date.now() - 2.5 * 3600000; log("Visitas para a outra unidade: " + r.erro); } else log(`Visitas de ${lista.length} cliente(s) enviadas para a outra unidade${r && Number.isFinite(r.n) ? ` (${r.n} cadastro(s) atualizados)` : ""}.`);
 }
+// Histórico para o Web App do cliente (visitas e horários marcados na AppBarber), em partes de 500 clientes.
+// Visitas: quando o histórico muda (1 vez por dia). Marcados: quando a lista de marcados é relida (30 a 90 min).
+let historicoWebEm = 0;
+export async function enviarHistoricoWeb(e, dir, api, log = () => {}) {
+  if (!e || !e.appbarber || e.appbarber.api_base || Date.now() - historicoWebEm < 10 * 60000) return;
+  historicoWebEm = Date.now();
+  let h; try { h = JSON.parse(readFileSync(join(dir, "retorno-historico.json"), "utf8")); } catch { return; }
+  if (!h || h.cid !== e.company_id || !h.cli) return;
+  const arq = join(dir, "historico-web.json"); let ja = {}; try { ja = JSON.parse(readFileSync(arq, "utf8")); } catch { /* primeira vez */ }
+  if (ja.cid !== e.company_id) ja = { cid: e.company_id };
+  const manda = async (tipo, pares) => {
+    for (let i = 0; i < Math.max(1, pares.length); i += 500) {
+      const r = await api("POST", { company_id: e.company_id, acao: "historico_web", tipo, primeira: i === 0, lista: pares.slice(i, i + 500) }).catch((err) => ({ erro: err.message }));
+      if (r && r.erro) throw new Error(r.erro);
+    }
+  };
+  try {
+    if (ja.ate !== h.ate) {
+      const pares = Object.entries(h.cli).filter(([k, c]) => /^\d{10}$/.test(k) && (c.v || []).length).map(([k, c]) => [k, c.v.slice(-15)]);
+      await manda("visitas", pares); ja.ate = h.ate; log(`Histórico do Web App: visitas de ${pares.length} cliente(s) enviadas.`);
+    }
+    if (h.fut && ja.marcadosEm !== h.marcadosEm) {
+      const pares = Object.entries(h.fut).filter(([k, v]) => /^\d{10}$/.test(k) && (v || []).length).map(([k, v]) => [k, v.slice(0, 10)]);
+      await manda("futuros", pares); ja.marcadosEm = h.marcadosEm;
+    }
+    try { writeFileSync(arq, JSON.stringify(ja)); } catch { /* sem disco */ }
+  } catch (err) { log("Histórico do Web App: " + err.message); }
+}
 // Já está na hora de oferecer? No dia oferecido, precisa ter passado ao menos ~80% do intervalo de costume dele
 // (quem vem a cada 14 dias não é chamado 3 dias depois da última visita).
 export const naHora = (a, dia, antes = 3) => { const passou = diasEntre(a.ultima, dia); return passou >= Math.max(a.media - antes, Math.round(a.media * 0.8)); };
@@ -2301,6 +2329,9 @@ export async function historicoClientes({ ab, dir, cid, hoje, log = () => {}, ao
     // Inclui quem já foi atendido hoje (ainda não está no histórico, que vai até ontem).
     const ag = [...await ab.agenda(hoje, somaDias(hoje, 30), "1"), ...await ab.agenda(hoje, hoje, "2")];
     h.marcados = [...new Set(ag.map((x) => so(x.client_phone)).filter((f) => f.length >= 10).map(chaveFone))];
+    // Horários marcados de cada cliente (para o Web App mostrar os próximos): [dia, minutos, profissional, serviços].
+    const fut = {}; juntarVisitas(fut, ag.filter((x) => !x.scheduling_status || /agendad|confirmad|no local|chegou/i.test(x.scheduling_status)).filter((x) => { const m = String(x.scheduling_start || "").match(/^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2})/); return m && (`${m[3]}-${m[2]}-${m[1]}` > hoje || (`${m[3]}-${m[2]}-${m[1]}` === hoje && +m[4] * 60 + +m[5] >= agoraSP() - 60)); }));
+    h.fut = Object.fromEntries(Object.entries(fut).map(([k, c]) => [k, c.v]));
     h.marcadosEm = Date.now(); gravar(h);
   }
   return h;

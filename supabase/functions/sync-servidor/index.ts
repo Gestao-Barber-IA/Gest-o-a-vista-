@@ -680,6 +680,16 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
       await db.from("integrations").update({ jornada_ab: { em: new Date().toISOString(), dias: todos } }).eq("company_id", b.company_id);
       return json({ ok: true, n: todos.length });
     }
+    if (b.acao === "historico_web") { // visitas e horários marcados na AppBarber, para o Web App do cliente
+      const tipo = b.tipo === "futuros" ? "futuros" : "visitas", agora = new Date().toISOString();
+      const linha = (v: any) => Array.isArray(v) ? [String(v[0] || "").slice(0, 10), Math.max(0, Math.min(1439, Number(v[1]) || 0)), String(v[2] || "").slice(0, 80), String(v[3] || "").slice(0, 200)] : null;
+      const lista = (Array.isArray(b.lista) ? b.lista : []).slice(0, 500).filter((x: any) => Array.isArray(x) && /^\d{10}$/.test(String(x[0])) && Array.isArray(x[1]))
+        .map((x: any) => ({ company_id: b.company_id, fone_key: String(x[0]), [tipo]: x[1].slice(0, 15).map(linha).filter((v: any) => v && /^\d{4}-\d\d-\d\d$/.test(v[0])), atualizado: agora }));
+      // Marcados: a lista nova substitui a anterior (quem desmarcou some).
+      if (tipo === "futuros" && b.primeira) await db.from("ag_historico_ext").update({ futuros: null }).eq("company_id", b.company_id).not("futuros", "is", null);
+      if (lista.length) { const { error } = await db.from("ag_historico_ext").upsert(lista, { onConflict: "company_id,fone_key" }); if (error) return json({ erro: error.message }, 500); }
+      return json({ ok: true, n: lista.length });
+    }
     if (b.acao === "visitas_irmas") {
       const { data: donos } = await db.from("company_members").select("user_id").eq("company_id", b.company_id).eq("role", "gestor").eq("status", "ativo");
       const { data: irm } = await db.from("company_members").select("company_id").eq("role", "gestor").eq("status", "ativo").in("user_id", (donos || []).map((d: any) => d.user_id)).neq("company_id", b.company_id);
