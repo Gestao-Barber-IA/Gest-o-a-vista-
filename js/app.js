@@ -5770,7 +5770,7 @@ Content-Type: application/json</pre>
     clearTimeout(ui.slQrT);
     if (fazendo && Cloud.enabled) ui.slQrT = setTimeout(() => { if (ui.intSec !== 'ia' || location.hash !== '#configuracoes') return; Cloud.integ.get().then(r => { if (r) { ui.integ = r; render(); } }).catch(() => {}); }, 3000);
     const off = /desconectado/.test(String(it.ia_status || '')) || /^desconectado/.test(String(it.cl_status || ''));
-    const qual = it.cl_numero === 'principal' ? 'WhatsApp principal da barbearia' : '2º chip (número dos lembretes)';
+    const qual = it.wa_proprio ? 'WhatsApp desta unidade' : it.cl_numero === 'principal' ? 'WhatsApp principal da barbearia' : '2º chip (número dos lembretes)';
     let qrHtml = '';
     if (est === 'qr' && it.cl_qr) {
       if (window.qrcode) { try { const q = window.qrcode(0, 'L'); q.addData(it.cl_qr); q.make(); qrHtml = q.createSvgTag({ cellSize: 5, margin: 4, scalable: true }); } catch (e) { qrHtml = ''; } }
