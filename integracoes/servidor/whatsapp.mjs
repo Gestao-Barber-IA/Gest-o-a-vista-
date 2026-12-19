@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.46";
+const VERSAO = "16.47";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -606,7 +606,44 @@ async function copiarBloqueios(e) {
   await api("POST", { company_id: e.company_id, acao: "copia_bloqueios", para: e.copia.para, lista: { bloqueios: bloqueios.slice(0, 3000), ocupados: ocupados.slice(0, 3000), dispo } });
   log(`${e.nome}: ${bloqueios.length} bloqueio(s) e a jornada de ${dias.length} dias lidos da AppBarber para a outra unidade.`);
 }
+// Lê da AppBarber as comissões (uma vez, a pedido do dono): o % vigente de cada profissional em cada serviço e produto,
+// tirado das comandas realizadas dos últimos 90 dias (uma comanda por profissional e serviço), e a comissão de cada
+// produto no catálogo. Nada de cliente vai junto. Aplicado depois na outra unidade, com conferência.
+async function copiarComissoes(e) {
+  const ab = SOFIA && SOFIA.ferramentasAppBarber ? SOFIA.ferramentasAppBarber({ cfg: e.appbarber, creditos: (n, z) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: "copia_unidade", creditos: n, ...(z ? { sem_saldo: true } : {}) }).catch(() => {}) }) : null;
+  if (!ab || !ab.ler) throw new Error("Sofia não carregada");
+  const nm = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim().split(/\s+/)[0] || "";
+  const alvo = new Set((e.copia.nomes || []).map(nm).filter(Boolean));
+  const h0 = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()), soma = (d, n) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  const porPar = new Map();
+  for (let i = 0; i < 3; i++) {
+    const fim = soma(h0, -1 - 30 * i), ini = soma(fim, -29);
+    for (const a of await ab.agenda(ini, fim, "2")) {
+      if (!a.invoice_code || (alvo.size && !alvo.has(nm(a.employee_name)))) continue;
+      const k = `${nm(a.employee_name)}|${a.service_code || a.service_description}`;
+      if (!porPar.has(k)) porPar.set(k, String(a.invoice_code));
+    }
+    await espera(1500);
+  }
+  const comandas = [...new Set(porPar.values())].slice(0, 120), itens = [], R = (v) => (v === null || v === undefined || v === "" ? null : Number(String(v).replace(",", ".")));
+  for (const c of comandas) {
+    try {
+      const inv = ((await ab.ler(`/v1/invoice/${encodeURIComponent(c)}`)).data) || {};
+      for (const it of inv.items || []) {
+        if (Number(it.product_is_tip) === 1 || Number(it.product_is_cashback) === 1) continue;
+        itens.push({ prof: String(it.employee_name || "").trim(), produto: !!it.product_code && !it.service_code, codigo: String(it.service_code || it.product_code || ""), nome: String(it.product_description || it.service_description || "").trim().slice(0, 80),
+          valor: R(it.item_value), com: R(it.item_commission), pct: R(it.item_current_commission), pctu: R(it.item_commission_percentage), plano: Number(it.has_subscription) === 1 || undefined, dia: String(inv.invoice_date || "").slice(0, 10) });
+      }
+    } catch (err) { if (/saldo/i.test(err.message)) throw err; }
+    await espera(1200);
+  }
+  let produtos = [];
+  try { produtos = (((await ab.ler("/v1/products")).data) || []).map((p) => Object.fromEntries(Object.entries(p).filter(([k]) => /code|descr|name|commis|value|categ/i.test(k) && !/bar_code/i.test(k)))); } catch (err) { log("Comissões: catálogo de produtos: " + err.message); }
+  await api("POST", { company_id: e.company_id, acao: "copia_comissoes", para: e.copia.para, lista: { itens: itens.slice(0, 3000), produtos: produtos.slice(0, 1000), comandas: comandas.length } });
+  log(`${e.nome}: comissões lidas da AppBarber (${comandas.length} comanda(s), ${itens.length} item(ns), ${produtos.length} produto(s)).`);
+}
 async function copiarUnidade(e) {
+  if (e.copia.modo === "comissoes") return copiarComissoes(e);
   if (e.copia.modo === "precos") return copiarPrecos(e);
   if (e.copia.modo === "bloqueios") return copiarBloqueios(e);
   if (e.copia.modo === "agenda") return copiarAgenda(e);

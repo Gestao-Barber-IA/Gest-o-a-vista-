@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync, existsSync } from "node:
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.31";
+export const SOFIA_VERSAO = "13.32";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -296,7 +296,7 @@ export function ferramentasAppBarber({ cfg, creditos = () => {}, req = abReq }) 
     if (Number(r.error) > 0) throw new Error(r.result || "a AppBarber não aceitou a confirmação");
     return true;
   }
-  return { servicos, profissionais, horarios, assinaturaDe, assinantesTodos, agendamentosDe, ultimoDe, faltasDe, buscarClientes, nomeDe, clienteDe, salvarCliente, criar, cancelarComanda, agenda, noLocal, confirmar };
+  return { servicos, profissionais, horarios, assinaturaDe, assinantesTodos, agendamentosDe, ultimoDe, faltasDe, buscarClientes, nomeDe, clienteDe, salvarCliente, criar, cancelarComanda, agenda, noLocal, confirmar, ler: (caminho) => chamar("GET", caminho) };
 }
 
 // ---------- o que a Sofia pode fazer (ferramentas para o Claude) ----------
