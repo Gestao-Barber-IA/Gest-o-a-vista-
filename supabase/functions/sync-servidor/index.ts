@@ -595,8 +595,8 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
         const { data: mv } = await db.from("ag_agendamentos").select("ab_id").in("company_id", irmas(co.id)).not("ab_id", "is", null).gte("inicio", new Date(Date.now() - 86400000).toISOString()).limit(5000);
         (emp as any).abMovidos = [...new Set((mv || []).map((x: any) => String(x.ab_id)))];
       }
-      const cp = String(i.copia_pedido || "").match(/^([0-9a-f-]{36})@([^#]+)(#precos(?::([0-9,-]+))?|#agenda|#bloqueios|#comissoes)?$/);
-      if (cp && fonte && !fonte.propria && irmas(co.id).includes(cp[1]) && (!i.copia_feita || new Date(i.copia_feita).getTime() < new Date(cp[2]).getTime())) emp.copia = { para: cp[1], em: cp[2], ...(cp[3] === "#comissoes" ? { modo: "comissoes", nomes: ((await db.from("barbers").select("name").eq("company_id", cp[1])).data || []).map((x: any) => String(x.name || "")).filter(Boolean) } : cp[3] === "#agenda" ? { modo: "agenda" } : cp[3] === "#bloqueios" ? { modo: "bloqueios" } : cp[3] ? { modo: "precos", dias: String(cp[4] || "").split(",").filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)).slice(0, 4) } : {}) };
+      const cp = String(i.copia_pedido || "").match(/^([0-9a-f-]{36})@([^#]+)(#precos(?::([0-9,-]+))?|#agenda|#bloqueios|#comissoes(?::produtos)?)?$/);
+      if (cp && fonte && !fonte.propria && irmas(co.id).includes(cp[1]) && (!i.copia_feita || new Date(i.copia_feita).getTime() < new Date(cp[2]).getTime())) emp.copia = { para: cp[1], em: cp[2], ...(cp[3] && cp[3].startsWith("#comissoes") ? { modo: "comissoes", soProdutos: cp[3] === "#comissoes:produtos", nomes: ((await db.from("barbers").select("name").eq("company_id", cp[1])).data || []).map((x: any) => String(x.name || "")).filter(Boolean) } : cp[3] === "#agenda" ? { modo: "agenda" } : cp[3] === "#bloqueios" ? { modo: "bloqueios" } : cp[3] ? { modo: "precos", dias: String(cp[4] || "").split(",").filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)).slice(0, 4) } : {}) };
       if (!(i.cl_qr_estado || i.ia_on || i.wa_on || numeroDaIrma)) Object.assign(empresas[empresas.length - 1], { feedback: null, aniversario: null, sofia: null, reconquista: null,
         retorno: null, indicacao: null, otimizar: null, agendaCheia: null, planos: null, confirmacao: null, vagas: null, clientes: null, agendaApp: false, wa_clientes: null });
     }
@@ -717,9 +717,10 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
         return json({ ok: true });
       }
       if (b.acao === "copia_comissoes") { // % de comissão por profissional, serviço e produto lidos da AppBarber (aplicados depois, com conferência)
-        const l = b.lista && typeof b.lista === "object" ? b.lista : {};
+        let l = b.lista && typeof b.lista === "object" ? b.lista : {};
         if (JSON.stringify(l).length > 2000000) return json({ erro: "Lista grande demais." }, 400);
-        await db.from("integrations").update({ copia_comissoes: l, copia_feita: new Date().toISOString(), copia_resumo: `comissões lidas da AppBarber: ${(l.itens || []).length} item(ns) de ${Number(l.comandas) || 0} comanda(s) e ${(l.produtos || []).length} produto(s)` }).eq("company_id", b.company_id);
+        if (l.soProdutos) { const { data: ant } = await db.from("integrations").select("copia_comissoes").eq("company_id", b.company_id).maybeSingle(); l = { ...((ant && ant.copia_comissoes) || {}), produtos: l.produtos || [], erroProd: l.erroProd || null }; }
+        await db.from("integrations").update({ copia_comissoes: l, copia_feita: new Date().toISOString(), copia_resumo: `comissões lidas da AppBarber: ${(l.itens || []).length} item(ns) de ${Number(l.comandas) || 0} comanda(s) e ${(l.produtos || []).length} produto(s)${l.erroProd ? " · produtos: " + l.erroProd : ""}` }).eq("company_id", b.company_id);
         return json({ ok: true });
       }
       if (b.acao === "copia_agenda") { // agendamentos futuros da AppBarber (lançados na outra unidade depois, com conferência)
