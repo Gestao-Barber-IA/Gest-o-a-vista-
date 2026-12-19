@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-19-fora-ranking', date: '2026-12-19', title: 'Profissional fora do ranking', items: [
+    ['novo', 'Em Equipe, cada profissional tem a opção Participa do ranking. Desmarcada (ex.: o dono, que atende mas não disputa), ele some do ranking da unidade e do ranking geral das unidades, e a agenda dele continua normal.'],
+  ] },
   { id: '2026-12-19-geral-mudanca', date: '2026-12-19', title: 'Ranking geral soma o mês de quem mudou de unidade', items: [
     ['correcao', 'No Ranking geral das unidades, quem mudou de unidade no meio do mês passa a somar os resultados e pontos de antes da mudança (feitos na unidade antiga) aos da unidade nova.'],
     ['correcao', 'O ranking da própria unidade também: quem veio de outra unidade da barbearia traz os resultados e os pontos do checklist de antes da mudança. Vale só para o ranking (o faturamento e o caixa da unidade não mudam).'],
