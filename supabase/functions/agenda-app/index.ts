@@ -164,7 +164,7 @@ Deno.serve(async (req) => {
     if (!rows || !rows.length) return [];
     const [{ data: cos }, { data: sv }] = await Promise.all([db.from("companies").select("id, name, settings").in("id", rows.map((r: any) => r.company_id)), db.from("ag_servicos").select("id, nome").eq("company_id", empresa).eq("ativo", true)]);
     const unNome = new Map((cos || []).map((c: any) => [c.id, String(c.settings?.unidadeNome || c.name || "")]));
-    const svN = new Map((sv || []).map((x: any) => [semAc(x.nome), x.id])), profs = [...nm.entries()].map(([id, n]) => ({ id, n: semAc(n) }));
+    const semNum = (t: string) => semAc(t).replace(/^\d+(\.\d+)*\s+/, ""), svN = new Map((sv || []).map((x: any) => [semNum(x.nome), x.id])), svNome = new Map((sv || []).map((x: any) => [x.id, x.nome])), profs = [...nm.entries()].map(([id, n]) => ({ id, n: semAc(n) }));
     const prof = (n: string) => { const a = semAc(n); return profs.find((p) => p.n === a) || profs.find((p) => p.n.split(" ")[0].slice(0, 4) === a.split(" ")[0].slice(0, 4) && p.n.split(" ").slice(-1)[0] === a.split(" ").slice(-1)[0]) || null; };
     const agora = Date.now(), out: any[] = [];
     for (const r of rows) for (const [lista, fut] of [[r.visitas, false], [r.futuros, true]] as any) for (const v of Array.isArray(lista) ? lista : []) {
@@ -172,8 +172,8 @@ Deno.serve(async (req) => {
       const m = Number(v[1]) || 0, inicio = `${v[0]}T${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}:00-03:00`;
       if (fut && new Date(inicio).getTime() < agora - 3600000) continue;
       const servs = String(v[3] || "").split(" + ").map((x) => x.trim()).filter(Boolean), p = prof(String(v[2] || ""));
-      const ids2 = servs.map((x) => svN.get(semAc(x))).filter(Boolean);
-      out.push({ id: `ext:${r.company_id.slice(0, 8)}:${v[0]}:${m}`, inicio, profissional: p ? nm.get(p.id) : String(v[2] || ""), servicos: servs, produtos: [], valor: 0, cashback: 0, status: fut ? "agendado" : "finalizado",
+      const ids2 = servs.map((x) => svN.get(semNum(x))).filter(Boolean);
+      out.push({ id: `ext:${r.company_id.slice(0, 8)}:${v[0]}:${m}`, inicio, profissional: p ? nm.get(p.id) : String(v[2] || ""), servicos: servs.map((x) => svNome.get(svN.get(semNum(x))) || x), produtos: [], valor: 0, cashback: 0, status: fut ? "agendado" : "finalizado",
         profissional_id: p ? p.id : null, servico_ids: ids2.length === servs.length ? ids2 : [], avaliado: false, pode_avaliar: false, pode_cancelar: false, externo: true, unidade: r.company_id !== empresa ? unNome.get(r.company_id) || "" : "" });
     }
     return out;
