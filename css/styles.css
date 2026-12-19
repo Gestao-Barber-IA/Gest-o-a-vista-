@@ -4680,3 +4680,13 @@ body.ag-pro-bar .main { padding-bottom: 96px; }
 .pro-h { display: flex; flex-direction: column; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .pro-h small { color: var(--muted); }
 body.ag-pro .ag-volta { position: sticky; top: 0; z-index: 6; background: var(--surface); margin: 0; padding: 10px 12px; text-align: left; }
+.pro-ver { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #fff4d6; color: #5b4300; font-size: 14px; position: sticky; top: 0; z-index: 7; }
+.pro-ver span { flex: 1; } .pro-ver .ico { width: 18px; height: 18px; }
+body.ag-pro .pro-ver + .pro-top, body.ag-pro .pro-ver ~ * .pro-top { top: 40px; }
+.pro-escolha { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-top: 10px; }
+.pro-escolha .pro-cli .avatar, .pro-escolha .pro-cli img { width: 40px; height: 40px; border-radius: 50%; }
+@media (min-width: 760px) {
+  body.ag-pro .main { max-width: 480px !important; margin: 0 auto !important; border-left: 1px solid var(--line); border-right: 1px solid var(--line); min-height: 100vh; }
+  body.ag-pro-bar .pro-bar { max-width: 480px; margin: 0 auto; }
+  body.ag-pro .pro-fab { right: calc(50% - 240px + 18px); }
+}
