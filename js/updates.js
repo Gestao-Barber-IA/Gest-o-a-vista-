@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-19-agenda-profissional', date: '2026-12-19', title: 'Agenda do profissional no celular', items: [
+    ['novo', 'No celular, o profissional vê a agenda em tela cheia, como no app da AppBarber: mês e semana em cima, os horários dele com hora de início e fim, serviço e cliente, e o botão + para marcar.'],
+    ['novo', 'Barra de baixo com atalhos: Comissões (sintético e analítico, por período), Comandas (abertas e fechadas, com filtro), Agenda, Clientes (busca e histórico, com Marcar horário) e Menu.'],
+  ] },
   { id: '2026-12-19-webapp-historico', date: '2026-12-19', title: 'Web App: histórico completo do cliente', items: [
     ['melhoria', 'Em Agendamentos, o cliente vê os próximos horários e o histórico, incluindo os atendimentos e os horários marcados na AppBarber e nas outras unidades da barbearia (com o nome da unidade). Dá para tocar em Agendar de novo a partir de um atendimento antigo.'],
   ] },

@@ -8581,6 +8581,88 @@ Content-Type: application/json</pre>
       cli: x.cliente_id ? { id: x.cliente_id, nome: x.cliente_nome, fone: x.cliente_fone, fone4: x.cliente_fone4 || String(x.cliente_fone || '').slice(-4) } : null, novoCli: !x.cliente_id, nome: n || '', sobrenome: sb.join(' '), fone: x.cliente_fone || '' };
   }
   const agTesteAviso = () => agExterna() ? `<section class="section card ag-teste"><p>${icon('alert')} <b>Modo teste.</b> A AppBarber está conectada, então o sistema continua usando <b>só a agenda da AppBarber</b> (${esc(iaNomeTxt())}, lembretes, confirmações, vagas e resultados). O que for marcado aqui, pela equipe ou pelo web app, não vai para a AppBarber nem para os relatórios. A agenda própria passa a valer quando a sincronização AppBarber for desligada.</p></section>` : '';
+  // ---------- Celular do profissional (estilo do app da AppBarber) ----------
+  // Tela cheia, sem o topo: mês e semana em cima, a agenda dele, o + para marcar e a barra de baixo com
+  // Comissões, Comandas, Agenda, Clientes e Menu. Vale para quem não é o dono, no celular e ligado a um profissional.
+  function agProOn(user) {
+    user = user || currentUser();
+    if (!user || window.innerWidth >= 760 || !agMeu()) return false;
+    return !isGestor(user) || DB.pref.get('agPro', '') === '1';
+  }
+  function agProTop(dia, hoje) {
+    const d = fromIso(dia), mes = (m => m[0].toUpperCase() + m.slice(1))(d.toLocaleDateString('pt-BR', { month: 'long' })) + ' ' + d.getFullYear();
+    const d0 = fromIso(dia); d0.setDate(d0.getDate() - d0.getDay());
+    const dias = []; for (let i = 0; i < 7; i++) { const x = new Date(d0); x.setDate(d0.getDate() + i); dias.push(x); }
+    return `<header class="pro-top">
+      <div class="pro-mes"><button type="button" class="pro-seta" data-action="agDia" data-d="-7" aria-label="Semana anterior">${icon('left')}</button>
+        <label class="pro-mes-l"><b>${esc(mes)}</b><input type="date" value="${dia}" data-ag-dia aria-label="Escolher o dia"></label>
+        <button type="button" class="pro-seta" data-action="agDia" data-d="7" aria-label="Próxima semana">${icon('right')}</button></div>
+      <div class="pro-sem">${dias.map(x => { const k = iso(x); return `<button type="button" class="pro-d${k === dia ? ' on' : ''}${k === hoje ? ' hoje' : ''}" data-action="agDiaSet" data-d="${k}" aria-pressed="${k === dia}"><small>${AG_DIAS[x.getDay()].slice(0, 3)}</small><b>${x.getDate()}</b></button>`; }).join('')}</div>
+      ${dia !== hoje ? `<button type="button" class="pro-hoje" data-action="agDia" data-d="0">Voltar para hoje</button>` : ''}</header>`;
+  }
+  function agProBar(tab) {
+    const it = (k, ic, t) => `<button type="button" class="pro-tab${tab === k ? ' on' : ''}${k === 'agenda' ? ' pro-tab-c' : ''}" data-action="proTab" data-t="${k}" aria-current="${tab === k ? 'page' : 'false'}"><span>${icon(ic)}</span><small>${t}</small></button>`;
+    const me = barberById(agMeu()) || {};
+    return `<nav class="pro-bar" aria-label="Atalhos do profissional">${it('comissoes', 'percent', 'Comissões')}${it('comandas', 'file', 'Comandas')}${it('agenda', 'calendar', 'Agenda')}${it('clientes', 'users', 'Clientes')}
+      <button type="button" class="pro-tab" data-action="openDrawer"><span class="pro-av">${avatar(me, 28)}</span><small>Menu</small></button></nav>`;
+  }
+  function agPro(user) {
+    const a = ui.ag, tab = a.proTab || 'agenda';
+    if (a.edit || a.bloq) return agDia(user); // horário, comanda e bloqueio abrem na tela de sempre (com o voltar no topo)
+    let corpo;
+    if (a.base === 'erro') corpo = `<section class="section card"><p class="form-msg err">Não consegui abrir a agenda. Tente de novo em instantes.</p></section>`;
+    else if (a.base !== 'ok') corpo = '<section class="section card"><p class="muted">Carregando…</p></section>';
+    else corpo = tab === 'comandas' ? agProComandas() : tab === 'comissoes' ? agProComissoes() : tab === 'clientes' ? agProClientes() : agTesteAviso() + agDia(user);
+    return `<div class="pro">${corpo}</div>${agProBar(tab)}`;
+  }
+  // Período (de/até) das telas Comandas e Comissões.
+  const agProPer = (k, ini, fim, acao) => `<div class="pro-per"><p class="pro-per-t">Escolha o período</p><div class="pro-per-l"><input class="input" type="date" value="${ini}" data-pro-per="${k}" data-q="ini" aria-label="De"><span>–</span><input class="input" type="date" value="${fim}" data-pro-per="${k}" data-q="fim" aria-label="Até"></div>
+    <button type="button" class="btn btn-primary pro-buscar" data-action="${acao}">Buscar</button></div>`;
+  function agProComandas() {
+    const a = ui.ag, hoje = iso(new Date()), c = a.proCmd = a.proCmd || { ini: hoje, fim: hoje };
+    if (!c.lista && !c.carregando) { c.carregando = true;
+      AG().dia(agAt(c.ini, 0), agAt(c.fim, 24 * 60 - 1)).then(r => { c.lista = (r.ags || []).filter(x => x.barber_id === agMeu() && x.status !== 'cancelado').sort((p, q) => String(q.inicio).localeCompare(String(p.inicio))); c.carregando = false; render(); })
+        .catch(e => { c.lista = []; c.erro = String(e && e.message || e); c.carregando = false; render(); }); }
+    const q = semAc(c.q || '').trim(), l = (c.lista || []).filter(x => !q || String(x.codigo || '').includes(q) || semAc(x.cliente_nome || '').includes(q));
+    const abertas = l.filter(x => x.status !== 'finalizado' && x.status !== 'faltou'), fechadas = l.filter(x => x.status === 'finalizado'), faltas = l.filter(x => x.status === 'faltou');
+    const card = x => { const d = new Date(x.inicio);
+      return `<button type="button" class="pro-cmd" data-action="proAbrir" data-id="${esc(x.id)}" data-d="${iso(d)}"><span><b>Cod: ${esc(String(x.codigo || '—'))}</b><span>${esc(x.cliente_nome || 'Cliente')}</span><small>${esc((x.servicos || []).map(v => v.nome).join(' + '))}</small></span>
+        <span class="pro-cmd-r"><small>${d.toLocaleDateString('pt-BR')} ${agHm(agMinOf(x.inicio))}</small><b class="num">${money2(Number(x.valor) || 0)}</b><small>${AG_ST[x.status] || ''}</small></span>${icon('right')}</button>`; };
+    const grupo = (t, v) => v.length ? `<h3 class="pro-sub">${t} (${v.length})</h3>${v.map(card).join('')}` : '';
+    return `<header class="pro-h1"><h1>Comandas</h1></header>${agProPer('cmd', c.ini, c.fim, 'proCmdBuscar')}
+      <label class="pro-filtro">${icon('search')}<input class="input" type="search" data-pro-q value="${esc(c.q || '')}" placeholder="Filtrar por número da comanda ou cliente"></label>
+      ${c.carregando ? '<p class="muted pro-pad">Carregando…</p>' : c.erro ? `<p class="form-msg err pro-pad">${esc(c.erro)}</p>` : !l.length ? '<p class="muted pro-pad">Nenhuma comanda no período.</p>'
+        : grupo('Comandas abertas', abertas) + grupo('Comandas fechadas', fechadas) + grupo('Ausentes', faltas)}`;
+  }
+  function agProComissoes() {
+    const a = ui.ag, hoje = iso(new Date()), m0 = hoje.slice(0, 8) + '01', c = a.proCom = a.proCom || { ini: m0, fim: hoje, modo: 'sint' };
+    if (!c.dados && !c.carregando) { c.carregando = true;
+      (Cloud.enabled ? Cloud.cm.comandas(c.ini, c.fim, agMeu()) : Promise.resolve({ comandas: ((state.agLocal || {}).ags || []).filter(x => x.status === 'finalizado' && x.barber_id === agMeu() && iso(new Date(x.inicio)) >= c.ini && iso(new Date(x.inicio)) <= c.fim) }))
+        .then(d => { c.dados = d || {}; c.carregando = false; render(); }).catch(e => { c.dados = { erro: /periodo_longo/.test(String(e && e.message)) ? 'Escolha um período de até 3 meses.' : String(e && e.message || e) }; c.carregando = false; render(); }); }
+    const top = `<header class="pro-h1"><h1>Comissões</h1></header>${agProPer('com', c.ini, c.fim, 'proComBuscar')}
+      <div class="seg pro-seg" role="group" aria-label="Modo"><button type="button" class="${c.modo !== 'anal' ? 'on' : ''}" data-action="proComModo" data-m="sint">Sintético</button><button type="button" class="${c.modo === 'anal' ? 'on' : ''}" data-action="proComModo" data-m="anal">Analítico</button></div>`;
+    if (c.carregando) return top + '<p class="muted pro-pad">Carregando…</p>';
+    if (c.dados && c.dados.erro) return top + `<p class="form-msg err pro-pad">${esc(c.dados.erro)}</p>`;
+    if (!comOn()) return top + '<p class="muted pro-pad">As regras de comissão ainda não foram configuradas pelo gestor.</p>';
+    const cf = comCfg(), l = ((c.dados || {}).comandas || []).map(x => ({ x, r: cmCalc(x, cf) })), r2 = v => Math.round(v * 100) / 100;
+    const fat = r2(l.reduce((t, v) => t + v.r.valor, 0)), sv = r2(l.reduce((t, v) => t + v.r.comSv, 0)), pr = r2(l.reduce((t, v) => t + v.r.comPr, 0)), gj = r2(l.reduce((t, v) => t + v.r.gorj, 0)), tot = r2(sv + pr + gj);
+    const tile = (t, v, cl, sub) => `<div class="pro-tile ${cl}"><small>${t}</small><b class="num">${money2(v)}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
+    const resumo = `<h3 class="pro-sub">Totais</h3><div class="pro-tiles">${tile('Comissão', tot, 'pro-t-ok', `${l.length} comanda${l.length === 1 ? '' : 's'}`)}${tile('Faturamento', fat, 'pro-t-a')}${tile('Serviços', sv, 'pro-t-b')}${pr ? tile('Produtos', pr, 'pro-t-c') : ''}${gj ? tile('Gorjetas', gj, 'pro-t-c') : ''}</div>
+      ${(c.dados || {}).oficial === false ? '<p class="section-note pro-pad">Prévia: a agenda oficial desta unidade ainda é a da AppBarber.</p>' : ''}`;
+    if (c.modo !== 'anal') return top + resumo;
+    const pg = x => agPartes(x.pagamento || {}, Number(x.valor) || 0).map(p => AG_FORMAS[p.forma] || p.forma).filter(Boolean).join(' + ') || '—';
+    const itens = l.slice().reverse().flatMap(({ x, r }) => r.its.map(i => `<div class="pro-it"><div class="pro-it-h"><b>${esc(i.nome)}</b><small>${new Date(x.inicio).toLocaleDateString('pt-BR')} ${agHm(agMinOf(x.inicio))}</small></div>
+      <dl><dt>Cliente</dt><dd>${esc(x.cliente_nome || 'Cliente')}</dd><dt>Valor item</dt><dd>${money2(i.preco)}</dd><dt>Base</dt><dd>${money2(i.base)}</dd><dt>Comissão</dt><dd><b>${i.fixo ? 'fixo' : nf1.format(i.pct) + '%'}</b></dd><dt>Pagamento</dt><dd>${esc(pg(x))}</dd><dt>Valor</dt><dd class="pro-ok">${money2(i.v)}</dd></dl></div>`)
+      .concat(r.gorj ? [`<div class="pro-it"><div class="pro-it-h"><b>Gorjeta</b><small>${new Date(x.inicio).toLocaleDateString('pt-BR')}</small></div><dl><dt>Cliente</dt><dd>${esc(x.cliente_nome || 'Cliente')}</dd><dt>Valor</dt><dd class="pro-ok">${money2(r.gorj)}</dd></dl></div>`] : []));
+    return top + (itens.length ? itens.join('') : '<p class="muted pro-pad">Nenhuma comanda finalizada no período.</p>') + resumo;
+  }
+  function agProClientes() {
+    const a = ui.ag, c = a.proCli = a.proCli || { q: '' };
+    const lista = c.res ? (c.res.length ? c.res.map(x => `<button type="button" class="pro-cli${c.sel && c.sel.id === x.id ? ' on' : ''}" data-action="proCliVer" data-id="${esc(x.id)}"><span class="pro-cli-av">${esc(String(x.nome || '?')[0].toUpperCase())}</span><span><b>${esc([x.nome, x.sobrenome].filter(Boolean).join(' '))}</b><small>${x.fone4 || x.fone ? 'final ' + esc(String(x.fone4 || x.fone).slice(-4)) : ''}</small></span>${icon('right')}</button>`).join('') : '<p class="muted pro-pad">Nenhum cliente encontrado.</p>') : '<p class="muted pro-pad">Digite o nome ou o final do telefone.</p>';
+    const hist = c.sel ? `<section class="pro-hist"><h3 class="pro-sub">${esc(c.sel.nome)}</h3>${c.hist ? c.hist.length ? c.hist.slice(0, 20).map(h => `<div class="pro-h"><b>${new Date(h.inicio).toLocaleDateString('pt-BR')} ${agHm(agMinOf(h.inicio))}</b><span>${esc((h.servicos || []).map(v => v.nome || v).join(' + '))}</span><small>${esc((barberById(h.barber_id) || {}).name || '')} · ${AG_ST[h.status] || h.status || ''}</small></div>`).join('') : '<p class="muted">Sem histórico na agenda.</p>' : '<p class="muted">Carregando…</p>'}
+      <button type="button" class="btn btn-primary pro-buscar" data-action="proCliMarcar">${icon('plus')} Marcar horário</button></section>` : '';
+    return `<header class="pro-h1"><h1>Clientes</h1></header><label class="pro-filtro">${icon('search')}<input class="input" type="search" data-pro-cli value="${esc(c.q)}" placeholder="Buscar cliente" autocomplete="off"></label>${hist}<div class="pro-clis">${lista}</div>`;
+  }
   function pageAgenda(user) {
     const a = ui.ag = ui.ag || { dia: iso(new Date()), tab: 'dia' };
     agCarregar();
@@ -8588,6 +8670,7 @@ Content-Type: application/json</pre>
     const tabs = [['dia', 'Agenda do dia'], ...(agP('caixa') ? [['caixa', 'Resumo do dia']] : []), ...(meu ? [['meu', 'Meu horário']] : []), ...(agDono() ? [['config', 'Configurar']] : [])];
     const topo = `<div class="res-top"><div class="seg" role="group" aria-label="Agenda">${tabs.map(([k, t]) => `<button type="button" class="${a.tab === k ? 'on' : ''}" data-action="agTab" data-t="${k}">${t}</button>`).join('')}</div>${Cloud.enabled ? '' : '<span class="chip">Sem nuvem · salvo neste aparelho</span>'}</div>`;
     if (a.base === 'erro') return topo + `<section class="section card"><p class="form-msg err">Não consegui abrir a agenda (${esc(String(a.erro || '').slice(0, 140))}). Tente de novo em instantes.</p></section>`;
+    if (agProOn(user)) return agPro(user);
     if (a.base !== 'ok') return topo + '<section class="section card"><p class="muted">Carregando…</p></section>';
     // Computador (recepção): a agenda do dia ocupa a tela; Resumo do dia e Configurar ficam no Painel.
     if (window.innerWidth >= 1100 && a.tab === 'dia') return agTesteAviso() + agDia(user);
@@ -8628,6 +8711,8 @@ Content-Type: application/json</pre>
     // Sem "Ver a agenda dos outros", o profissional vê só a própria coluna.
     const todos = agProfs(a.profs).filter(x => agP('ver_todos') || x.b.id === meuId), verDinheiro = agP('caixa');
     // No celular (ou quando escolhido), uma pessoa por vez: as fotos ficam no topo para trocar.
+    const pro = agProOn(user);
+    if (pro) a.pessoa = meuId;
     if (a.pessoa === undefined) a.pessoa = window.innerWidth < 760 && todos.length > 1 ? ((todos.find(x => x.b.id === meuId) || todos[0]).b.id) : null;
     if (a.pessoa && !todos.some(x => x.b.id === a.pessoa)) a.pessoa = null;
     const filtro = agFiltro(), profs = a.pessoa ? todos.filter(x => x.b.id === a.pessoa) : filtro ? todos.filter(x => filtro.includes(x.b.id)) : todos;
@@ -8663,7 +8748,7 @@ Content-Type: application/json</pre>
         <button class="ag-rec-b${a.livre ? ' on' : ''}" type="button" data-action="agLivre" aria-pressed="${!!a.livre}">Horário livre</button>
         <button class="ag-rec-b ag-rec-pbtn${a.painel ? ' on' : ''}" type="button" data-action="agPainel" aria-pressed="${!!a.painel}">Painel</button></div>
     </section>${gorj}${a.livre ? agLivrePainel(dia, hoje) : ''}${a.painel ? agPainel(dia, hoje) : ''}`;
-    const nav = rec ? recBar : `<section class="section card ag-bar${cel ? ' ag-bar-cel' : ''}">
+    const nav = pro ? agProTop(dia, hoje) : rec ? recBar : `<section class="section card ag-bar${cel ? ' ag-bar-cel' : ''}">
       ${cel ? `<div class="ag-mes"><label class="ag-mes-l"><b>${esc(mes)}</b>${icon('down')}<input type="date" value="${dia}" data-ag-dia aria-label="Escolher o dia"></label>${dia !== hoje ? `<button class="btn btn-sm" type="button" data-action="agDia" data-d="0">Hoje</button>` : ''}</div>`
         : `<div class="ag-nav"><button class="icon-btn" type="button" data-action="agDia" data-d="-1" aria-label="Dia anterior">${icon('left')}</button>
         <label class="ag-data"><span class="sr-only">Dia</span><input class="input" type="date" value="${dia}" data-ag-dia></label>
@@ -8714,7 +8799,7 @@ Content-Type: application/json</pre>
       const arrasta = x => (agDono() || agP('remarcar')) && ['agendado', 'confirmado', 'chegou'].includes(x.status);
       const ev = evl.map(({ x, s, e, lane, n }) => { const h = (e - s) * PX, lado = n > 1 ? `;left:calc(3px + (100% - 6px) * ${lane} / ${n});right:auto;width:calc((100% - 6px) / ${n} - 2px)` : '';
         return `<button type="button" class="ag-ev ag-st-${esc(x.status)}${agAtrasado(x) ? ' ag-atraso' : ''}${x.encaixe ? ' ag-enc' : ''}${agTipo(x)}${h <= (rec ? 46 : 34) * F ? ' ag-ev-1' : ''}" style="top:${top(s)}px;height:${Math.max(18, h - 2).toFixed(1)}px${lado}" data-action="agAbrir" data-id="${esc(x.id)}"${['agendado', 'confirmado'].includes(x.status) ? ` data-t0="${new Date(x.inicio).getTime()}" data-t1="${new Date(x.fim).getTime()}"` : ''}${arrasta(x) ? ` data-arrasta="1" data-s="${s}" data-dur="${e - s}" data-enc="${x.encaixe ? 1 : ''}"` : ''}>${arrasta(x) ? '<i class="ag-rs ag-rs-t" title="Arraste para mudar o início"></i><i class="ag-rs ag-rs-b" title="Arraste para mudar o fim"></i>' : ''}
-          <b>${agPrimeira(x) ? AG_TROFEU : ''}${agHm(s)} ${esc(x.cliente_nome || 'Cliente')}${agIcones(x)}</b>${(x.servicos || []).length ? `<small>${esc((x.servicos || []).map(s => s.nome).join(' + '))}</small>` : ''}${h > (rec ? 76 : 52) * F ? `<small>${AG_ST[x.status] || ''}${x.origem && x.origem !== 'equipe' && AG_OR[x.origem] ? ' · ' + AG_OR[x.origem] : ''}</small>` : ''}</button>`; });
+          ${pro ? `<small class="ag-pro-h">${agHm(s)} - ${agHm(e)}</small><b>${agPrimeira(x) ? AG_TROFEU : ''}${(x.servicos || []).length ? esc((x.servicos || []).map(v => v.nome).join(' + ')) + ' - ' : ''}${esc(x.cliente_nome || 'Cliente')}${agIcones(x)}</b>` : `<b>${agPrimeira(x) ? AG_TROFEU : ''}${agHm(s)} ${esc(x.cliente_nome || 'Cliente')}${agIcones(x)}</b>`}${pro ? '' : (x.servicos || []).length ? `<small>${esc((x.servicos || []).map(s => s.nome).join(' + '))}</small>` : ''}${h > (rec ? 76 : 52) * F ? `<small>${AG_ST[x.status] || ''}${x.origem && x.origem !== 'equipe' && AG_OR[x.origem] ? ' · ' + AG_OR[x.origem] : ''}</small>` : ''}</button>`; });
       const n = a.ags.filter(x => x.barber_id === b.id && agAtivo(x)), mt = agMetaDia(b.id, dia), rl = agReal([b.id], dia);
       if (rec) return `<div class="ag-col"><div class="ag-colh">${avatar(b, 32)}<div class="ag-colh-t"><b>${esc(b.name)}</b>${(verDinheiro || b.id === meuId) && mt > 0 ? `<small class="num">${money0(rl)} / ${money0(mt)}</small>${agBarra(rl, mt)}` : `<small>${n.length} horário${n.length === 1 ? '' : 's'}</small>`}</div></div>
         <div class="ag-body" style="${grade}" data-ini="${ini}" data-px="${PX}" data-passo="${passo}" data-dia="${dia}" data-b="${esc(b.id)}">${fora.map(([x, y]) => `<div class="ag-fora" style="top:${top(x)}px;height:${((y - x) * PX).toFixed(1)}px"></div>`).join('')}${slots.join('')}${bl.join('')}${pd.join('')}${ev.join('')}${agora >= ini && agora <= fim ? `<i class="ag-agora" style="top:${top(agora)}px"></i>` : ''}</div></div>`;
@@ -8729,6 +8814,8 @@ Content-Type: application/json</pre>
       <div class="ag-grade" role="region" aria-label="Agenda do dia" tabindex="0" style="--ag-f:${F}"><div class="ag-horas"><div class="ag-canto"><button type="button" class="ag-canto-b${a.painel ? ' on' : ''}" data-action="agPainel">Painel</button></div><div class="ag-horas-b" style="${grade}">${horas.join('')}</div></div>${cols}</div>
       ${canc.length ? `<details class="ag-canc"><summary>Cancelados do dia (${canc.length})</summary><ul>${canc.map(x => `<li><button type="button" class="link-btn" data-action="agAbrir" data-id="${esc(x.id)}">${agHm(agMinOf(x.inicio))} ${esc(x.cliente_nome)} · ${esc((barberById(x.barber_id) || {}).name || '')}</button>${x.obs ? ` <small class="muted">${esc(x.obs)}</small>` : ''}</li>`).join('')}</ul></details>` : ''}
     </section>`;
+    if (pro) return nav + `<section class="ag-wrap ag-pro-wrap"><div class="ag-grade" role="region" aria-label="Minha agenda do dia" tabindex="0" style="--ag-f:${F}"><div class="ag-horas" style="${grade}">${horas.join('')}</div>${cols}</div></section>
+      ${agPodeEm(meuId) ? `<button type="button" class="pro-fab" data-action="agNovo" data-b="${esc(meuId)}" aria-label="Novo horário">${icon('plus')}</button>` : ''}`;
     return nav + form + `<section class="section card ag-wrap">
       <div class="ag-resumo-l"><p class="ag-resumo"><b>${tot.length}</b> horário${tot.length === 1 ? '' : 's'}${verDinheiro || todos.length === 1 ? ` · <b>${money0(tot.reduce((s, x) => s + (Number(x.valor) || 0), 0))}</b>` : ''} marcados${canc.length ? ` · ${canc.length} cancelado${canc.length === 1 ? '' : 's'}` : ''}</p>
       <div class="ag-zoom" role="group" aria-label="Tamanho da agenda"><button type="button" class="icon-btn" data-action="agZoom" data-z="-1" aria-label="Diminuir a agenda" ${Z <= AG_ZOOM[0] ? 'disabled' : ''}>−</button><button type="button" class="ag-zoom-v" data-action="agZoom" data-z="0" title="Voltar ao tamanho normal">${Math.round(Z * 100)}%</button><button type="button" class="icon-btn" data-action="agZoom" data-z="1" aria-label="Aumentar a agenda" ${Z >= AG_ZOOM[AG_ZOOM.length - 1] ? 'disabled' : ''}>+</button></div></div>
@@ -12227,6 +12314,7 @@ Content-Type: application/json</pre>
     document.body.classList.add('has-nav');
     // Agenda no computador: o menu lateral recolhe para caber a agenda de todos os profissionais (o ☰ do topo abre o menu).
     document.body.classList.toggle('nav-off', route === 'agenda');
+    { const pr = route === 'agenda' && agProOn(user), A = ui.ag || {}; document.body.classList.toggle('ag-pro', pr); document.body.classList.toggle('ag-pro-bar', pr); }
     if (route !== 'agenda' && document.body.classList.contains('ag-full')) { document.body.classList.remove('ag-full'); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
     { const g = document.querySelector('.ag-rec-on .ag-grade'), A = ui.ag || {};
       if (g && gPos && gPos[2] === A.dia) { g.scrollTop = gPos[0]; g.scrollLeft = gPos[1]; }
@@ -12981,6 +13069,17 @@ Content-Type: application/json</pre>
       else { const profs = agProfs(a.profs); a.edit = a.edit0 || { dia: (a.bloq && a.bloq.dia) || a.dia, hora: '', barber_id: (!agP('criar_outros') && agMeu()) || (profs[0] && profs[0].b.id), sv: [], cli: null, novoCli: false }; a.bloq = null; }
       a.edit.aba = t === 'rec' ? 'rec' : ''; render();
     },
+    // Celular do profissional: barra de baixo e telas de Comandas, Comissões e Clientes.
+    proTab(el) { const a = ui.ag = ui.ag || { dia: iso(new Date()), tab: 'dia' }; a.proTab = el.dataset.t; a.edit = a.bloq = a.cmd = null; a.tab = 'dia';
+      if (a.proTab === 'comandas' && a.proCmd) a.proCmd.lista = null; if (location.hash !== '#agenda') location.hash = '#agenda'; render(); window.scrollTo({ top: 0 }); },
+    proCmdBuscar() { const c = ui.ag.proCmd; if (c) { c.lista = null; c.erro = ''; } render(); },
+    proComBuscar() { const c = ui.ag.proCom; if (c) c.dados = null; render(); },
+    proComModo(el) { const c = ui.ag.proCom; if (c) c.modo = el.dataset.m; render(); },
+    proAbrir(el) { const a = ui.ag, d = el.dataset.d, id = el.dataset.id; a.proTab = 'agenda'; a.dia = d; a.diaCarregado = null; a.abrirId = id; render(); },
+    proCliVer(el) { const c = ui.ag.proCli, x = (c.res || []).find(v => v.id === el.dataset.id); if (!x) return; c.sel = { id: x.id, nome: [x.nome, x.sobrenome].filter(Boolean).join(' '), x }; c.hist = null; render();
+      AG().historico(x.id).then(h => { if (c.sel && c.sel.id === x.id) { c.hist = (h || []).slice().sort((p, q) => String(q.inicio).localeCompare(String(p.inicio))); render(); } }).catch(() => { c.hist = []; render(); }); },
+    proCliMarcar() { const a = ui.ag, c = a.proCli; if (!c || !c.sel) return; const x = c.sel.x; a.proTab = 'agenda'; a.bloq = null;
+      a.edit = { dia: a.dia, hora: '', barber_id: agMeu(), sv: [], cli: { id: x.id, nome: c.sel.nome, fone: x.fone, fone4: x.fone4 || String(x.fone || '').slice(-4) }, novoCli: false }; render(); window.scrollTo({ top: 0 }); },
     agAbrir(el) {
       const a = ui.ag, x = (a.ags || []).find(v => v.id === el.dataset.id); if (!x) return;
       a.bloq = null; a.cmd = null; a.edit = agEditDe(x); ui.confirm = null; agHist(a.edit.cli);
@@ -15263,6 +15362,10 @@ Content-Type: application/json</pre>
     if (e.target.matches && e.target.matches('[data-pac-cli-q]')) return pacBuscar(e.target);
     if (e.target.matches && e.target.matches('[data-ag-cli-q]')) return agBuscar(e.target, 'cli');
     if (e.target.matches && e.target.matches('[data-ag-busca]')) return agBuscar(e.target, 'ag');
+    if (e.target.matches && e.target.matches('[data-pro-q]')) { const c = ui.ag && ui.ag.proCmd; if (c) { c.q = e.target.value; const pos = e.target.selectionStart; render(); const i = document.querySelector('[data-pro-q]'); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch (er) { /* */ } } } return; }
+    if (e.target.matches && e.target.matches('[data-pro-per]')) { const a = ui.ag, k = e.target.dataset.pro_per || e.target.dataset.proPer, c = k === 'cmd' ? a.proCmd : a.proCom; if (c && e.target.value) c[e.target.dataset.q] = e.target.value; return; }
+    if (e.target.matches && e.target.matches('[data-pro-cli]')) { const c = ui.ag && ui.ag.proCli; if (!c) return; c.q = e.target.value; clearTimeout(c.t);
+      c.t = setTimeout(() => { const q = c.q.trim(); if (q.length < 2) { c.res = null; return render(); } AG().clientesBuscar(q).then(r => { if (c.q.trim() !== q) return; c.res = r || []; const pos = (document.querySelector('[data-pro-cli]') || {}).selectionStart; render(); const i = document.querySelector('[data-pro-cli]'); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch (er) { /* */ } } }).catch(() => {}); }, 300); return; }
     if (e.target.matches && e.target.matches('[data-cmd-busca]')) { const q = semAc(e.target.value).trim(), w = e.target.closest('.cmd-pick'); let n = 0;
       w.querySelectorAll('.cmd-op[data-n]').forEach(b => { const ok = !q || q.split(/\s+/).every(x => semAc(b.dataset.n).includes(x)); b.hidden = !ok; if (ok) n++; });
       const z = w.querySelector('.cmd-busca-0'); if (z) z.hidden = n > 0; return; }
