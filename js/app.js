@@ -772,6 +772,7 @@
     { items: [
       { r: 'inicio', t: 'Início', i: 'grid' },
       { r: 'agenda', t: 'Agenda', i: 'clock' },
+      { r: 'ver-profissional', t: 'Ver como o profissional vê', i: 'eye', g: 1 },
       { r: 'caixa', t: 'Fluxo de caixa', i: 'wallet', cx: 1 },
       { r: 'financeiro', t: 'Financeiro', i: 'chart', g: 1 },
       { r: 'cadastros', t: 'Cadastros', i: 'clipboard', cx: 1 },
@@ -8584,8 +8585,11 @@ Content-Type: application/json</pre>
   // ---------- Celular do profissional (estilo do app da AppBarber) ----------
   // Tela cheia, sem o topo: mês e semana em cima, a agenda dele, o + para marcar e a barra de baixo com
   // Comissões, Comandas, Agenda, Clientes e Menu. Vale para quem não é o dono, no celular e ligado a um profissional.
+  // Dono conferindo como fica para um profissional (menu "Ver como o profissional vê"): vale em qualquer tela até tocar em Sair.
+  const agProMeu = () => (ui.proVer && isGestor(currentUser()) ? ui.proVer : agMeu());
   function agProOn(user) {
     user = user || currentUser();
+    if (user && isGestor(user) && ui.proVer && barberById(ui.proVer)) return true;
     if (!user || window.innerWidth >= 760 || !agMeu()) return false;
     return !isGestor(user) || DB.pref.get('agPro', '') === '1';
   }
@@ -8602,7 +8606,7 @@ Content-Type: application/json</pre>
   }
   function agProBar(tab) {
     const it = (k, ic, t) => `<button type="button" class="pro-tab${tab === k ? ' on' : ''}${k === 'agenda' ? ' pro-tab-c' : ''}" data-action="proTab" data-t="${k}" aria-current="${tab === k ? 'page' : 'false'}"><span>${icon(ic)}</span><small>${t}</small></button>`;
-    const me = barberById(agMeu()) || {};
+    const me = barberById(agProMeu()) || {};
     return `<nav class="pro-bar" aria-label="Atalhos do profissional">${it('comissoes', 'percent', 'Comissões')}${it('comandas', 'file', 'Comandas')}${it('agenda', 'calendar', 'Agenda')}${it('clientes', 'users', 'Clientes')}
       <button type="button" class="pro-tab" data-action="openDrawer"><span class="pro-av">${avatar(me, 28)}</span><small>Menu</small></button></nav>`;
   }
@@ -8613,7 +8617,8 @@ Content-Type: application/json</pre>
     if (a.base === 'erro') corpo = `<section class="section card"><p class="form-msg err">Não consegui abrir a agenda. Tente de novo em instantes.</p></section>`;
     else if (a.base !== 'ok') corpo = '<section class="section card"><p class="muted">Carregando…</p></section>';
     else corpo = tab === 'comandas' ? agProComandas() : tab === 'comissoes' ? agProComissoes() : tab === 'clientes' ? agProClientes() : agTesteAviso() + agDia(user);
-    return `<div class="pro">${corpo}</div>${agProBar(tab)}`;
+    const ver = ui.proVer && isGestor(user) ? `<div class="pro-ver">${icon('eye')}<span>Vendo como <b>${esc((barberById(ui.proVer) || {}).name || '')}</b></span><button type="button" class="btn btn-sm" data-action="proSair">Sair</button></div>` : '';
+    return `<div class="pro">${ver}${corpo}</div>${agProBar(tab)}`;
   }
   // Período (de/até) das telas Comandas e Comissões.
   const agProPer = (k, ini, fim, acao) => `<div class="pro-per"><p class="pro-per-t">Escolha o período</p><div class="pro-per-l"><input class="input" type="date" value="${ini}" data-pro-per="${k}" data-q="ini" aria-label="De"><span>–</span><input class="input" type="date" value="${fim}" data-pro-per="${k}" data-q="fim" aria-label="Até"></div>
@@ -8621,7 +8626,7 @@ Content-Type: application/json</pre>
   function agProComandas() {
     const a = ui.ag, hoje = iso(new Date()), c = a.proCmd = a.proCmd || { ini: hoje, fim: hoje };
     if (!c.lista && !c.carregando) { c.carregando = true;
-      AG().dia(agAt(c.ini, 0), agAt(c.fim, 24 * 60 - 1)).then(r => { c.lista = (r.ags || []).filter(x => x.barber_id === agMeu() && x.status !== 'cancelado').sort((p, q) => String(q.inicio).localeCompare(String(p.inicio))); c.carregando = false; render(); })
+      AG().dia(agAt(c.ini, 0), agAt(c.fim, 24 * 60 - 1)).then(r => { c.lista = (r.ags || []).filter(x => x.barber_id === agProMeu() && x.status !== 'cancelado').sort((p, q) => String(q.inicio).localeCompare(String(p.inicio))); c.carregando = false; render(); })
         .catch(e => { c.lista = []; c.erro = String(e && e.message || e); c.carregando = false; render(); }); }
     const q = semAc(c.q || '').trim(), l = (c.lista || []).filter(x => !q || String(x.codigo || '').includes(q) || semAc(x.cliente_nome || '').includes(q));
     const abertas = l.filter(x => x.status !== 'finalizado' && x.status !== 'faltou'), fechadas = l.filter(x => x.status === 'finalizado'), faltas = l.filter(x => x.status === 'faltou');
@@ -8637,7 +8642,7 @@ Content-Type: application/json</pre>
   function agProComissoes() {
     const a = ui.ag, hoje = iso(new Date()), m0 = hoje.slice(0, 8) + '01', c = a.proCom = a.proCom || { ini: m0, fim: hoje, modo: 'sint' };
     if (!c.dados && !c.carregando) { c.carregando = true;
-      (Cloud.enabled ? Cloud.cm.comandas(c.ini, c.fim, agMeu()) : Promise.resolve({ comandas: ((state.agLocal || {}).ags || []).filter(x => x.status === 'finalizado' && x.barber_id === agMeu() && iso(new Date(x.inicio)) >= c.ini && iso(new Date(x.inicio)) <= c.fim) }))
+      (Cloud.enabled ? Cloud.cm.comandas(c.ini, c.fim, agProMeu()) : Promise.resolve({ comandas: ((state.agLocal || {}).ags || []).filter(x => x.status === 'finalizado' && x.barber_id === agProMeu() && iso(new Date(x.inicio)) >= c.ini && iso(new Date(x.inicio)) <= c.fim) }))
         .then(d => { c.dados = d || {}; c.carregando = false; render(); }).catch(e => { c.dados = { erro: /periodo_longo/.test(String(e && e.message)) ? 'Escolha um período de até 3 meses.' : String(e && e.message || e) }; c.carregando = false; render(); }); }
     const top = `<header class="pro-h1"><h1>Comissões</h1></header>${agProPer('com', c.ini, c.fim, 'proComBuscar')}
       <div class="seg pro-seg" role="group" aria-label="Modo"><button type="button" class="${c.modo !== 'anal' ? 'on' : ''}" data-action="proComModo" data-m="sint">Sintético</button><button type="button" class="${c.modo === 'anal' ? 'on' : ''}" data-action="proComModo" data-m="anal">Analítico</button></div>`;
@@ -8662,6 +8667,12 @@ Content-Type: application/json</pre>
     const hist = c.sel ? `<section class="pro-hist"><h3 class="pro-sub">${esc(c.sel.nome)}</h3>${c.hist ? c.hist.length ? c.hist.slice(0, 20).map(h => `<div class="pro-h"><b>${new Date(h.inicio).toLocaleDateString('pt-BR')} ${agHm(agMinOf(h.inicio))}</b><span>${esc((h.servicos || []).map(v => v.nome || v).join(' + '))}</span><small>${esc((barberById(h.barber_id) || {}).name || '')} · ${AG_ST[h.status] || h.status || ''}</small></div>`).join('') : '<p class="muted">Sem histórico na agenda.</p>' : '<p class="muted">Carregando…</p>'}
       <button type="button" class="btn btn-primary pro-buscar" data-action="proCliMarcar">${icon('plus')} Marcar horário</button></section>` : '';
     return `<header class="pro-h1"><h1>Clientes</h1></header><label class="pro-filtro">${icon('search')}<input class="input" type="search" data-pro-cli value="${esc(c.q)}" placeholder="Buscar cliente" autocomplete="off"></label>${hist}<div class="pro-clis">${lista}</div>`;
+  }
+  function pageVerPro() {
+    const bs = state.barbers.filter(b => b.active !== false);
+    return `<section class="section card"><h2 class="section-title">${icon('eye')} Ver como o profissional vê</h2>
+      <p class="muted">Escolha um profissional para ver a agenda, as comandas, as comissões e os clientes do jeito que aparecem no celular dele, com os dados reais. Para voltar à sua visão, toque em Sair no topo.</p>
+      <div class="pro-escolha">${bs.map(b => `<button type="button" class="pro-cli" data-action="proVer" data-b="${esc(b.id)}">${avatar(b, 40)}<span><b>${esc(b.name)}</b><small>${esc(b.role || '')}</small></span>${icon('right')}</button>`).join('') || '<p class="muted">Nenhum profissional ativo.</p>'}</div></section>`;
   }
   function pageAgenda(user) {
     const a = ui.ag = ui.ag || { dia: iso(new Date()), tab: 'dia' };
@@ -8707,7 +8718,7 @@ Content-Type: application/json</pre>
       </form></section>`;
   }
   function agDia(user) {
-    const a = ui.ag, dia = a.dia, d = fromIso(dia), hoje = iso(new Date()), meuId = agMeu();
+    const a = ui.ag, dia = a.dia, d = fromIso(dia), hoje = iso(new Date()), meuId = agProOn(user) ? agProMeu() : agMeu();
     // Sem "Ver a agenda dos outros", o profissional vê só a própria coluna.
     const todos = agProfs(a.profs).filter(x => agP('ver_todos') || x.b.id === meuId), verDinheiro = agP('caixa');
     // No celular (ou quando escolhido), uma pessoa por vez: as fotos ficam no topo para trocar.
@@ -11239,6 +11250,7 @@ Content-Type: application/json</pre>
     avisos: { t: 'Avisos e alterações', r: pageAvisos },
     fiscalizacao: { t: 'Fiscalização', r: pageFiscalizacao, g: 1, a: 1 },
     agenda: { t: 'Agenda', r: pageAgenda },
+    'ver-profissional': { t: 'Ver como o profissional vê', r: pageVerPro, g: 1 },
     parametros: { t: 'Parâmetros', r: pageParametros, g: 1 },
     caixa: { t: 'Fluxo de caixa', r: pageCaixa },
     'resultado-ia': { t: 'Resultado da Sofia', r: pageResultadoIa, g: 1 },
@@ -13072,6 +13084,9 @@ Content-Type: application/json</pre>
     // Celular do profissional: barra de baixo e telas de Comandas, Comissões e Clientes.
     proTab(el) { const a = ui.ag = ui.ag || { dia: iso(new Date()), tab: 'dia' }; a.proTab = el.dataset.t; a.edit = a.bloq = a.cmd = null; a.tab = 'dia';
       if (a.proTab === 'comandas' && a.proCmd) a.proCmd.lista = null; if (location.hash !== '#agenda') location.hash = '#agenda'; render(); window.scrollTo({ top: 0 }); },
+    proVer(el) { ui.proVer = el.dataset.b; const a = ui.ag = ui.ag || { dia: iso(new Date()), tab: 'dia' }; a.proTab = 'agenda'; a.tab = 'dia'; a.edit = a.bloq = a.cmd = null; a.proCmd = a.proCom = a.proCli = null; a.pessoa = undefined;
+      if (location.hash !== '#agenda') location.hash = '#agenda'; else render(); window.scrollTo({ top: 0 }); },
+    proSair() { ui.proVer = null; const a = ui.ag; if (a) { a.proTab = 'agenda'; a.pessoa = undefined; a.edit = a.bloq = a.cmd = null; } render(); },
     proCmdBuscar() { const c = ui.ag.proCmd; if (c) { c.lista = null; c.erro = ''; } render(); },
     proComBuscar() { const c = ui.ag.proCom; if (c) c.dados = null; render(); },
     proComModo(el) { const c = ui.ag.proCom; if (c) c.modo = el.dataset.m; render(); },
@@ -13079,7 +13094,7 @@ Content-Type: application/json</pre>
     proCliVer(el) { const c = ui.ag.proCli, x = (c.res || []).find(v => v.id === el.dataset.id); if (!x) return; c.sel = { id: x.id, nome: [x.nome, x.sobrenome].filter(Boolean).join(' '), x }; c.hist = null; render();
       AG().historico(x.id).then(h => { if (c.sel && c.sel.id === x.id) { c.hist = (h || []).slice().sort((p, q) => String(q.inicio).localeCompare(String(p.inicio))); render(); } }).catch(() => { c.hist = []; render(); }); },
     proCliMarcar() { const a = ui.ag, c = a.proCli; if (!c || !c.sel) return; const x = c.sel.x; a.proTab = 'agenda'; a.bloq = null;
-      a.edit = { dia: a.dia, hora: '', barber_id: agMeu(), sv: [], cli: { id: x.id, nome: c.sel.nome, fone: x.fone, fone4: x.fone4 || String(x.fone || '').slice(-4) }, novoCli: false }; render(); window.scrollTo({ top: 0 }); },
+      a.edit = { dia: a.dia, hora: '', barber_id: agProMeu(), sv: [], cli: { id: x.id, nome: c.sel.nome, fone: x.fone, fone4: x.fone4 || String(x.fone || '').slice(-4) }, novoCli: false }; render(); window.scrollTo({ top: 0 }); },
     agAbrir(el) {
       const a = ui.ag, x = (a.ags || []).find(v => v.id === el.dataset.id); if (!x) return;
       a.bloq = null; a.cmd = null; a.edit = agEditDe(x); ui.confirm = null; agHist(a.edit.cli);
