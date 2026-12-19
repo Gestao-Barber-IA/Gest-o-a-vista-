@@ -3847,6 +3847,11 @@ body.lg-aberto { overflow: hidden; }
 .cmd-ab { display: flex; justify-content: space-between; padding: 8px 0 8px 13px; border-bottom: 1px solid var(--line); color: var(--muted); }
 .cmd-vazio { padding: 14px 0; }
 .cmd-pick { border: 1px solid var(--line-accent); border-radius: var(--radius-sm); padding: 10px; margin-bottom: 12px; }
+.cmd-busca { position: relative; display: block; margin-top: 8px; }
+.cmd-busca svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--muted); pointer-events: none; }
+.cmd-busca .input { width: 100%; padding-left: 38px; }
+.cmd-busca-0 { margin: 8px 0 0; }
+.cmd-op[hidden] { display: none; }
 .cmd-pick-l { display: grid; gap: 6px; margin-top: 8px; max-height: 300px; overflow-y: auto; }
 .cmd-op { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
 .cmd-op:hover { border-color: var(--line-accent); }

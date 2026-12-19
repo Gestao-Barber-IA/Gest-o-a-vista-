@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-19-busca-comanda', date: '2026-12-19', title: 'Lupa para buscar na comanda', items: [
+    ['novo', 'Na comanda, ao tocar em + serviço, + produto ou + plano mensal, aparece uma lupa: digite parte do nome (sem precisar de acento) e a lista mostra só o que combina. No computador, a lupa já abre pronta para digitar e o Enter escolhe o primeiro da lista.'],
+  ] },
   { id: '2026-12-19-menu-unidades', date: '2026-12-19', title: 'Menu recolhido da agenda com as unidades', items: [
     ['correcao', 'Na agenda, o menu recolhido voltou a mostrar os ícones. Para quem tem mais de uma unidade, a troca de unidade aparece no menu recolhido como dois botões com as iniciais (ex.: NA e DC).'],
   ] },
