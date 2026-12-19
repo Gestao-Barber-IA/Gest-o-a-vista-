@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync, existsSync } from "node:
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.29";
+export const SOFIA_VERSAO = "13.30";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -2227,10 +2227,17 @@ export async function enviarVisitasIrmas(e, dir, api, log = () => {}) {
 // Histórico para o Web App do cliente (visitas e horários marcados na AppBarber), em partes de 500 clientes.
 // Visitas: quando o histórico muda (1 vez por dia). Marcados: quando a lista de marcados é relida (30 a 90 min).
 let historicoWebEm = 0;
-export async function enviarHistoricoWeb(e, dir, api, log = () => {}) {
+export async function enviarHistoricoWeb(e, dir, api, log = () => {}, req = null) {
   if (!e || !e.appbarber || e.appbarber.api_base || Date.now() - historicoWebEm < 10 * 60000) return;
   historicoWebEm = Date.now();
-  let h; try { h = JSON.parse(readFileSync(join(dir, "retorno-historico.json"), "utf8")); } catch { return; }
+  let h; try { h = JSON.parse(readFileSync(join(dir, "retorno-historico.json"), "utf8")); } catch { h = null; }
+  // Sem outra rotina relendo a agenda (Retorno, vagas, convites desligados): relê os marcados a cada 2 h, das 7h às 21h
+  // (~2 créditos por releitura; o histórico do dia, 1 crédito por dia).
+  const ag = agoraSP();
+  if (ag >= 7 * 60 && ag <= 21 * 60 && (!h || h.cid !== e.company_id || h.ate !== hojeSP() || !h.fut || !h.marcadosEm || Date.now() - h.marcadosEm > 120 * 60000)) {
+    const ab = ferramentasAppBarber({ cfg: e.appbarber, ...(req ? { req } : {}), creditos: (n, z) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: "webapp_historico", creditos: n, ...(z ? { sem_saldo: true } : {}) }).catch(() => {}) });
+    h = await historicoClientes({ ab, dir, cid: e.company_id, hoje: hojeSP(), log, marcadosMin: 120 }).catch((err) => { log("Histórico do Web App: " + err.message); return h; });
+  }
   if (!h || h.cid !== e.company_id || !h.cli) return;
   const arq = join(dir, "historico-web.json"); let ja = {}; try { ja = JSON.parse(readFileSync(arq, "utf8")); } catch { /* primeira vez */ }
   if (ja.cid !== e.company_id) ja = { cid: e.company_id };
