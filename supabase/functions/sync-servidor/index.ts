@@ -658,6 +658,12 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
     // Lista de serviços da AppBarber (código e nome) para o app sugerir os nomes ao montar as ofertas.
     // Visitas dos clientes nesta unidade (histórico da AppBarber) para as outras unidades da barbearia com agenda
     // própria (mesmo dono): lá quem já veio aqui não aparece como "primeira vez".
+    if (b.acao === "jornada_ab") { // quem atende em cada dia (horários livres da AppBarber): folga automática no checklist
+      const dias = (Array.isArray(b.dias) ? b.dias : []).slice(0, 14).filter((d: any) => d && /^\d{4}-\d\d-\d\d$/.test(String(d.dia)))
+        .map((d: any) => ({ dia: String(d.dia), profs: (Array.isArray(d.profs) ? d.profs : []).slice(0, 60).map((p: any) => ({ nome: String(p && p.nome || "").slice(0, 80), completo: String(p && p.completo || "").slice(0, 120) })) }));
+      await db.from("integrations").update({ jornada_ab: { em: new Date().toISOString(), dias } }).eq("company_id", b.company_id);
+      return json({ ok: true, n: dias.length });
+    }
     if (b.acao === "visitas_irmas") {
       const { data: donos } = await db.from("company_members").select("user_id").eq("company_id", b.company_id).eq("role", "gestor").eq("status", "ativo");
       const { data: irm } = await db.from("company_members").select("company_id").eq("role", "gestor").eq("status", "ativo").in("user_id", (donos || []).map((d: any) => d.user_id)).neq("company_id", b.company_id);
