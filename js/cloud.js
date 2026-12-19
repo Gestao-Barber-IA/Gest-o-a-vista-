@@ -304,6 +304,9 @@
     linksRanking: async (ini, fim) => (await RPC('ag_links_ranking', { p_ini: ini, p_fim: fim })) || [],
     linksResumo: async (ini, fim) => (await RPC('ag_links_resumo', { p_ini: ini, p_fim: fim })) || [],
     slugLivre: async slug => { const { data, error } = await c.rpc('ag_slug_livre', { p_slug: slug }); if (error) throw error; return !!data; },
+    // Alterações de valor na comanda feitas pelos profissionais (só o dono lê): as não vistas e as do período.
+    precoAlts: async (ini, fim) => RES(await c.from('ag_preco_alteracoes').select('*').eq('company_id', Cloud.companyId).or(`visto.eq.false,and(em.gte.${ini},em.lt.${fim})`).order('em', { ascending: false }).limit(100)) || [],
+    precoVisto: async ids => RES(await c.from('ag_preco_alteracoes').update({ visto: true }).eq('company_id', Cloud.companyId).in('id', ids)),
     externa: async () => { const { data, error } = await c.rpc('ag_externa'); if (error) throw error; return !!data; },
     // Clientes: busca por nome (todas as palavras) ou pelos números do telefone (quem não vê telefone: só pelo final).
     clientesBuscar: async q => (await RPC('ag_clientes_buscar', { p_q: String(q || '') })) || [],

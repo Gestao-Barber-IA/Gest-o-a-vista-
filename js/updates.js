@@ -2,6 +2,11 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-19-preco-justificado', date: '2026-12-19', title: 'Comanda: profissional altera valor com justificativa', items: [
+    ['novo', 'Nova permissão "Alterar o valor de um serviço ou produto na comanda": o profissional pode mudar o valor, mas precisa escrever o motivo para salvar.'],
+    ['novo', 'Cada alteração fica registrada para o dono (item, valor antigo e novo, quem mudou, cliente e o motivo). O dono vê um aviso na Agenda e a lista no Resumo do dia, com "Marcar como visto".'],
+    ['melhoria', 'Dois Córregos: todos os profissionais já podem lançar serviços e produtos na comanda e alterar valores com justificativa.'],
+  ] },
   { id: '2026-12-19-ranking-link', date: '2026-12-19', title: 'Ranking: quem mais trouxe clientes pelo link', items: [
     ['novo', 'Em Performance da equipe, novo quadro "Quem mais trouxe clientes pelo link": mostra no mês quantos clientes cada profissional trouxe pelo link pessoal dele, com medalhas para os 3 primeiros. Toda a equipe vê. É um destaque à parte e não muda a pontuação geral.'],
   ] },
