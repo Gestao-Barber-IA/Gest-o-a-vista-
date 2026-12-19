@@ -8478,6 +8478,7 @@ Content-Type: application/json</pre>
   function agErro(err) {
     const m = String((err && (err.message || err.code)) || err || '');
     if (/ag_sem_conflito|exclusion|conflict/i.test(m)) return 'Esse profissional já tem cliente nesse horário. Escolha outro horário.';
+    if (/preco_justificar/.test(m)) return 'Escreva o motivo da mudança de valor (pelo menos 5 letras) para salvar a comanda.';
     let x = m.match(/perm_negada:\s*(.+)/); if (x) return `Você não tem permissão para ${x[1]}. Fale com o dono (menu Parâmetros).`;
     x = m.match(/perm_antecedencia:\s*(\d+)/); if (x) return `Bloqueios só com ${x[1]} h de antecedência. Para hoje, fale com a recepção ou o gestor.`;
     x = m.match(/perm_desconto:\s*([\d.]+)/); if (x) return `Seu limite de desconto é ${Number(x[1])}%. Para dar mais, digite a senha do gestor abaixo.`;
@@ -8520,6 +8521,8 @@ Content-Type: application/json</pre>
       slugLivre: () => Promise.resolve(true),
       linksResumo: () => Promise.resolve([]),
       linksRanking: () => Promise.resolve([]),
+      precoAlts: () => Promise.resolve([]),
+      precoVisto: () => Promise.resolve(),
       prods: () => Promise.resolve([...(L().prods || [])]), prodSave: row => { const l = L().prods = L().prods || [], i = l.findIndex(x => x.id === row.id); if (i >= 0) l[i] = { ...l[i], ...row }; else l.push({ ativo: true, online: true, foto: '', ...row, id: id() }); return ok(); },
       prodDel: pid => { L().prods = (L().prods || []).filter(x => x.id !== pid); return ok(); },
       cups: () => Promise.resolve([...(L().cups || [])]), cupSave: row => { const l = L().cups = L().cups || [], i = l.findIndex(x => x.id === row.id); if (i >= 0) l[i] = { ...l[i], ...row }; else l.push({ usos: 0, ...row, id: id() }); return ok(); },
@@ -8709,8 +8712,8 @@ Content-Type: application/json</pre>
     if (agProOn(user)) return agPro(user);
     if (a.base !== 'ok') return topo + '<section class="section card"><p class="muted">Carregando…</p></section>';
     // Computador (recepção): a agenda do dia ocupa a tela; Resumo do dia e Configurar ficam no Painel.
-    if (window.innerWidth >= 1100 && a.tab === 'dia') return agTesteAviso() + agDia(user);
-    return topo + agTesteAviso() + (a.tab === 'config' && agDono() ? agConfig() : a.tab === 'caixa' && agP('caixa') ? agCaixa() : a.tab === 'meu' && meu ? agMeuHorario() : agDia(user));
+    if (window.innerWidth >= 1100 && a.tab === 'dia') return agTesteAviso() + agPaAviso() + agDia(user);
+    return topo + agTesteAviso() + (a.tab !== 'caixa' ? agPaAviso() : '') + (a.tab === 'config' && agDono() ? agConfig() : a.tab === 'caixa' && agP('caixa') ? agCaixa() : a.tab === 'meu' && meu ? agMeuHorario() : agDia(user));
   }
   // Pedidos de bloqueio do dia inteiro: quem aprova vê os pendentes; o profissional vê como estão os dele.
   function agPedidosCard() {
@@ -8969,7 +8972,7 @@ Content-Type: application/json</pre>
       if (x.cliente_id) { try { pl = (await PAC().cliente(x.cliente_id, x.id)) || []; } catch (e) { return erro(e); } a.pacCli = a.pacCli || {}; a.pacCli[x.id] = { l: pl }; }
       const c0 = agCmdDe(x);
       if (pl.some(v => !v.usado_neste && c0.sv.some(s => pacCobre(v, s)))) { agMenuFechar(); abre(false); a.cmd = agCmdDe(a.edit); toast('Este cliente tem plano mensal: confira na comanda se usa a sessão hoje.', 4500); return render(); }
-      const c = c0; agCmdPacSync(c, x); const t = agCmdTotal(c, x), limpa = l => l.map(({ novo, qtd0, preco0, ...v }) => v);
+      const c = c0; agCmdPacSync(c, x); const t = agCmdTotal(c, x), limpa = l => l.map(({ novo, qtd0, preco0, preco_cat, ...v }) => v);
       const row = { id: x.id, servicos: limpa(c.sv), produtos: limpa(c.pr), subtotal: t.sub, desconto_manual: agR2(c.desc), valor: t.total, status: 'finalizado',
         pagamento: (sv => { const r = agR2(t.total - sv); return sv > 0 ? { forma: r > 0 && forma !== 'pix' ? 'misto' : 'pix', partes: [...(r > 0 ? [{ forma, valor: r }] : []), { forma: 'pix', valor: Math.min(sv, t.total), sinal: true }], gorjeta: 0 } : { forma, partes: [{ forma, valor: t.total }], gorjeta: 0 }; })(x.sinal_pago ? Number(x.sinal_valor) || 0 : 0), pago_em: new Date().toISOString() };
       return AG().agSave(row).then(async () => { if (!Cloud.enabled && x.pacote_venda_id && !pl.some(v => v.uso_id)) { try { await PAC().usar(x.pacote_venda_id, x.barber_id, x.id); } catch (e) { /* já contada */ } }
@@ -9583,6 +9586,7 @@ Content-Type: application/json</pre>
       ['bl_dia', 'Bloquear o dia inteiro ou vários dias (mais de 4 horas)', 'sel'], ['bl_antec', 'Antecedência mínima para bloquear (horas)', 'num', 0, 168]]],
     ['Clientes', 'users', [['cl_cadastrar', 'Cadastrar cliente novo'], ['cl_historico', 'Ver o histórico completo do cliente (desligado: só os atendimentos que ele mesmo fez)'], ['cl_obs', 'Ver e escrever as observações do horário']]],
     ['Comanda', 'wallet', [['cm_lancar', 'Abrir a comanda e lançar serviços e produtos'], ['cm_remover', 'Tirar itens da comanda depois que o cliente chegou'],
+      ['cm_preco', 'Alterar o valor de um serviço ou produto na comanda (precisa escrever o motivo; o dono recebe o registro)'],
       ['cm_desc', 'Desconto máximo sem a senha do gestor (% da comanda)', 'num', 0, 100], ['cm_finalizar', 'Finalizar a comanda (receber o pagamento). Para quem não é da recepção: só a própria comanda e só quando a recepção está de folga, no almoço ou fora do horário da casa (hora extra)']]],
     ['Cadastro na agenda', 'idcard', [['meu_horario', 'Editar o próprio horário de trabalho'], ['meus_servicos', 'Editar os próprios serviços (quais faz)']]],
   ];
@@ -10642,12 +10646,20 @@ Content-Type: application/json</pre>
     return c.partes.map((x, i) => ({ ...x, valor: i ? agR2(x.valor) : resto })); };
   const agCmdTotal = (c, e) => { const sub = c.sv.reduce((t, s) => t + (Number(s.preco) || 0), 0) + c.pr.reduce((t, p) => t + (Number(p.preco) || 0) * (Number(p.qtd) || 1), 0);
     return { sub: agR2(sub), total: agR2(Math.max(0, sub - (Number(e.desconto) || 0) - (Number(e.credito_usado) || 0) - (Number(c.desc) || 0))) }; };
+  // Algum item da comanda com valor diferente do que estava (mesmo item) ou do catálogo (item novo)? Itens do plano não contam.
+  function agCmdPrecoMudou(c, e) {
+    const a = ui.ag, dif = (l, velhos, cat) => l.some(x => { if (x.pacote || x.pac_desc) return false;
+      const v = (velhos || []).find(y => y.id === x.id && !y.pacote), ref = v ? Number(v.preco) : x.preco_cat != null ? Number(x.preco_cat) : Number((cat.find(y => y.id === x.id) || {}).preco);
+      return Number.isFinite(ref) && agR2(x.preco) !== agR2(ref); });
+    return dif(c.sv, e.servicos, a.servicos || []) || dif(c.pr, e.produtos, a.prods || []);
+  }
   // Guarda o que já foi digitado na comanda antes de redesenhar.
   function agCmdLer() {
     const f = document.querySelector('form[data-form="agCmdFechar"]'), c = ui.ag.cmd; if (!f || !c) return;
     c.sv.forEach((s, i) => { const x = f.elements['svp_' + i]; if (x) s.preco = agR2(x.value); });
     c.pr.forEach((p, i) => { const q = f.elements['prq_' + i], v = f.elements['prp_' + i]; if (q) p.qtd = Math.max(agP('cm_remover') || p.novo ? 1 : p.qtd0 || 1, Math.round(Number(q.value) || 1)); if (v) p.preco = agR2(v.value); });
     if (f.elements.desc) c.desc = agR2(f.elements.desc.value); if (f.elements.recebido) c.recebido = f.elements.recebido.value;
+    if (f.elements.preco_just) c.just = f.elements.preco_just.value;
     if (f.elements.gorjeta) c.gorjeta = agR2(f.elements.gorjeta.value);
     c.partes.forEach((x, i) => { const v = f.elements['pv_' + i], pp = f.elements['pp_' + i], pm = f.elements['pm_' + i], pb = f.elements['pb_' + i]; if (v) x.valor = agR2(v.value); if (pp) x.parcelas = Number(pp.value) || 1; if (pm) x.maq = pm.value; if (pb) x.band = pb.value; });
   }
@@ -10689,7 +10701,7 @@ Content-Type: application/json</pre>
     const a = ui.ag, c = a.cmd, pacs = agCmdPacSync(c, e), t = agCmdTotal(c, e), g = agR2(c.gorjeta), cobrar = agR2(t.total + g);
     const servs = a.servicos.filter(s => s.ativo !== false), prods = (a.prods || []).filter(p => p.ativo !== false && p.venda !== false);
     // Preço: só o dono muda. Tirar item: com permissão, ou o que foi lançado agora (antes de salvar).
-    const preco = agDono(), tira = x => agP('cm_remover') || !!x.novo, fin = agFin(e), espera = agP('cm_finalizar') && !fin, lanca = agP('cm_lancar');
+    const preco = agP('cm_preco'), tira = x => agP('cm_remover') || !!x.novo, fin = agFin(e), espera = agP('cm_finalizar') && !fin, lanca = agP('cm_lancar');
     const bn = (barberById(e.barber_id) || {}).name || '', partes = agCmdPartes(c, t.total), din = partes.findIndex(x => x.forma === 'dinheiro');
     const troco = din >= 0 && Number(c.recebido) > 0 ? agR2(Number(c.recebido) - partes[din].valor) : null;
     const pacN = id => { const v = pacs.find(x => x.id === id); if (!v) return ''; const n = Number(v.sessao_n) || v.usadas, r = v.sessoes - Math.max(v.usadas, n);
@@ -10725,6 +10737,7 @@ Content-Type: application/json</pre>
       ${pick}
       <div class="cmd-bar">
         <div class="cmd-chips">${lanca && prods.length ? chip('pr', 'produto', 'cc-pr') : ''}${lanca ? chip('sv', 'serviço', 'cc-sv') : ''}${lanca ? chip('pl', 'plano mensal', 'cc-pl') : ''}${fin ? chip('pg', 'pagamento', 'cc-pg') : ''}${chip('desc', 'desconto', 'cc-de')}${fin ? chip('gor', 'gorjeta', 'cc-go') : ''}</div>
+        ${!agDono() && agP('cm_preco') && agCmdPrecoMudou(c, e) ? `<div class="cmd-row cmd-just"><label class="field"><span>${icon('alert')} Por que o valor mudou? <small class="muted">(obrigatório · o dono recebe o registro)</small></span><textarea class="input" name="preco_just" rows="2" maxlength="300" placeholder="Ex.: cliente da casa, combinado com o dono; serviço feito pela metade…">${esc(c.just || '')}</textarea></label></div>` : ''}
         ${c.vDesc || c.desc > 0 ? `<div class="cmd-row"><span>Desconto${agDono() ? '' : ` <small class="muted">(até ${Number(agPv('cm_desc', 0)) || 0}% sem senha)</small>`}</span><label class="ag-mini"><span>R$</span><input class="input num" type="number" name="desc" min="0" step="0.01" value="${c.desc || ''}" placeholder="0,00"></label></div>` : ''}
         ${c.pin ? `<div class="cmd-row ag-pin"><span>Senha do gestor <small class="muted">(libera este desconto)</small></span><input class="input num" type="password" name="pin" inputmode="numeric" autocomplete="off" maxlength="8"></div>` : ''}
         ${fin && (c.vGor || g > 0) ? `<div class="cmd-row"><span>Gorjeta para ${esc(bn.split(' ')[0] || 'o profissional')} <small class="muted">(não entra no faturamento)</small></span><label class="ag-mini"><span>R$</span><input class="input num" type="number" name="gorjeta" min="0" step="0.01" value="${c.gorjeta || ''}" placeholder="0,00"></label></div>` : ''}
@@ -10737,6 +10750,28 @@ Content-Type: application/json</pre>
       </div></form></section>`;
   }
   // Caixa do dia: o que entrou por forma de pagamento e por profissional, produtos e descontos.
+  // Dono: alterações de valor feitas pelos profissionais na comanda (com o motivo). Mostra as não vistas e as do dia.
+  function agPaAviso() {
+    const l = agPrecoAltsCarregar(iso(new Date())), n = l ? l.filter(x => !x.visto).length : 0;
+    return n ? `<button type="button" class="ag-pa-aviso" data-action="agPaVer">${icon('alert')} ${n} alteraç${n === 1 ? 'ão' : 'ões'} de valor na comanda para conferir <b>Ver</b></button>` : '';
+  }
+  function agPrecoAltsCarregar(dia, forca) {
+    const a = ui.ag; if (!agDono() || !Cloud.enabled) return null;
+    if (forca || !a.pa || a.pa.dia !== dia) {
+      a.pa = { dia, l: a.pa && a.pa.dia === dia ? a.pa.l : null }; const d = fromIso(dia), fim = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+      AG().precoAlts(new Date(d.getFullYear(), d.getMonth(), d.getDate()).toISOString(), fim.toISOString()).then(l => { if (a.pa && a.pa.dia === dia) { a.pa.l = l || []; render(); } }).catch(() => { if (a.pa) a.pa.l = []; });
+    }
+    return a.pa.l;
+  }
+  function agPrecoAltsCard(dia) {
+    const l = agPrecoAltsCarregar(dia); if (!l || !l.length) return '';
+    const nv = l.filter(x => !x.visto);
+    return `<section class="section card ag-pa"><h2 class="section-title">${icon('alert')} Alterações de valor na comanda${nv.length ? ` <span class="chip chip-warn">${nv.length} para conferir</span>` : ''}</h2>
+      <ul class="ag-pa-l">${l.map(x => `<li class="${x.visto ? '' : 'novo'}"><div><b>${esc(x.item_nome || 'Item')}</b> <span class="num"><s>${money2(Number(x.de) || 0)}</s> → <b>${money2(Number(x.para) || 0)}</b></span>
+        <small>${esc(x.autor_nome || 'Profissional')} · cliente ${esc(x.cliente_nome || '')} · ${new Date(x.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small>
+        <small class="ag-pa-j">“${esc(x.justificativa || '')}”</small></div></li>`).join('')}</ul>
+      ${nv.length ? `<button type="button" class="btn btn-sm" data-action="agPaVisto">${icon('check')} Marcar como visto</button>` : ''}</section>`;
+  }
   function agCaixa() {
     const a = ui.ag, dia = a.dia, hoje = iso(new Date()), d = fromIso(dia);
     const nav = `<section class="section card ag-bar"><div class="ag-nav"><button class="icon-btn" type="button" data-action="agDia" data-d="-1" aria-label="Dia anterior">${icon('left')}</button>
@@ -10755,7 +10790,7 @@ Content-Type: application/json</pre>
       desc += (Number(x.desconto) || 0) + (Number(x.credito_usado) || 0) + (Number(x.desconto_manual) || 0);
     }
     const linha = (n, v, extra = '') => `<li><span>${n}</span><b class="num">${money2(v)}</b>${extra}</li>`;
-    return nav + `<section class="section card ag-caixa">
+    return nav + agPrecoAltsCard(dia) + `<section class="section card ag-caixa">
       <div class="ag-cx-top"><div><small>Total do dia</small><b class="num">${money2(tot)}</b></div><div><small>Atendimentos</small><b class="num">${fin.length}</b></div><div><small>Ticket médio</small><b class="num">${fin.length ? money2(tot / fin.length) : '—'}</b></div></div>
       ${abertos.length ? `<p class="section-note">${icon('alert')} ${abertos.length} horário${abertos.length === 1 ? '' : 's'} do dia ainda sem fechar comanda.</p>` : ''}
       ${semForma ? `<p class="section-note">${icon('alert')} ${semForma} atendimento${semForma === 1 ? '' : 's'} finalizado${semForma === 1 ? '' : 's'} sem forma de pagamento: abra o horário e feche a comanda.</p>` : ''}
@@ -13284,8 +13319,8 @@ Content-Type: application/json</pre>
     agCmdTirar(el) { agCmdLer(); const c = ui.ag.cmd; (el.dataset.t === 'sv' ? c.sv : c.pr).splice(Number(el.dataset.i), 1); render(); },
     agCmdAdd(el) {
       agCmdLer(); const a = ui.ag, c = a.cmd, f = document.querySelector('form[data-form="agCmdFechar"]'); if (!f) return;
-      if (el.dataset.t === 'sv') { const s = a.servicos.find(x => x.id === f.elements.addsv.value); if (s) c.sv.push({ id: s.id, nome: s.nome, duracao: 0, preco: agPreco(s, c.bid, c.dia), extra: true, novo: true }); }
-      else { const p = (a.prods || []).find(x => x.id === f.elements.addpr.value); if (p) { const ja = c.pr.find(x => x.id === p.id); if (ja) ja.qtd++; else c.pr.push({ id: p.id, nome: p.nome, preco: Number(p.preco) || 0, qtd: 1, novo: true }); } }
+      if (el.dataset.t === 'sv') { const s = a.servicos.find(x => x.id === f.elements.addsv.value); if (s) { const pc = agPreco(s, c.bid, c.dia); c.sv.push({ id: s.id, nome: s.nome, duracao: 0, preco: pc, preco_cat: pc, extra: true, novo: true }); } }
+      else { const p = (a.prods || []).find(x => x.id === f.elements.addpr.value); if (p) { const ja = c.pr.find(x => x.id === p.id); if (ja) ja.qtd++; else c.pr.push({ id: p.id, nome: p.nome, preco: Number(p.preco) || 0, preco_cat: Number(p.preco) || 0, qtd: 1, novo: true }); } }
       render();
     },
     agCmdForma(el) { agCmdLer(); const c = ui.ag.cmd, p = c.partes[Number(el.dataset.i) || 0]; if (p) p.forma = el.dataset.f; render(); },
@@ -13299,8 +13334,8 @@ Content-Type: application/json</pre>
     },
     agCmdPick(el) {
       agCmdLer(); const a = ui.ag, c = a.cmd;
-      if (el.dataset.t === 'sv') { const s = a.servicos.find(x => x.id === el.dataset.id); if (s) c.sv.push({ id: s.id, nome: s.nome, duracao: 0, preco: agPreco(s, c.bid, c.dia), extra: true, novo: true }); }
-      else { const p = (a.prods || []).find(x => x.id === el.dataset.id); if (p) { const ja = c.pr.find(x => x.id === p.id); if (ja) ja.qtd++; else c.pr.push({ id: p.id, nome: p.nome, preco: Number(p.preco) || 0, qtd: 1, novo: true }); } }
+      if (el.dataset.t === 'sv') { const s = a.servicos.find(x => x.id === el.dataset.id); if (s) { const pc = agPreco(s, c.bid, c.dia); c.sv.push({ id: s.id, nome: s.nome, duracao: 0, preco: pc, preco_cat: pc, extra: true, novo: true }); } }
+      else { const p = (a.prods || []).find(x => x.id === el.dataset.id); if (p) { const ja = c.pr.find(x => x.id === p.id); if (ja) ja.qtd++; else c.pr.push({ id: p.id, nome: p.nome, preco: Number(p.preco) || 0, preco_cat: Number(p.preco) || 0, qtd: 1, novo: true }); } }
       c.add = null; render(); toast(`${el.querySelector('span')?.textContent.split(' · ')[0] || 'Item'} adicionado.`, 1800, 'check');
     },
     agCmdParteDel(el) { agCmdLer(); const c = ui.ag.cmd; c.partes.splice(Number(el.dataset.i), 1); if (!c.partes.length) c.partes = [{ forma: '', valor: 0, parcelas: 1 }]; render(); },
@@ -13377,6 +13412,9 @@ Content-Type: application/json</pre>
       PAC().usar(el.dataset.id, el.dataset.b || null, el.dataset.ag).then(() => { toast('Sessão do plano usada neste horário.'); if (a) a.pacCli = {}; if (ui.pac) ui.pac.ok = false; render(); })
         .catch(err => { el.disabled = false; toast(agErro(err)); });
     },
+    agPaVer() { const a = ui.ag; a.tab = 'caixa'; a.dia = iso(new Date()); a.diaCarregado = null; render(); window.scrollTo({ top: 0 }); },
+    agPaVisto() { const a = ui.ag, ids = ((a.pa && a.pa.l) || []).filter(x => !x.visto).map(x => x.id); if (!ids.length) return;
+      AG().precoVisto(ids).then(() => { a.pa.l.forEach(x => { x.visto = true; }); toast('Marcado como visto.'); render(); }).catch(err => toast(agErro(err))); },
     agCopiarP() { copyText(document.getElementById('ag-url-p')?.value || '', document.getElementById('ag-url-p'), 'Seu link de agendamento foi copiado.'); },
     agCompartP() { const l = document.getElementById('ag-url-p')?.value || ''; navigator.share({ title: state.company.name || 'Agendar horário', text: 'Agende seu horário comigo:', url: l }).catch(() => {}); },
     agCopiarL(el) { copyText(el.dataset.l || '', el, 'Link copiado.'); },
@@ -14624,7 +14662,7 @@ Content-Type: application/json</pre>
     async agCmdFechar(f) {
       agCmdLer();
       const a = ui.ag, e = a.edit, c = a.cmd; if (!e || !c) return;
-      const fin = agFin(e), limpa = l => l.map(({ novo, qtd0, preco0, ...x }) => x);
+      const fin = agFin(e), limpa = l => l.map(({ novo, qtd0, preco0, preco_cat, ...x }) => x);
       if (!c.sv.length && !c.pr.length) return setMsg(f, 'A comanda precisa de pelo menos um serviço ou produto.');
       const t = agCmdTotal(c, e), partes = agCmdPartes(c, t.total);
       if (fin && !(agR2(t.total + c.gorjeta) > 0) && partes.length === 1 && !partes[0].forma) partes[0].forma = 'dinheiro'; // nada a cobrar (ex.: tudo pago no plano)
@@ -14636,7 +14674,10 @@ Content-Type: application/json</pre>
       const pagas = partes.filter((x, i) => i || x.valor > 0 || partes.length === 1);
       const rec = fin && din && Number(c.recebido) > 0 ? agR2(c.recebido) : 0;
       if (rec && rec < din.valor) return setMsg(f, 'O valor recebido em dinheiro é menor que a parte em dinheiro.');
-      const row = { id: e.id, servicos: limpa(c.sv), produtos: limpa(c.pr), subtotal: t.sub, desconto_manual: agR2(c.desc), valor: t.total,
+      const mudou = !agDono() && agCmdPrecoMudou(c, e);
+      if (mudou && !agP('cm_preco')) return setMsg(f, 'Só o dono pode mudar o valor de um item. Volte o valor ao preço da tabela.');
+      if (mudou && String(c.just || '').trim().length < 5) { render(); document.querySelector('.ag-cmd [name="preco_just"]')?.focus(); return; }
+      const row = { id: e.id, ...(mudou ? { preco_just: String(c.just).trim().slice(0, 300) } : {}), servicos: limpa(c.sv), produtos: limpa(c.pr), subtotal: t.sub, desconto_manual: agR2(c.desc), valor: t.total,
         ...(fin ? { status: 'finalizado', pagamento: { forma: pagas.length > 1 ? 'misto' : pagas[0].forma, partes: pagas.map(x => ({ forma: x.forma, valor: x.valor, ...(x.sinal ? { sinal: true } : {}), ...(x.forma === 'credito' && x.parcelas > 1 ? { parcelas: x.parcelas } : {}), ...(['debito', 'credito', 'pix'].includes(x.forma) && x.maq ? { maq: x.maq } : {}), ...(['debito', 'credito'].includes(x.forma) && x.band ? { band: x.band } : {}) })), gorjeta: agR2(c.gorjeta), ...(rec ? { recebido: rec, troco: agR2(rec - din.valor) } : {}) }, pago_em: new Date().toISOString() } : { enviar: true }) };
       // Desconto acima do limite: a senha do gestor libera este horário por 15 minutos.
       const pin = f.elements.pin && f.elements.pin.value.trim();
