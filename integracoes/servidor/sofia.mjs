@@ -2148,7 +2148,7 @@ export function combinaDia(visitas, dia) {
 // Visitas desta unidade (AppBarber, histórico de 12 meses já guardado: não gasta crédito) para as outras unidades da
 // barbearia com agenda própria: lá o cliente que já veio aqui não aparece como "primeira vez". A cada 3 horas.
 // Jornada da AppBarber (quem atende em cada dia da semana), lida 1x por semana pelos horários livres de 7 dias,
-// 1 a 2 semanas à frente (a agenda ainda está vazia): ~7 créditos. O checklist usa para marcar a folga sozinho.
+// 2 a 3 semanas à frente (a agenda ainda está vazia): ~7 créditos. O checklist usa para marcar a folga sozinho.
 let jornadaAbEm = 0;
 export async function enviarJornadaAB(e, dir, api, log = () => {}) {
   if (!e || !e.appbarber || Date.now() - jornadaAbEm < 6 * 3600000) return;
@@ -2160,7 +2160,7 @@ export async function enviarJornadaAB(e, dir, api, log = () => {}) {
   if (!corte) return;
   const h0 = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()), soma = (d, n) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
   const dias = [];
-  for (let i = 7; i < 14; i++) { const dia = soma(h0, i); const l = await ab.horarios(dia, corte.codigo); dias.push({ dia, profs: l.filter((p) => p.horarios.length && !/sem prefer/i.test(p.nome)).map((p) => ({ nome: p.nome, completo: p.completo })) }); await new Promise((r) => setTimeout(r, 800)); }
+  for (let i = 14; i < 21; i++) { const dia = soma(h0, i); const l = await ab.horarios(dia, corte.codigo); dias.push({ dia, profs: l.filter((p) => p.horarios.length && !/sem prefer/i.test(p.nome)).map((p) => ({ nome: p.nome, completo: p.completo })) }); await new Promise((r) => setTimeout(r, 800)); }
   const r = await api("POST", { company_id: e.company_id, acao: "jornada_ab", dias }).catch((err) => ({ erro: err.message }));
   if (r && r.erro) { jornadaAbEm = Date.now() - 5 * 3600000; log("Jornada da AppBarber: " + r.erro); return; }
   try { writeFileSync(arq, JSON.stringify({ cid: e.company_id, em: Date.now() })); } catch { /* sem disco */ }

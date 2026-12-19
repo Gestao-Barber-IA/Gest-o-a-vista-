@@ -7440,8 +7440,8 @@ Content-Type: application/json</pre>
     if (fech.includes(dow)) return 'a empresa fecha neste dia';
     const p = (popJ.ag || []).find(x => x.barber_id === bid && x.ativo !== false), h = p && p.horarios && p.horarios[dow];
     if (Array.isArray(h)) return h.length ? '' : 'dia sem horário na jornada da agenda';
-    const ab = popJ.ab; if (ab && ab.n >= 5) { const b = barberById(bid), k = nomeChave(b && b.name), dows = k && ab.por[k];
-      if (dows && !dows.has(dow)) return 'dia fora da jornada na AppBarber'; }
+    const ab = popJ.ab; if (ab && ab.n >= 4) { const b = barberById(bid), k = nomeChave(b && b.name), dows = k && ab.por[k];
+      if (dows && ab.lidos.has(dow) && !dows.has(dow)) return 'dia fora da jornada na AppBarber'; }
     return '';
   }
   async function popJornadaCarregar() {
@@ -7449,9 +7449,11 @@ Content-Type: application/json</pre>
     const [ag, ig] = await Promise.all([Cloud.ag.profs().catch(() => []), Cloud.integ.get().catch(() => null)]);
     popJ.ag = ag || [];
     const dias = (ig && ig.jornada_ab && Array.isArray(ig.jornada_ab.dias)) ? ig.jornada_ab.dias : [], por = {}, lidos = new Set();
-    for (const d of dias) { if (!d || !/^\d{4}-\d\d-\d\d$/.test(d.dia)) continue; const dow = new Date(d.dia + 'T12:00:00').getDay(); lidos.add(dow);
+    // Dia sem ninguém atendendo (feriado, empresa fechada) não diz nada da jornada. Folga = dia da semana em que o
+    // profissional não apareceu em nenhuma das leituras (até 4 semanas), sendo que outros apareceram.
+    for (const d of dias) { if (!d || !/^\d{4}-\d\d-\d\d$/.test(d.dia) || !(d.profs || []).length) continue; const dow = new Date(d.dia + 'T12:00:00').getDay(); lidos.add(dow);
       for (const n of d.profs || []) for (const k of [nomeChave(n.nome), nomeChave(n.completo)]) if (k) (por[k] = por[k] || new Set()).add(dow); }
-    popJ.ab = lidos.size ? { n: lidos.size, por } : null;
+    popJ.ab = lidos.size ? { n: lidos.size, por, lidos } : null;
   }
   function popAuto() {
     const u = currentUser(); if (!u || !isGestor(u) || popJ.busy || Date.now() - popJ.em < 10 * 60000) return;
