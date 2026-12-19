@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.36";
+const VERSAO = "16.37";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -434,11 +434,7 @@ async function lembretesClientes(e, hoje) {
   // Quem agendou em cima da hora (depois desse momento) recebe 20 minutos antes, se agendou com pelo menos 20 minutos.
   const hora = (b) => { const l = leadDe(b), falta = b.min - agora, cedo = b.reg < 0 || b.min - b.reg >= l;
     return cedo ? falta <= l && falta >= 10 : b.min - b.reg >= 20 && falta <= 20 && falta >= 5; };
-  // Quem já recebeu o pedido de confirmação de presença ontem (para hoje) não recebe também o lembrete do dia:
-  // a confirmação cuida dele (inclusive o 2º aviso para quem não respondeu). Poupa o limite de proteção do número.
-  const pediuConf = new Set(); try { const cf = JSON.parse(readFileSync(join(DIR, `confirmacao-estado-${e.company_id}.json`), "utf8"));
-    for (const [kb, v] of Object.entries((cf && cf.cid === e.company_id && cf.env) || {})) if (v && v.dia === hoje && v.jid) for (const k of kb.split(",")) pediuConf.add(String(k)); } catch { /* sem confirmação */ }
-  const fila = lista.filter((b) => !b.cods.some((k) => feitos.has(k) || pediuConf.has(String(k))) && hora(b));
+  const fila = lista.filter((b) => !b.cods.some((k) => feitos.has(k)) && hora(b));
   const principal = NUMERO === "principal", L = LIMITE[principal ? "principal" : "chip"];
   if (ritmo.dia !== hoje) { ritmo = { dia: hoje, envios: [] }; erroSeguido = 0; }
   const versoes = (c.texto ? c.texto.split(/\n\s*-{3,}\s*\n/) : VERSOES_CLI).map((t) => t.trim()).filter(Boolean);
@@ -476,9 +472,9 @@ async function lembretesClientes(e, hoje) {
   if (pausadoDia === hoje) return;
   if (n || !cliStatusEm[e.company_id] || Date.now() - cliStatusEm[e.company_id] > 3600000) {
     cliStatusEm[e.company_id] = Date.now();
-    const total = (env[hoje][e.company_id] || []).length, prox = lista.filter((b) => !b.cods.some((k) => feitos.has(k) || pediuConf.has(String(k))) && b.min > agora).sort((a, b) => a.min - b.min)[0];
+    const total = (env[hoje][e.company_id] || []).length, prox = lista.filter((b) => !b.cods.some((k) => feitos.has(k)) && b.min > agora).sort((a, b) => a.min - b.min)[0];
     const quando = new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
-    await api("POST", { company_id: e.company_id, acao: "cl_status", status: `ok: ${quando} · ${principal ? "WhatsApp principal" : "2º chip"} · ${total ? `${total} agendamento(s) lembrado(s) hoje` : "nenhum lembrete enviado hoje ainda"}${pediuConf.size ? ` · ${lista.filter((x) => x.cods.some((k) => pediuConf.has(String(k)))).length} sem lembrete (já receberam a confirmação de presença)` : ""}${prox ? ` · próximo horário às ${hhmm(prox.min)}` : ""}.` }).catch(() => {});
+    await api("POST", { company_id: e.company_id, acao: "cl_status", status: `ok: ${quando} · ${principal ? "WhatsApp principal" : "2º chip"} · ${total ? `${total} agendamento(s) lembrado(s) hoje` : "nenhum lembrete enviado hoje ainda"}${prox ? ` · próximo horário às ${hhmm(prox.min)}` : ""}.` }).catch(() => {});
   }
 }
 const cliStatusEm = {};
