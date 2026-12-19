@@ -4,6 +4,7 @@
 window.GB_UPDATES = [
   { id: '2026-12-19-geral-mudanca', date: '2026-12-19', title: 'Ranking geral soma o mês de quem mudou de unidade', items: [
     ['correcao', 'No Ranking geral das unidades, quem mudou de unidade no meio do mês passa a somar os resultados e pontos de antes da mudança (feitos na unidade antiga) aos da unidade nova.'],
+    ['correcao', 'O ranking da própria unidade também: quem veio de outra unidade da barbearia traz os resultados e os pontos do checklist de antes da mudança. Vale só para o ranking (o faturamento e o caixa da unidade não mudam).'],
   ] },
   { id: '2026-12-19-whatsapp-unidade', date: '2026-12-19', title: 'WhatsApp próprio da unidade', items: [
     ['novo', 'Uma unidade pode ter o próprio WhatsApp: a Sofia atende por ele (marca, remarca e cancela na agenda da unidade) e os lembretes e a confirmação da véspera da unidade saem por ele. Conecte em Configurações › Integração › Atendente IA › Conectar pelo QR code, com o celular do número da unidade. Até conectar, continua tudo pelo número da outra unidade.'],
