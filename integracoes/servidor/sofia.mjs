@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync, existsSync } from "node:
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.25";
+export const SOFIA_VERSAO = "13.26";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -2147,6 +2147,25 @@ export function combinaDia(visitas, dia) {
 }
 // Visitas desta unidade (AppBarber, histórico de 12 meses já guardado: não gasta crédito) para as outras unidades da
 // barbearia com agenda própria: lá o cliente que já veio aqui não aparece como "primeira vez". A cada 3 horas.
+// Jornada da AppBarber (quem atende em cada dia da semana), lida 1x por semana pelos horários livres de 7 dias,
+// 1 a 2 semanas à frente (a agenda ainda está vazia): ~7 créditos. O checklist usa para marcar a folga sozinho.
+let jornadaAbEm = 0;
+export async function enviarJornadaAB(e, dir, api, log = () => {}) {
+  if (!e || !e.appbarber || Date.now() - jornadaAbEm < 6 * 3600000) return;
+  jornadaAbEm = Date.now();
+  const arq = join(dir, "jornada-ab.json"); let j = {}; try { j = JSON.parse(readFileSync(arq, "utf8")); } catch { /* primeira vez */ }
+  if (j.cid === e.company_id && Date.now() - (Number(j.em) || 0) < 7 * 86400000) return;
+  const ab = ferramentasAppBarber({ cfg: e.appbarber, creditos: (n, z) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: "sofia_horarios", creditos: n, ...(z ? { sem_saldo: true } : {}) }).catch(() => {}) });
+  const servs = (await ab.servicos()).filter((x) => x.tipo === 1 && Number(x.minutos) > 0), corte = servs.find((x) => /corte/i.test(x.nome)) || servs[0];
+  if (!corte) return;
+  const h0 = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()), soma = (d, n) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  const dias = [];
+  for (let i = 7; i < 14; i++) { const dia = soma(h0, i); const l = await ab.horarios(dia, corte.codigo); dias.push({ dia, profs: l.filter((p) => p.horarios.length && !/sem prefer/i.test(p.nome)).map((p) => ({ nome: p.nome, completo: p.completo })) }); await new Promise((r) => setTimeout(r, 800)); }
+  const r = await api("POST", { company_id: e.company_id, acao: "jornada_ab", dias }).catch((err) => ({ erro: err.message }));
+  if (r && r.erro) { jornadaAbEm = Date.now() - 5 * 3600000; log("Jornada da AppBarber: " + r.erro); return; }
+  try { writeFileSync(arq, JSON.stringify({ cid: e.company_id, em: Date.now() })); } catch { /* sem disco */ }
+  log(`Jornada da AppBarber lida (${dias.length} dias, ${new Set(dias.flatMap((d) => d.profs.map((p) => p.nome))).size} profissionais) para a folga automática do checklist.`);
+}
 let visitasIrmasEm = 0;
 export async function enviarVisitasIrmas(e, dir, api, log = () => {}) {
   if (!e || !Array.isArray(e.abMovidos) || Date.now() - visitasIrmasEm < 3 * 3600000) return;

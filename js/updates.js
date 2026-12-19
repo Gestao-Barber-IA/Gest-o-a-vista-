@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-19-folga-jornada', date: '2026-12-19', title: 'Folga automática no checklist pela jornada', items: [
+    ['novo', 'No checklist, a Disponibilidade comercial marca a folga sozinha no dia de folga do profissional: domingo (todos folgam), o dia sem horário na jornada da agenda (Agenda › Profissionais) ou o dia em que ele não atende na jornada da AppBarber (lida uma vez por semana).'],
+    ['novo', 'Hora extra: se o profissional atendeu no dia de folga (agenda aberta), o dia vira Disponibilidade confirmada e ele ganha os pontos. Se a gestão desfizer a marcação automática, ela não volta para aquele dia.'],
+  ] },
   { id: '2026-12-19-busca-comanda', date: '2026-12-19', title: 'Lupa para buscar na comanda', items: [
     ['novo', 'Na comanda, ao tocar em + serviço, + produto ou + plano mensal, aparece uma lupa: digite parte do nome (sem precisar de acento) e a lista mostra só o que combina. No computador, a lupa já abre pronta para digitar e o Enter escolhe o primeiro da lista.'],
   ] },

@@ -7429,6 +7429,65 @@ Content-Type: application/json</pre>
   const popPeople = () => state.barbers.filter(b => b.active !== false && (canEditB(b.id) || canReview(b.id) || (currentUser() || {}).barberId === b.id || (!isGestor(currentUser()) && accessOf((currentUser() || {}).barberId) === 'lider' && popCfg().items.some(popGest))));
   const canPopEdit = bid => canEditB(bid) || (currentUser() || {}).barberId === bid;
 
+  // Folga pela jornada: domingo (e os dias em que a empresa fecha), o dia sem horário na agenda própria
+  // (Agenda › Profissionais) ou o dia em que o profissional não aparece na jornada lida da AppBarber.
+  // Dia de folga sem atendimento: o checklist marca "Folga" sozinho. Dia de folga com atendimento (agenda aberta,
+  // hora extra): marca "Disponibilidade confirmada" e ganha os pontos. A gestão pode desfazer (aí não volta mais).
+  const popJ = { em: 0, ag: null, ab: null, busy: false };
+  const nomeChave = t => semAc(String(t || '').replace(/\(.*?\)/g, ' ')).replace(/[^a-z ]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 2).join(' ');
+  function popJornadaFolga(bid, day) {
+    const dow = new Date(day + 'T12:00:00').getDay(), oc = GB.ocupCfgFor(state, bid), fech = Array.isArray(oc.closed) ? oc.closed.map(Number) : [0];
+    if (fech.includes(dow)) return 'a empresa fecha neste dia';
+    const p = (popJ.ag || []).find(x => x.barber_id === bid && x.ativo !== false), h = p && p.horarios && p.horarios[dow];
+    if (Array.isArray(h)) return h.length ? '' : 'dia sem horário na jornada da agenda';
+    const ab = popJ.ab; if (ab && ab.n >= 5) { const b = barberById(bid), k = nomeChave(b && b.name), dows = k && ab.por[k];
+      if (dows && !dows.has(dow)) return 'dia fora da jornada na AppBarber'; }
+    return '';
+  }
+  async function popJornadaCarregar() {
+    if (!Cloud.enabled) return;
+    const [ag, ig] = await Promise.all([Cloud.ag.profs().catch(() => []), Cloud.integ.get().catch(() => null)]);
+    popJ.ag = ag || [];
+    const dias = (ig && ig.jornada_ab && Array.isArray(ig.jornada_ab.dias)) ? ig.jornada_ab.dias : [], por = {}, lidos = new Set();
+    for (const d of dias) { if (!d || !/^\d{4}-\d\d-\d\d$/.test(d.dia)) continue; const dow = new Date(d.dia + 'T12:00:00').getDay(); lidos.add(dow);
+      for (const n of d.profs || []) for (const k of [nomeChave(n.nome), nomeChave(n.completo)]) if (k) (por[k] = por[k] || new Set()).add(dow); }
+    popJ.ab = lidos.size ? { n: lidos.size, por } : null;
+  }
+  function popAuto() {
+    const u = currentUser(); if (!u || !isGestor(u) || popJ.busy || Date.now() - popJ.em < 10 * 60000) return;
+    const it = popCfg().items.find(popArr); if (!it) return;
+    popJ.busy = true; popJ.em = Date.now();
+    popJornadaCarregar().catch(() => {}).then(() => {
+      const hoje = todayIso(), ini = hoje.slice(0, 8) + '01'; let mud = 0;
+      const atendeu = (bid, day) => (state.entries || []).some(e => e.barberId === bid && e.date === day && e.source !== 'manual' && (Number(e.cli) > 0 || Number(e.fat) > 0));
+      for (const b of state.barbers.filter(x => x.active !== false)) {
+        for (let d = new Date(ini + 'T12:00:00'); iso(d) <= hoje; d.setDate(d.getDate() + 1)) {
+          const day = iso(d), rec = popRec(b.id, day);
+          if (rec && rec.autoOff) continue;
+          const l = (rec && rec.ev && rec.ev[it.id]) || [], vivo = l.find(GB.evLive);
+          if (vivo && !vivo.auto) continue; // a gestão já marcou
+          if (rec && rec.folga && !rec.folgaAuto) continue;
+          const motivo = popJornadaFolga(b.id, day);
+          if (!motivo) { // dia normal: tira o que o automático tinha marcado (a jornada mudou)
+            if (rec && (rec.folgaAuto || vivo)) { delete rec.folga; delete rec.folgaAuto; if (vivo) l.splice(l.indexOf(vivo), 1); mud++; }
+            continue;
+          }
+          if (atendeu(b.id, day)) {
+            if (vivo) continue;
+            const r = popRecW(b.id, day); delete r.folga; delete r.folgaAuto; r.by = 'gestao';
+            (r.ev[it.id] = Array.isArray(r.ev[it.id]) ? r.ev[it.id] : []).push({ id: uid('e_'), desc: 'Hora extra no dia de folga (automático)', at: Date.now(), by: 'gestao', byUser: null, status: 'aprovado', reviewedBy: null, reviewedAt: Date.now(), noPhoto: true, arr: 'ok', auto: true, extra: motivo });
+            mud++;
+          } else if (!(rec && rec.folga)) {
+            if (popHasEvDia(rec)) continue; // o profissional já registrou algo no dia: não vira folga sozinho
+            const r = popRecW(b.id, day); r.folga = true; r.folgaAuto = motivo; r.by = 'gestao'; mud++;
+          }
+        }
+      }
+      if (mud) { save(); render(); }
+    }).finally(() => { popJ.busy = false; });
+  }
+  const popHasEvDia = rec => !!(rec && rec.ev && Object.values(rec.ev).some(l => Array.isArray(l) && l.some(GB.evLive)));
+
   const EV_TXT = { pendente: 'Aguardando conferência', aprovado: 'Aprovada', recusado: 'Recusada' };
   const PROOF_DAYS = 7;
   function proofImg(e, cls = '') {
@@ -7465,13 +7524,13 @@ Content-Type: application/json</pre>
     const e = list.find(GB.evLive), can = popMarkOk(it, bid);
     const day = `${ui.popMonth}-${String(ui.popDay).padStart(2, '0')}`, rf = popRec(bid, day);
     if (rf && rf.folga && !e) {
-      return `<div class="arr-done arr-folga">${icon('moon')}<span><b>Folga</b><small>Dia de folga: não conta como dia trabalhado, não entra como "sem registro" e não recebe o lembrete no WhatsApp.</small></span></div>
+      return `<div class="arr-done arr-folga">${icon('moon')}<span><b>Folga${rf.folgaAuto ? ' <em class="arr-note">(automático pela jornada)</em>' : ''}</b><small>${rf.folgaAuto ? `Marcado sozinho: ${esc(typeof rf.folgaAuto === 'string' ? rf.folgaAuto : 'dia de folga na jornada')}. Se o profissional atender neste dia (hora extra), vira Disponibilidade confirmada com os pontos. ` : ''}Dia de folga: não conta como dia trabalhado, não entra como "sem registro" e não recebe o lembrete no WhatsApp.</small></span></div>
         ${can ? `<button class="link-btn arr-undo" data-action="popFolga" data-off="1">${ui.confirm === 'folga' ? 'Confirmar: desfazer a folga' : 'Desfazer'}</button>` : ''}`;
     }
     if (e) {
       const a = ARR[e.arr || 'ok'], sev = e.sev && DISC_SEV[e.sev];
       const undo = can && (isGestor(currentUser()) || e.byUser === (currentUser() || {}).id);
-      return `<div class="arr-done ${a[1]}">${icon(a[2])}<span><b>${a[0]}</b><small>${!e.arr || e.arr === 'ok' ? `+${fmtPts(it.pts)} pts` : (can && sev ? `Fiscalização: ${sev[0].toLowerCase()}` : esc(a[3])) + (e.arr === 'atraso' && Number(popCfg().redPen) > 0 ? ` · −${fmtPts(Number(popCfg().redPen))} pts no dia` : '')}</small></span></div>
+      return `<div class="arr-done ${a[1]}">${icon(a[2])}<span><b>${a[0]}</b><small>${!e.arr || e.arr === 'ok' ? `+${fmtPts(it.pts)} pts${e.auto ? ' · hora extra no dia de folga (automático)' : ''}` : (can && sev ? `Fiscalização: ${sev[0].toLowerCase()}` : esc(a[3])) + (e.arr === 'atraso' && Number(popCfg().redPen) > 0 ? ` · −${fmtPts(Number(popCfg().redPen))} pts no dia` : '')}</small></span></div>
         ${undo ? `<button class="link-btn arr-undo" data-action="arrUndo" data-it="${esc(it.id)}">${ui.confirm === 'arr' + it.id ? 'Confirmar: desfazer' + (e.disc ? ' e apagar a ocorrência' : '') : 'Desfazer'}</button>` : ''}`;
     }
     if (!can) return arrRules();
@@ -12081,6 +12140,7 @@ Content-Type: application/json</pre>
     if (h.startsWith('convite-')) { renderAuth('convite', h.slice(8)); return; }
     const user = currentUser();
     if (!user) { renderAuth(ui.authMode); return; }
+    if (isGestor(user)) setTimeout(popAuto, 1500);
     if (termsNeeded(user)) { applyBrand(DB.demo || state.brand || 'barber'); renderTerms(user); return; }
     if (ui.termPreview && termsCfg()) { applyBrand(DB.demo || state.brand || 'barber'); renderTerms(user, true); return; }
     // Logado: vale a marca da empresa (e fica lembrada para a tela de login).
@@ -12509,9 +12569,9 @@ Content-Type: application/json</pre>
       const day = `${ui.popMonth}-${String(ui.popDay).padStart(2, '0')}`, nm = ((barberById(bid) || {}).name || 'Profissional').split(' ')[0];
       if (el.dataset.off) {
         if (ui.confirm !== 'folga') { ui.confirm = 'folga'; render(); return; }
-        ui.confirm = null; const r = popRecW(bid, day); delete r.folga; save(); toast('Folga desfeita.'); return render();
+        ui.confirm = null; const r = popRecW(bid, day); if (r.folgaAuto) r.autoOff = true; delete r.folga; delete r.folgaAuto; save(); toast('Folga desfeita.'); return render();
       }
-      const r = popRecW(bid, day); r.folga = true; save(); toast(`${nm}: dia de folga marcado.`, 3500, 'moon'); render();
+      const r = popRecW(bid, day); r.folga = true; delete r.folgaAuto; save(); toast(`${nm}: dia de folga marcado.`, 3500, 'moon'); render();
     },
     async arrUndo(el) {
       const it = popCfg().items.find(x => x.id === el.dataset.it), bid = ui.popBarber;
@@ -12525,6 +12585,7 @@ Content-Type: application/json</pre>
         try { await lateUndo(e.disc); ui.discData = null; }
         catch (err) { toast('Não foi possível apagar a ocorrência na Fiscalização: ' + (Cloud.enabled ? Cloud.message(err) : err.message)); return render(); }
       }
+      if (e.auto) r.autoOff = true;
       l.splice(i, 1); save(); toast('Marcação desfeita.'); render();
     },
     discTab(el) { ui.discTab = el.dataset.t; render(); },
