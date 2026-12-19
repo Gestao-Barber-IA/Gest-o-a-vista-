@@ -1717,7 +1717,21 @@
       monthly: junta([...(state.monthly || []), ...(d.monthly || []).map(m => ({ barberId: m.barber_id, month: m.month, ...(m.data || {}) }))], 'month'),
       pop: junta([...(state.pop || []), ...(d.pop || []).map(x => ({ barberId: x.barber_id, day: x.day, ...(x.data || {}) }))], 'day') };
   }
-  const rkState = () => { if (geralOn()) { const g = geralState(range()); if (g) return g; } const u = curUnit(); return u ? { ...state, barbers: state.barbers.filter(b => b.unit === u) } : state; };
+  // Ranking desta unidade: quem veio de outra unidade da barbearia traz o histórico do cadastro antigo (historico_mudanca).
+  let mudDados = { key: '', data: null, loading: false };
+  function mudancaState(base, r) {
+    if (!Cloud.enabled || !Cloud.historicoMudanca) return base;
+    const key = (Cloud.companyId || '') + '|' + r.start + '|' + r.end;
+    if (mudDados.key !== key) { mudDados = { key, data: null, loading: true };
+      Cloud.historicoMudanca(r.start, r.end).then(d => { if (mudDados.key === key) { mudDados.data = d || {}; mudDados.loading = false; rkCache = {}; render(); } }).catch(() => { if (mudDados.key === key) { mudDados.data = {}; mudDados.loading = false; } }); }
+    const d = mudDados.data, mapa = (d && d.mapa) || {}; if (!Object.keys(mapa).length) return base;
+    const junta = (l, extra, dia) => { const tem = new Set(l.map(x => x.barberId + '|' + x[dia])); return [...l, ...extra.map(x => ({ ...x, barberId: mapa[x.barberId] })).filter(x => x.barberId && !tem.has(x.barberId + '|' + x[dia]))]; };
+    return { ...base,
+      entries: junta(base.entries || [], (d.entries || []).map(e => ({ id: 'mud_' + e.id, barberId: e.barber_id, date: e.date, source: e.source, ...(e.data || {}) })), 'date'),
+      monthly: junta(base.monthly || [], (d.monthly || []).map(m => ({ barberId: m.barber_id, month: m.month, ...(m.data || {}) })), 'month'),
+      pop: junta(base.pop || [], (d.pop || []).map(x => ({ barberId: x.barber_id, day: x.day, ...(x.data || {}) })), 'day') };
+  }
+  const rkState = () => { if (geralOn()) { const g = geralState(range()); if (g) return g; } const u = curUnit(), b = mudancaState(state, range()); return u ? { ...b, barbers: b.barbers.filter(x => x.unit === u) } : b; };
   const geralBar = () => geralPode() ? `<div class="unit-bar geral-bar" role="toolbar" aria-label="Ranking das unidades">
     <button type="button" class="btn btn-sm ${geralOn() ? '' : 'btn-primary'}" data-action="rkGeral" data-v="">${icon('building')} ${esc(unidadeNome(unidadeAtual()))}</button>
     <button type="button" class="btn btn-sm ${geralOn() ? 'btn-primary' : ''}" data-action="rkGeral" data-v="1">${icon('trophy')} Ranking geral das unidades</button>
