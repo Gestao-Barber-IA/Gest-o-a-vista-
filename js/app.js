@@ -4403,6 +4403,7 @@ ${rows.length ? '' : emptyBarbers()}
             <label class="field"><span>Nascimento</span><input class="input" type="date" value="${esc((state.births || {})[b.id] || '')}" data-change="barberBirth" data-id="${esc(b.id)}" aria-label="Data de nascimento de ${esc(b.name)}"></label>
             <label class="field"><span>Início na equipe</span><input class="input" type="date" value="${esc((state.starts || {})[b.id] || '')}" data-change="barberStart" data-id="${esc(b.id)}" aria-label="Data de início de ${esc(b.name)} na equipe"></label>
             ${unitsList().length ? `<label class="field"><span>Unidade</span><select class="input" data-change="barberUnit" data-id="${esc(b.id)}"><option value="">Sem unidade</option>${unitsList().map(u => `<option ${b.unit === u ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select></label>` : ''}
+            <label class="check"><input type="checkbox" ${b.ranking !== false ? 'checked' : ''} data-change="barberRanking" data-id="${esc(b.id)}"><span><b>Participa do ranking</b><small>Desmarque para quem não disputa (ex.: o dono): some do ranking da unidade e do ranking geral.</small></span></label>
             <label class="field"><span>Nível de acesso</span><select class="input" data-change="barberAccess" data-id="${esc(b.id)}">${ACCESS.map(([k, l]) => `<option value="${k}" ${accessOf(b.id) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
           </div>${accessOf(b.id) === 'lider' ? leaderExtrasBox(b) : ''}</div>
         <div class="btn-row">
@@ -15061,6 +15062,10 @@ Content-Type: application/json</pre>
       try { await Cloud.admin.leadUpdate(l.id, { status: el.value }); toast('Situação atualizada.'); render(); } catch (e) { l.status = prev; toast(Cloud.message(e)); render(); }
     },
     popsCap(el) { if (!isGestor(currentUser())) return; const p = popsById(el.dataset.id); if (!p || !p.steps[Number(el.dataset.i)]) return; p.steps[Number(el.dataset.i)].cap = el.value.trim().slice(0, 140); p.at = Date.now(); save(); toast('Legenda salva.'); },
+    barberRanking(el) {
+      const b = barberById(el.dataset.id); if (!b) return;
+      if (el.checked) delete b.ranking; else b.ranking = false; rkCache = {}; save(); toast(el.checked ? `${b.name} volta a participar do ranking.` : `${b.name} saiu do ranking.`); render();
+    },
     barberStart(el) {
       const b = barberById(el.dataset.id); if (!b) return;
       const v = el.value, ss = { ...(state.starts || {}) };

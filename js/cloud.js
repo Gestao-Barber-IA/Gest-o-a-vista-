@@ -428,7 +428,7 @@
   const pick = (o, keys) => { const r = {}; for (const k of keys) if (o[k] !== null && o[k] !== undefined && o[k] !== '') r[k] = Number(o[k]); return r; };
 
   const TABLES = {
-    barbers: { key: b => b.id, row: (b, cid) => ({ id: b.id, company_id: cid, name: b.name, photo: b.photo || null, active: b.active !== false, role: b.role || 'Barbeiro', instagram: b.instagram || '', dream: b.dream || null, unit: b.unit || null, apelido: b.apelido || '', fone: b.fone || '', email: b.email || '' }), list: s => s.barbers, pk: r => ({ id: r.id }) },
+    barbers: { key: b => b.id, row: (b, cid) => ({ id: b.id, company_id: cid, name: b.name, photo: b.photo || null, active: b.active !== false, role: b.role || 'Barbeiro', instagram: b.instagram || '', dream: b.dream || null, unit: b.unit || null, apelido: b.apelido || '', fone: b.fone || '', email: b.email || '', ranking: b.ranking !== false }), list: s => s.barbers, pk: r => ({ id: r.id }) },
     invites: { key: i => i.code, row: (i, cid) => ({ code: i.code, company_id: cid, barber_id: i.barberId, used: !!i.used }), list: s => s.invites, pk: r => ({ code: r.code }) },
     entries: { key: e => e.id, row: (e, cid) => ({ id: e.id, company_id: cid, barber_id: e.barberId, date: e.date, data: { ...pick(e, ENTRY_KEYS), ...(e.svc && typeof e.svc === 'object' ? { svc: e.svc } : {}), ...(e.pag && typeof e.pag === 'object' ? { pag: e.pag } : {}) }, source: e.source || 'api' }), list: s => s.entries, pk: r => ({ id: r.id }) },
     pop: { key: r => r.barberId + '|' + r.day, row: (r, cid) => ({ id: r.barberId + '|' + r.day, company_id: cid, barber_id: r.barberId, day: r.day, data: { ev: r.ev || {}, notes: r.notes || {}, msg: r.msg || {}, res: r.res || null, by: r.by || null, at: r.at || null, ...(r.folga ? { folga: true } : {}), ...(r.folga && r.folgaAuto ? { folgaAuto: r.folgaAuto } : {}), ...(r.autoOff ? { autoOff: true } : {}), ...(Number(r.adj) > 0 ? { adj: Number(r.adj), adjNote: r.adjNote || '', ...(Number(r.adjDays) > 0 ? { adjDays: Number(r.adjDays) } : {}) } : {}) } }), list: s => s.pop || [], pk: r => ({ id: r.id }) },
@@ -519,7 +519,7 @@
       version: 2, demo: false, cloud: true,
       company: { name: co.name, cnpj: co.cnpj, phone: co.phone, email: co.email, logo: co.logo },
       users: profs.map(p => ({ id: p.id, name: p.name, email: p.email, phone: p.phone, role: p.role, status: p.status, barberId: p.barber_id })),
-      barbers: barbers.map(b => ({ id: b.id, name: b.name, photo: b.photo, active: b.active, role: b.role, instagram: b.instagram, dream: b.dream || null, unit: b.unit || null, apelido: b.apelido || '', fone: b.fone || '', email: b.email || '' })),
+      barbers: barbers.map(b => ({ id: b.id, name: b.name, photo: b.photo, active: b.active, role: b.role, instagram: b.instagram, dream: b.dream || null, unit: b.unit || null, apelido: b.apelido || '', fone: b.fone || '', email: b.email || '', ...(b.ranking === false ? { ranking: false } : {}) })),
       entries: entries.map(e => ({ id: e.id, barberId: e.barber_id, date: e.date, source: e.source, ...e.data })),
       monthly: monthly.map(m => ({ barberId: m.barber_id, month: m.month, ...m.data })),
       invites: invites.map(i => ({ code: i.code, barberId: i.barber_id, used: i.used, createdAt: String(i.created_at).slice(0, 10) })),

@@ -513,7 +513,7 @@
    */
   function computeRanking(state, range) {
     applyCustom(state);
-    const barbers = state.barbers.filter(b => b.active !== false);
+    const barbers = state.barbers.filter(b => b.active !== false && b.ranking !== false); // ranking: false = fora do ranking (ex.: o dono)
     const weights = state.weights || {};
     const all = barbers.map(b => ({ barber: b, sums: aggregate(state, b.id, range), values: {}, ranks: {}, scores: {}, leads: [], overall: 0, days: workedDays(state, b.id, range) }));
     const maxDays = Math.max(0, ...all.map(r => r.days || 0));

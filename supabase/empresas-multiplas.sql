@@ -88,7 +88,7 @@ language sql stable security definer set search_path to 'public' as $$
   )
   select json_build_object(
     'unidades', (select coalesce(json_agg(json_build_object('id', c.id, 'nome', coalesce(c.settings->>'unidadeNome', c.name))), '[]') from companies c where c.id in (select company_id from alvo)),
-    'barbers', (select coalesce(json_agg(json_build_object('id', b.id, 'company_id', b.company_id, 'name', b.name, 'photo', b.photo, 'active', b.active, 'apelido', b.apelido, 'role', b.role)), '[]') from barbers b where b.company_id in (select company_id from alvo)),
+    'barbers', (select coalesce(json_agg(json_build_object('id', b.id, 'company_id', b.company_id, 'name', b.name, 'photo', b.photo, 'active', b.active, 'apelido', b.apelido, 'role', b.role, 'ranking', b.ranking)), '[]') from barbers b where b.company_id in (select company_id from alvo)),
     'entries', (select coalesce(json_agg(json_build_object('id', e.id, 'barber_id', e.barber_id, 'date', e.date, 'source', e.source, 'data', e.data)), '[]') from entries e where e.company_id in (select company_id from alvo) and e.date between desde - 120 and ate),
     'monthly', (select coalesce(json_agg(json_build_object('barber_id', x.barber_id, 'month', x.month, 'data', x.data)), '[]') from monthly x where x.company_id in (select company_id from alvo) and x.month between to_char(desde - 120, 'YYYY-MM') and to_char(ate, 'YYYY-MM')),
     'pop', (select coalesce(json_agg(json_build_object('barber_id', r.barber_id, 'day', r.day, 'data', r.data)), '[]') from pop_records r where r.company_id in (select company_id from alvo) and r.day between desde::text and ate::text),
