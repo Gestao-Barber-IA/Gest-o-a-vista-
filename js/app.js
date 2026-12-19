@@ -1703,11 +1703,19 @@
     if (!d) { geralCarregar(r); return null; }
     const nomeUn = Object.fromEntries((d.unidades || []).map(u => [u.id, u.nome])), aqui = unidadeNome(unidadeAtual());
     const starts = { ...(state.starts || {}) }; for (const v of Object.values(d.starts || {})) Object.assign(starts, v || {});
+    // Profissional que mudou de unidade: o cadastro antigo (inativo) tem os resultados de antes da mudança. Pelo nome,
+    // eles passam para o cadastro ativo na outra unidade (o dia que os dois têm fica com o da unidade nova).
+    const todos = [...state.barbers.map(b => ({ ...b, _un: aqui })), ...(d.barbers || []).map(b => ({ ...b, _un: nomeUn[b.company_id] || '', _fora: true }))];
+    const ativos = todos.filter(b => b.active !== false), nk = n => semAc(n).replace(/\s+/g, ' ').trim(), alias = {};
+    for (const b of todos) if (b.active === false) { const a = ativos.find(x => x.id !== b.id && nk(x.name) === nk(b.name)); if (a) alias[b.id] = a.id; }
+    const junta = (l, dia) => { const proprios = new Set(l.filter(x => !alias[x.barberId]).map(x => x.barberId + '|' + x[dia]));
+      return l.flatMap(x => { const a = alias[x.barberId]; if (!a) return [x]; return proprios.has(a + '|' + x[dia]) ? [] : [{ ...x, barberId: a }]; }); };
+    for (const [de, para] of Object.entries(alias)) if (starts[de] && (!starts[para] || starts[de] < starts[para])) starts[para] = starts[de];
     return { ...state, starts,
-      barbers: [...state.barbers.filter(b => b.active !== false).map(b => ({ ...b, _un: aqui })), ...(d.barbers || []).map(b => ({ ...b, _un: nomeUn[b.company_id] || '', _fora: true }))],
-      entries: [...(state.entries || []), ...(d.entries || []).map(e => ({ id: e.id, barberId: e.barber_id, date: e.date, source: e.source, ...(e.data || {}) }))],
-      monthly: [...(state.monthly || []), ...(d.monthly || []).map(m => ({ barberId: m.barber_id, month: m.month, ...(m.data || {}) }))],
-      pop: [...(state.pop || []), ...(d.pop || []).map(x => ({ barberId: x.barber_id, day: x.day, ...(x.data || {}) }))] };
+      barbers: ativos,
+      entries: junta([...(state.entries || []), ...(d.entries || []).map(e => ({ id: e.id, barberId: e.barber_id, date: e.date, source: e.source, ...(e.data || {}) }))], 'date'),
+      monthly: junta([...(state.monthly || []), ...(d.monthly || []).map(m => ({ barberId: m.barber_id, month: m.month, ...(m.data || {}) }))], 'month'),
+      pop: junta([...(state.pop || []), ...(d.pop || []).map(x => ({ barberId: x.barber_id, day: x.day, ...(x.data || {}) }))], 'day') };
   }
   const rkState = () => { if (geralOn()) { const g = geralState(range()); if (g) return g; } const u = curUnit(); return u ? { ...state, barbers: state.barbers.filter(b => b.unit === u) } : state; };
   const geralBar = () => geralPode() ? `<div class="unit-bar geral-bar" role="toolbar" aria-label="Ranking das unidades">
