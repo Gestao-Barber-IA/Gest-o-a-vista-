@@ -8780,6 +8780,9 @@ Content-Type: application/json</pre>
     if (b) { ev.preventDefault(); ev.stopPropagation(); agMenuAcao(b.dataset.cm, m.dataset.id, b); return; }
     if (!ev.target.closest('.ag-cm-m')) { ev.preventDefault(); ev.stopPropagation(); agMenuFechar(); }
   }, true);
+  // Lupa da comanda: Enter escolhe o 1º item da lista filtrada (e nunca finaliza a comanda sem querer).
+  document.addEventListener('keydown', ev => { if (ev.key !== 'Enter' || !ev.target.matches || !ev.target.matches('[data-cmd-busca]')) return; ev.preventDefault();
+    const b = [...ev.target.closest('.cmd-pick').querySelectorAll('.cmd-op[data-n]')].find(x => !x.hidden); if (b && ev.target.value.trim()) b.click(); }, true);
   document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && document.querySelector('.ag-cm')) { ev.stopImmediatePropagation(); agMenuFechar(); } }, true);
   window.addEventListener('resize', agMenuFechar);
   document.addEventListener('scroll', ev => { if (!(ev.target.closest && ev.target.closest('.ag-cm'))) agMenuFechar(); }, true);
@@ -10417,6 +10420,8 @@ Content-Type: application/json</pre>
     const selB = bs.length ? `<label class="ag-mini"><span>Bandeira</span><select class="input" name="pb_${i}"><option value="">Escolha</option>${bs.map(b => `<option ${b === x.band ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select></label>` : '';
     return selM + selB;
   }
+  // Comanda: lupa para achar o serviço, produto ou plano pelo nome (filtra a lista sem redesenhar).
+  const agCmdBusca = (t, n) => n ? `<label class="cmd-busca">${icon('search')}<input class="input" type="search" data-cmd-busca placeholder="Buscar ${t} pelo nome…" aria-label="Buscar ${t}" autocomplete="off" enterkeyhint="done"></label><p class="muted cmd-busca-0" hidden>Nenhum ${t} com esse nome.</p>` : '';
   // Comanda: vender um plano mensal ao cliente. O valor do plano entra no caixa agora e o atendimento de hoje vira a 1ª sessão (R$ 0).
   function agCmdPlano(c, e) {
     const a = ui.ag;
@@ -10425,7 +10430,7 @@ Content-Type: application/json</pre>
     if (!Array.isArray(a.pacMods)) return '<div class="cmd-pick"><b>Plano mensal</b><p class="muted">Carregando os planos…</p></div>';
     if (!a.pacMods.length) return `<div class="cmd-pick"><b>Plano mensal</b><p class="muted">Nenhum plano mensal à venda.${agDono() ? ' Cadastre em Cadastros › Planos mensais.' : ''}</p></div>`;
     const m = c.pl ? a.pacMods.find(x => x.id === c.pl.id) : null;
-    if (!m) return `<div class="cmd-pick"><b>Vincular a um plano mensal</b><div class="cmd-pick-l">${a.pacMods.map(x => `<button type="button" class="cmd-op" data-action="pacCmdPlano" data-id="${esc(x.id)}"><span>${esc(x.nome)} <small class="muted">· ${x.sessoes} sessões${Number(x.validade_dias) ? ` em ${x.validade_dias} dias` : ''}</small></span><b class="num">${money2(Number(x.preco) || 0)}</b></button>`).join('')}</div></div>`;
+    if (!m) return `<div class="cmd-pick"><b>Vincular a um plano mensal</b>${agCmdBusca('plano', a.pacMods.length)}<div class="cmd-pick-l">${a.pacMods.map(x => `<button type="button" class="cmd-op" data-action="pacCmdPlano" data-id="${esc(x.id)}" data-n="${esc(x.nome)}"><span>${esc(x.nome)} <small class="muted">· ${x.sessoes} sessões${Number(x.validade_dias) ? ` em ${x.validade_dias} dias` : ''}</small></span><b class="num">${money2(Number(x.preco) || 0)}</b></button>`).join('')}</div></div>`;
     const cob = c.sv.find(x => pacCobre(m, x)), f = c.pl.forma || 'pix';
     return `<div class="cmd-pick cmd-plano"><b>Plano ${esc(m.nome)} · ${money2(Number(m.preco) || 0)}</b>
       <small class="muted">${m.sessoes} sessões${Number(m.validade_dias) ? ` para usar em ${m.validade_dias} dias` : ''}. ${cob ? `O ${esc(cob.nome)} de hoje conta como a 1ª sessão (fica a R$ 0).` : 'Nenhum serviço desta comanda é coberto pelo plano: as sessões ficam para as próximas visitas.'}</small>
@@ -10448,8 +10453,8 @@ Content-Type: application/json</pre>
       <label class="ag-mini cmd-pr"><span class="sr-only">Preço</span><input class="input num" type="number" name="${tp}p_${i}" min="0" step="0.01" value="${x.preco}" ${preco ? '' : 'readonly'}></label>
       ${tira(x) ? `<button type="button" class="icon-btn" data-action="agCmdTirar" data-t="${tp}" data-i="${i}" aria-label="Tirar ${esc(nome)}">${icon('x')}</button>` : '<span class="cmd-sp"></span>'}</li>`;
     const est = p => p.controla !== false && p.estoque != null ? (Number(p.estoque) > 0 ? `${cxQtd(p.estoque)} em estoque` : 'sem estoque') : '';
-    const pick = c.add === 'sv' ? `<div class="cmd-pick"><b>Adicionar serviço</b><div class="cmd-pick-l">${servs.map(s => `<button type="button" class="cmd-op" data-action="agCmdPick" data-t="sv" data-id="${esc(s.id)}"><span>${esc(s.nome)}</span><b class="num">${money2(Number(s.preco) || 0)}</b></button>`).join('') || '<p class="muted">Nenhum serviço cadastrado.</p>'}</div></div>`
-      : c.add === 'pr' ? `<div class="cmd-pick"><b>Adicionar produto</b><div class="cmd-pick-l">${prods.map(p => `<button type="button" class="cmd-op" data-action="agCmdPick" data-t="pr" data-id="${esc(p.id)}"><span>${esc(p.nome)}${est(p) ? ` <small class="muted">· ${est(p)}</small>` : ''}</span><b class="num">${money2(Number(p.preco) || 0)}</b></button>`).join('') || `<p class="muted">Nenhum produto cadastrado.${agDono() ? ' Cadastre em Agenda › Configurar › Vendas no agendamento.' : ''}</p>`}</div></div>`
+    const pick = c.add === 'sv' ? `<div class="cmd-pick"><b>Adicionar serviço</b>${agCmdBusca('serviço', servs.length)}<div class="cmd-pick-l">${servs.map(s => `<button type="button" class="cmd-op" data-action="agCmdPick" data-t="sv" data-id="${esc(s.id)}" data-n="${esc(s.nome)}"><span>${esc(s.nome)}</span><b class="num">${money2(Number(s.preco) || 0)}</b></button>`).join('') || '<p class="muted">Nenhum serviço cadastrado.</p>'}</div></div>`
+      : c.add === 'pr' ? `<div class="cmd-pick"><b>Adicionar produto</b>${agCmdBusca('produto', prods.length)}<div class="cmd-pick-l">${prods.map(p => `<button type="button" class="cmd-op" data-action="agCmdPick" data-t="pr" data-id="${esc(p.id)}" data-n="${esc(p.nome)}"><span>${esc(p.nome)}${est(p) ? ` <small class="muted">· ${est(p)}</small>` : ''}</span><b class="num">${money2(Number(p.preco) || 0)}</b></button>`).join('') || `<p class="muted">Nenhum produto cadastrado.${agDono() ? ' Cadastre em Agenda › Configurar › Vendas no agendamento.' : ''}</p>`}</div></div>`
       : c.add === 'pl' ? agCmdPlano(c, e) : '';
     const chip = (k, t, cls) => `<button type="button" class="cmd-chip ${cls}${(k === 'pr' || k === 'sv' || k === 'pl') && c.add === k ? ' on' : ''}" data-action="agCmdChip" data-k="${k}">+ ${t}</button>`;
     const parte = (x, i) => x.sinal ? `<div class="cmd-parte cmd-sinal"><div class="cmd-parte-h"><b>💵 Sinal já pago no Pix</b><b class="num">${money2(x.valor)}</b></div><small class="muted">Recebido antes do atendimento: entra no caixa como Pix ao finalizar.</small></div>` : `<div class="cmd-parte">${partes.length > 1 ? `<div class="cmd-parte-h"><b>${i ? 'Pagamento ' + (i + 1) : 'Pagamento 1'}</b>${i ? `<button type="button" class="link-btn" data-action="agCmdParteDel" data-i="${i}">Tirar</button>` : ''}</div>` : ''}
@@ -13020,7 +13025,7 @@ Content-Type: application/json</pre>
     agCmdForma(el) { agCmdLer(); const c = ui.ag.cmd, p = c.partes[Number(el.dataset.i) || 0]; if (p) p.forma = el.dataset.f; render(); },
     agCmdChip(el) {
       agCmdLer(); const c = ui.ag.cmd, k = el.dataset.k;
-      if (k === 'pr' || k === 'sv' || k === 'pl') { c.add = c.add === k ? null : k; if (k === 'pl') c.pl = null; }
+      if (k === 'pr' || k === 'sv' || k === 'pl') { c.add = c.add === k ? null : k; if (k === 'pl') c.pl = null; render(); if (c.add && matchMedia('(pointer: fine)').matches) document.querySelector('.ag-cmd [data-cmd-busca]')?.focus(); return; }
       else if (k === 'desc') { c.vDesc = true; render(); return document.querySelector('.cmd-bar [name="desc"]')?.focus(); }
       else if (k === 'gor') { c.vGor = true; render(); return document.querySelector('.cmd-bar [name="gorjeta"]')?.focus(); }
       else if (k === 'pg') { c.partes.push({ forma: '', valor: 0, parcelas: 1 }); render(); return document.querySelector(`.cmd-bar [name="pv_${c.partes.length - 1}"]`)?.focus(); }
@@ -15167,6 +15172,9 @@ Content-Type: application/json</pre>
     if (e.target.matches && e.target.matches('[data-pac-cli-q]')) return pacBuscar(e.target);
     if (e.target.matches && e.target.matches('[data-ag-cli-q]')) return agBuscar(e.target, 'cli');
     if (e.target.matches && e.target.matches('[data-ag-busca]')) return agBuscar(e.target, 'ag');
+    if (e.target.matches && e.target.matches('[data-cmd-busca]')) { const q = semAc(e.target.value).trim(), w = e.target.closest('.cmd-pick'); let n = 0;
+      w.querySelectorAll('.cmd-op[data-n]').forEach(b => { const ok = !q || q.split(/\s+/).every(x => semAc(b.dataset.n).includes(x)); b.hidden = !ok; if (ok) n++; });
+      const z = w.querySelector('.cmd-busca-0'); if (z) z.hidden = n > 0; return; }
     if (e.target.matches && e.target.matches('[data-ag-pbusca]')) { const q = semAc(e.target.value).trim(); document.querySelectorAll('.ag-pc-l li[data-n]').forEach(li => { li.hidden = !!q && !semAc(li.dataset.n).includes(q); }); return; }
     if (e.target.id === 'help-q') {
       const q = e.target.value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); let n = 0;
