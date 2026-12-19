@@ -661,8 +661,13 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
     if (b.acao === "jornada_ab") { // quem atende em cada dia (horários livres da AppBarber): folga automática no checklist
       const dias = (Array.isArray(b.dias) ? b.dias : []).slice(0, 14).filter((d: any) => d && /^\d{4}-\d\d-\d\d$/.test(String(d.dia)))
         .map((d: any) => ({ dia: String(d.dia), profs: (Array.isArray(d.profs) ? d.profs : []).slice(0, 60).map((p: any) => ({ nome: String(p && p.nome || "").slice(0, 80), completo: String(p && p.completo || "").slice(0, 120) })) }));
-      await db.from("integrations").update({ jornada_ab: { em: new Date().toISOString(), dias } }).eq("company_id", b.company_id);
-      return json({ ok: true, n: dias.length });
+      // Junta com as leituras anteriores (até 4 semanas): uma semana só pode ter feriado ou alguém com a agenda cheia.
+      const { data: ant } = await db.from("integrations").select("jornada_ab").eq("company_id", b.company_id).maybeSingle();
+      const lim = new Date(Date.now() - 28 * 86400000).toISOString().slice(0, 10), por = new Map();
+      for (const d of [...((ant && ant.jornada_ab && Array.isArray(ant.jornada_ab.dias)) ? ant.jornada_ab.dias : []), ...dias]) if (d && String(d.dia) >= lim) por.set(String(d.dia), d);
+      const todos = [...por.values()].sort((x: any, y: any) => String(x.dia).localeCompare(String(y.dia))).slice(-42);
+      await db.from("integrations").update({ jornada_ab: { em: new Date().toISOString(), dias: todos } }).eq("company_id", b.company_id);
+      return json({ ok: true, n: todos.length });
     }
     if (b.acao === "visitas_irmas") {
       const { data: donos } = await db.from("company_members").select("user_id").eq("company_id", b.company_id).eq("role", "gestor").eq("status", "ativo");
