@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-19-whatsapp-unidade', date: '2026-12-19', title: 'WhatsApp próprio da unidade', items: [
+    ['novo', 'Uma unidade pode ter o próprio WhatsApp: a Sofia atende por ele (marca, remarca e cancela na agenda da unidade) e os lembretes e a confirmação da véspera da unidade saem por ele. Conecte em Configurações › Integração › Atendente IA › Conectar pelo QR code, com o celular do número da unidade. Até conectar, continua tudo pelo número da outra unidade.'],
+  ] },
   { id: '2026-12-19-folga-jornada', date: '2026-12-19', title: 'Folga automática no checklist pela jornada', items: [
     ['novo', 'No checklist, a Disponibilidade comercial marca a folga sozinha no dia de folga do profissional: domingo (todos folgam), o dia sem horário na jornada da agenda (Agenda › Profissionais) ou o dia em que ele não atende na jornada da AppBarber (lida uma vez por semana).'],
     ['novo', 'Hora extra: se o profissional atendeu no dia de folga (agenda aberta), o dia vira Disponibilidade confirmada e ele ganha os pontos. Se a gestão desfizer a marcação automática, ela não volta para aquele dia.'],

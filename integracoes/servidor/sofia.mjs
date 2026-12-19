@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync, existsSync } from "node:
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.26";
+export const SOFIA_VERSAO = "13.27";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -1316,7 +1316,7 @@ async function valorAgendamento(ab, servs, profissional, data, hora) {
     return v1 + servs.slice(1).reduce((t, s) => t + (Number(s.preco) || 0), 0);
   } catch { return servs.reduce((t, s) => t + (Number(s.preco) || 0), 0); }
 }
-export function criarSofia({ dir, log, api, sock, resultados = null, conectado = () => true, cmdConectar = () => "gbia-whatsapp-conectar-principal", baixarMidia = null, transcrever = transcreverAudio, abReq = null }) {
+export function criarSofia({ dir, log, api, sock, ignorar = () => new Set(), resultados = null, conectado = () => true, cmdConectar = () => "gbia-whatsapp-conectar-principal", baixarMidia = null, transcrever = transcreverAudio, abReq = null }) {
   let Anthropic = null, client = null, cfg = null, ab = null, abKey = "", unidadesAB = [], unidadesKey = "";
   const conversas = new Map(); // jid → { mensagens, ultima, ultimaSofia, humanoEm, contexto, nome, agenda, recepcao, fone, fila, ocupado }
   // As conversas sobrevivem a reinícios (atualização, instalador): ficam num arquivo do servidor por até 6 horas.
@@ -1975,6 +1975,8 @@ export function criarSofia({ dir, log, api, sock, resultados = null, conectado =
       if (idv) { if (vistas.has(idv)) continue; vistas.add(idv); if (vistas.size > 5000) vistas.delete(vistas.values().next().value); }
       if (!jid || !/@(s\.whatsapp\.net|lid|instagram)$/.test(jid)) continue; // ignora grupos, status e canais (Instagram: "ig_<id>@instagram")
       if (/@lid$/.test(jid) && !foneDe(msg)) { const pn = await pnDoLid(jid); if (pn) msg.key.remoteJidAlt = pn + "@s.whatsapp.net"; }
+      // Mensagem de outro número deste servidor (a outra unidade, ex.: relatório da Sofia de lá): não é cliente.
+      if (!msg.key.fromMe) { const fo = foneDe(msg); if (fo) { const k = chaveFone(fo); let outro = false; try { for (const n of ignorar()) if (chaveFone(n) === k) outro = true; } catch { /* sem lista */ } if (outro) continue; } }
       const ts = Number(msg.messageTimestamp && msg.messageTimestamp.low !== undefined ? msg.messageTimestamp.low : msg.messageTimestamp) || 0;
       zera(); if (msg.key.fromMe) recebidas.proprias++; else { recebidas.clientes++; recebidas.ultima = Date.now(); }
       // Mensagem antiga: histórico ou reconexão não contam. Exceção: cliente que escreveu nas últimas 3 horas e a mensagem

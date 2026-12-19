@@ -13,19 +13,23 @@
 //   node whatsapp.mjs --clientes --sofia-relatorio   gera agora o relatório semanal da Sofia
 //   node whatsapp.mjs                        serviço (systemd gbia-whatsapp)
 // Variáveis (em /etc/gbia-sync.env): SYNC_TOKEN (obrigatória), SYNC_URL, SITE_URL, ANTHROPIC_API_KEY (Sofia, atendente IA).
-import { mkdirSync, readFileSync, writeFileSync, existsSync, rmSync, renameSync, statSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync, existsSync, rmSync, renameSync, statSync, copyFileSync, symlinkSync, readdirSync } from "node:fs";
+import { spawnSync, spawn } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.40";
+const VERSAO = "16.41";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
 // Cada papel roda como um serviço separado, com a sua própria sessão (QR code).
 const PAPEL = (process.argv.includes("--clientes") || process.env.WA_PAPEL === "clientes") ? "clientes" : "equipe";
 const CLI = PAPEL === "clientes";
+// Unidade com WhatsApp próprio (integrations.wa_proprio): o programa dos clientes abre um 2º processo só para ela, numa
+// pasta própria (sessão, Sofia, lembretes e limites do número separados). WA_EMPRESA = a unidade que este processo atende.
+const EMPRESA = CLI ? String(process.env.WA_EMPRESA || "") : "";
+const RAIZ = EMPRESA ? join(dirname(fileURLToPath(import.meta.url)), "..") : dirname(fileURLToPath(import.meta.url));
 // Lembrete dos clientes: sai pelo 2º chip ("chip") ou pelo WhatsApp principal da barbearia ("principal").
 // As duas sessões ficam guardadas; o dono escolhe no app qual usar (o 2º chip fica de reserva).
 const pasta = (n) => join(DIR, !CLI ? "sessao" : n === "principal" ? "sessao-principal" : "sessao-clientes");
@@ -235,7 +239,7 @@ async function conectar({ qr = false, codigo = "", app = "" } = {}) {
       if (u.qr && codigo && !pediuCodigo) { pediuCodigo = true; const c = await sock.requestPairingCode(so(codigo)); console.log(`\nNo WhatsApp do chip: Aparelhos conectados › Conectar um aparelho › Conectar com número de telefone e digite: ${c}\n`); }
       if (u.qr && !qr && !codigo && !app) { aberto = false; await status(`desconectado: o número precisa ser conectado de novo (no app: Integração › Atendente IA › Conectar pelo QR code; ou no servidor: ${CMD}).`); log(`Sem sessão: conecte pelo app ou rode ${CMD} no servidor.`); }
       // Ao conectar (ou reconectar sozinho), o app volta a mostrar "conectado" e uma nova queda é avisada na hora.
-      if (u.connection === "open") { aberto = true; avisarConectado = true; avisouOff = 0; saiu = false; log(`WhatsApp conectado (${PAPEL}).`);
+      if (u.connection === "open") { if (CLI) { try { writeFileSync(join(DIR, "meu-numero.json"), JSON.stringify({ numero: so(String((sock && sock.user && sock.user.id) || "").split(/[:@]/)[0]) })); } catch { /* opcional */ } } aberto = true; avisarConectado = true; avisouOff = 0; saiu = false; log(`WhatsApp conectado (${PAPEL}).`);
         if (app && qrApp && qrApp.cid === app) { qrApp = null; const n = so(String((sock.user && sock.user.id) || "").split(":")[0].split("@")[0]);
           await api("POST", { company_id: app, acao: "cl_qr_evento", tipo: "conectado", numero: n }).catch(() => {}); log(`Conectado pelo app (final ${n.slice(-4)}).`); }
         ok(true); }
@@ -795,6 +799,7 @@ async function responder(m) {
 let atualizouEm = 0;
 // Pedido do app (botão "Atualizar servidor agora"): atualiza na hora, sem esperar as 6 horas.
 async function atualizar(forcar = false, empresas = []) {
+  if (EMPRESA) return; // o processo principal atualiza e reinicia todos
   if (!forcar && Date.now() - atualizouEm < 6 * 3600000) return; atualizouEm = Date.now();
   const jaEsta = async (msg) => { if (forcar && CLI) for (const e of empresas) await api("POST", { company_id: e.company_id, acao: "srv_versao", versao: `${VERSAO} (wa ${BAILEYS_ATUAL})`, sofia: sofiaVersao(), papel: PAPEL, msg }).catch(() => {}); };
   try {
@@ -833,7 +838,10 @@ const sofiaVersao = () => (SOFIA && SOFIA.SOFIA_VERSAO) || "";
 let versaoAvisada = false;
 async function ciclo() {
   await atualizar();
-  const { empresas = [], hoje, avisosWaApp = [] } = await api("GET", null, "?acao=lembretes&avisos=1");
+  let { empresas = [], hoje, avisosWaApp = [] } = await api("GET", null, EMPRESA ? "?acao=lembretes" : "?acao=lembretes&avisos=1");
+  if (CLI && !EMPRESA) { unidadesProprias(empresas); proprias = new Set(empresas.filter((e) => e.numeroProprio).map((e) => e.company_id)); empresas = empresas.filter((e) => !e.proprioOk); }
+  if (EMPRESA) { empresas = empresas.filter((e) => e.company_id === EMPRESA); empresasConhecidas = empresas.map((e) => e.company_id);
+    if (!empresas.length || !empresas[0].proprioOk) return; } // ainda não conectou o número: só atende o QR code do app
   // WhatsApp do salão de uma empresa caiu: avisa o número que ela escolheu (o servidor entrega cada aviso uma vez).
   for (const a of avisosWaApp) {
     let ok = false; try { if (!sock || !aberto) throw new Error("desconectado"); await enviar(a.fone, a.texto); ok = true; log(`Aviso de WhatsApp do salão desconectado enviado (final ${String(a.fone).slice(-4)}).`); } catch (err) { log("Aviso de WhatsApp do salão: não enviado: " + err.message); }
@@ -851,7 +859,7 @@ async function ciclo() {
   if (SOFIA && SOFIA.definirMovidos) SOFIA.definirMovidos([].concat(...minhas.map((e) => e.abMovidos || [])));
   if (CLI && SOFIA && SOFIA.enviarJornadaAB) { const eJ = minhas.find((e) => e.appbarber); if (eJ) await SOFIA.enviarJornadaAB(eJ, DIR, api, log).catch((err) => log("Jornada da AppBarber: " + err.message)); }
   if (CLI && SOFIA && SOFIA.enviarVisitasIrmas) { const eM = minhas.find((e) => Array.isArray(e.abMovidos)); if (eM) await SOFIA.enviarVisitasIrmas(eM, DIR, api, log).catch((err) => log("Visitas para a outra unidade: " + err.message)); }
-  if (CLI && SOFIA) { if (!sofia) sofia = SOFIA.criarSofia({ dir: DIR, log, api, sock: () => sockMisto(), resultados: SOFIA.resultadosDe ? SOFIA.resultadosDe(DIR, api, log) : null, conectado: () => aberto, cmdConectar: () => CMD,
+  if (CLI && SOFIA) { if (!sofia) sofia = SOFIA.criarSofia({ dir: DIR, log, api, sock: () => sockMisto(), ignorar: numerosDoServidor, resultados: SOFIA.resultadosDe ? SOFIA.resultadosDe(DIR, api, log) : null, conectado: () => aberto, cmdConectar: () => CMD,
     baixarMidia: (msg) => downloadMediaMessage(msg, "buffer", {}, { logger: pino({ level: "silent" }), reuploadRequest: sock.updateMediaMessage }) }); await sofia.configurar(minhas.find((e) => e.sofia)).catch((err) => log("Sofia: " + err.message)); }
   if (CLI) { saidaEmpresas = minhas.filter((e) => e.agendaApp).map((e) => e.company_id); if (saidaEmpresas.length && !saidaRodando) saidaLaco(); }
   // Instagram (Direct) com a atendente IA: funciona mesmo com o WhatsApp desconectado.
@@ -1174,13 +1182,40 @@ if (!CLI) {
   if (existsSync(join(AUTH, "creds.json"))) conectar().then((ok) => { if (ok) avisarConectado = true; });
   else log(`Sem número conectado: rode ${CMD} no servidor.`);
 }
+// Números dos clientes conectados neste servidor (todas as unidades): a Sofia de uma unidade não responde a outra.
+function numerosDoServidor() {
+  const l = [join(RAIZ, "meu-numero.json")];
+  try { for (const d of readdirSync(RAIZ)) if (d.startsWith("unidade-")) l.push(join(RAIZ, d, "meu-numero.json")); } catch { /* sem pastas */ }
+  const set = new Set(); for (const f of l) { try { const n = so(JSON.parse(readFileSync(f, "utf8")).numero); if (n.length >= 10) set.add(n); } catch { /* ainda não conectou */ } }
+  return set;
+}
+// Processo de cada unidade com WhatsApp próprio: copia os programas para a pasta dela e mantém rodando.
+const filhos = new Map();
+let proprias = new Set(); // unidades com WhatsApp próprio: o QR code delas é do processo de cada uma, nunca deste
+function unidadesProprias(empresas) {
+  for (const e of empresas.filter((x) => x.numeroProprio)) {
+    const f = filhos.get(e.company_id); if (f && (f.exitCode === null || Date.now() - f.em < 60000)) continue;
+    const d = join(DIR, "unidade-" + e.company_id.replace(/[^0-9a-f-]/gi, ""));
+    try {
+      mkdirSync(d, { recursive: true });
+      for (const n of ["whatsapp.mjs", "sofia.mjs", "trafego.mjs"]) if (existsSync(join(DIR, n))) copyFileSync(join(DIR, n), join(d, n));
+      if (!existsSync(join(d, "node_modules"))) symlinkSync(join(DIR, "node_modules"), join(d, "node_modules"), "dir");
+      const nome = e.unidade || e.nome, p = spawn(process.execPath, [join(d, "whatsapp.mjs")], { cwd: d, stdio: ["ignore", "pipe", "pipe"],
+        env: { ...process.env, WA_PAPEL: "clientes", WA_SESSAO: "principal", WA_EMPRESA: e.company_id, GBIA_SEM_EMPRESAS_WA: "1" } });
+      const pre = (b) => process.stdout.write(String(b).replace(/^(?=.)/gm, `[${nome}] `));
+      p.stdout.on("data", pre); p.stderr.on("data", pre);
+      p.on("exit", (c) => log(`WhatsApp próprio da ${nome}: processo parou (código ${c}); volta em 1 minuto.`));
+      p.em = Date.now(); filhos.set(e.company_id, p); log(`WhatsApp próprio da ${nome}: processo iniciado.`);
+    } catch (err) { log(`WhatsApp próprio da ${nome || e.company_id}: ${err.message}`); filhos.set(e.company_id, { exitCode: 1, em: Date.now() }); }
+  }
+}
 // Conectar o número dos clientes pelo app: confere a cada 5 s se alguém tocou em "Conectar pelo QR code" na tela da Sofia.
 async function qrLaco() {
   for (;;) {
     await espera(5000);
     try {
       const { pedidos = [] } = await api("GET", null, "?acao=cl_qr_lista");
-      const meus = pedidos.filter((p) => empresasConhecidas.includes(p.company_id));
+      const meus = pedidos.filter((p) => empresasConhecidas.includes(p.company_id) && !proprias.has(p.company_id));
       if (qrApp) {
         if (!meus.some((p) => p.company_id === qrApp.cid)) { log("Conectar pelo app: cancelado."); qrApp = null; geracao++; try { if (sock) sock.end(undefined); } catch { /* já fechado */ } aberto = false; }
         continue;
