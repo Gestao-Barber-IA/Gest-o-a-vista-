@@ -4580,6 +4580,13 @@ input.input[type="date"]::-webkit-date-and-time-value, input.input[type="time"]:
 .un-switch .un-opt[aria-pressed="true"] { background: var(--primary, #c9a227); color: var(--on-primary, #111); }
 .un-switch .un-opt:focus-visible { outline: 2px solid var(--primary, #c9a227); outline-offset: 2px; }
 .un-drawer { margin: 6px 12px 10px; }
+/* Menu recolhido (agenda no computador): a troca de unidade vira dois botões com as iniciais, um embaixo do outro. */
+@media (min-width: 1100px) {
+  body.has-nav.nav-off .drawer:not(.open) .un-switch { flex-direction: column; width: 46px; margin: 2px auto 10px; padding: 3px; gap: 3px; background: rgba(255, 255, 255, .12); }
+  body.has-nav.nav-off .drawer:not(.open) .un-switch .un-opt { flex: none; min-height: 34px; padding: 0; }
+  body.has-nav.nav-off .drawer:not(.open) .un-switch .un-opt :is(span, svg) { display: none; }
+  body.has-nav.nav-off .drawer:not(.open) .un-switch .un-opt::after { content: attr(data-ini); font-size: 12px; font-weight: 700; letter-spacing: .02em; }
+}
 .un-pop { margin: 4px 0 8px; }
 .brand-un { font-size: .78em; font-weight: 600; opacity: .8; }
 .geral-bar { flex-wrap: wrap; align-items: center; }

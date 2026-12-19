@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.37";
+const VERSAO = "16.38";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -586,8 +586,25 @@ async function copiarAgenda(e) {
   await api("POST", { company_id: e.company_id, acao: "copia_agenda", para: e.copia.para, lista: lista.slice(0, 3000) });
   log(`${e.nome}: ${lista.length} agendamento(s) futuros lidos da AppBarber para a outra unidade.`);
 }
+// Bloqueios (status "Bloqueado") dos próximos 60 dias e os horários livres de uma semana inteira (3 a 4 semanas à
+// frente, quando a agenda ainda está vazia): o almoço da jornada aparece como um buraco nos livres. ~14 créditos.
+async function copiarBloqueios(e) {
+  const ab = SOFIA && SOFIA.ferramentasAppBarber ? SOFIA.ferramentasAppBarber({ cfg: e.appbarber, creditos: (n, z) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: "copia_unidade", creditos: n, ...(z ? { sem_saldo: true } : {}) }).catch(() => {}) }) : null;
+  if (!ab) throw new Error("Sofia não carregada");
+  const h0 = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()), soma = (d, n) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  const bloqueios = [], ocupados = [], dispo = [];
+  for (const [ini, fim] of [[h0, soma(h0, 30)], [soma(h0, 31), soma(h0, 60)]]) { for (const a of await ab.agenda(ini, fim, "4")) bloqueios.push(a); await espera(1500); }
+  const servs = (await ab.servicos()).filter((x) => x.tipo === 1 && Number(x.minutos) > 0), corte = servs.find((x) => /corte/i.test(x.nome)) || servs[0];
+  const curto = servs.slice().sort((x, y) => x.minutos - y.minutos)[0];
+  const ini = soma(h0, 21), dias = []; for (let i = 0; dias.length < 6 && i < 8; i++) { const d = soma(ini, i); if (new Date(d + "T12:00:00Z").getUTCDay() !== 0) dias.push(d); }
+  for (const a of await ab.agenda(dias[0], dias[dias.length - 1], "1")) ocupados.push(a);
+  for (const d of dias) for (const sv of [...new Set([corte, curto].filter(Boolean))]) { dispo.push({ dia: d, servico: sv.nome, minutos: sv.minutos, profs: await ab.horarios(d, sv.codigo) }); await espera(800); }
+  await api("POST", { company_id: e.company_id, acao: "copia_bloqueios", para: e.copia.para, lista: { bloqueios: bloqueios.slice(0, 3000), ocupados: ocupados.slice(0, 3000), dispo } });
+  log(`${e.nome}: ${bloqueios.length} bloqueio(s) e a jornada de ${dias.length} dias lidos da AppBarber para a outra unidade.`);
+}
 async function copiarUnidade(e) {
   if (e.copia.modo === "precos") return copiarPrecos(e);
+  if (e.copia.modo === "bloqueios") return copiarBloqueios(e);
   if (e.copia.modo === "agenda") return copiarAgenda(e);
   const para = e.copia.para; log(`${e.nome}: copiando serviços e clientes da AppBarber para a outra unidade…`);
   let servs = 0, clis = 0;

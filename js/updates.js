@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-19-menu-unidades', date: '2026-12-19', title: 'Menu recolhido da agenda com as unidades', items: [
+    ['correcao', 'Na agenda, o menu recolhido voltou a mostrar os ícones. Para quem tem mais de uma unidade, a troca de unidade aparece no menu recolhido como dois botões com as iniciais (ex.: NA e DC).'],
+  ] },
   { id: '2026-12-19-cores-comanda', date: '2026-12-19', title: 'Cores da comanda pela ação', items: [
     ['melhoria', 'Na agenda, a cor da comanda mostra a etapa: agendado em azul médio, confirmado em azul escuro, cliente no local em laranja e finalizado em verde.'],
     ['melhoria', 'O encaixe passou a ser rosa (com a borda tracejada), para não confundir com o laranja do cliente no local.'],
