@@ -4354,6 +4354,8 @@ body.ag-full .ag-painel { top: 66px; }
 /* Cor da comanda pela ação: agendado azul médio, confirmado azul escuro, no local laranja, finalizado verde. */
 .ag-st-agendado { --ag-c: #3b82f6; --ag-mix: 30%; } .ag-st-confirmado { --ag-c: #1e3a8a; --ag-mix: 55%; } .ag-st-chegou { --ag-c: #f97316; --ag-mix: 32%; } .ag-st-finalizado { --ag-c: #16a34a; --ag-mix: 30%; }
 .ag-ev { background: color-mix(in srgb, var(--ag-c, #3b82f6) var(--ag-mix, 20%), var(--surface)); }
+/* Ausente (faltou sem avisar): comanda vermelha, sem apagar. */
+.ag-st-faltou { --ag-c: #dc2626; --ag-mix: 38%; opacity: 1; }
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .ag-st-confirmado { --ag-mix: 45%; } }
 :root[data-theme="light"] .ag-st-confirmado { --ag-mix: 45%; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ag-st-confirmado { --ag-c: #1e40af; --ag-mix: 68%; } :root:not([data-theme="light"]) .ag-st-agendado { --ag-mix: 45%; } }
