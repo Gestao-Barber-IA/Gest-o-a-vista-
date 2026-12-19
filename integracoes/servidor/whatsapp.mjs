@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.44";
+const VERSAO = "16.45";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -452,7 +452,7 @@ async function lembretesClientes(e, hoje) {
       .replace(/\{endereco\}/g, e.endereco || "").replace(/^[ \t]*📍?[ \t]*$\n?/gm, "").replace(/\n{3,}/g, "\n\n");
     // Profissional que mudou de unidade há pouco: o lembrete avisa onde ele atende agora.
     const mud = (e.mudancas || []).find((x) => x.mudou && b.profs.some((p) => mesmoProf(p, x.nome)));
-    if (mud) texto += `\n\n📍 Atenção: ${primeiro(mud.nome)} agora atende na nossa unidade ${mud.unidade}${mud.endereco ? `: ${mud.endereco}` : ""}.`;
+    if (mud) texto += `\n\n📍 Atenção: ${primeiro(mud.nome)} agora atende na nossa unidade ${mud.unidade}${mud.endereco && !texto.includes(mud.endereco) ? `: ${mud.endereco}` : " (endereço acima)"}.`;
     if (principal) texto = texto.replace(/https?:\/\/\S+/gi, "").replace(/[ \t]+\n/g, "\n").replace(/:\s*$/gm, ".").trim(); // sem links no número principal
     try {
       const env1 = await enviar(b.fone, texto); n++; erroSeguido = 0; ritmo.envios.push(Date.now());

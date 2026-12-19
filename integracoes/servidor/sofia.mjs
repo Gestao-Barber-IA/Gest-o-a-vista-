@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync, existsSync } from "node:
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.30";
+export const SOFIA_VERSAO = "13.31";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -2095,7 +2095,17 @@ export function criarSofia({ dir, log, api, sock, ignorar = () => new Set(), res
       if (fbAtivo && !(c.contexto || []).some((x) => x.ts >= fbR.em - 60000 && /feedback/i.test(x.linha))) { c.contexto.push({ ts: Date.now(), linha: fbR.linha + (fbR.detalhe ? " " + fbR.detalhe : "") }); }
       if (fbAtivo) { continua = true; feedbackRecente.delete(chaveFone(c.fone)); gravarFbr(); if (!c.esperaAte || c.esperaAte < Date.now()) { c.esperaDe = fbR.em; c.esperaAte = fbR.em + 24 * 3600000; } }
       // "👍", "ok", "obrigado" ou figurinha em resposta a um lembrete/mensagem automática: não é conversa, ninguém responde.
-      if (!continua && !fbAtivo && !c.fila.length && ((t && soConfirmacao(t)) || (!t && /figurinha/.test(md)))) { anotar(c, "Cliente", conteudo); continue; }
+      if (!continua && !fbAtivo && !c.fila.length && ((t && soConfirmacao(t)) || (!t && /figurinha/.test(md)))) {
+        anotar(c, "Cliente", conteudo);
+        // "Confirmado"/"ok"/👍 depois do lembrete do dia: confirma na agenda o horário de hoje dele (sem responder).
+        const lemb = (c.contexto || []).slice(-6).reverse().find((x) => /^Mensagem automática da barbearia:/.test(x.linha));
+        if (t && ab && c.fone && lemb && Date.now() - lemb.ts < 6 * 3600000 && /lembrar|seu hor[aá]rio|te espera/i.test(lemb.linha)) {
+          ab.agendamentosDe(c.fone).then(async (l) => { const hoje = hojeSP();
+            for (const x of l.filter((y) => String(y.quando).startsWith(hoje) && !y.confirmado)) { await ab.confirmar(x.codigo).catch(() => {}); log(`Sofia: (…${String(c.fone).slice(-4)}) respondeu ao lembrete; horário de ${String(x.quando).slice(11)} confirmado na agenda.`); }
+          }).catch(() => {});
+        }
+        continue;
+      }
       // Conversa que ficou com a recepção: se a equipe não fala nela há 2 horas (ou há 30 minutos, quando foi um erro da
       // IA e ninguém da equipe respondeu) e o cliente escreve de novo, ela volta a atender (a conversa não fica sem resposta).
       if (c.recepcao && !((pausas.get(jid) || 0) > Date.now())) {
