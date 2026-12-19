@@ -4695,3 +4695,6 @@ body.ag-pro .pro-ver + .pro-top, body.ag-pro .pro-ver ~ * .pro-top { top: 40px; 
 .ag-links-pl li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
 .ag-links-pl li span { display: flex; flex-direction: column; min-width: 0; } .ag-links-pl small { color: var(--muted); overflow-wrap: anywhere; font-size: 12px; }
 .pro .ag-meulink { margin: 10px 12px; }
+.ag-link-st { margin: 4px 0 10px; font-size: 14px; } .ag-link-st b { font-size: 18px; }
+.ag-origem { margin-top: 14px; display: flex; flex-direction: column; gap: 4px; } .ag-origem > b { display: flex; align-items: center; gap: 6px; }
+.ag-origem-t { background: color-mix(in srgb, var(--text) 5%, transparent); }

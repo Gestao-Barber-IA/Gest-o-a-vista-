@@ -603,7 +603,7 @@ body.sem-nav nav.bn { display:none; }
     if (a === 'ofFim') { var rr = st.x.r; if (st.x.add) rr.ofertaNome = st.x.oferta.nome; carregarEu().catch(function () {}); return ir('feito', rr); }
     if (a === 'agendar') { b.disabled = true; msg('Marcando…', true);
       var cupomOk = st.cot && st.cot.cupom && st.cot.cupom.ok ? st.cupom : '';
-      return chamar('agendar', { data: st.data, hora: st.hora, servicos: st.sel, profissional: st.prof || null, unidade: st.unidade || null, extras: st.ex, produtos: Object.keys(st.pr).map(function (id) { return { id: id, qtd: st.pr[id] }; }), cupom: cupomOk, usar_credito: !!st.usarCred })
+      return chamar('agendar', { link: st.linkProf || undefined, data: st.data, hora: st.hora, servicos: st.sel, profissional: st.prof || null, unidade: st.unidade || null, extras: st.ex, produtos: Object.keys(st.pr).map(function (id) { return { id: id, qtd: st.pr[id] }; }), cupom: cupomOk, usar_credito: !!st.usarCred })
         .then(function (r) { r.produtos = ((st.cot && st.cot.produtos) || []).map(function (x) { return (x.qtd > 1 ? x.qtd + 'x ' : '') + x.nome; });
           return chamar('oferta', { id: r.id }).then(function (o) { if (o.oferta) return ir('oferta', { r: r, oferta: o.oferta, add: false }); carregarEu().catch(function () {}); ir('feito', r); }, function () { carregarEu().catch(function () {}); ir('feito', r); }); })
         .catch(function (er) { b.disabled = false; msg(er.message); if (er.status === 409) delete st.porDia[st.data]; }); }
