@@ -302,6 +302,7 @@
     saldo: async cid => { const { data, error } = await c.rpc('ag_saldo', { p_cliente: cid }); if (error) throw error; return Number(data) || 0; },
     existe: async () => { const { count, error } = await c.from('ag_config').select('company_id', { count: 'exact', head: true }).eq('company_id', Cloud.companyId); if (error) throw error; return (count || 0) > 0; },
     linksRanking: async (ini, fim) => (await RPC('ag_links_ranking', { p_ini: ini, p_fim: fim })) || [],
+    cliVendas: async (cid, agId) => (await RPC('ag_cli_vendas', { p_cliente: cid || null, p_ag: agId || null })) || { p: [], s: [], top: [] },
     linksResumo: async (ini, fim) => (await RPC('ag_links_resumo', { p_ini: ini, p_fim: fim })) || [],
     slugLivre: async slug => { const { data, error } = await c.rpc('ag_slug_livre', { p_slug: slug }); if (error) throw error; return !!data; },
     // Alterações de valor na comanda feitas pelos profissionais (só o dono lê): as não vistas e as do período.

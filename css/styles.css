@@ -4710,3 +4710,19 @@ body.ag-pro .pro-ver + .pro-top, body.ag-pro .pro-ver ~ * .pro-top { top: 40px; 
 .ag-pa-l small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; } .ag-pa-l .ag-pa-j { color: var(--text); font-style: italic; font-size: 13px; }
 .ag-pa-aviso { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; border: 1px solid #f59e0b; background: color-mix(in srgb, #f59e0b 12%, transparent); color: var(--text); font: inherit; cursor: pointer; }
 .ag-pa-aviso b { margin-left: auto; } .cmd-just textarea { width: 100%; } .cmd-just { display: block; }
+
+/* Comanda/ficha: vendas para este cliente */
+.cmd-vend { border: 1px solid var(--line, rgba(127,127,127,.25)); border-radius: 12px; padding: 10px 12px; margin: 4px 0 12px; background: var(--card2, rgba(127,127,127,.05)); }
+.cmd-vend > summary { cursor: pointer; font-weight: 700; list-style: none; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.cmd-vend > summary::-webkit-details-marker { display: none; }
+.cmd-vend-s { margin-top: 10px; }
+.cmd-vend-s > b { display: block; font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; opacity: .75; margin-bottom: 4px; }
+.cmd-vend-s ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.cmd-vend-s li { display: grid; grid-template-columns: 1fr; gap: 1px; padding: 6px 8px; border-radius: 8px; background: rgba(127,127,127,.07); }
+.cmd-vend-s li small { opacity: .75; }
+.cmd-vend-s li em { font-style: normal; font-size: .8rem; opacity: .85; }
+.cmd-vend-s li.ok em { color: var(--ok, #2e9d5b); opacity: 1; font-weight: 600; }
+.cmd-vend-l { display: flex; flex-wrap: wrap; gap: 6px; }
+.cmd-vend-op { display: inline-flex; gap: 4px; align-items: baseline; padding: 6px 10px; border-radius: 999px; border: 1px dashed var(--gold, #c9a227); background: transparent; color: inherit; font: inherit; font-size: .85rem; }
+button.cmd-vend-op { cursor: pointer; }
+.cmd-vend-op small { opacity: .75; }

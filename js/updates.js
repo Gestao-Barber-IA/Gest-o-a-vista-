@@ -2,6 +2,11 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-20-vendas-cliente', date: '2026-12-20', title: 'Comanda: o que este cliente já comprou', items: [
+    ['novo', 'Na comanda e na ficha do horário, novo quadro "Vendas para este cliente": produtos que ele já comprou (há quantos dias, quantas vezes e com quem), com o aviso "já pode oferecer de novo" depois de 30 dias, e os serviços extras que ele já fez.'],
+    ['novo', '"Ainda não vendido para ele": extras que ele nunca fez e produtos que ele nunca comprou (os mais vendidos da casa primeiro, sem os que estão sem estoque). Na comanda, é só tocar para lançar.'],
+    ['melhoria', 'Vale o que foi vendido por qualquer profissional da unidade nos últimos 2 anos, para ninguém oferecer de novo o que o cliente acabou de comprar com um colega.'],
+  ] },
   { id: '2026-12-20-economia-appbarber', date: '2026-12-20', title: 'Menos créditos da AppBarber, sem mudar a operação', items: [
     ['melhoria', 'A Sofia guarda o cadastro dos clientes já encontrados por 7 dias (antes consultava a AppBarber a cada conversa). Cliente novo continua sendo conferido.'],
     ['melhoria', 'Lembretes, aviso de chegada, totem e Sofia passam a usar a mesma leitura da agenda de hoje, em vez de cada um ler a sua.'],
