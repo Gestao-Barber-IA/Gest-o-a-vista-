@@ -595,8 +595,8 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
         const { data: mv } = await db.from("ag_agendamentos").select("ab_id").in("company_id", irmas(co.id)).not("ab_id", "is", null).gte("inicio", new Date(Date.now() - 86400000).toISOString()).limit(5000);
         (emp as any).abMovidos = [...new Set((mv || []).map((x: any) => String(x.ab_id)))];
       }
-      const cp = String(i.copia_pedido || "").match(/^([0-9a-f-]{36})@([^#]+)(#precos(?::([0-9,-]+))?|#agenda|#bloqueios|#comissoes(?::produtos)?)?$/);
-      if (cp && fonte && !fonte.propria && (irmas(co.id).includes(cp[1]) || cp[1] === co.id /* a própria: passagem para a agenda própria */) && (!i.copia_feita || new Date(i.copia_feita).getTime() < new Date(cp[2]).getTime())) emp.copia = { para: cp[1], em: cp[2], ...(cp[3] && cp[3].startsWith("#comissoes") ? { modo: "comissoes", soProdutos: cp[3] === "#comissoes:produtos", nomes: ((await db.from("barbers").select("name").eq("company_id", cp[1])).data || []).map((x: any) => String(x.name || "")).filter(Boolean) } : cp[3] === "#agenda" ? { modo: "agenda" } : cp[3] === "#bloqueios" ? { modo: "bloqueios" } : cp[3] ? { modo: "precos", dias: String(cp[4] || "").split(",").filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)).slice(0, 4) } : {}) };
+      const cp = String(i.copia_pedido || "").match(/^([0-9a-f-]{36})@([^#]+)(#precos(?::([0-9,-]+))?|#agenda|#bloqueios|#assinantes|#comissoes(?::produtos)?)?$/);
+      if (cp && fonte && !fonte.propria && (irmas(co.id).includes(cp[1]) || cp[1] === co.id /* a própria: passagem para a agenda própria */) && (!i.copia_feita || new Date(i.copia_feita).getTime() < new Date(cp[2]).getTime())) emp.copia = { para: cp[1], em: cp[2], ...(cp[3] && cp[3].startsWith("#comissoes") ? { modo: "comissoes", soProdutos: cp[3] === "#comissoes:produtos", nomes: ((await db.from("barbers").select("name").eq("company_id", cp[1])).data || []).map((x: any) => String(x.name || "")).filter(Boolean) } : cp[3] === "#agenda" ? { modo: "agenda" } : cp[3] === "#bloqueios" ? { modo: "bloqueios" } : cp[3] === "#assinantes" ? { modo: "assinantes" } : cp[3] ? { modo: "precos", dias: String(cp[4] || "").split(",").filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)).slice(0, 4) } : {}) };
       if (!(i.cl_qr_estado || i.ia_on || i.wa_on || numeroDaIrma)) Object.assign(empresas[empresas.length - 1], { feedback: null, aniversario: null, sofia: null, reconquista: null,
         retorno: null, indicacao: null, otimizar: null, agendaCheia: null, planos: null, confirmacao: null, vagas: null, clientes: null, agendaApp: false, wa_clientes: null });
     }
@@ -709,7 +709,7 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
       return json({ ok: true, n });
     }
     // Cópia para outra unidade da mesma barbearia (só para uma empresa irmã, com o mesmo dono).
-    if (b.acao === "copia_servicos" || b.acao === "copia_clientes" || b.acao === "copia_feita" || b.acao === "copia_erro" || b.acao === "copia_precos" || b.acao === "copia_agenda" || b.acao === "copia_bloqueios" || b.acao === "copia_comissoes") {
+    if (b.acao === "copia_servicos" || b.acao === "copia_clientes" || b.acao === "copia_feita" || b.acao === "copia_erro" || b.acao === "copia_precos" || b.acao === "copia_agenda" || b.acao === "copia_bloqueios" || b.acao === "copia_comissoes" || b.acao === "copia_assinantes") {
       const { data: donos } = await db.from("company_members").select("user_id").eq("company_id", b.company_id).eq("role", "gestor").eq("status", "ativo");
       const { data: ok } = await db.from("company_members").select("company_id").eq("company_id", String(b.para || "")).eq("role", "gestor").eq("status", "ativo").in("user_id", (donos || []).map((d: any) => d.user_id)).limit(1);
       if (!ok || !ok.length) return json({ erro: "A empresa de destino não é outra unidade desta barbearia." }, 403);
@@ -720,6 +720,11 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
         if (tam > 4000000) return json({ erro: "Lista grande demais." }, 400);
         await db.from("integrations").update({ copia_agenda: l, copia_feita: new Date().toISOString(), copia_resumo: `${(l.bloqueios || []).length} bloqueio(s) e a jornada de ${(l.dispo || []).length} consulta(s) lidos da AppBarber` }).eq("company_id", b.company_id);
         return json({ ok: true });
+      }
+      if (b.acao === "copia_assinantes") { // assinantes dos planos da AppBarber (para lançar os planos na agenda própria, com conferência)
+        const lista = (Array.isArray(b.lista) ? b.lista : []).slice(0, 3000).filter((x: any) => x && typeof x === "object" && JSON.stringify(x).length < 2000);
+        await db.from("integrations").update({ copia_assinantes: lista, copia_feita: new Date().toISOString(), copia_resumo: `${lista.length} assinante(s) lidos da AppBarber` }).eq("company_id", b.company_id);
+        return json({ ok: true, n: lista.length });
       }
       if (b.acao === "copia_comissoes") { // % de comissão por profissional, serviço e produto lidos da AppBarber (aplicados depois, com conferência)
         let l = b.lista && typeof b.lista === "object" ? b.lista : {};
