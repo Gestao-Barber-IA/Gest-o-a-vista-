@@ -2,6 +2,12 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-20-economia-appbarber', date: '2026-12-20', title: 'Menos créditos da AppBarber, sem mudar a operação', items: [
+    ['melhoria', 'A Sofia guarda o cadastro dos clientes já encontrados por 7 dias (antes consultava a AppBarber a cada conversa). Cliente novo continua sendo conferido.'],
+    ['melhoria', 'Lembretes, aviso de chegada, totem e Sofia passam a usar a mesma leitura da agenda de hoje, em vez de cada um ler a sua.'],
+    ['melhoria', 'O aviso de chegada só confere a agenda quando há horário começando perto daquela hora.'],
+    ['melhoria', 'Horários livres guardados por 10 minutos e a lista de profissionais por 3 dias. Os números da AppBarber (ranking) atualizam a cada 30 minutos.'],
+  ] },
   { id: '2026-12-20-aviso-chegada-ab', date: '2026-12-20', title: 'Aviso de chegada também com a agenda da AppBarber', items: [
     ['novo', 'Na unidade que usa a AppBarber, quando a recepção marca o cliente como "No local" lá, o profissional recebe o aviso da chegada no WhatsApp dele (o servidor confere a agenda de hoje a cada 4 minutos, das 8h às 21h).'],
   ] },

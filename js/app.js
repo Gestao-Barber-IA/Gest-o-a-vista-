@@ -15164,7 +15164,7 @@ Content-Type: application/json</pre>
       if (key) row.api_key = key;
       if (!Cloud.enabled) { state.integ = { ...cur, ...row }; save(); toast('Sincronização automática salva.'); return render(); }
       setMsg(f, 'Salvando…', true);
-      Cloud.integ.save(row).then(r => { ui.integ = r || { ...cur, ...row }; toast(row.active ? 'Salvo. Em até 15 minutos os números começam a entrar.' : 'Sincronização pausada.'); render(); })
+      Cloud.integ.save(row).then(r => { ui.integ = r || { ...cur, ...row }; toast(row.active ? 'Salvo. Em até 30 minutos os números começam a entrar.' : 'Sincronização pausada.'); render(); })
         .catch(e => setMsg(f, Cloud.message(e)));
     },
     company(f) {
