@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-20-produto-sem-comissao', date: '2026-12-20', title: 'Produto sem comissão', items: [
+    ['melhoria', 'Em Comissões › % diferente por produto, colocar 0 faz o produto não dar comissão (em branco continua usando o % padrão). Os Chaveiros da Dois Córregos já estão sem comissão.'],
+  ] },
   { id: '2026-12-20-vendas-nova-america', date: '2026-12-20', title: 'Vendas do cliente também na Nova América', items: [
     ['novo', 'A sincronização da AppBarber passa a trazer os produtos que cada cliente comprou (das comandas que ela já lê, sem gastar crédito a mais).'],
     ['novo', 'O aviso de chegada no WhatsApp do barbeiro (totem ou "No local" na recepção) vem com o resumo do cliente: o que já comprou e há quantos dias, extras que já fez e o que ainda não foi vendido para ele. Vale nas duas unidades.'],
