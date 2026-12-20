@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.49";
+const VERSAO = "16.50";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -383,6 +383,13 @@ const agendaCache = {};
 async function agendaHoje(e, hoje) {
   const c = e.clientes, k = e.company_id, cache = agendaCache[k];
   if (cache && cache.dia === hoje && Date.now() - cache.em < 15 * 60000) return cache.lista; // AppBarber: no máximo 1 consulta a cada 15 min (cada consulta gasta crédito)
+  // AppBarber: usa a mesma leitura da agenda de hoje da Sofia, do totem e do aviso de chegada (se tiver até 15 min).
+  if (!c.api_base && SOFIA && SOFIA.ferramentasAppBarber) {
+    const ab = SOFIA.ferramentasAppBarber({ cfg: c, creditos: (n, z) => api("POST", { company_id: k, acao: "ab_uso", fonte: "lembrete", creditos: n, ...(z ? { sem_saldo: true } : {}) }).catch(() => {}) });
+    const movidosA = new Set((e.abMovidos || []).map(String));
+    const lista = (await ab.agenda(hoje, hoje, "1", 15 * 60000)).filter((a) => (!a.scheduling_status || /agendad|confirmad/i.test(a.scheduling_status)) && !movidosA.has(String(a.invoice_code)));
+    agendaCache[k] = { dia: hoje, em: Date.now(), lista }; return lista;
+  }
   const q = new URLSearchParams({ establishment_code: String(c.codigo_estabelecimento), start_date: hoje, end_date: hoje, status_type: "1" });
   if (c.codigo_filial) q.set("branch_code", String(c.codigo_filial));
   // Mesmo cabeçalho da sincronização (que a AppBarber já aceita neste IP).

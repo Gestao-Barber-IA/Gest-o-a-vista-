@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync, existsSync } from "node:
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.33";
+export const SOFIA_VERSAO = "13.34";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -117,11 +117,11 @@ const AB_CACHES = new WeakMap();
 // um reinício do servidor (atualização) não gastar de novo um crédito por serviço para reler tudo.
 const AB_DISCO = new Map(), AB_DISCO_ARQ = "cache-appbarber.json", AB_LONGO = 6 * 3600000; let abDiscoSujo = false;
 export function carregarCacheAB(dir) {
-  try { const o = JSON.parse(readFileSync(join(dir, AB_DISCO_ARQ), "utf8")); for (const [k, x] of Object.entries(o || {})) if (x && x.em && Date.now() - x.em < 24 * 3600000) AB_DISCO.set(k, x); } catch { /* sem cache ainda */ }
+  try { const o = JSON.parse(readFileSync(join(dir, AB_DISCO_ARQ), "utf8")); for (const [k, x] of Object.entries(o || {})) if (x && x.em && Date.now() - x.em < 7 * 86400000) AB_DISCO.set(k, x); } catch { /* sem cache ainda */ }
 }
 export function gravarCacheAB(dir) {
   if (!abDiscoSujo) return; abDiscoSujo = false;
-  for (const [k, x] of AB_DISCO) if (Date.now() - x.em > 24 * 3600000) AB_DISCO.delete(k);
+  for (const [k, x] of AB_DISCO) if (Date.now() - x.em > 7 * 86400000) AB_DISCO.delete(k);
   try { writeFileSync(join(dir, AB_DISCO_ARQ), JSON.stringify(Object.fromEntries(AB_DISCO)), { mode: 0o600 }); } catch { abDiscoSujo = true; }
 }
 export function ferramentasAppBarber({ cfg, creditos = () => {}, req = abReq }) {
@@ -143,6 +143,7 @@ export function ferramentasAppBarber({ cfg, creditos = () => {}, req = abReq }) 
     const p = Promise.resolve().then(fn).then((v) => { const em = Date.now(); cache.set(k, { em, v }); if (ms >= AB_LONGO) { AB_DISCO.set(dk, { em, v }); abDiscoSujo = true; } return v; }, (e) => { cache.delete(k); throw e; });
     cache.set(k, { p }); return p;
   };
+  const esquecer = (k) => { cache.delete(k); if (AB_DISCO.delete(`${ck}|${k}`)) abDiscoSujo = true; };
   // Depois de marcar, cancelar, confirmar ou fazer check-in: esquece os horários livres e a agenda de hoje em diante.
   const esquecerAgenda = () => { const hoje = hojeSP(); cache.forEach((x, k) => { if (k.startsWith("disp:") || (k.startsWith("ag:") && k.split(":")[2] >= hoje)) cache.delete(k); }); };
   async function chamar(metodo, caminho, corpo) {
@@ -155,9 +156,9 @@ export function ferramentasAppBarber({ cfg, creditos = () => {}, req = abReq }) 
   const servicos = () => memo("servicos", 6 * 3600000, async () => ((await chamar("GET", "/v1/services")).data || [])
     .map((s) => ({ codigo: s.service_code, combo: s.combo_code || null, nome: String(s.service_description || "").trim(), minutos: Number(s.service_interval) || 30, preco: s.service_value, cobranca: s.service_charge_type || "Igual a", obs: s.service_observation || "", tipo: Number(s.item_type) || 1 }))
     .filter((s) => s.nome));
-  const profissionais = (servico) => memo("prof:" + servico, 24 * 3600000, async () => ((await chamar("GET", `/v1/professionals?service_code=${encodeURIComponent(servico)}`)).data || [])
+  const profissionais = (servico) => memo("prof:" + servico, 72 * 3600000, async () => ((await chamar("GET", `/v1/professionals?service_code=${encodeURIComponent(servico)}`)).data || [])
     .map((p) => ({ codigo: p.employee_code, nome: String(p.employee_nickname || p.employee_name || "").trim() })));
-  const horarios = (data, servico) => memo(`disp:${data}:${servico}`, 300000, async () => ((await chamar("GET", `/v1/availability?start_date=${data}&service_code=${encodeURIComponent(servico)}`)).data || [])
+  const horarios = (data, servico) => memo(`disp:${data}:${servico}`, 600000, async () => ((await chamar("GET", `/v1/availability?start_date=${data}&service_code=${encodeURIComponent(servico)}`)).data || [])
     .map((p) => { const lista = (p.available || p.avaliable || []).filter((h) => h.scheduling_time);
       // Valor de cada horário (a AppBarber já aplica as promoções do dia, ex.: desconto de segunda a quarta).
       const precos = {}; for (const h of lista) precos[String(h.scheduling_time).slice(0, 5)] = [h.scheduling_value, h.scheduling_discount];
@@ -215,7 +216,13 @@ export function ferramentasAppBarber({ cfg, creditos = () => {}, req = abReq }) 
   const cliOut = (c) => ({ codigo: Number(c.person_code) || null, nome: String(c.person_name || "").trim(), nascimento: String(c.person_birth_date || "").trim(), celular: so(c.person_cellphone || c.person_phone) });
   const listaCli = (d) => (Array.isArray(d) ? d : (d && (d.items || d.clients)) || []);
   // Procura pelo celular; se não achar, tenta sem o 9 (cadastros antigos com 8 dígitos).
-  const clienteDe = (fone) => memo(`cli:${chaveFone(fone)}`, 600000, () => clienteDeApi(fone));
+  // Achado: guardado 7 dias (também em disco; o cadastro quase não muda e a Sofia atualiza ao salvar). Não achado: 1 h.
+  async function clienteDe(fone) {
+    const k = `cli:${chaveFone(fone)}`, v = await memo(k, 7 * 86400000, () => clienteDeApi(fone));
+    if (v) return v;
+    const c = cache.get(k); if (c && !c.p && Date.now() - c.em > 3600000) { esquecer(k); return memo(k, 7 * 86400000, () => clienteDeApi(fone)); }
+    return v;
+  }
   async function clienteDeApi(fone) {
     const cel = so(fone).replace(/^55(?=\d{10,11}$)/, ""), tentativas = [cel];
     if (cel.length === 11 && cel[2] === "9") tentativas.push(cel.slice(0, 2) + cel.slice(3));
@@ -243,7 +250,7 @@ export function ferramentasAppBarber({ cfg, creditos = () => {}, req = abReq }) 
     const outra = nascimento && /^\d{4}-\d{2}-\d{2}$/.test(nascimento) ? nascimento.split("-").reverse().join("/") : null;
     try { r = await envia(corpo); if (Number(r.error) > 0 && outra) throw new Error(r.result || "recusado"); }
     catch (e) { if (!outra) throw e; r = await envia({ ...corpo, person_birth_date: outra }); }
-    cache.delete(`cli:${chaveFone(fone)}`);
+    esquecer(`cli:${chaveFone(fone)}`);
     if (Number(r.error) > 0) throw new Error(r.result || "a AppBarber não aceitou o cadastro");
     return { codigo: codigo || Number(r.person_code) || null };
   }
@@ -279,8 +286,9 @@ export function ferramentasAppBarber({ cfg, creditos = () => {}, req = abReq }) 
   }
   // Linhas da agenda num período (até 31 dias; 1 crédito). status "1" = agendado, "2" = realizado.
   // Guardada por 6 horas quando o período já passou, 10 minutos quando inclui hoje (2 minutos para "agendado", que traz a confirmação).
-  function agenda(ini, fim, st) {
-    const hoje = hojeSP(), ms = fim < hoje ? (st === "5" ? 24 * 3600000 : 6 * 3600000) : st === "1" || st === "3" ? 120000 : 600000;
+  // idade: quanto tempo uma leitura já feita (por qualquer rotina: Sofia, totem, lembretes, aviso de chegada) ainda serve.
+  function agenda(ini, fim, st, idade) {
+    const hoje = hojeSP(), ms = idade > 0 ? idade : fim < hoje ? (st === "5" ? 24 * 3600000 : 6 * 3600000) : st === "1" || st === "3" ? 120000 : 600000;
     return memo(`ag:${ini}:${fim}:${st}`, ms, async () => { const q = new URLSearchParams({ start_date: ini, end_date: fim, status_type: st }); if (filial) q.set("branch_code", filial); return (await chamar("GET", "/v1/appointments/history?" + q)).data || []; })
       .then((l) => (st === "1" && !cfg.api_base && MOVIDOS.size ? l.filter((a) => !MOVIDOS.has(String(a.invoice_code))) : l));
   }
@@ -3342,18 +3350,25 @@ export function criarTotem({ dir, log = () => {}, api = async () => ({}), sock =
   // "No local" marcado pela recepção na AppBarber: avisa o profissional no WhatsApp dele, como no check-in do totem.
   // Confere a agenda de hoje a cada 4 min (8h–21h; a leitura é dividida com a Sofia). Agenda própria: o banco avisa.
   const NL = join(dir, "totem-nolocal.json");
-  let nlEm = 0, nlRodando = false, abNL = null, abNLChave = "";
+  let nlEm = 0, nlRodando = false, abNL = null, abNLChave = "", nlHoras = { dia: "", lista: [] };
   async function vigiarNoLocal() {
-    if (!e || !e.totem.avisar || e.appbarber.api_base || nlRodando || Date.now() - nlEm < 4 * 60000) return;
+    if (!e || !e.totem.avisar || e.appbarber.api_base || nlRodando || Date.now() - nlEm < 5 * 60000) return;
     const h = Number(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo", hour: "2-digit", hour12: false }));
     if (h < 8 || h >= 21 || !sock()) return;
+    // Economia de créditos: sem horário (ainda não no local) começando entre 30 min atrás e 15 min à frente, só relê a
+    // cada 30 min. A leitura da agenda de hoje é a mesma da Sofia, do totem e dos lembretes (vale 5 min para todos).
+    const agoraMin = (() => { const [hh, mm] = new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).split(":").map(Number); return hh * 60 + mm; })();
+    const perto = nlHoras.dia === hojeSP() && nlHoras.lista.some((m) => m >= agoraMin - 30 && m <= agoraMin + 15);
+    if (!perto && nlHoras.dia === hojeSP() && Date.now() - nlEm < 30 * 60000) return;
     nlEm = Date.now(); nlRodando = true;
     try {
       const k = `${e.appbarber.codigo_estabelecimento}|${e.appbarber.appbarber_api_key}`;
       if (!abNL || abNLChave !== k) { abNLChave = k; abNL = ferramentasAppBarber({ cfg: e.appbarber, ...(req ? { req } : {}), creditos: (n, zero) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: "aviso_chegada", creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) }); }
       const d = hojeSP(), lido = ler(NL, {}), feitos = new Set(lido.dia === d ? lido.codigos || [] : []), primeira = lido.dia !== d && !lido.dia;
       const totem = new Set(chegadas().codigos);
-      const lista = (await abNL.agenda(d, d, "1")).filter((a) => /local|chegou|presente/i.test(String(a.scheduling_status || "")))
+      const todos = await abNL.agenda(d, d, "1", 5 * 60000), mm = (t) => { const x = hhmmDe(t).split(":").map(Number); return x.length === 2 ? x[0] * 60 + x[1] : -1; };
+      nlHoras = { dia: d, lista: todos.filter((a) => !/local|chegou|presente/i.test(String(a.scheduling_status || ""))).map((a) => mm(a.scheduling_start)).filter((m) => m >= 0) };
+      const lista = todos.filter((a) => /local|chegou|presente/i.test(String(a.scheduling_status || "")))
         .map((a) => ({ codigo: Number(a.appointment_code || a.scheduling_code), hora: hhmmDe(a.scheduling_start), fone: chaveFone(a.client_phone), nome: String(a.client_name || "").trim(), profissional: String(a.employee_name || "").trim(), servico: String(a.service_description || "").trim() }))
         .filter((x) => x.codigo && !feitos.has(x.codigo));
       const grupos = [];
