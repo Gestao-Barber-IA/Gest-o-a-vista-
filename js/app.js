@@ -8558,6 +8558,11 @@ Content-Type: application/json</pre>
       clienteNovo: row => { const l = L().clientes, ja = l.find(c => c.fone === row.fone); if (ja) return Promise.resolve(ja); const c = { ...row, id: id(), email: '', criado_em: new Date().toISOString() }; l.push(c); return ok(c); },
       avaliacoes: () => Promise.resolve(L().avs || []), avOcultar: (id, v) => { const x = (L().avs || []).find(a => a.id === id); if (x) x.oculto = v; return ok(); },
       antes: cid => Promise.resolve((L().clientes.find(c => c.id === cid) || {}).historico || null),
+      cliVendas: (cid, agId) => { const ag0 = L().ags.find(x => x.id === agId), f = ag0 && ag0.cliente_fone, lim = Date.now() - 730 * 864e5;
+        const ls = L().ags.filter(x => x.status === 'finalizado' && x.id !== agId && new Date(x.inicio).getTime() >= lim && ((cid && x.cliente_id === cid) || (f && x.cliente_fone === f)));
+        const junta = (k, ex) => { const m = new Map(); for (const a of ls) for (const v of a[k] || []) { const id = v.id || String(v.nome || '').toLowerCase(); if (!v.nome) continue; const o = m.get(id) || { id: v.id, nome: v.nome, ultima: a.inicio, vezes: 0, qtd: 0, extra: false, barber_id: a.barber_id };
+          o.vezes++; o.qtd += Math.max(1, Number(v.qtd) || 1); if (v.extra) o.extra = true; if (a.inicio > o.ultima) { o.ultima = a.inicio; o.barber_id = a.barber_id; o.nome = v.nome; } m.set(id, o); } return [...m.values()].sort((x, y) => (x.ultima < y.ultima ? 1 : -1)); };
+        return Promise.resolve({ p: junta('produtos'), s: junta('servicos'), top: [] }); },
       historico: (cid, fone) => Promise.resolve(L().ags.filter(x => x.cliente_id === cid || (fone && x.cliente_fone === fone)).sort((a, b) => (a.inicio < b.inicio ? 1 : -1)).slice(0, 40)),
       buscar: q => { const ws = agSemAc(q).split(/\s+/).filter(Boolean), dg = agFone(q), desde = new Date(Date.now() - 30 * 86400000).toISOString();
         return Promise.resolve(L().ags.filter(x => x.inicio >= desde && ((dg.length >= 3 && String(x.cliente_fone).includes(dg)) || (ws.length && ws.every(w => agSemAc(x.cliente_nome).includes(w))))).sort((a, b) => (a.inicio < b.inicio ? -1 : 1)).slice(0, 20)); },
@@ -8945,7 +8950,7 @@ Content-Type: application/json</pre>
     if (k.startsWith('fin:') || k === 'cancelar') return agMenuAbrir(x, b0.left, b0.top, k);
     agMenuFechar();
     const erro = err => toast(/ag_sem_conflito|exclusion/i.test(String(err && err.message)) ? 'Esse horário já está ocupado por outro cliente.' : agErro(err), 4500, 'alert');
-    const fim = (msg, patch) => { if (patch) Object.assign(x, patch); toast(msg); if (x.cliente_id && a.hist) delete a.hist[x.cliente_id]; agCarregar('dia'); render(); };
+    const fim = (msg, patch) => { if (patch) Object.assign(x, patch); toast(msg); if (x.cliente_id && a.hist) delete a.hist[x.cliente_id]; a.vendas = {}; agCarregar('dia'); render(); };
     const abre = (ed) => { a.bloq = null; a.cmd = null; a.edit = agEditDe(x); if (ed) a.edit.editar = true; ui.confirm = null; agHist(a.edit.cli); render(); };
     if (k === 'abrir') return abre(false);
     if (k === 'editar') return abre(true);
@@ -9210,7 +9215,7 @@ Content-Type: application/json</pre>
         ${!lock && agP('cancelar') ? `<button type="button" class="btn btn-sm ${ui.confirm === 'agc' ? 'btn-danger' : ''}" data-action="agStatus" data-s="${e.status === 'cancelado' ? 'agendado' : 'cancelado'}">${e.status === 'cancelado' ? 'Reativar' : ui.confirm === 'agc' ? 'Confirmar cancelamento' : 'Cancelar horário'}</button>` : ''}</div>
       ${agPacHor(e)}
       ${e.status !== 'finalizado' ? agVendasDoHorario(e) : ''}
-      ${e.cli ? agFicha(e.cli) : ''}</section>`;
+      ${e.cli ? agFicha(e.cli) : ''}${e.cli || e.cliente_id ? agVendasCard(e, false) : ''}</section>`;
   }
   // Guarda o que já foi digitado no formulário antes de redesenhar a tela.
   function agLerForm() {
@@ -10725,6 +10730,7 @@ Content-Type: application/json</pre>
     return `<section class="section card ag-cmd ag-cmd2"><form class="form" data-form="agCmdFechar" novalidate>
       <div class="cmd-cli"><span class="ag-cli-ini" aria-hidden="true">${esc(String(e.cliente_nome || '?').split(/\s+/).slice(0, 2).map(x => x[0] || '').join('').toUpperCase())}</span>
         <div><small class="muted">Comanda</small><h2>${esc(e.cliente_nome || 'Cliente')}</h2>${e.cli && (a.saldos || {})[e.cli.id] ? `<small>💰 Crédito de cashback: <b>${money2(a.saldos[e.cli.id])}</b></small>` : ''}</div></div>
+      ${agVendasCard(e, true)}
       <b class="cmd-sec">Itens</b>
       <ul class="cmd-its">${c.sv.map((x, i) => it(x.nome, esc(bn) + (x.extra ? ' · extra' : ''), i, 'sv', x)).join('')}${c.pr.map((x, i) => it(x.nome, 'produto' + (est((a.prods || []).find(p => p.id === x.id) || {}) ? ' · ' + est((a.prods || []).find(p => p.id === x.id)) : ''), i, 'pr', x)).join('')}
         ${!c.sv.length && !c.pr.length ? '<li class="muted cmd-vazio">Nenhum item. Use + serviço ou + produto.</li>' : ''}
@@ -10802,6 +10808,45 @@ Content-Type: application/json</pre>
       <h3 class="ag-sub">Comandas</h3><ul class="ag-cmdl">${fin.sort((x, y) => (x.inicio < y.inicio ? -1 : 1)).map(x => `<li><button type="button" class="link-btn" data-action="agAbrirCx" data-id="${esc(x.id)}">${agHm(agMinOf(x.inicio))} ${esc(x.cliente_nome)}</button><small class="muted">${esc(((barberById(x.barber_id) || {}).name || '').split(' ')[0])} · ${esc(agPagTxt(x.pagamento, x.valor) || 'sem forma')}</small><b class="num">${money2(Number(x.valor) || 0)}</b></li>`).join('') || '<li class="muted">—</li>'}</ul>
       <p class="section-note">${agExterna() ? 'Com a AppBarber conectada, o ranking continua vindo da AppBarber; este caixa é só da agenda própria (modo teste).' : 'Cada comanda fechada entra sozinha em Lançamentos (faturamento, serviços, clientes, produtos e horas de cada profissional) e no ranking.'}</p>
     </section>`;
+  }
+  // Vendas para este cliente (comanda e ficha): produtos que já comprou e há quanto tempo, extras que já fez e o que
+  // ainda não foi vendido para ele. Vale o que foi vendido por qualquer profissional da unidade (últimos 2 anos).
+  const AG_REPOR = 30; // dias: depois disso o produto já pode ser oferecido de novo
+  const agSvcBase = n => String(n || '').toLowerCase().replace(/^\s*\d+(\.\d+)*\s*[-.)]?\s*/, '').replace(/\s+/g, ' ').trim();
+  function agSvcTipo(nome) { // 'trad' | 'combo' | 'extra' (Indicadores › Serviços extras)
+    const k = agSvcBase(nome), trad = new Set((state.extraTrad || []).map(agSvcBase)), combo = new Set(Object.keys(state.extraCombo || {}).map(agSvcBase));
+    return combo.has(k) ? 'combo' : trad.has(k) ? 'trad' : 'extra';
+  }
+  function agVendasDe(e) {
+    const a = ui.ag, cid = (e.cli || {}).id || e.cliente_id || null, k = (cid || '') + '|' + (e.id || '');
+    if (!cid && !e.id) return null;
+    a.vendas = a.vendas || {};
+    if (!(k in a.vendas)) { a.vendas[k] = null; AG().cliVendas(cid, e.id || null).then(v => { a.vendas[k] = v || { p: [], s: [], top: [] }; render(); }).catch(() => { a.vendas[k] = { p: [], s: [], top: [] }; }); }
+    return a.vendas[k];
+  }
+  function agVendasCard(e, naComanda) {
+    if (!e || (!e.cliente_id && !e.cli && !e.id)) return '';
+    const v = agVendasDe(e); if (v === null) return '<div class="cmd-vend"><p class="muted">Carregando o que este cliente já comprou…</p></div>';
+    if (!v) return '';
+    const a = ui.ag, hoje = Date.now(), dias = t => Math.max(0, Math.floor((hoje - new Date(t).getTime()) / 864e5)), q = n => `${n} dia${n === 1 ? '' : 's'}`;
+    const quem = id => esc(((barberById(id) || {}).name || '').split(' ')[0]);
+    const nosItens = new Set(naComanda && a.cmd ? [...(a.cmd.pr || []).map(x => x.id), ...(a.cmd.sv || []).map(x => x.id)] : []);
+    const pode = naComanda && agP('cm_lancar');
+    const prods = (v.p || []).map(x => { const d = dias(x.ultima); return `<li class="${d >= AG_REPOR ? 'ok' : ''}"><b>${esc(x.nome)}</b><small>${d === 0 ? 'hoje' : `há ${q(d)}`}${x.vezes > 1 ? ` · ${x.vezes}x` : ''}${x.barber_id ? ` · com ${quem(x.barber_id)}` : ''}</small>
+      <em>${d >= AG_REPOR ? '✅ já pode oferecer de novo' : `⏳ deve ter ainda (repor em ~${q(AG_REPOR - d)})`}</em></li>`; });
+    const exs = (v.s || []).filter(x => x.extra || agSvcTipo(x.nome) !== 'trad').map(x => { const d = dias(x.ultima); return `<li><b>${esc(x.nome)}</b><small>${d === 0 ? 'hoje' : `há ${q(d)}`}${x.vezes > 1 ? ` · ${x.vezes}x` : ''}${x.barber_id ? ` · com ${quem(x.barber_id)}` : ''}</small></li>`; });
+    const jaP = new Set((v.p || []).map(x => x.id)), jaS = new Set((v.s || []).map(x => x.id)), jaSn = new Set((v.s || []).map(x => agSvcBase(x.nome)));
+    const top = v.top || [], rank = id => { const i = top.indexOf(id); return i < 0 ? 99 : i; };
+    const naoP = (a.prods || []).filter(p => p.ativo !== false && p.venda !== false && !jaP.has(p.id) && !nosItens.has(p.id) && !(p.controla !== false && p.estoque != null && Number(p.estoque) <= 0))
+      .sort((x, y) => rank(x.id) - rank(y.id)).slice(0, 5);
+    const naoS = (a.servicos || []).filter(s => s.ativo !== false && !jaS.has(s.id) && !jaSn.has(agSvcBase(s.nome)) && !nosItens.has(s.id) && agSvcTipo(s.nome) === 'extra').slice(0, 5);
+    const chip = (t, x) => pode ? `<button type="button" class="cmd-vend-op" data-action="agCmdPick" data-t="${t}" data-id="${esc(x.id)}" data-n="${esc(x.nome)}"><span>${esc(x.nome)}</span> <small>+ ${money0(Number(x.preco) || 0)}</small></button>` : `<span class="cmd-vend-op">${esc(x.nome)} <small>${money0(Number(x.preco) || 0)}</small></span>`;
+    const sec = (t, inner) => `<div class="cmd-vend-s"><b>${t}</b>${inner}</div>`;
+    return `<details class="cmd-vend" ${naComanda ? 'open' : ''}><summary>🛍️ Vendas para este cliente <small class="muted">${prods.length} produto${prods.length === 1 ? '' : 's'} · ${exs.length} extra${exs.length === 1 ? '' : 's'}</small></summary>
+      ${sec('Produtos que já comprou', prods.length ? `<ul>${prods.join('')}</ul>` : '<p class="muted">Ainda não comprou produto aqui.</p>')}
+      ${sec('Serviços extras que já fez', exs.length ? `<ul>${exs.join('')}</ul>` : '<p class="muted">Ainda não fez serviço extra.</p>')}
+      ${naoP.length || naoS.length ? sec(`Ainda não vendido para ele${pode ? ' <small class="muted">(toque para lançar)</small>' : ''}`, `<div class="cmd-vend-l">${naoS.map(x => chip('sv', x)).join('')}${naoP.map(x => chip('pr', x)).join('')}</div>`) : ''}
+    </details>`;
   }
   function agHist(c) {
     const a = ui.ag; a.hist = a.hist || {}; if (!c || !c.id || a.hist[c.id]) return;
@@ -14688,7 +14733,7 @@ Content-Type: application/json</pre>
         catch (err) { return setMsg(f, agErro(err)); }
       }
       setMsg(f, fin ? 'Fechando…' : 'Salvando…', true);
-      AG().agSave(row).then(async () => { if (!Cloud.enabled && fin && e.pacote_venda_id) { try { await PAC().usar(e.pacote_venda_id, e.barber_id, e.id); } catch (x) { /* já contada */ } } toast(fin ? `Comanda fechada: ${money2(t.total)} · ${agPagTxt(row.pagamento, t.total)}.` : 'Comanda enviada. A recepção finaliza no pagamento.'); a.cmd = null; a.edit = null; a.gorjDia = null; agCarregar('dia'); cxAlertasCarregar(true); render(); })
+      AG().agSave(row).then(async () => { if (!Cloud.enabled && fin && e.pacote_venda_id) { try { await PAC().usar(e.pacote_venda_id, e.barber_id, e.id); } catch (x) { /* já contada */ } } toast(fin ? `Comanda fechada: ${money2(t.total)} · ${agPagTxt(row.pagamento, t.total)}.` : 'Comanda enviada. A recepção finaliza no pagamento.'); a.cmd = null; a.edit = null; a.vendas = {}; a.gorjDia = null; agCarregar('dia'); cxAlertasCarregar(true); render(); })
         .catch(err => { if (/perm_desconto/.test(String(err && err.message)) && Cloud.enabled) { c.pin = true; c.msg = agErro(err); render(); document.querySelector('.ag-cmd [name="pin"]')?.focus(); return; } setMsg(f, agErro(err)); });
     },
     async agSalvar(f) {
