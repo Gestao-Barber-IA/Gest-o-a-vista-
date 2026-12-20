@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync, existsSync } from "node:
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.32";
+export const SOFIA_VERSAO = "13.33";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -3339,13 +3339,44 @@ export function criarTotem({ dir, log = () => {}, api = async () => ({}), sock =
     const quando = new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
     await api("POST", { company_id: e.company_id, acao: "tt_status", status: `ok: ${quando} · hoje: ${conta.checkins} check-in(s) e ${conta.agendados} agendamento(s) pelo totem.` }).catch(() => {});
   }
+  // "No local" marcado pela recepção na AppBarber: avisa o profissional no WhatsApp dele, como no check-in do totem.
+  // Confere a agenda de hoje a cada 4 min (8h–21h; a leitura é dividida com a Sofia). Agenda própria: o banco avisa.
+  const NL = join(dir, "totem-nolocal.json");
+  let nlEm = 0, nlRodando = false, abNL = null, abNLChave = "";
+  async function vigiarNoLocal() {
+    if (!e || !e.totem.avisar || e.appbarber.api_base || nlRodando || Date.now() - nlEm < 4 * 60000) return;
+    const h = Number(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo", hour: "2-digit", hour12: false }));
+    if (h < 8 || h >= 21 || !sock()) return;
+    nlEm = Date.now(); nlRodando = true;
+    try {
+      const k = `${e.appbarber.codigo_estabelecimento}|${e.appbarber.appbarber_api_key}`;
+      if (!abNL || abNLChave !== k) { abNLChave = k; abNL = ferramentasAppBarber({ cfg: e.appbarber, ...(req ? { req } : {}), creditos: (n, zero) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: "aviso_chegada", creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) }); }
+      const d = hojeSP(), lido = ler(NL, {}), feitos = new Set(lido.dia === d ? lido.codigos || [] : []), primeira = lido.dia !== d && !lido.dia;
+      const totem = new Set(chegadas().codigos);
+      const lista = (await abNL.agenda(d, d, "1")).filter((a) => /local|chegou|presente/i.test(String(a.scheduling_status || "")))
+        .map((a) => ({ codigo: Number(a.appointment_code || a.scheduling_code), hora: hhmmDe(a.scheduling_start), fone: chaveFone(a.client_phone), nome: String(a.client_name || "").trim(), profissional: String(a.employee_name || "").trim(), servico: String(a.service_description || "").trim() }))
+        .filter((x) => x.codigo && !feitos.has(x.codigo));
+      const grupos = [];
+      for (const x of lista.sort((a, b) => a.hora.localeCompare(b.hora))) {
+        feitos.add(x.codigo); if (totem.has(x.codigo) || primeira) continue; // o totem já avisou; 1ª leitura do servidor: só anota
+        const g = grupos.find((y) => y.profissional === x.profissional && ((x.fone && y.fone === x.fone) || (!x.fone && y.nome === x.nome)));
+        if (g) { if (x.servico && !g.servicos.includes(x.servico)) g.servicos.push(x.servico); } else grupos.push({ ...x, servicos: x.servico ? [x.servico] : [] });
+      }
+      try { writeFileSync(NL, JSON.stringify({ dia: d, codigos: [...feitos] }), { mode: 0o600 }); } catch { /* segue */ }
+      for (const g of grupos) {
+        const ok = await avisarProf(g.profissional, `✅ ${primeiroNome(g.nome) || "Seu cliente"} chegou para o horário das ${hr(g.hora)}${g.servicos.length ? ` (${g.servicos.join(" + ")})` : ""}. Marcado como No local na recepção.`);
+        log(`Aviso de chegada: ${primeiroNome(g.nome) || "cliente"} (${g.hora}) → ${primeiroNome(g.profissional)}${ok ? "" : " (sem WhatsApp cadastrado)"}.`);
+      }
+    } catch (err) { log("Aviso de chegada: " + err.message); }
+    finally { nlRodando = false; }
+  }
   function configurar(emp) {
     e = emp && emp.totem && emp.appbarber ? emp : null;
     if (!e) return;
     const k = `${e.appbarber.codigo_estabelecimento}|${e.appbarber.appbarber_api_key}`;
     if (!ab || abChave !== k) { abChave = k; ab = ferramentasAppBarber({ cfg: e.appbarber, ...(req ? { req } : {}), creditos: (n, zero) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: "totem", creditos: n, ...(zero ? { sem_saldo: true } : {}) }).catch(() => {}) }); }
     if (!rodando) { laco(); log("Totem da recepção ligado."); }
-    status();
+    status(); vigiarNoLocal();
   }
   return { configurar, executar };
 }
