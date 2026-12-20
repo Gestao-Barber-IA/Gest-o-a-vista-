@@ -2,6 +2,11 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-20-checklist-ranking', date: '2026-12-20', title: 'Checklist: quem não disputa o ranking não aparece', items: [
+    ['melhoria', 'Quem está com "Participa do ranking" desmarcado (ex.: o dono) não aparece mais no Checklist Agenda Cheia nem na contagem de "sem registro" do dia.'],
+    ['correcao', 'Dois Córregos: os checklists feitos antes da mudança de unidade (novembro até 16/12) passaram para o cadastro atual de cada profissional.'],
+    ['novo', 'Dois Córregos: comissões de serviços e produtos configuradas com os mesmos percentuais usados na AppBarber.'],
+  ] },
   { id: '2026-12-19-preco-justificado', date: '2026-12-19', title: 'Comanda: profissional altera valor com justificativa', items: [
     ['novo', 'Nova permissão "Alterar o valor de um serviço ou produto na comanda": o profissional pode mudar o valor, mas precisa escrever o motivo para salvar.'],
     ['novo', 'Cada alteração fica registrada para o dono (item, valor antigo e novo, quem mudou, cliente e o motivo). O dono vê um aviso na Agenda e a lista no Resumo do dia, com "Marcar como visto".'],

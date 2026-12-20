@@ -7473,7 +7473,8 @@ Content-Type: application/json</pre>
   // Quem confere: o dono, ou o gestor de área para as pessoas dele (nunca a própria prova).
   function canReview(bid) { const u = currentUser(); if (!u) return false; if (isGestor(u)) return true; return u.barberId !== bid && (areaIds(u, ['gestor']).has(bid) || myExtras().review); }
   const popPendingCount = (bid, ym) => (state.pop || []).filter(r => r.barberId === bid && r.day.startsWith(ym) && r.day.length === 10).reduce((a, r) => a + popPendingOf(bid, r.day), 0);
-  const popPeople = () => state.barbers.filter(b => b.active !== false && (canEditB(b.id) || canReview(b.id) || (currentUser() || {}).barberId === b.id || (!isGestor(currentUser()) && accessOf((currentUser() || {}).barberId) === 'lider' && popCfg().items.some(popGest))));
+  // Quem não participa do ranking (ex.: o dono) não entra no checklist, a não ser para ele mesmo, no login de profissional.
+  const popPeople = () => state.barbers.filter(b => b.active !== false && (b.ranking !== false || (!isGestor(currentUser()) && (currentUser() || {}).barberId === b.id)) && (canEditB(b.id) || canReview(b.id) || (currentUser() || {}).barberId === b.id || (!isGestor(currentUser()) && accessOf((currentUser() || {}).barberId) === 'lider' && popCfg().items.some(popGest))));
   const canPopEdit = bid => canEditB(bid) || (currentUser() || {}).barberId === bid;
 
   // Folga pela jornada: domingo (e os dias em que a empresa fecha), o dia sem horário na agenda própria
