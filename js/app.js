@@ -1808,8 +1808,8 @@
     const its = [];
     for (const s of sv) { const pct = c.svcPct[s.id] > 0 ? Number(c.svcPct[s.id]) : pProf, pac = !!s.pacote, base = pac ? Number(s.pac_valor) || 0 : (Number(s.preco) || 0) * f;
       its.push({ t: 'sv', nome: pac ? s.nome + ' (plano)' : s.nome, preco: Number(s.preco) || 0, base, pct, v: base * pct / 100, pac }); }
-    for (const p of pr) { const q = Number(p.qtd) || 1, pct = c.prodPctBy[p.id] > 0 ? Number(c.prodPctBy[p.id]) : Number(c.prodPct) || 0, base = (Number(p.preco) || 0) * q * f;
-      its.push({ t: 'pr', nome: (q > 1 ? q + 'x ' : '') + p.nome, q, preco: (Number(p.preco) || 0) * q, base, pct, v: pct > 0 ? base * pct / 100 : q * (Number(c.prod) || 0), fixo: !(pct > 0) && c.prod > 0 }); }
+    for (const p of pr) { const q = Number(p.qtd) || 1, sem = Number(c.prodPctBy[p.id]) === 0, pct = c.prodPctBy[p.id] > 0 ? Number(c.prodPctBy[p.id]) : sem ? 0 : Number(c.prodPct) || 0, base = (Number(p.preco) || 0) * q * f;
+      its.push({ t: 'pr', nome: (q > 1 ? q + 'x ' : '') + p.nome, q, preco: (Number(p.preco) || 0) * q, base, pct, v: pct > 0 ? base * pct / 100 : sem ? 0 : q * (Number(c.prod) || 0), fixo: !(pct > 0) && !sem && c.prod > 0 }); }
     const r2 = v => Math.round(v * 100) / 100, comSv = r2(its.filter(i => i.t === 'sv').reduce((t, i) => t + i.v, 0)), comPr = r2(its.filter(i => i.t === 'pr').reduce((t, i) => t + i.v, 0));
     return { its, comSv, comPr, gorj, total: r2(comSv + comPr + gorj), prodQ: pr.reduce((t, p) => t + (Number(p.qtd) || 1), 0), fDesc, taxa: r2(taxa), valor };
   }
@@ -1932,7 +1932,7 @@
         </div>
         <details class="com-by" ${Object.keys(c.svcPct).length ? 'open' : ''}><summary>% diferente por serviço${sv.length ? ` (${sv.length} serviços)` : ''}</summary>
           ${sv.length ? `<p class="section-note">Vazio: vale o % do profissional (${nf1.format(c.pct || 0)}% ou o dele, se for diferente). Preenchido: vale para todos neste serviço.</p><div class="grid-2">${sv.map(s => `<label class="field"><span>${esc(s.nome)} <small class="muted">${money0(Number(s.preco) || 0)}</small></span>${inp('sv-' + s.id, c.svcPct[s.id], 'Padrão')}</label>`).join('')}</div>` : `<p class="muted">${cat.carregando ? 'Carregando…' : 'Cadastre os serviços em Agenda › Configurar.'}</p>`}</details>
-        ${pr.length ? `<details class="com-by" ${Object.keys(c.prodPctBy).length ? 'open' : ''}><summary>% diferente por produto (${pr.length})</summary><div class="grid-2">${pr.map(p => `<label class="field"><span>${esc(p.nome)} <small class="muted">${money0(Number(p.preco) || 0)}</small></span>${inp('pr-' + p.id, c.prodPctBy[p.id], 'Padrão')}</label>`).join('')}</div></details>` : ''}
+        ${pr.length ? `<details class="com-by" ${Object.keys(c.prodPctBy).length ? 'open' : ''}><summary>% diferente por produto (${pr.length})</summary><p class="section-note">Em branco: usa o % padrão. 0: o produto não dá comissão.</p><div class="grid-2">${pr.map(p => `<label class="field"><span>${esc(p.nome)} <small class="muted">${money0(Number(p.preco) || 0)}</small></span>${p.id in c.prodPctBy && Number(c.prodPctBy[p.id]) === 0 ? `<input class="input num" type="number" min="0" max="100" step="0.1" name="pr-${p.id}" value="0" placeholder="Padrão">` : inp('pr-' + p.id, c.prodPctBy[p.id], 'Padrão')}</label>`).join('')}</div></details>` : ''}
         <p class="form-msg" data-msg></p>
         <div><button class="btn btn-primary" type="submit">${icon('check')} Salvar regras das comandas</button></div>
       </form></section>`;
@@ -10346,7 +10346,7 @@ Content-Type: application/json</pre>
     const Z = finPrecPar(P), A = Z.A, cfg = finCfg(), pr = cfg.prec, ins = pr.ins || {}, a = ui.ag || {}, c = comCfg();
     let servs = (a.servicos || []).filter(s => s.ativo !== false).map(s => ({ k: 's:' + s.id, nome: s.nome, preco: Number(s.preco) || 0, min: Number(s.duracao) || 0, com: Number(c.svcPct[s.id]) > 0 ? Number(c.svcPct[s.id]) : Z.com }));
     if (!servs.length) servs = ((finInteg().ab_services) || []).filter(s => s.nome).map(s => ({ k: 'ab:' + (s.codigo || s.nome), nome: s.nome, preco: Number(s.preco) || 0, min: Number(s.minutos) || 0, com: Z.com }));
-    const prods = (a.prods || []).filter(p => p.ativo !== false && p.venda !== false).map(p => ({ k: 'p:' + p.id, nome: p.nome, preco: Number(p.preco) || 0, custo: Number(p.custo) || 0, com: Number(c.prodPctBy[p.id]) > 0 ? Number(c.prodPctBy[p.id]) : Z.comProd }));
+    const prods = (a.prods || []).filter(p => p.ativo !== false && p.venda !== false).map(p => ({ k: 'p:' + p.id, nome: p.nome, preco: Number(p.preco) || 0, custo: Number(p.custo) || 0, com: Number(c.prodPctBy[p.id]) > 0 || Number(c.prodPctBy[p.id]) === 0 && p.id in c.prodPctBy ? Number(c.prodPctBy[p.id]) : Z.comProd }));
     const soma = Z.imp + Z.taxa + Z.com + Z.lucro, imposs = soma >= 95;
     const campo = (k, t, auto, suf, dica) => `<label class="field"><span>${t}</span><input class="input num" type="number" name="${k}" min="0" step="0.01" value="${pr[k] === undefined || pr[k] === null ? '' : esc(String(pr[k]))}" placeholder="${auto == null ? '' : 'auto: ' + (suf === 'R$' ? money2(auto) : nf2.format(auto) + '%')}"><small class="muted">${dica}</small></label>`;
     const parm = `<section class="section card"><h2 class="section-title">${icon('gear')} Base do cálculo</h2>
@@ -13984,7 +13984,7 @@ Content-Type: application/json</pre>
       const n = k => { const v = Number(String(f.elements[k]?.value || '').replace(',', '.')); return Number.isFinite(v) && v > 0 ? Math.min(100, v) : 0; };
       const svcPct = {}, prodPctBy = {};
       for (const el of f.querySelectorAll('[name^="sv-"]')) { const v = n(el.name); if (v > 0) svcPct[el.name.slice(3)] = v; }
-      for (const el of f.querySelectorAll('[name^="pr-"]')) { const v = n(el.name); if (v > 0) prodPctBy[el.name.slice(3)] = v; }
+      for (const el of f.querySelectorAll('[name^="pr-"]')) { const v = n(el.name); if (v > 0) prodPctBy[el.name.slice(3)] = v; else if (String(el.value).trim() !== '' && Number(String(el.value).replace(',', '.')) === 0) prodPctBy[el.name.slice(3)] = 0; }
       state.comCfg = { ...(state.comCfg || {}), desc: f.elements.desc.value === 'casa' ? 'casa' : 'proporcional', prodPct: n('prodPct'), taxa: { deb: n('deb'), cred: n('cred') }, svcPct, prodPctBy };
       save(); toast('Regras das comandas salvas. As comissões foram recalculadas.'); render();
     },
