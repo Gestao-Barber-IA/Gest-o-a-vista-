@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.51";
+const VERSAO = "16.52";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -652,11 +652,25 @@ async function copiarComissoes(e) {
   await api("POST", { company_id: e.company_id, acao: "copia_comissoes", para: e.copia.para, lista: { ...(soProd ? { soProdutos: true } : { itens: itens.slice(0, 3000), comandas: comandas.length }), produtos: produtos.slice(0, 1000), ...(erroProd ? { erroProd: String(erroProd).slice(0, 200) } : {}) } });
   log(`${e.nome}: comissões lidas da AppBarber (${comandas.length} comanda(s), ${itens.length} item(ns), ${produtos.length} produto(s)).`);
 }
+// Assinantes dos planos da AppBarber (planos da unidade e da organização): para lançar os planos na agenda própria. 2 créditos.
+async function copiarAssinantes(e) {
+  const ab = SOFIA && SOFIA.ferramentasAppBarber ? SOFIA.ferramentasAppBarber({ cfg: e.appbarber, creditos: (n, z) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: "copia_unidade", creditos: n, ...(z ? { sem_saldo: true } : {}) }).catch(() => {}) }) : null;
+  if (!ab || !ab.ler) throw new Error("Sofia não carregada");
+  const lista = [];
+  for (const escopo of ["single", "multi_unit"]) {
+    try { const r = await ab.ler(`/v1/establishment/subscribers?scope=${escopo}`); for (const x of (Array.isArray(r.data) ? r.data : [])) lista.push({ escopo, nome: String(x.person_name || "").trim(), plano: String(x.subscription_name || "").trim(), codigo: x.subscription_person_code ?? null, pessoa: x.person_code ?? null, contratacao: x.contracting_date || null, vencimento: x.due_date || null, situacao: x.subscription_status || null, fone: String(x.person_cellphone || ""), tipo: x.subscription_type || null }); }
+    catch (err) { lista.push({ escopo, erro: String(err.message || err).slice(0, 200) }); }
+    await espera(1500);
+  }
+  await api("POST", { company_id: e.company_id, acao: "copia_assinantes", para: e.copia.para, lista });
+  log(`${e.nome}: ${lista.filter((x) => !x.erro).length} assinante(s) lidos da AppBarber.`);
+}
 async function copiarUnidade(e) {
   if (e.copia.modo === "comissoes") return copiarComissoes(e);
   if (e.copia.modo === "precos") return copiarPrecos(e);
   if (e.copia.modo === "bloqueios") return copiarBloqueios(e);
   if (e.copia.modo === "agenda") return copiarAgenda(e);
+  if (e.copia.modo === "assinantes") return copiarAssinantes(e);
   const para = e.copia.para; log(`${e.nome}: copiando serviços e clientes da AppBarber para a outra unidade…`);
   let servs = 0, clis = 0;
   if (SOFIA && SOFIA.ferramentasAppBarber) {
