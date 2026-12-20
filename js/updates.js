@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-20-pro-setas-iphone', date: '2026-12-20', title: 'Agenda do profissional no iPhone', items: [
+    ['correcao', 'No iPhone, o mês com as setas de semana anterior e próxima ficava escondido atrás da área do relógio e da câmera. Agora aparece logo abaixo dela.'],
+  ] },
   { id: '2026-12-20-produto-sem-comissao', date: '2026-12-20', title: 'Produto sem comissão', items: [
     ['melhoria', 'Em Comissões › % diferente por produto, colocar 0 faz o produto não dar comissão (em branco continua usando o % padrão). Os Chaveiros da Dois Córregos já estão sem comissão.'],
   ] },
