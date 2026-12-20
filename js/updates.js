@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-20-aviso-chegada-ab', date: '2026-12-20', title: 'Aviso de chegada também com a agenda da AppBarber', items: [
+    ['novo', 'Na unidade que usa a AppBarber, quando a recepção marca o cliente como "No local" lá, o profissional recebe o aviso da chegada no WhatsApp dele (o servidor confere a agenda de hoje a cada 4 minutos, das 8h às 21h).'],
+  ] },
   { id: '2026-12-20-aviso-chegada', date: '2026-12-20', title: 'Profissional avisado no WhatsApp quando o cliente chega', items: [
     ['novo', 'Quando a recepção marca o cliente como "No local" na agenda ou na comanda, o profissional recebe na hora uma mensagem no WhatsApp dele: quem chegou, o horário e os serviços. Igual ao check-in do totem.'],
     ['melhoria', 'Vale só para horários de hoje, manda uma vez por cliente (serviços seguidos viram um aviso só) e não avisa quando o próprio profissional marca.'],
