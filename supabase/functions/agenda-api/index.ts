@@ -217,7 +217,7 @@ Deno.serve(async (req) => {
     const { data: a } = await db.from("ag_agendamentos").select("id, status").eq("company_id", empresa).eq("codigo", Number(m[1])).maybeSingle();
     if (!a) return falha("Agendamento não encontrado.");
     if (["finalizado", "cancelado", "faltou"].includes(a.status)) return ok({ error: 0 });
-    if (!(st === "confirmado" && a.status === "chegou")) await db.from("ag_agendamentos").update({ status: st, atualizado_em: new Date().toISOString() }).eq("id", a.id);
+    if (!(st === "confirmado" && a.status === "chegou")) await db.from("ag_agendamentos").update({ status: st, atualizado_em: new Date().toISOString(), ...(st === "chegou" ? { aviso_chegada_em: new Date().toISOString() } : {}) }).eq("id", a.id);
     return ok({ error: 0 });
   }
   return json({ message: "Rota não encontrada." }, 404);
