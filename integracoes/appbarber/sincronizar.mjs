@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const VERSAO = "3.10";
+const VERSAO = "3.11";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const TESTE = process.argv.includes("--teste");
 const CARGA = process.argv.includes("--carga"); // carga inicial: lê todas as comandas no ritmo máximo permitido
@@ -593,6 +593,48 @@ async function main() {
   }
   if (CARGA) { try { writeFileSync(LOCK, "0"); } catch { /* opcional */ } }
   if (lidas) salvarCache(cache);
+  // ---------- Produtos que cada cliente comprou (quadro "Vendas para este cliente" e aviso de chegada ao barbeiro) ----------
+  // Junta as comandas já lidas (sem crédito a mais) com o telefone do agendamento. Manda só os clientes que mudaram.
+  if (!TESTE) { try { await comprasClientes(); } catch (e) { log("Compras por cliente: " + e.message); } }
+  async function comprasClientes() {
+    const FK = (f) => { let d = String(f || "").replace(/\D/g, ""); if (d.length > 11 && d.startsWith("55")) d = d.slice(2); d = d.replace(/^0+/, ""); if (d.length === 11) d = d.slice(0, 2) + d.slice(3); return d.length >= 10 ? d.slice(-10) : ""; };
+    const ARQ = join(DIR, "compras-clientes.json");
+    let cc = {}; try { cc = JSON.parse(readFileSync(ARQ, "utf8")); } catch { /* primeira vez */ }
+    cc.f = cc.f || {}; cc.c = cc.c || {}; cc.h = cc.h || {}; // comanda → telefone; comanda → [dia, produtos]; telefone → o que já foi enviado
+    const marca = (lst) => { for (const a of lst) { const inv = Number(a.invoice_code) > 0 ? String(a.invoice_code) : "", k = FK(a.client_phone); if (inv && k) cc.f[inv] = k; } };
+    marca(lista);
+    if (!cc.ini) { // 1ª vez: telefones das comandas de 31 a 62 dias atrás (as lidas ficam 45 dias guardadas): 1 consulta
+      const ate = somaDias(iso(ini), -1), de = somaDias(ate, -30);
+      const qh = new URLSearchParams({ establishment_code: String(cfg.codigo_estabelecimento), start_date: de, end_date: ate, status_type: "2" });
+      if (cfg.codigo_filial) qh.set("branch_code", String(cfg.codigo_filial));
+      const rh = await getExato(BASE + "/v1/appointments/history?" + qh, HDR).catch(() => null);
+      if (rh && rh.ok) { try { marca((JSON.parse(rh.text).data) || []); cc.ini = 1; } catch { /* tenta na próxima */ } }
+    }
+    for (const [c, v] of Object.entries(cache)) {
+      if (!v || !v.final || !v.pago || !v.d || !cc.f[c]) continue;
+      const its = (v.itens || []).filter((x) => x.prod && !x.pl && !consumo(x) && nomeProd(x));
+      if (its.length) cc.c[c] = [v.d, its.map((x) => [String(nomeProd(x)).slice(0, 60), Number(x.q) || 1, String(x.p || "").slice(0, 40)])]; else delete cc.c[c];
+    }
+    const limite = somaDias(iso(hoje), -730);
+    for (const [c, v] of Object.entries(cc.c)) if (v[0] < limite) delete cc.c[c];
+    if (Object.keys(cc.f).length > 20000) for (const c of Object.keys(cc.f)) if (!cc.c[c] && !cache[c]) delete cc.f[c];
+    const porF = {};
+    for (const [c, [d, its]] of Object.entries(cc.c)) { const k = cc.f[c]; if (k) for (const [n, q, p] of its) (porF[k] = porF[k] || []).push([d, n, q, p]); }
+    const envio = [];
+    for (const [k, l] of Object.entries(porF)) {
+      const l2 = l.sort((a, b) => b[0].localeCompare(a[0])).slice(0, 20), h = createHash("sha1").update(JSON.stringify(l2)).digest("hex").slice(0, 12);
+      if (cc.h[k] !== h) envio.push([k, l2, h]);
+    }
+    let n = 0;
+    for (let i = 0; i < envio.length; i += 400) {
+      const parte = envio.slice(i, i + 400);
+      const g = await fetch(GESTAO_URL, { method: "POST", headers: { Authorization: "Bearer " + cfg.gestao_api_key, "Content-Type": "application/json" }, body: JSON.stringify({ compras_clientes: parte.map(([k, l]) => [k, l]) }) }).catch(() => null);
+      if (!g || !g.ok) break;
+      for (const [k, , h] of parte) cc.h[k] = h; n += parte.length;
+    }
+    try { writeFileSync(ARQ, JSON.stringify(cc)); } catch { /* opcional */ }
+    if (n) log(`Compras por cliente: ${n} cliente(s) atualizado(s).`);
+  }
   // Pedido de feedback (WhatsApp): comanda PAGA hoje de cliente NOVO (sem visita nos 180 dias anteriores) ou de cliente da
   // casa atendido pela 1ª vez por esse profissional (nos 180 dias) entra na fila,
   // que o serviço de WhatsApp lê. Fica só neste servidor, com o primeiro nome e o telefone, e sai em 2 dias.

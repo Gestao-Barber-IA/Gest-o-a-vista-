@@ -60,6 +60,19 @@ Deno.serve(async (req) => {
 
   let body: unknown;
   try { body = await req.json(); } catch { return json({ erro: "O corpo precisa ser JSON." }, 400); }
+  // Produtos que cada cliente comprou na AppBarber (sincronização): { compras_clientes: [[fone_key, [[dia, produto, qtd, profissional], ...]], ...] }.
+  // Vão para ag_historico_ext.produtos (quadro "Vendas para este cliente" e resumo no aviso de chegada).
+  if (body && typeof body === "object" && !Array.isArray(body) && Array.isArray((body as any).compras_clientes)) {
+    const cc = (body as any).compras_clientes.slice(0, 1000), linhas: any[] = [];
+    for (const x of cc) {
+      if (!Array.isArray(x) || !/^\d{10}$/.test(String(x[0])) || !Array.isArray(x[1])) continue;
+      const prods = x[1].slice(0, 30).filter((y: any) => Array.isArray(y) && /^\d{4}-\d{2}-\d{2}$/.test(String(y[0])) && String(y[1] || "").trim())
+        .map((y: any) => [String(y[0]), String(y[1]).trim().slice(0, 80), Math.max(1, Math.min(99, Number(y[2]) || 1)), String(y[3] || "").trim().slice(0, 60)]);
+      linhas.push({ company_id: k.company_id, fone_key: String(x[0]), produtos: prods, atualizado: new Date().toISOString() });
+    }
+    if (linhas.length) { const { error } = await db.from("ag_historico_ext").upsert(linhas, { onConflict: "company_id,fone_key" }); if (error) return json({ erro: error.message }, 500); }
+    return json({ ok: true, clientes: linhas.length });
+  }
   const list = Array.isArray(body) ? body : [body];
   if (list.length > 1000) return json({ erro: "Envie no máximo 1000 lançamentos por vez." }, 413);
 

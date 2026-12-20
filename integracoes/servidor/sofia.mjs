@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync, existsSync } from "node:
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.34";
+export const SOFIA_VERSAO = "13.35";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -3203,6 +3203,12 @@ export function criarTotem({ dir, log = () => {}, api = async () => ({}), sock =
   let conta = { dia: "", checkins: 0, agendados: 0 };
   const zera = () => { const d = hojeSP(); if (conta.dia !== d) conta = { dia: d, checkins: 0, agendados: 0 }; };
   const hr = (h) => String(h).replace(/:00$/, "h").replace(":", "h");
+  // Resumo de vendas do cliente (o que já comprou, extras que já fez e o que ainda não vendeu) no aviso ao barbeiro.
+  // Na agenda própria (Dois Córregos) quem manda o aviso é o banco, já com o resumo.
+  async function resumoVendas(fone) {
+    if (!fone || !e || e.appbarber.api_base) return "";
+    try { const r = await api("POST", { company_id: e.company_id, acao: "vendas_resumo", fone: String(fone) }); return r && r.texto ? "\n\n" + String(r.texto).slice(0, 900) : ""; } catch { return ""; }
+  }
   // Cadastro por celular, guardado 5 min (busca e agendamento seguidos gastam 1 consulta só).
   const cads = new Map();
   async function cadastro(fone) { const k = chaveFone(fone), c = cads.get(k); if (c && Date.now() - c.em < 300000) return c.v; const v = await ab.clienteDe(fone); cads.set(k, { em: Date.now(), v }); return v; }
@@ -3257,7 +3263,7 @@ export function criarTotem({ dir, log = () => {}, api = async () => ({}), sock =
       if (cods.every((c) => ja.has(c))) return { profissional: primeiroNome(g.profissional), hora: g.hora, avisado: false, ja: true }; // já tinha feito
       for (const c of cods) if (!ja.has(c)) await ab.noLocal(c); // "No local" pode alternar: nunca manda duas vezes
       gravarChegada(cods); conta.checkins++;
-      const avisado = await avisarProf(g.profissional, `✅ ${primeiroNome(g.nome) || "Seu cliente"} chegou para o horário das ${hr(g.hora)} (${g.servicos.join(" + ")}). Check-in feito no totem da recepção.`);
+      const avisado = await avisarProf(g.profissional, `✅ ${primeiroNome(g.nome) || "Seu cliente"} chegou para o horário das ${hr(g.hora)} (${g.servicos.join(" + ")}). Check-in feito no totem da recepção.${await resumoVendas(g.fone || d.fone)}`);
       log(`Totem: check-in (${primeiroNome(g.nome) || "cliente"}, ${g.hora}).`);
       return { profissional: primeiroNome(g.profissional), hora: g.hora, avisado };
     }
@@ -3379,7 +3385,7 @@ export function criarTotem({ dir, log = () => {}, api = async () => ({}), sock =
       }
       try { writeFileSync(NL, JSON.stringify({ dia: d, codigos: [...feitos] }), { mode: 0o600 }); } catch { /* segue */ }
       for (const g of grupos) {
-        const ok = await avisarProf(g.profissional, `✅ ${primeiroNome(g.nome) || "Seu cliente"} chegou para o horário das ${hr(g.hora)}${g.servicos.length ? ` (${g.servicos.join(" + ")})` : ""}. Marcado como No local na recepção.`);
+        const ok = await avisarProf(g.profissional, `✅ ${primeiroNome(g.nome) || "Seu cliente"} chegou para o horário das ${hr(g.hora)}${g.servicos.length ? ` (${g.servicos.join(" + ")})` : ""}. Marcado como No local na recepção.${await resumoVendas(g.fone)}`);
         log(`Aviso de chegada: ${primeiroNome(g.nome) || "cliente"} (${g.hora}) → ${primeiroNome(g.profissional)}${ok ? "" : " (sem WhatsApp cadastrado)"}.`);
       }
     } catch (err) { log("Aviso de chegada: " + err.message); }

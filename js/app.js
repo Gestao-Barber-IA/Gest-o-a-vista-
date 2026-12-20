@@ -10839,7 +10839,7 @@ Content-Type: application/json</pre>
     const top = v.top || [], rank = id => { const i = top.indexOf(id); return i < 0 ? 99 : i; };
     const naoP = (a.prods || []).filter(p => p.ativo !== false && p.venda !== false && !jaP.has(p.id) && !nosItens.has(p.id) && !(p.controla !== false && p.estoque != null && Number(p.estoque) <= 0))
       .sort((x, y) => rank(x.id) - rank(y.id)).slice(0, 5);
-    const naoS = (a.servicos || []).filter(s => s.ativo !== false && !jaS.has(s.id) && !jaSn.has(agSvcBase(s.nome)) && !nosItens.has(s.id) && agSvcTipo(s.nome) === 'extra').slice(0, 5);
+    const naoS = (a.servicos || []).filter(s => s.ativo !== false && !jaS.has(s.id) && ![...jaSn].some(k => k.includes(agSvcBase(s.nome))) && !nosItens.has(s.id) && agSvcTipo(s.nome) === 'extra').slice(0, 5);
     const chip = (t, x) => pode ? `<button type="button" class="cmd-vend-op" data-action="agCmdPick" data-t="${t}" data-id="${esc(x.id)}" data-n="${esc(x.nome)}"><span>${esc(x.nome)}</span> <small>+ ${money0(Number(x.preco) || 0)}</small></button>` : `<span class="cmd-vend-op">${esc(x.nome)} <small>${money0(Number(x.preco) || 0)}</small></span>`;
     const sec = (t, inner) => `<div class="cmd-vend-s"><b>${t}</b>${inner}</div>`;
     return `<details class="cmd-vend" ${naComanda ? 'open' : ''}><summary>🛍️ Vendas para este cliente <small class="muted">${prods.length} produto${prods.length === 1 ? '' : 's'} · ${exs.length} extra${exs.length === 1 ? '' : 's'}</small></summary>
