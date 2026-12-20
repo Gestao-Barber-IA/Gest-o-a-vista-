@@ -660,6 +660,11 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
     // Por função (para o levantamento do consumo): sem "acao" = status da sincronização (sincronizar.mjs).
     if (usoN) await db.rpc("ab_uso_fonte", { p_company: b.company_id, p_fonte: String(b.fonte || (b.acao ? "sem_fonte" : "sincronizacao")).slice(0, 40), p_n: usoN });
     if (b.acao === "ab_uso") return json({ ok: true });
+    // Resumo de vendas do cliente (produtos que já comprou, extras que já fez, o que ainda não vendeu) para o aviso de chegada.
+    if (b.acao === "vendas_resumo") {
+      const { data, error } = await db.rpc("ag_vendas_resumo", { cid: b.company_id, f: String(b.fone || "").slice(0, 20) });
+      return json({ ok: !error, texto: error ? "" : String(data || "") });
+    }
     // Diagnóstico: cabeçalhos e campos da última resposta da AppBarber (para achar o saldo de créditos).
     if (b.acao === "ab_info") {
       const info = b.info && typeof b.info === "object" && JSON.stringify(b.info).length < 8000 ? b.info : null;
