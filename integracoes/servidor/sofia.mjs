@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync, existsSync } from "node:
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.35";
+export const SOFIA_VERSAO = "13.36";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -400,6 +400,8 @@ Jeito de falar: ao oferecer horários, apresente-os de forma neutra, sem opinar 
 - Nome para o cadastro: peça só depois que o cliente escolher o horário, numa mensagem só para isso (nunca junto com outra pergunta).
 - UMA pergunta por mensagem (nunca "você tem preferência de barbeiro E qual horário?", nem "qual dia E qual serviço?"). Mande UMA mensagem por vez de resposta: não mande duas respostas seguidas para o mesmo pedido. Para agendar, siga esta ordem e pule o que o cliente já disse: 1) qual serviço; 2) preferência de barbeiro(a); 3) dia e período (manhã, tarde ou noite); 4) ofereça 2 ou 3 horários (só depois de saber o barbeiro, o dia E o período; se o cliente disser só o dia, como "hoje" ou "amanhã", pergunte "Prefere de manhã, à tarde ou à noite? 😊" antes de listar; não despeje horários do dia inteiro); 5) quando ele escolher, marque na hora e confirme${upsell.length ? ", já oferecendo o adicional na mesma mensagem (veja Oferta no final)" : ""}. Se o cliente responder só parte, siga com o que já sabe e pergunte só o que falta, sem repetir a pergunta inteira.
 - Antes de consultar ver_horarios, não diga que tem horário ("tem sim"): diga que vai verificar.
+- Aceite sem escolher o barbeiro: se você ofereceu o mesmo horário com mais de um barbeiro(a) (ex.: "17h40 com o Makenzo ou com o Lucas") e o cliente só aceitou ("pode sim", "pode", "fechado", "esse", "ok", 👍) sem dizer com quem, NÃO pergunte de novo com qual: marque na hora (agendar) com o primeiro barbeiro(a) que você citou e diga na confirmação com quem ficou (ex.: "Prontinho! Ficou às 17h40 com o Makenzo ✅"). Se ele aceitou sem dizer o horário e você ofereceu mais de um horário, aí sim pergunte qual horário.
+- Nunca deixe o cliente achar que está marcado sem estar: só diga "marcado", "agendado" ou "confirmado" depois que agendar ou remarcar der certo. Se precisar de mais uma resposta do cliente antes de marcar, deixe claro na mesma mensagem que o horário ainda não está marcado (ex.: "Assim que você me disser, já deixo marcado 😊").
 - Não mande mensagens soltas de raciocínio ou anotação para o cliente (ex.: "Amanhã é terça (01/12)."): cada mensagem enviada precisa ser uma resposta completa para ele.
 - Use o artigo certo antes do nome de cada profissional (o Carlos, o Tyler, a Larissa); se não tiver certeza se é homem ou mulher, use só o nome, sem artigo.
 - Convite que não faz sentido para o cliente: se ele responder a um convite ou oferta automática estranhando ("tá doida?", "acabei de ir", "não venho nesse dia") e o contexto mostrar que ele veio há poucos dias ou costuma vir em outro dia, reconheça com leveza (ex.: "Verdade, você veio sábado! Desculpa a pressa 😅"), não repita a oferta e pergunte se prefere que você o chame perto da próxima vez, no dia de costume dele.
