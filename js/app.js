@@ -8480,6 +8480,7 @@ Content-Type: application/json</pre>
     const m = String((err && (err.message || err.code)) || err || '');
     if (/ag_sem_conflito|exclusion|conflict/i.test(m)) return 'Esse profissional já tem cliente nesse horário. Escolha outro horário.';
     if (/preco_justificar/.test(m)) return 'Escreva o motivo da mudança de valor (pelo menos 5 letras) para salvar a comanda.';
+    if (/remover_justificar/.test(m)) return 'Escreva o motivo de tirar ou trocar o item (pelo menos 5 letras) para salvar a comanda.';
     let x = m.match(/perm_negada:\s*(.+)/); if (x) return `Você não tem permissão para ${x[1]}. Fale com o dono (menu Parâmetros).`;
     x = m.match(/perm_antecedencia:\s*(\d+)/); if (x) return `Bloqueios só com ${x[1]} h de antecedência. Para hoje, fale com a recepção ou o gestor.`;
     x = m.match(/perm_desconto:\s*([\d.]+)/); if (x) return `Seu limite de desconto é ${Number(x[1])}%. Para dar mais, digite a senha do gestor abaixo.`;
@@ -9591,7 +9592,7 @@ Content-Type: application/json</pre>
       ['bl_proprio', 'Bloquear horários da própria agenda (almoço, compromisso)'], ['bl_outros', 'Bloquear ou desbloquear a agenda de outros profissionais'],
       ['bl_dia', 'Bloquear o dia inteiro ou vários dias (mais de 4 horas)', 'sel'], ['bl_antec', 'Antecedência mínima para bloquear (horas)', 'num', 0, 168]]],
     ['Clientes', 'users', [['cl_cadastrar', 'Cadastrar cliente novo'], ['cl_historico', 'Ver o histórico completo do cliente (desligado: só os atendimentos que ele mesmo fez)'], ['cl_obs', 'Ver e escrever as observações do horário']]],
-    ['Comanda', 'wallet', [['cm_lancar', 'Abrir a comanda e lançar serviços e produtos'], ['cm_remover', 'Tirar itens da comanda depois que o cliente chegou'],
+    ['Comanda', 'wallet', [['cm_lancar', 'Abrir a comanda e lançar serviços e produtos'], ['cm_remover', 'Tirar ou trocar itens da comanda depois que o cliente chegou (precisa escrever o motivo; fica no registro para o dono)'],
       ['cm_preco', 'Alterar o valor de um serviço ou produto na comanda (precisa escrever o motivo; o dono recebe o registro)'],
       ['cm_desc', 'Desconto máximo sem a senha do gestor (% da comanda)', 'num', 0, 100], ['cm_finalizar', 'Finalizar a comanda (receber o pagamento). Para quem não é da recepção: só a própria comanda e só quando a recepção está de folga, no almoço ou fora do horário da casa (hora extra)']]],
     ['Cadastro na agenda', 'idcard', [['meu_horario', 'Editar o próprio horário de trabalho'], ['meus_servicos', 'Editar os próprios serviços (quais faz)']]],
@@ -10659,6 +10660,13 @@ Content-Type: application/json</pre>
       return Number.isFinite(ref) && agR2(x.preco) !== agR2(ref); });
     return dif(c.sv, e.servicos, a.servicos || []) || dif(c.pr, e.produtos, a.prods || []);
   }
+  // Tirou (ou trocou) algum item que já estava na comanda depois que o cliente chegou? Precisa do motivo.
+  function agCmdTirou(c, e) {
+    if (!e || ['agendado', 'confirmado'].includes(e.status)) return false;
+    const conta = l => { const m = new Map(); (l || []).forEach(x => { if (x && x.id) m.set(x.id, (m.get(x.id) || 0) + (Number(x.qtd) || 1)); }); return m; };
+    const falta = (velhos, novos) => { const n = conta(novos); return [...conta(velhos)].some(([id, q]) => (n.get(id) || 0) < q); };
+    return falta(e.servicos, c.sv) || falta(e.produtos, c.pr);
+  }
   // Guarda o que já foi digitado na comanda antes de redesenhar.
   function agCmdLer() {
     const f = document.querySelector('form[data-form="agCmdFechar"]'), c = ui.ag.cmd; if (!f || !c) return;
@@ -10744,7 +10752,7 @@ Content-Type: application/json</pre>
       ${pick}
       <div class="cmd-bar">
         <div class="cmd-chips">${lanca && prods.length ? chip('pr', 'produto', 'cc-pr') : ''}${lanca ? chip('sv', 'serviço', 'cc-sv') : ''}${lanca ? chip('pl', 'plano mensal', 'cc-pl') : ''}${fin ? chip('pg', 'pagamento', 'cc-pg') : ''}${chip('desc', 'desconto', 'cc-de')}${fin ? chip('gor', 'gorjeta', 'cc-go') : ''}</div>
-        ${!agDono() && agP('cm_preco') && agCmdPrecoMudou(c, e) ? `<div class="cmd-row cmd-just"><label class="field"><span>${icon('alert')} Por que o valor mudou? <small class="muted">(obrigatório · o dono recebe o registro)</small></span><textarea class="input" name="preco_just" rows="2" maxlength="300" placeholder="Ex.: cliente da casa, combinado com o dono; serviço feito pela metade…">${esc(c.just || '')}</textarea></label></div>` : ''}
+        ${!agDono() && ((agP('cm_preco') && agCmdPrecoMudou(c, e)) || (agP('cm_remover') && agCmdTirou(c, e))) ? `<div class="cmd-row cmd-just"><label class="field"><span>${icon('alert')} ${agCmdTirou(c, e) ? 'Por que tirou ou trocou o item?' : 'Por que o valor mudou?'} <small class="muted">(obrigatório · o dono recebe o registro)</small></span><textarea class="input" name="preco_just" rows="2" maxlength="300" placeholder="Ex.: cliente mudou de ideia e fez só o corte; serviço lançado errado…">${esc(c.just || '')}</textarea></label></div>` : ''}
         ${c.vDesc || c.desc > 0 ? `<div class="cmd-row"><span>Desconto${agDono() ? '' : ` <small class="muted">(até ${Number(agPv('cm_desc', 0)) || 0}% sem senha)</small>`}</span><label class="ag-mini"><span>R$</span><input class="input num" type="number" name="desc" min="0" step="0.01" value="${c.desc || ''}" placeholder="0,00"></label></div>` : ''}
         ${c.pin ? `<div class="cmd-row ag-pin"><span>Senha do gestor <small class="muted">(libera este desconto)</small></span><input class="input num" type="password" name="pin" inputmode="numeric" autocomplete="off" maxlength="8"></div>` : ''}
         ${fin && (c.vGor || g > 0) ? `<div class="cmd-row"><span>Gorjeta para ${esc(bn.split(' ')[0] || 'o profissional')} <small class="muted">(não entra no faturamento)</small></span><label class="ag-mini"><span>R$</span><input class="input num" type="number" name="gorjeta" min="0" step="0.01" value="${c.gorjeta || ''}" placeholder="0,00"></label></div>` : ''}
@@ -14720,9 +14728,10 @@ Content-Type: application/json</pre>
       const pagas = partes.filter((x, i) => i || x.valor > 0 || partes.length === 1);
       const rec = fin && din && Number(c.recebido) > 0 ? agR2(c.recebido) : 0;
       if (rec && rec < din.valor) return setMsg(f, 'O valor recebido em dinheiro é menor que a parte em dinheiro.');
-      const mudou = !agDono() && agCmdPrecoMudou(c, e);
-      if (mudou && !agP('cm_preco')) return setMsg(f, 'Só o dono pode mudar o valor de um item. Volte o valor ao preço da tabela.');
-      if (mudou && String(c.just || '').trim().length < 5) { render(); document.querySelector('.ag-cmd [name="preco_just"]')?.focus(); return; }
+      const mudouP = !agDono() && agCmdPrecoMudou(c, e), tirou = !agDono() && agCmdTirou(c, e), mudou = mudouP || tirou;
+      if (mudouP && !agP('cm_preco')) return setMsg(f, 'Só o dono pode mudar o valor de um item. Volte o valor ao preço da tabela.');
+      if (tirou && !agP('cm_remover')) return setMsg(f, 'Você não tem permissão para tirar itens da comanda depois que o cliente chegou. Fale com o dono (menu Parâmetros).');
+      if (mudou && String(c.just || '').trim().length < 5) { render(); document.querySelector('.ag-cmd [name="preco_just"]')?.focus(); return setMsg(f, 'Escreva o motivo (pelo menos 5 letras) para salvar a comanda.'); }
       const row = { id: e.id, ...(mudou ? { preco_just: String(c.just).trim().slice(0, 300) } : {}), servicos: limpa(c.sv), produtos: limpa(c.pr), subtotal: t.sub, desconto_manual: agR2(c.desc), valor: t.total,
         ...(fin ? { status: 'finalizado', pagamento: { forma: pagas.length > 1 ? 'misto' : pagas[0].forma, partes: pagas.map(x => ({ forma: x.forma, valor: x.valor, ...(x.sinal ? { sinal: true } : {}), ...(x.forma === 'credito' && x.parcelas > 1 ? { parcelas: x.parcelas } : {}), ...(['debito', 'credito', 'pix'].includes(x.forma) && x.maq ? { maq: x.maq } : {}), ...(['debito', 'credito'].includes(x.forma) && x.band ? { band: x.band } : {}) })), gorjeta: agR2(c.gorjeta), ...(rec ? { recebido: rec, troco: agR2(rec - din.valor) } : {}) }, pago_em: new Date().toISOString() } : { enviar: true }) };
       // Desconto acima do limite: a senha do gestor libera este horário por 15 minutos.
