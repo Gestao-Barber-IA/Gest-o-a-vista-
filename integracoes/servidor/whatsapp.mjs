@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.57";
+const VERSAO = "16.58";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -523,9 +523,15 @@ async function feedbacks(e, hoje) {
       const env1 = await enviar(x.fone, texto); n++; erroSeguido = 0; ritmo.envios.push(Date.now());
       // Com a resposta de elogio configurada, a atendente IA responde o feedback (até 24 h) e parabeniza o profissional.
       const fb = e.feedback;
+      // Pedido de feedback de outra unidade (sai pelo número da Sofia): sem resposta pronta, a atendente ainda precisa
+      // saber de quem é o feedback, para não confundir com o barbeiro de costume do cliente.
+      const ondeFb = e.soFeedback && e.unidade ? ` na unidade ${e.unidade}` : "";
+      if (!fb.resposta && sofia && sofia.conviteEnviado && env1) sofia.conviteEnviado(env1.jid, env1.id, { fone: so(x.fone).length <= 11 ? "55" + so(x.fone) : so(x.fone), nome: x.nome || "", texto, horas: 24, origem: "feedback",
+        tipo: `pedido de feedback do atendimento de ${x.prof || "um profissional"}${ondeFb}`,
+        detalhe: `[Este é um pedido de feedback do atendimento de hoje com ${x.prof || "o profissional"}${ondeFb}. A resposta do cliente é sobre ESSE atendimento e ESSE profissional, não sobre o barbeiro de costume dele. Se for elogio, agradeça curto e use parabenizar_profissional com o profissional "${x.prof || ""}" e as palavras do cliente; não ofereça horário, não fale de mudança de unidade nem de outro profissional. Se for crítica ou reclamação, agradeça a sinceridade, peça desculpas e use registrar_critica.]` });
       if (fb.resposta && sofia && sofia.conviteEnviado && env1) {
         const resp = fb.resposta.replace(/\{cliente\}/g, x.nome || "").replace(/\{profissional\}/g, x.prof || "").replace(/\s+!/g, "!").replace(/\(\s*\)/g, "").trim();
-        sofia.conviteEnviado(env1.jid, env1.id, { fone: so(x.fone).length <= 11 ? "55" + so(x.fone) : so(x.fone), nome: x.nome || "", texto, horas: 24, origem: "feedback", tipo: `pedido de feedback do atendimento de ${x.prof || "um profissional"}${x.tipo === "novo_profissional" ? " (o cliente já é da casa, mas foi a 1ª vez com esse profissional)" : " (cliente novo na barbearia)"}`,
+        sofia.conviteEnviado(env1.jid, env1.id, { fone: so(x.fone).length <= 11 ? "55" + so(x.fone) : so(x.fone), nome: x.nome || "", texto, horas: 24, origem: "feedback", tipo: `pedido de feedback do atendimento de ${x.prof || "um profissional"}${ondeFb}${x.tipo === "novo_profissional" ? " (o cliente já é da casa, mas foi a 1ª vez com esse profissional)" : " (cliente novo na barbearia)"}`,
           detalhe: `[Se o cliente responder com um elogio ou avaliação boa do atendimento (ex.: "muito boa", "excelente", "top", "gostei", 👍), responda exatamente com esta mensagem, sem mudar o conteúdo e sem acrescentar perguntas (nada de data de nascimento, horário ou oferta nessa resposta):\n${resp}\nE use parabenizar_profissional com o profissional "${x.prof || ""}" e as palavras do cliente. Se for crítica ou reclamação, agradeça a sinceridade, peça desculpas e use registrar_critica com o profissional "${x.prof || ""}" e as palavras do cliente (não parabenize o profissional). Se for só uma resposta neutra, agradeça em uma frase.]` });
       }
     }
