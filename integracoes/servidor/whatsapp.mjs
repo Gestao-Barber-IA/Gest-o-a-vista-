@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.53";
+const VERSAO = "16.54";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -901,7 +901,7 @@ async function ciclo() {
   await atualizar();
   let { empresas = [], hoje, avisosWaApp = [] } = await api("GET", null, EMPRESA ? "?acao=lembretes" : "?acao=lembretes&avisos=1");
   if (CLI && !EMPRESA) { unidadesProprias(empresas); proprias = new Set(empresas.filter((e) => e.numeroProprio).map((e) => e.company_id)); empresas = empresas.filter((e) => !e.proprioOk); }
-  if (EMPRESA) { empresas = empresas.filter((e) => e.company_id === EMPRESA); empresasConhecidas = empresas.map((e) => e.company_id);
+  if (EMPRESA) { empresas = empresas.filter((e) => e.company_id === EMPRESA && !e.soFeedback); empresasConhecidas = empresas.map((e) => e.company_id);
     if (!empresas.length || !empresas[0].proprioOk) return; // ainda não conectou o número: só atende o QR code do app
     // Limite próprio do número da unidade (ex.: aquecimento de número novo, definido em integrations.wa_limites).
     const lim = (empresas[0].wa_clientes && empresas[0].wa_clientes.limites) || null, nn = (v, d, a, b) => Math.max(a, Math.min(b, Math.round(Number(v)) || d));
