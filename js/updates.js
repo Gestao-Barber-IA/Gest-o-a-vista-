@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-21-sofia-nao-inventa', date: '2026-12-21', title: 'Sofia não supõe onde o cliente foi atendido', items: [
+    ['correcao', 'A atendente só diz onde, com quem e a que horas o cliente foi atendido quando a agenda mostra o atendimento finalizado. Sem esse registro, ela agradece e, se ainda houver horário marcado, ajuda a liberar a vaga.'],
+  ] },
   { id: '2026-12-21-sofia-libera-vaga', date: '2026-12-21', title: 'Sofia libera a vaga de quem não vem', items: [
     ['correcao', 'Quando o cliente avisa que não vem e que vai remarcar sozinho (pelo aplicativo ou depois), a atendente cancela o horário na hora para liberar a vaga. Se o sistema recusar por causa do prazo, ela pede para a recepção cancelar.'],
   ] },
