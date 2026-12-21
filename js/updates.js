@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-21-lembrete-endereco', date: '2026-12-21', title: 'Endereço no lembrete e recado atrasado', items: [
+    ['correcao', 'O lembrete enviado pelo WhatsApp da unidade mostrava {endereco} em vez do endereço. Agora aparece o endereço cadastrado em Agenda › Configurações.'],
+    ['correcao', 'Quando o WhatsApp da atendente volta depois de um tempo fora, recados curtos que ficaram parados ("a caminho", "ok", 👍) não recebem mais uma resposta fora de hora.'],
+  ] },
   { id: '2026-12-21-sofia-nao-inventa', date: '2026-12-21', title: 'Sofia não supõe onde o cliente foi atendido', items: [
     ['correcao', 'A atendente só diz onde, com quem e a que horas o cliente foi atendido quando a agenda mostra o atendimento finalizado. Sem esse registro, ela agradece e, se ainda houver horário marcado, ajuda a liberar a vaga.'],
   ] },
