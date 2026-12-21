@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync, existsSync } from "node:
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.38";
+export const SOFIA_VERSAO = "13.39";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -2038,7 +2038,9 @@ export function criarSofia({ dir, log, api, sock, ignorar = () => new Set(), res
       // Mensagem antiga: histórico ou reconexão não contam. Exceção: cliente que escreveu nas últimas 3 horas e a mensagem
       // só chegou agora (o WhatsApp do servidor estava fora do ar) — ela responde, pedindo desculpa pela demora.
       const idade = ts ? Date.now() / 1000 - ts : 0;
-      const atrasada = idade > 600 && idade <= 2 * 3600 && !msg.key.fromMe && m.type === "notify";
+      // Recado curto atrasado ("a caminho", "ok", 👍): quando chega, o momento já passou; não responde (só registra).
+      const curtoAtrasado = idade > 600 && /^\s*(a caminho|t[oô] a caminho|to indo|t[oô] indo|indo|chegando|t[oô] chegando|ok|okay|blz|beleza|obrigad[oa]|valeu|vlw|👍+|🙏+|👊+)[\s!.,😊🙏👍]*$/i.test(texto(msg) || "");
+      const atrasada = idade > 600 && idade <= 2 * 3600 && !msg.key.fromMe && m.type === "notify" && !curtoAtrasado;
       // Resposta antiga que só chegou agora (o servidor ficou sem receber): não responde, mas registra que o cliente
       // respondeu, para a confirmação de presença não mandar o 2º aviso a quem já confirmou.
       if (idade > 600 && !atrasada && !msg.key.fromMe && m.type === "notify" && idade <= 36 * 3600) {

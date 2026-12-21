@@ -44,10 +44,12 @@ async function avisosProprios(db: any, ids: string[]) {
     const fechados: number[] = Array.isArray(co?.settings?.ocup?.closed) ? co.settings.ocup.closed.map(Number) : [];
     const { data: bs } = await db.from("barbers").select("id, name").eq("company_id", cid);
     const nomeB = new Map((bs || []).map((b: any) => [String(b.id), String(b.name || "").split(" ")[0]]));
+    const { data: cfgE } = await db.from("ag_config").select("endereco").eq("company_id", cid).maybeSingle(), ender = String(cfgE?.endereco || "").trim();
     let nConf = 0, nLemb = 0; const h = Number(hm.slice(0, 2)), saud = h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
     const montar = (t: string, a: any, diaTxt: string) => { const ini = SP(new Date(a.inicio)); return t.replace(/\{Saudacao\}/g, saud).replace(/\{cliente\}/g, String(a.cliente_nome || "").split(" ")[0] || "tudo bem")
       .replace(/\{dia\}/g, diaTxt).replace(/\{hora\}/g, horaTxt(ini.slice(11, 16))).replace(/\{profissional\}/g, nomeB.get(String(a.barber_id)) || "a profissional")
-      .replace(/\{servico\}/g, (a.servicos || []).map((x: any) => x.nome).filter(Boolean).join(" + ") || "atendimento").replace(/\{barbearia\}/g, co?.name || ""); };
+      .replace(/\{servico\}/g, (a.servicos || []).map((x: any) => x.nome).filter(Boolean).join(" + ") || "atendimento").replace(/\{barbearia\}/g, co?.name || "")
+      .replace(/\{endereco\}/g, ender).replace(/^[ \t]*📍?[ \t]*$\n?/gm, "").replace(/\n{3,}/g, "\n\n"); };
     // Outros horários da mesma cliente no mesmo dia viram uma mensagem só (ex.: 9h, 9h15 e 9h30 seguidos).
     const juntar = async (a: any, col: string, status: string[]) => {
       const d = SP(new Date(a.inicio)).slice(0, 10);
