@@ -9147,11 +9147,11 @@ Content-Type: application/json</pre>
     const lock = !novo && e.status === 'finalizado' && !agDono(), remarca = novo || agP('remarcar');
     let cli;
     if (e.cli) cli = `<div class="ag-cli-sel"><div><b>${esc(e.cli.nome)}</b>${cf4 ? ` <small class="muted">· final ${esc(cf4)}</small>` : ''}<p class="ag-ok">Cliente selecionado.</p></div><button type="button" class="btn btn-sm" data-action="agCliTrocar">Trocar</button></div>${agFicha(e.cli)}`;
-    else if (e.novoCli) cli = `<div class="grid-2"><label class="field"><span>Nome</span><input class="input" name="nome" maxlength="40" value="${esc(e.nome || '')}" autocomplete="off"></label><label class="field"><span>Sobrenome</span><input class="input" name="sobrenome" maxlength="60" value="${esc(e.sobrenome || '')}" autocomplete="off"></label></div>
-      ${agP('cl_cadastrar') && (novo || agP('fone') || !e.id) ? `<label class="field"><span>WhatsApp (com DDD)</span><input class="input" name="fone" inputmode="tel" maxlength="20" value="${esc(agP('fone') ? e.fone || '' : '')}" placeholder="(11) 91234-5678"><small class="muted">Com o WhatsApp, o cliente fica cadastrado (o mesmo cadastro do web app). Sem ele, o horário fica só com o nome.</small></label>` : ''}
+    else if (e.novoCli) cli = `<div class="grid-2"><label class="field"><span>Nome *</span><input class="input" name="nome" maxlength="40" value="${esc(e.nome || '')}" autocomplete="off"></label><label class="field"><span>Sobrenome${novo ? ' *' : ''}</span><input class="input" name="sobrenome" maxlength="60" value="${esc(e.sobrenome || '')}" autocomplete="off"></label></div>
+      ${novo || agP('fone') ? `<label class="field"><span>Celular / WhatsApp (com DDD)${novo ? ' *' : ''}</span><input class="input" name="fone" inputmode="tel" maxlength="20" value="${esc(agP('fone') ? e.fone || '' : '')}" placeholder="(11) 91234-5678"><small class="muted">${agP('cl_cadastrar') ? 'Com o celular, o cliente fica cadastrado (o mesmo cadastro do web app).' : 'O celular fica no horário, para o lembrete chegar ao cliente.'}</small></label>` : ''}
       <button type="button" class="link-btn" data-action="agCliBuscar">Buscar cliente já cadastrado</button>`;
     else cli = `<label class="field"><span>Cliente</span><input class="input" type="search" data-ag-cli-q placeholder="Buscar por nome ou telefone" autocomplete="off" value="${esc(e.q || '')}"></label><div id="ag-cli-res" class="ag-res" aria-live="polite"></div>
-      <button type="button" class="btn btn-sm ag-cli-novo" data-action="agCliNovo">${icon('plus')} ${agP('cl_cadastrar') ? 'Cadastrar novo cliente' : 'Cliente sem cadastro (só o nome)'}</button>`;
+      <button type="button" class="btn btn-sm ag-cli-novo" data-action="agCliNovo">${icon('plus')} ${agP('cl_cadastrar') ? 'Cadastrar novo cliente' : 'Cliente novo'}</button>`;
     const op1 = (s, id) => `<option value="${esc(s.id)}" ${s.id === id ? 'selected' : ''}>${esc(s.nome)} · ${s.duracao} min · ${money0(Number(s.preco) || 0)}</option>`, gsv = agSvGrupos(servs);
     const opts = id => `<option value="">Selecione um serviço</option>${gsv.length > 1 ? gsv.map(([c, l]) => `<optgroup label="${esc(c || 'Outros')}">${l.map(s => op1(s, id)).join('')}</optgroup>`).join('') : servs.map(s => op1(s, id)).join('')}`;
     const recor = novo && e.aba === 'rec', qtd = Math.max(2, Math.min(12, Number(e.qtd) || 4)), rep = [1, 2, 3, 4].includes(Number(e.rep)) ? Number(e.rep) : 1;
@@ -14741,13 +14741,18 @@ Content-Type: application/json</pre>
       agLerForm();
       // Cliente: selecionado na busca, ou novo (com WhatsApp vira cadastro; sem WhatsApp fica só o nome no horário).
       let cliente_id = null, cliente_nome = '', cliente_fone = '';
-      if (e.cli) { cliente_id = e.cli.id; cliente_nome = e.cli.nome; cliente_fone = e.cli.fone || ''; }
+      if (e.cli) { cliente_id = e.cli.id; cliente_nome = e.cli.nome; cliente_fone = e.cli.fone || '';
+        // Horário novo: o cadastro precisa ter celular (para o lembrete e a confirmação chegarem ao cliente).
+        if (!e.id && !e.cli.fone && !e.cli.fone4) return setMsg(f, 'Este cliente está sem celular no cadastro. Toque em "Trocar", depois em cliente novo, e informe nome, sobrenome e celular.');
+      }
       else if (e.novoCli) {
         const nome = String(e.nome || '').trim().slice(0, 40), sobrenome = String(e.sobrenome || '').trim().slice(0, 60), fone = agFone(e.fone);
-        if (!nome) return setMsg(f, 'Digite o nome do cliente.');
-        if (fone && fone.length !== 10 && fone.length !== 11) return setMsg(f, 'Confira o WhatsApp com DDD (10 ou 11 números).');
+        // Horário novo: nome, sobrenome e celular são obrigatórios (ao editar um horário antigo, segue como antes).
+        if (!nome || (!e.id && !sobrenome)) return setMsg(f, 'Digite o nome e o sobrenome do cliente.');
+        if (!e.id && !fone) return setMsg(f, 'Digite o celular do cliente com DDD.');
+        if (fone && fone.length !== 10 && fone.length !== 11) return setMsg(f, 'Confira o celular com DDD (10 ou 11 números).');
         cliente_nome = (nome + ' ' + sobrenome).trim(); cliente_fone = fone;
-        if (fone) {
+        if (fone && agP('cl_cadastrar')) {
           if (!sobrenome) return setMsg(f, 'Para cadastrar o cliente, digite também o sobrenome.');
           try { const c = await AG().clienteNovo({ nome, sobrenome, fone }); cliente_id = c && c.id; if (c && c.nome) cliente_nome = (c.nome + ' ' + (c.sobrenome || '')).trim(); }
           catch (err) { return setMsg(f, agErro(err)); }
