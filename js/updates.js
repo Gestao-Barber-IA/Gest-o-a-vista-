@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-21-feedback-dc', date: '2026-12-21', title: 'Feedback na Dois Córregos e freio no WhatsApp', items: [
+    ['novo', 'A Dois Córregos passa a pedir feedback aos clientes novos e a quem foi pela 1ª vez com o barbeiro, depois da comanda finalizada. O pedido sai pelo número da Sofia, para não pesar no número da unidade.'],
+    ['melhoria', 'Os lembretes que saem pelo WhatsApp da unidade respeitam o limite de mensagens por hora do número (aquecimento). O que passar do limite sai nos minutos seguintes, por ordem de horário.'],
+  ] },
   { id: '2026-12-21-agendar-dados-obrigatorios', date: '2026-12-21', title: 'Nome, sobrenome e celular obrigatórios', items: [
     ['melhoria', 'Ao marcar um horário novo na agenda, a recepção e os barbeiros precisam informar nome, sobrenome e celular do cliente. Assim o lembrete e a confirmação sempre chegam, e não ficam horários só com o primeiro nome.'],
   ] },

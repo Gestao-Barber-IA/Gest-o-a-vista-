@@ -38,7 +38,7 @@ async function avisosProprios(db: any, ids: string[]) {
   const agora = new Date(), agoraSP = SP(agora), hojeIso = agoraSP.slice(0, 10), hm = agoraSP.slice(11, 16);
   for (const cid of ids) {
     if (Date.now() - (ultimoAviso.get(cid) || 0) < 60000) continue; ultimoAviso.set(cid, Date.now());
-    const { data: i } = await db.from("integrations").select("wa_app_estado, cf_on, cf_hour, cf_text, cl_on, cl_lead, cl_lead_pm, cl_pm_from, cl_text").eq("company_id", cid).maybeSingle();
+    const { data: i } = await db.from("integrations").select("wa_app_estado, cf_on, cf_hour, cf_text, cl_on, cl_lead, cl_lead_pm, cl_pm_from, cl_text, wa_limites").eq("company_id", cid).maybeSingle();
     if (!i || i.wa_app_estado !== "conectado" || (!i.cf_on && !i.cl_on)) continue;
     const { data: co } = await db.from("companies").select("name, settings").eq("id", cid).maybeSingle();
     const fechados: number[] = Array.isArray(co?.settings?.ocup?.closed) ? co.settings.ocup.closed.map(Number) : [];
@@ -57,14 +57,24 @@ async function avisosProprios(db: any, ids: string[]) {
       for (const t of todos) for (const sv of t.servicos || []) if (sv && sv.nome && !nomes.includes(sv.nome)) nomes.push(sv.nome);
       return { ...todos[0], servicos: nomes.map((nome) => ({ nome })) };
     };
-    const fila = async (a: any, texto: string) => { const fone = String(a.cliente_fone || "").replace(/\D/g, ""); if (fone.length < 10 || !texto) return; await db.from("wa_saida").insert({ company_id: cid, fone, texto: texto.slice(0, 2000) }); };
+    const fila = async (a: any, texto: string) => { const fone = String(a.cliente_fone || "").replace(/\D/g, ""); if (fone.length < 10 || !texto) return; await db.from("wa_saida").insert({ company_id: cid, fone, texto: texto.slice(0, 2000) }); vagas--; };
+    // Freio por hora (integrations.wa_limites.hora, número em aquecimento): lembretes e confirmações da última hora
+    // contam no limite; códigos do web app e avisos para a equipe não contam. O que passar fica para o próximo minuto.
+    const limHora = Math.round(Number(i.wa_limites && i.wa_limites.hora)) || 0;
+    let vagas = 9999;
+    if (limHora > 0) {
+      const { data: ult } = await db.from("wa_saida").select("texto").eq("company_id", cid).gte("criado_em", new Date(Date.now() - 3600000).toISOString()).neq("status", "erro").limit(500);
+      vagas = limHora - (ult || []).filter((x: any) => !/^(Seu código|✅)/.test(String(x.texto || ""))).length;
+      if (vagas <= 0) continue;
+    }
     // Confirmação na véspera, a partir da hora escolhida e até 20h30, em dia aberto (horários depois de dias fechados saem junto).
     const hoje = new Date(hojeIso + "T12:00:00Z").getUTCDay();
     if (i.cf_on && hm >= (/^\d{2}:\d{2}$/.test(i.cf_hour || "") ? i.cf_hour : "17:00") && hm <= "20:30" && !fechados.includes(hoje)) {
       let fimIso = somaDiaIso(hojeIso, 1); for (let k = 0; k < 6 && fechados.includes(new Date(fimIso + "T12:00:00Z").getUTCDay()); k++) fimIso = somaDiaIso(fimIso, 1);
       const { data: alvo } = await db.from("ag_agendamentos").select("id").eq("company_id", cid).eq("status", "agendado").is("aviso_conf_em", null)
-        .gte("inicio", somaDiaIso(hojeIso, 1) + "T00:00:00-03:00").lte("inicio", fimIso + "T23:59:59-03:00").lt("criado_em", new Date(Date.now() - 3 * 3600000).toISOString()).limit(80);
+        .gte("inicio", somaDiaIso(hojeIso, 1) + "T00:00:00-03:00").lte("inicio", fimIso + "T23:59:59-03:00").lt("criado_em", new Date(Date.now() - 3 * 3600000).toISOString()).order("inicio").limit(80);
       for (const x of alvo || []) {
+        if (vagas <= 0) break;
         const { data: a } = await db.from("ag_agendamentos").update({ aviso_conf_em: agora.toISOString() }).eq("id", x.id).is("aviso_conf_em", null).select("inicio, cliente_nome, cliente_fone, barber_id, servicos").maybeSingle();
         if (!a) continue; Object.assign(a, await juntar(a, "aviso_conf_em", ["agendado"])); const d = SP(new Date(a.inicio)).slice(0, 10), wd = new Date(d + "T12:00:00Z").getUTCDay();
         const dm = `${d.slice(8, 10)}/${d.slice(5, 7)}`, diaTxt = d === somaDiaIso(hojeIso, 1) ? `amanhã (${DIAS_SEM[wd]}, ${dm})` : `${DIAS_SEM[wd]} (${dm})`;
@@ -76,8 +86,9 @@ async function avisosProprios(db: any, ids: string[]) {
     if (i.cl_on && hm >= "07:00" && hm <= "21:00") {
       const lead = Math.max(15, Number(i.cl_lead) || 60), leadPm = Number(i.cl_lead_pm) || lead, desde = /^\d{2}:\d{2}$/.test(i.cl_pm_from || "") ? i.cl_pm_from : "13:00";
       const { data: alvo } = await db.from("ag_agendamentos").select("id, inicio").eq("company_id", cid).in("status", ["agendado", "confirmado"]).is("aviso_lemb_em", null)
-        .gt("inicio", new Date(Date.now() + 5 * 60000).toISOString()).lte("inicio", new Date(Date.now() + Math.max(lead, leadPm) * 60000).toISOString()).lt("criado_em", new Date(Date.now() - 30 * 60000).toISOString()).limit(40);
+        .gt("inicio", new Date(Date.now() + 5 * 60000).toISOString()).lte("inicio", new Date(Date.now() + Math.max(lead, leadPm) * 60000).toISOString()).lt("criado_em", new Date(Date.now() - 30 * 60000).toISOString()).order("inicio").limit(40);
       for (const x of alvo || []) {
+        if (vagas <= 0) break;
         const ini = SP(new Date(x.inicio)), l = ini.slice(11, 16) >= desde ? leadPm : lead;
         if (new Date(x.inicio).getTime() - Date.now() > l * 60000 || ini.slice(0, 10) !== hojeIso) continue;
         const { data: a } = await db.from("ag_agendamentos").update({ aviso_lemb_em: agora.toISOString() }).eq("id", x.id).is("aviso_lemb_em", null).select("inicio, cliente_nome, cliente_fone, barber_id, servicos").maybeSingle();
@@ -381,7 +392,7 @@ Deno.serve(async (req) => {
   if (req.method === "GET" && url.searchParams.get("acao") === "lembretes") {
     const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
     const { data: ints, error } = await db.from("integrations")
-      .select("company_id, wa_app_estado, cl_qr_estado, wa_numero_de, wa_proprio, copia_pedido, copia_feita, est_code, api_key, branch_code, pl_sem, oa_on, oa_daily, oa_text, cl_lead_pm, cl_pm_from, in_on, in_daily, in_min, in_beneficio, in_premio, in_text, ig_on, ig_token, rm_pedido, rv_pedido, fc_agenda, srv_update_req, srv_update_done, bo_on, bo_hour, bo_phone, bo_sent_on, bo_force, ia_report_phone, ac_status, cf_status, ac_on, ac_limit, ac_daily, ac_days, ac_text, pl_on, pl_chat, pl_daily, pl_days, pl_plans, pl_text, cf_on, cf_hour, cf_second, cf_before, cf_text, cf_text2, fv_on, fv_per, fv_daily, fv_lead, fv_days, fv_text, wa_on, wa_hour, wa_min, wa_text, cl_on, cl_lead, cl_text, cl_reply, cl_numero, wa_limites, fb_on, fb_text, fb_reply, fb_pro_text, wb_on, wb_daily, wb_min_days, wb_max_days, wb_text, wb_gift, wb_gift_done, cl_status, cl_status_at, rt_on, rt_daily, rt_lead, rt_text, tt_on, tt_notify, tt_days, upsell, bd_on, bd_text, ia_on, ia_name, ia_model, ia_hours, ia_pause, ia_notes, ia_report_phone, ia_alert_phone, fb_dono, ia_arts, names, rs_on, rs_dia, rs_hora, rs_sem, rs_teste_req, rs_teste_done, ga_on, ga_customer, ga_teto, ga_auto, ga_pedido").or("wa_on.eq.true,cl_on.eq.true,fb_on.eq.true,wb_on.eq.true,rt_on.eq.true,tt_on.eq.true,bd_on.eq.true,ia_on.eq.true,ga_on.eq.true");
+      .select("company_id, wa_app_estado, cl_qr_estado, wa_numero_de, wa_proprio, copia_pedido, copia_feita, est_code, api_key, branch_code, pl_sem, oa_on, oa_daily, oa_text, cl_lead_pm, cl_pm_from, in_on, in_daily, in_min, in_beneficio, in_premio, in_text, ig_on, ig_token, rm_pedido, rv_pedido, fc_agenda, srv_update_req, srv_update_done, bo_on, bo_hour, bo_phone, bo_sent_on, bo_force, ia_report_phone, ac_status, cf_status, ac_on, ac_limit, ac_daily, ac_days, ac_text, pl_on, pl_chat, pl_daily, pl_days, pl_plans, pl_text, cf_on, cf_hour, cf_second, cf_before, cf_text, cf_text2, fv_on, fv_per, fv_daily, fv_lead, fv_days, fv_text, wa_on, wa_hour, wa_min, wa_text, cl_on, cl_lead, cl_text, cl_reply, cl_numero, wa_limites, fb_on, fb_pela_irma, fb_text, fb_reply, fb_pro_text, wb_on, wb_daily, wb_min_days, wb_max_days, wb_text, wb_gift, wb_gift_done, cl_status, cl_status_at, rt_on, rt_daily, rt_lead, rt_text, tt_on, tt_notify, tt_days, upsell, bd_on, bd_text, ia_on, ia_name, ia_model, ia_hours, ia_pause, ia_notes, ia_report_phone, ia_alert_phone, fb_dono, ia_arts, names, rs_on, rs_dia, rs_hora, rs_sem, rs_teste_req, rs_teste_done, ga_on, ga_customer, ga_teto, ga_auto, ga_pedido").or("wa_on.eq.true,cl_on.eq.true,fb_on.eq.true,wb_on.eq.true,rt_on.eq.true,tt_on.eq.true,bd_on.eq.true,ia_on.eq.true,ga_on.eq.true");
     if (error) return json({ erro: error.message }, 500);
     const { data: agc } = await db.from("ag_config").select("company_id, ativo");
     const agOn = new Set((agc || []).filter((x: any) => x.ativo).map((x: any) => x.company_id)), agUsa = new Set((agc || []).map((x: any) => x.company_id));
@@ -447,7 +458,7 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
 4. Nunca diga que um profissional que mudou de unidade saiu da barbearia.
 5. Horário marcado na ${nomesOutras} (remarcar, cancelar, atraso) ou dúvida de em qual unidade é o horário do cliente: confira com consultar_cliente; se o horário não estiver aqui, use chamar_recepcao (você não vê a agenda de lá).`}`;
     };
-    const empresas = [];
+    const empresas = [], fbIrma: any[] = [];
     for (const i of ints || []) {
       const { data: co } = await db.from("companies").select("id, name, settings, sub_status, paid_until").eq("id", i.company_id).maybeSingle();
       if (!co) continue;
@@ -599,7 +610,15 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
       if (cp && fonte && !fonte.propria && (irmas(co.id).includes(cp[1]) || cp[1] === co.id /* a própria: passagem para a agenda própria */) && (!i.copia_feita || new Date(i.copia_feita).getTime() < new Date(cp[2]).getTime())) emp.copia = { para: cp[1], em: cp[2], ...(cp[3] && cp[3].startsWith("#comissoes") ? { modo: "comissoes", soProdutos: cp[3] === "#comissoes:produtos", nomes: ((await db.from("barbers").select("name").eq("company_id", cp[1])).data || []).map((x: any) => String(x.name || "")).filter(Boolean) } : cp[3] === "#agenda" ? { modo: "agenda" } : cp[3] === "#bloqueios" ? { modo: "bloqueios" } : cp[3] === "#assinantes" ? { modo: "assinantes" } : cp[3] ? { modo: "precos", dias: String(cp[4] || "").split(",").filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)).slice(0, 4) } : {}) };
       if (!(i.cl_qr_estado || i.ia_on || i.wa_on || numeroDaIrma)) Object.assign(empresas[empresas.length - 1], { feedback: null, aniversario: null, sofia: null, reconquista: null,
         retorno: null, indicacao: null, otimizar: null, agendaCheia: null, planos: null, confirmacao: null, vagas: null, clientes: null, agendaApp: false, wa_clientes: null });
+      // Feedback pela unidade irmã (fb_pela_irma): o pedido de feedback sai pelo número da Sofia da irmã, e o número
+      // desta unidade fica só com lembretes e códigos (menos mensagens num número em aquecimento).
+      const eu: any = empresas[empresas.length - 1];
+      if (i.fb_pela_irma && eu.company_id === co.id && eu.feedback && irmas(co.id).length) {
+        if (url.searchParams.get("avisos") === "1") fbIrma.push({ company_id: co.id, nome: eu.nome, unidade: eu.unidade, feedback: eu.feedback, appbarber: eu.appbarber, soFeedback: true, cfg: { ligado: false } });
+        eu.feedback = null;
+      }
     }
+    for (const x of fbIrma) empresas.push(x); // só o programa principal (número da Sofia) recebe
     // WhatsApp do salão desconectado há mais de 3 minutos: avisa o número escolhido pela empresa (uma vez por queda).
     // Quem pega o aviso primeiro (programa da equipe ou dos clientes) manda; se não conseguir, devolve (wa_app_avisado).
     let avisosWaApp: unknown[] = [];
