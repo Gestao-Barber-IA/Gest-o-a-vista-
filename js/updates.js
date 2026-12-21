@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-21-sofia-aceite', date: '2026-12-21', title: 'Sofia marca quando o cliente aceita', items: [
+    ['correcao', 'Quando a atendente oferece o mesmo horário com dois barbeiros e o cliente só responde "pode sim", ela já marca com o primeiro barbeiro citado e avisa com quem ficou, em vez de perguntar de novo. E, se ainda faltar alguma resposta do cliente, ela deixa claro que o horário ainda não está marcado.'],
+  ] },
   { id: '2026-12-20-pro-setas-iphone', date: '2026-12-20', title: 'Agenda do profissional no iPhone', items: [
     ['correcao', 'No iPhone, o mês com as setas de semana anterior e próxima ficava escondido atrás da área do relógio e da câmera. Agora aparece logo abaixo dela.'],
   ] },
