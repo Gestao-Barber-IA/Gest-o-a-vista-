@@ -614,7 +614,12 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
         const { data: fr } = await db.from("integrations").select("company_id, fb_reply").in("company_id", ids);
         for (const r of fr || []) { const resp = String(r.fb_reply || "").trim(); if (!resp) continue; const u = await unidadeInfo(r.company_id);
           av.push({ unidade: u.nome, aqui: r.company_id === co.id, profs: u.barbers.filter((b: any) => b.active).map((b: any) => b.name), resposta: resp.slice(0, 1200) }); }
-        emp.sofia = { ...emp.sofia, avaliacao: av };
+        // Celulares da equipe das unidades irmãs: quem escreve desse número é da equipe, não cliente.
+        const eqIr: any[] = [];
+        for (const x of irmas(co.id)) { const u = await unidadeInfo(x), ativos = new Map(u.barbers.filter((b: any) => b.active).map((b: any) => [String(b.id), b.name]));
+          const { data: pf } = await db.from("profiles").select("barber_id, phone, status").eq("company_id", x).not("phone", "is", null);
+          for (const p of pf || []) if (p.barber_id && p.phone && p.status !== "bloqueado" && ativos.has(String(p.barber_id))) eqIr.push({ nome: ativos.get(String(p.barber_id)), fone: String(p.phone), unidade: u.nome }); }
+        emp.sofia = { ...emp.sofia, avaliacao: av, equipeIrmas: eqIr.slice(0, 60) };
       }
       // Unidade que usa o WhatsApp de outra unidade da mesma barbearia (wa_numero_de): fala pelos números dela.
       // Unidade com WhatsApp próprio (wa_proprio): o servidor abre um processo só para ela. Até o número dela ser
