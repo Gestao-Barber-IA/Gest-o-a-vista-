@@ -45,6 +45,27 @@ async function avisosProprios(db: any, ids: string[]) {
     const { data: bs } = await db.from("barbers").select("id, name").eq("company_id", cid);
     const nomeB = new Map((bs || []).map((b: any) => [String(b.id), String(b.name || "").split(" ")[0]]));
     const { data: cfgE } = await db.from("ag_config").select("endereco").eq("company_id", cid).maybeSingle(), ender = String(cfgE?.endereco || "").trim();
+    // Profissional que veio de outra unidade da mesma barbearia há pouco (até 60 dias): o cliente que já era de lá (horário
+    // passado da AppBarber da outra unidade ou visitas lá) recebe no aviso onde ele atende agora.
+    const mudou = new Set<string>(); let unAqui = "", irmIds: string[] = [];
+    { const nn = (s: string) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+      const { data: donos } = await db.from("company_members").select("user_id").eq("company_id", cid).eq("role", "gestor").eq("status", "ativo");
+      const { data: irm } = (donos || []).length ? await db.from("company_members").select("company_id").eq("role", "gestor").eq("status", "ativo").in("user_id", (donos || []).map((d: any) => d.user_id)) : { data: [] as any[] };
+      irmIds = [...new Set((irm || []).map((x: any) => x.company_id))].filter((x) => x !== cid);
+      if (irmIds.length) {
+        const [{ data: bAqui }, { data: bLa }] = await Promise.all([db.from("barbers").select("id, name, active, created_at").eq("company_id", cid), db.from("barbers").select("name").in("company_id", irmIds).eq("active", false)]);
+        const inLa = new Set((bLa || []).map((b: any) => nn(b.name)));
+        for (const b of bAqui || []) if (b.active && inLa.has(nn(b.name)) && Date.now() - new Date(b.created_at).getTime() < 60 * 86400000) mudou.add(String(b.id));
+        unAqui = String(co?.settings?.unidadeNome || "").trim();
+      } }
+    const avisoMud = async (a: any, texto: string) => {
+      if (!mudou.has(String(a.barber_id)) || !unAqui) return texto;
+      let antigo = /Passado da AppBarber/i.test(String(a.obs || "")) || a.origem === "appbarber";
+      if (!antigo) { const d = String(a.cliente_fone || "").replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, ""), k = d.length === 11 ? d.slice(0, 2) + d.slice(3) : d;
+        if (k.length === 10) { const { data: hx } = await db.from("ag_historico_ext").select("fone_key").in("company_id", irmIds).eq("fone_key", k).limit(1); antigo = !!(hx || []).length; } }
+      if (!antigo) return texto;
+      return texto + `\n\n📍 Atenção: ${nomeB.get(String(a.barber_id)) || "o profissional"} agora atende na nossa unidade ${unAqui}${ender && !texto.includes(ender) ? `: ${ender}` : ender ? " (endereço acima)" : ""}.`;
+    };
     let nConf = 0, nLemb = 0; const h = Number(hm.slice(0, 2)), saud = h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
     const montar = (t: string, a: any, diaTxt: string) => { const ini = SP(new Date(a.inicio)); return t.replace(/\{Saudacao\}/g, saud).replace(/\{cliente\}/g, String(a.cliente_nome || "").split(" ")[0] || "tudo bem")
       .replace(/\{dia\}/g, diaTxt).replace(/\{hora\}/g, horaTxt(ini.slice(11, 16))).replace(/\{profissional\}/g, nomeB.get(String(a.barber_id)) || "a profissional")
@@ -78,8 +99,8 @@ async function avisosProprios(db: any, ids: string[]) {
         if (vagas <= 0) break;
         const ini = SP(new Date(x.inicio)), l = ini.slice(11, 16) >= desde ? leadPm : lead;
         if (new Date(x.inicio).getTime() - Date.now() > l * 60000 || ini.slice(0, 10) !== hojeIso) continue;
-        const { data: a } = await db.from("ag_agendamentos").update({ aviso_lemb_em: agora.toISOString() }).eq("id", x.id).is("aviso_lemb_em", null).select("inicio, cliente_nome, cliente_fone, barber_id, servicos").maybeSingle();
-        if (a) { Object.assign(a, await juntar(a, "aviso_lemb_em", ["agendado", "confirmado"])); await fila(a, montar(sorteia(i.cl_text || LEMB_PADRAO), a, "hoje")); nLemb++; }
+        const { data: a } = await db.from("ag_agendamentos").update({ aviso_lemb_em: agora.toISOString() }).eq("id", x.id).is("aviso_lemb_em", null).select("inicio, cliente_nome, cliente_fone, barber_id, servicos, obs, origem").maybeSingle();
+        if (a) { Object.assign(a, await juntar(a, "aviso_lemb_em", ["agendado", "confirmado"])); await fila(a, await avisoMud(a, montar(sorteia(i.cl_text || LEMB_PADRAO), a, "hoje"))); nLemb++; }
       }
       if (nLemb) await db.from("integrations").update({ cl_status: `ok: pelo WhatsApp do salão · último lembrete às ${hm}`, cl_status_at: agora.toISOString() }).eq("company_id", cid);
     }
@@ -91,10 +112,10 @@ async function avisosProprios(db: any, ids: string[]) {
         .gte("inicio", somaDiaIso(hojeIso, 1) + "T00:00:00-03:00").lte("inicio", fimIso + "T23:59:59-03:00").lt("criado_em", new Date(Date.now() - 3 * 3600000).toISOString()).order("inicio").limit(80);
       for (const x of alvo || []) {
         if (vagas <= 0) break;
-        const { data: a } = await db.from("ag_agendamentos").update({ aviso_conf_em: agora.toISOString() }).eq("id", x.id).is("aviso_conf_em", null).select("inicio, cliente_nome, cliente_fone, barber_id, servicos").maybeSingle();
+        const { data: a } = await db.from("ag_agendamentos").update({ aviso_conf_em: agora.toISOString() }).eq("id", x.id).is("aviso_conf_em", null).select("inicio, cliente_nome, cliente_fone, barber_id, servicos, obs, origem").maybeSingle();
         if (!a) continue; Object.assign(a, await juntar(a, "aviso_conf_em", ["agendado"])); const d = SP(new Date(a.inicio)).slice(0, 10), wd = new Date(d + "T12:00:00Z").getUTCDay();
         const dm = `${d.slice(8, 10)}/${d.slice(5, 7)}`, diaTxt = d === somaDiaIso(hojeIso, 1) ? `amanhã (${DIAS_SEM[wd]}, ${dm})` : `${DIAS_SEM[wd]} (${dm})`;
-        await fila(a, montar(sorteia(i.cf_text || CONF_PADRAO), a, diaTxt) + CONF_RESP); nConf++;
+        await fila(a, (await avisoMud(a, montar(sorteia(i.cf_text || CONF_PADRAO), a, diaTxt))) + CONF_RESP); nConf++;
       }
       if (nConf) await db.from("integrations").update({ cf_status: `ok: pelo WhatsApp do salão · ${nConf} pedido(s) de confirmação enviados às ${hm}`, cf_status_at: agora.toISOString() }).eq("company_id", cid);
     }
