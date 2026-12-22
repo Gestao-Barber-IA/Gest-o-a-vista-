@@ -879,7 +879,11 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
     if (b.acao === "ia_revisao") {
       const dia = String(b.dia || "");
       if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return json({ erro: "Dia inválido." }, 400);
-      const conv = Array.isArray(b.conversas) ? b.conversas.slice(0, 300) : [];
+      // Texto cortado no meio de um emoji (metade de um par) ou com \u0000 faz o Postgres recusar o JSON inteiro
+      // ("Empty or invalid json"): limpa antes de gravar.
+      const limpa = (v: any): any => typeof v === "string" ? v.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]|\u0000/g, "")
+        : Array.isArray(v) ? v.map(limpa) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, limpa(x)])) : v;
+      const conv = Array.isArray(b.conversas) ? limpa(b.conversas.slice(0, 300)) : [];
       if (JSON.stringify(conv).length > 1500000) return json({ erro: "Grande demais." }, 400);
       await db.from("ia_revisoes").delete().eq("company_id", b.company_id).lt("dia", new Date(Date.now() - 15 * 86400000).toISOString().slice(0, 10));
       const { error } = await db.from("ia_revisoes").upsert({ company_id: b.company_id, dia, conversas: conv, criado_em: new Date().toISOString() }, { onConflict: "company_id,dia" });
