@@ -4427,12 +4427,13 @@ body.ag-full .ag-rec-on .ag-grade { height: calc(100vh - 84px); }
 .ag-cm-sub:hover > .ag-cm-m2, .ag-cm-sub:focus-within > .ag-cm-m2 { display: flex; }
 .ag-cm-esq .ag-cm-m2 { left: auto; right: calc(100% - 4px); }
 /* Esticar horário ou bloqueio pela borda */
-.ag-rs { position: absolute; left: 0; right: 0; height: 8px; z-index: 3; cursor: ns-resize; }
+/* Só o centro da borda de cima/de baixo estica o horário (o resto do cartão deixa rolar a tela sem mudar o horário). */
+.ag-rs { position: absolute; left: 50%; width: 40px; margin-left: -20px; height: 8px; z-index: 3; cursor: ns-resize; }
 .ag-rs-t { top: -1px; } .ag-rs-b { bottom: -1px; }
-.ag-rs::after { content: ''; position: absolute; left: 50%; width: 26px; height: 3px; margin-left: -13px; top: 2px; border-radius: 3px; background: currentColor; opacity: 0; transition: opacity .12s; }
+.ag-rs::after { content: ''; position: absolute; left: 50%; width: 24px; height: 3px; margin-left: -12px; top: 2px; border-radius: 3px; background: currentColor; opacity: 0; transition: opacity .12s; }
 .ag-ev:hover .ag-rs::after, .ag-bl:hover .ag-rs::after, .ag-esticando .ag-rs::after { opacity: .55; }
 .ag-ev.ag-esticando, .ag-bl.ag-esticando { z-index: 6; outline: 2px solid var(--accent); box-shadow: 0 6px 18px rgba(0,0,0,.35); }
-@media (hover: none) { .ag-rs { height: 14px; } .ag-rs::after { opacity: .4; } }
+@media (hover: none) { .ag-rs { height: 14px; width: 36px; margin-left: -18px; } .ag-rs::after { opacity: .55; top: 5px; } }
 
 /* Comanda: vender plano mensal */
 .cc-pl { background: #d5f2e3; color: #0f6b3f; }
