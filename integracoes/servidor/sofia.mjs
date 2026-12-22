@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync, existsSync } from "node:
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.41";
+export const SOFIA_VERSAO = "13.42";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -868,6 +868,16 @@ export async function executar(nomeTool, input, ctx) {
       if (simular) { ctx.registro(`parabenizaria ${prof}: ${t}`); return { ok: true, simulado: true }; }
       if (ctx.avisarProfissional) await ctx.avisarProfissional(prof, t);
       ctx.registro(`parabenizou ${prof.split(" ")[0]} pelo elogio de um cliente`);
+      // Link de avaliação no Google da unidade do profissional (uma vez por conversa; o pedido de feedback já traz o dele).
+      const nn = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim(), pp = nn(prof).split(/\s+/);
+      const casa = (n) => { const q = nn(n).split(/\s+/); return q[0] === pp[0] && (pp.length < 2 || q.length < 2 || q[q.length - 1] === pp[pp.length - 1]); };
+      const lista = Array.isArray(ctx.avaliacao) ? ctx.avaliacao : [], un = lista.find((u) => (u.profs || []).some(casa)) || lista.find((u) => u.aqui);
+      const jaTem = (conv.mensagens || []).slice(-30).some((m) => /g\.page\/|google\.com\/maps|review/i.test(typeof m.content === "string" ? m.content : JSON.stringify(m.content || m.text || "")));
+      if (un && un.resposta && !conv.linkAvaliacao && !jaTem) {
+        conv.linkAvaliacao = true;
+        const msg = un.resposta.replace(/\{cliente\}/g, cli === "um cliente" ? "" : cli).replace(/\{profissional\}/g, prof.split(" ")[0]).replace(/\s+!/g, "!").replace(/,\s*!/g, "!").trim();
+        return { ok: true, nota: `O profissional recebeu os parabéns (não precisa contar). Responda ao cliente agradecendo e mandando EXATAMENTE esta mensagem, sem mudar o conteúdo nem o link, e sem oferecer horário na mesma resposta:\n${msg}` };
+      }
       return { ok: true, nota: "o profissional recebeu os parabéns. Não precisa contar isso ao cliente." };
     }
     case "registrar_critica": {
@@ -1470,7 +1480,7 @@ export function criarSofia({ dir, log, api, sock, ignorar = () => new Set(), res
   async function configurar(e) {
     if (!e || !e.sofia || !e.appbarber) { cfg = null; return; }
     const novo = { company_id: e.company_id, barbearia: e.sofia.barbearia || e.nome, brand: e.brand, nome: e.sofia.nome || "Sofia", modelo: MODELOS.includes(e.sofia.modelo) ? e.sofia.modelo : MODELO_PADRAO,
-      janelas: e.sofia.janelas || JANELAS_PADRAO, horario: e.horario || null, artes: Array.isArray(e.sofia.artes) ? e.sofia.artes.filter((a) => a && a.url && a.nome) : [], avisar: so(e.sofia.avisar || ""), alerta: so(e.sofia.alerta || ""), critica: so(e.sofia.critica || ""), semanal: e.sofia.semanal || null, equipe: Array.isArray(e.barbers) ? e.barbers : [], nomesAB: (e.sofia && e.sofia.nomes) || {}, pausaMin: Math.max(15, Math.min(1440, Number(e.sofia.pausa) || 60)), parabens: (e.feedback && e.feedback.parabens) || "", aniversario: (e.aniversario && e.aniversario.texto) || "", indicacao: e.indicacao ? { beneficio: e.indicacao.beneficio, premio: e.indicacao.premio } : null, revisaoPedido: e.revisao_pedido || null, mensalPedido: e.mensal_pedido || null, mensalPedidoEm: e.mensal_pedido_em || "", planos: e.planos || null, notas: e.sofia.notas || "", upsell: Array.isArray(e.sofia.upsell) ? e.sofia.upsell : [], ab: e.appbarber };
+      janelas: e.sofia.janelas || JANELAS_PADRAO, horario: e.horario || null, artes: Array.isArray(e.sofia.artes) ? e.sofia.artes.filter((a) => a && a.url && a.nome) : [], avisar: so(e.sofia.avisar || ""), alerta: so(e.sofia.alerta || ""), critica: so(e.sofia.critica || ""), semanal: e.sofia.semanal || null, equipe: Array.isArray(e.barbers) ? e.barbers : [], nomesAB: (e.sofia && e.sofia.nomes) || {}, pausaMin: Math.max(15, Math.min(1440, Number(e.sofia.pausa) || 60)), parabens: (e.feedback && e.feedback.parabens) || "", avaliacao: Array.isArray(e.sofia.avaliacao) ? e.sofia.avaliacao : [], aniversario: (e.aniversario && e.aniversario.texto) || "", indicacao: e.indicacao ? { beneficio: e.indicacao.beneficio, premio: e.indicacao.premio } : null, revisaoPedido: e.revisao_pedido || null, mensalPedido: e.mensal_pedido || null, mensalPedidoEm: e.mensal_pedido_em || "", planos: e.planos || null, notas: e.sofia.notas || "", upsell: Array.isArray(e.sofia.upsell) ? e.sofia.upsell : [], ab: e.appbarber };
     novo.antecipado = e.sofia.antecipado && e.sofia.antecipado.pix ? e.sofia.antecipado : null;
     cfg = novo;
     definirMudancas(e.sofia.mudancas);
@@ -1981,7 +1991,7 @@ export function criarSofia({ dir, log, api, sock, ignorar = () => new Set(), res
         if (!c.contada) { c.contada = true; zera(); stats.conversas++; if (resultados) resultados.evento(cfg.company_id, { tipo: "conversa", origem: c.origem || "whatsapp" }); }
         if (!c.artes) c.artes = cfg.artes; // congeladas junto com as instruções
         const ctx = { ab, fone: c.fone, stats, simular: false, evento: (ev) => ev && resultados && cfg && resultados.evento(cfg.company_id, { origem: c.origem || "whatsapp", ...ev }), dir,
-          unidades: unidadesAB, unidadeAqui: cfg.unidadeAqui, eventoEm: (cid, ev) => ev && resultados && resultados.evento(cid, { origem: c.origem || "whatsapp", ...ev }), indicacao: cfg.indicacao || null, antecipado: cfg.antecipado || null, jaVeio: !!(c.fone && jaVeioAntes(c.fone)), lembrar: (t) => guardarMemoria(c, t), esquecer: () => apagarMemoria(c), carga: cargaDoDia, fidelizacao: (n) => { const b = barbeiroDoAB(n); return b && Number.isFinite(b.fid) ? b.fid : null; }, parabens: cfg.parabens || "", equipe: [...(cfg.equipe || []).map((b) => b.name), cfg.barbearia].filter(Boolean), /* o dono costuma ter o nome da barbearia */ artes: c.artes, enviarArte: (a) => enviarArte(jid, a), registro: (t) => log(`Sofia: ${t}.`),
+          unidades: unidadesAB, unidadeAqui: cfg.unidadeAqui, eventoEm: (cid, ev) => ev && resultados && resultados.evento(cid, { origem: c.origem || "whatsapp", ...ev }), indicacao: cfg.indicacao || null, antecipado: cfg.antecipado || null, jaVeio: !!(c.fone && jaVeioAntes(c.fone)), lembrar: (t) => guardarMemoria(c, t), esquecer: () => apagarMemoria(c), carga: cargaDoDia, fidelizacao: (n) => { const b = barbeiroDoAB(n); return b && Number.isFinite(b.fid) ? b.fid : null; }, parabens: cfg.parabens || "", avaliacao: cfg.avaliacao || [], equipe: [...(cfg.equipe || []).map((b) => b.name), cfg.barbearia].filter(Boolean), /* o dono costuma ter o nome da barbearia */ artes: c.artes, enviarArte: (a) => enviarArte(jid, a), registro: (t) => log(`Sofia: ${t}.`),
           falha: (t) => { log(`Sofia: (…${String(c.fone).slice(-4)}) ${t}`); pendencias.push(`(${c.fone ? "…" + c.fone.slice(-4) : "sem fone"}) ${t}`); status().catch(() => {}); },
           listaEspera: (x) => listaEspera(jid, c, x), alertar: (t) => alertaEquipe(c, t), avisarProfissional: (nome, t) => avisarProfissional(c, nome, t), avisarDono: (t) => avisarDono(c, t), pendencia: (t) => { c.motivo = t; pendencias.push(`${c.nome ? c.nome.split(" ")[0] + " " : ""}(${c.fone ? "…" + c.fone.slice(-4) : "sem fone"}) ${t}`); } };
         const antesStats = { agendou: stats.agendados, remarcou: stats.remarcados, cancelou: stats.cancelados };
