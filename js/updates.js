@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-22-caixa-rapido', date: '2026-12-22', title: 'Caixa rápido na agenda', items: [
+    ['novo', 'Na agenda, o botãozinho da carteira no canto de baixo, à direita, abre o caixa do dia num cartão pequeno na mesma tela: abrir e fechar o caixa, ver o que tem na gaveta e lançar entrada, despesa, sangria e suprimento sem sair da agenda.'],
+  ] },
   { id: '2026-12-22-reverter-local', date: '2026-12-22', title: 'Reverter "No local" marcado por engano', items: [
     ['novo', 'Marcou "No local" (ou "Ausente") por engano? Clique com o botão direito no horário (ou segure o dedo no celular) e escolha Reverter. O horário volta para agendado, e os itens da comanda continuam lá.'],
   ] },

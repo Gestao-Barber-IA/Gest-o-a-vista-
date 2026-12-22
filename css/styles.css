@@ -4728,3 +4728,20 @@ body.ag-pro .pro-ver + .pro-top, body.ag-pro .pro-ver ~ * .pro-top { top: calc(4
 .cmd-vend-op { display: inline-flex; gap: 4px; align-items: baseline; padding: 6px 10px; border-radius: 999px; border: 1px dashed var(--gold, #c9a227); background: transparent; color: inherit; font: inherit; font-size: .85rem; }
 button.cmd-vend-op { cursor: pointer; }
 .cmd-vend-op small { opacity: .75; }
+
+/* Caixa rápido na agenda (canto inferior direito) */
+.cx-mini-b { position: fixed; right: calc(18px + env(safe-area-inset-right, 0px)); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 35; width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--text); display: grid; place-items: center; box-shadow: 0 6px 18px rgba(0,0,0,.25); cursor: pointer; }
+.cx-mini-b:hover, .cx-mini-b.on { background: var(--accent, #c9a54a); color: #111; }
+.cx-mini-b .ico { width: 22px; height: 22px; }
+.cx-mini { position: fixed; right: calc(18px + env(safe-area-inset-right, 0px)); bottom: calc(74px + env(safe-area-inset-bottom, 0px)); z-index: 35; width: min(380px, calc(100vw - 32px)); max-height: min(70vh, 640px); display: flex; flex-direction: column; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); box-shadow: 0 12px 36px rgba(0,0,0,.35); overflow: hidden; }
+.cx-mini-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.cx-mini-top b { display: flex; align-items: center; gap: 6px; }
+.cx-mini-c { overflow-y: auto; overscroll-behavior: contain; padding: 8px; }
+.cx-mini-c .section.card { margin: 0; padding: 10px; box-shadow: none; border: 0; }
+.cx-mini-c .cx-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.cx-mini-c .cx-kpi b { font-size: 1rem; }
+.cx-mini-c .grid-2 { grid-template-columns: 1fr; }
+.cx-mini-c .section-title { font-size: 1rem; }
+body.ag-pro-bar .cx-mini-b { bottom: calc(164px + env(safe-area-inset-bottom, 0px)); }
+body.ag-pro-bar .cx-mini { bottom: calc(220px + env(safe-area-inset-bottom, 0px)); max-height: 55vh; }
+body:has(.ag-painel) .cx-mini-b, body:has(.ag-painel) .cx-mini { right: calc(360px + env(safe-area-inset-right, 0px)); }
