@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync, existsSync } from "node:
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.43";
+export const SOFIA_VERSAO = "13.44";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -885,7 +885,7 @@ export async function executar(nomeTool, input, ctx) {
         // Cliente avisou depois que não quer contato: a gerência fica sabendo do ocorrido e dessa vontade.
         if (input.sem_contato && !conv.criticaSemContato) { conv.criticaSemContato = true;
           const extra = String(input.relato || "").replace(/\s+/g, " ").trim().slice(0, 300);
-          if (simular) ctx.registro("avisaria o dono: cliente pediu para não ser contatado"); else if (ctx.avisarDono) await ctx.avisarDono(`ℹ️ Atualização do feedback negativo\nCliente: {quem}\n${conv.criticaProf ? `Profissional: ${conv.criticaProf}\n` : ""}O cliente disse que NÃO precisa que a gerência entre em contato.${extra ? `\nO que disse: "${extra}"` : ""}\nFica o registro do ocorrido para a gerência acompanhar.`);
+          if (simular) ctx.registro("avisaria o dono: cliente pediu para não ser contatado"); else if (ctx.avisarDono) await ctx.avisarDono(`ℹ️ Atualização do feedback negativo\nCliente: {quem}\n${conv.criticaProf ? `Profissional: ${conv.criticaProf}\n` : ""}O cliente disse que NÃO precisa que a gerência entre em contato.${extra ? `\nO que disse: "${extra}"` : ""}\nFica o registro do ocorrido para a gerência acompanhar.`, conv.criticaProf);
           return { ok: true, nota: "A gerência foi avisada de que o cliente não quer contato. Respeite: não diga que alguém vai entrar em contato." }; }
         return { ok: true, nota: "a crítica já foi registrada nesta conversa; a gerência já sabe" };
       }
@@ -897,7 +897,7 @@ export async function executar(nomeTool, input, ctx) {
       const tDono = `⚠️ Feedback negativo de cliente\nCliente: {quem}\n${prof ? `Profissional: ${prof}\n` : ""}O que disse: "${relato}"\n${input.sem_contato ? "O cliente disse que NÃO precisa que a gerência entre em contato. Fica o registro do ocorrido." : "A conversa ficou para a gerência responder."}`;
       const tProf = `⚠️ ${prof.split(" ")[0] || "Oi"}, o cliente ${cli.split(" ")[0]} fez uma crítica sobre o atendimento: "${relato}". A gerência já foi avisada. Procure a gerência para conversarem e resolverem o ocorrido com o cliente.`;
       if (simular) { ctx.registro(`avisaria o dono: ${tDono}`); if (prof) ctx.registro(`avisaria ${prof}: ${tProf}`); return { ok: true, simulado: true }; }
-      if (ctx.avisarDono) await ctx.avisarDono(tDono);
+      if (ctx.avisarDono) await ctx.avisarDono(tDono, prof);
       if (prof && ctx.avisarProfissional) await ctx.avisarProfissional(prof, tProf);
       ctx.registro(`registrou crítica de cliente${prof ? ` sobre ${prof.split(" ")[0]}` : ""}`);
       return { ok: true, nota: input.sem_contato ? "O dono e o profissional foram avisados. Agradeça a sinceridade e peça desculpas; como o cliente não quer contato, NÃO diga que alguém vai entrar em contato. Não discuta nem prometa desconto." : "O dono e o profissional foram avisados. Agradeça a sinceridade, peça desculpas e diga que a gerência vai entrar em contato para resolver. Não discuta nem prometa desconto." };
@@ -910,7 +910,7 @@ export async function executar(nomeTool, input, ctx) {
       if (simular) { ctx.registro(`avisaria o dono: ${tDono}`); if (prof) ctx.registro(`avisaria ${prof}: ${tProf}`); return { ok: true, simulado: true }; }
       conv.critica = false; conv.criticaEm = 0; conv.recepcao = false; conv.recepcaoEm = 0; conv.motivo = ""; conv.criticaProf = "";
       if (ctx.evento) ctx.evento({ tipo: "critica_desfeita", dados: { profissional: prof, explicacao: expl.slice(0, 160) } });
-      if (ctx.avisarDono) await ctx.avisarDono(tDono);
+      if (ctx.avisarDono) await ctx.avisarDono(tDono, prof);
       if (prof && ctx.avisarProfissional) await ctx.avisarProfissional(prof, tProf);
       ctx.registro("desfez a crítica: era elogio");
       return { ok: true, nota: "O dono foi avisado que era engano. Peça desculpas pela confusão de forma leve e agradeça o elogio. Não fale mais em gerência." };
@@ -1480,7 +1480,7 @@ export function criarSofia({ dir, log, api, sock, ignorar = () => new Set(), res
   async function configurar(e) {
     if (!e || !e.sofia || !e.appbarber) { cfg = null; return; }
     const novo = { company_id: e.company_id, barbearia: e.sofia.barbearia || e.nome, brand: e.brand, nome: e.sofia.nome || "Sofia", modelo: MODELOS.includes(e.sofia.modelo) ? e.sofia.modelo : MODELO_PADRAO,
-      janelas: e.sofia.janelas || JANELAS_PADRAO, horario: e.horario || null, artes: Array.isArray(e.sofia.artes) ? e.sofia.artes.filter((a) => a && a.url && a.nome) : [], avisar: so(e.sofia.avisar || ""), alerta: so(e.sofia.alerta || ""), critica: so(e.sofia.critica || ""), semanal: e.sofia.semanal || null, equipe: Array.isArray(e.barbers) ? e.barbers : [], nomesAB: (e.sofia && e.sofia.nomes) || {}, pausaMin: Math.max(15, Math.min(1440, Number(e.sofia.pausa) || 60)), parabens: (e.feedback && e.feedback.parabens) || "", avaliacao: Array.isArray(e.sofia.avaliacao) ? e.sofia.avaliacao : [], equipeIrmas: Array.isArray(e.sofia.equipeIrmas) ? e.sofia.equipeIrmas : [], aniversario: (e.aniversario && e.aniversario.texto) || "", indicacao: e.indicacao ? { beneficio: e.indicacao.beneficio, premio: e.indicacao.premio } : null, revisaoPedido: e.revisao_pedido || null, mensalPedido: e.mensal_pedido || null, mensalPedidoEm: e.mensal_pedido_em || "", planos: e.planos || null, notas: e.sofia.notas || "", upsell: Array.isArray(e.sofia.upsell) ? e.sofia.upsell : [], ab: e.appbarber };
+      janelas: e.sofia.janelas || JANELAS_PADRAO, horario: e.horario || null, artes: Array.isArray(e.sofia.artes) ? e.sofia.artes.filter((a) => a && a.url && a.nome) : [], avisar: so(e.sofia.avisar || ""), alerta: so(e.sofia.alerta || ""), critica: so(e.sofia.critica || ""), lider: so(e.sofia.lider || ""), semanal: e.sofia.semanal || null, equipe: Array.isArray(e.barbers) ? e.barbers : [], nomesAB: (e.sofia && e.sofia.nomes) || {}, pausaMin: Math.max(15, Math.min(1440, Number(e.sofia.pausa) || 60)), parabens: (e.feedback && e.feedback.parabens) || "", avaliacao: Array.isArray(e.sofia.avaliacao) ? e.sofia.avaliacao : [], equipeIrmas: Array.isArray(e.sofia.equipeIrmas) ? e.sofia.equipeIrmas : [], aniversario: (e.aniversario && e.aniversario.texto) || "", indicacao: e.indicacao ? { beneficio: e.indicacao.beneficio, premio: e.indicacao.premio } : null, revisaoPedido: e.revisao_pedido || null, mensalPedido: e.mensal_pedido || null, mensalPedidoEm: e.mensal_pedido_em || "", planos: e.planos || null, notas: e.sofia.notas || "", upsell: Array.isArray(e.sofia.upsell) ? e.sofia.upsell : [], ab: e.appbarber };
     novo.antecipado = e.sofia.antecipado && e.sofia.antecipado.pix ? e.sofia.antecipado : null;
     cfg = novo;
     definirMudancas(e.sofia.mudancas);
@@ -1758,9 +1758,19 @@ export function criarSofia({ dir, log, api, sock, ignorar = () => new Set(), res
     return b && b.phone ? { nome: b.name, fone: so(b.phone) } : (b ? { nome: b.name, fone: "" } : null);
   }
   // Crítica de cliente: vai para o WhatsApp do dono (Feedback › WhatsApp do dono); sem número, vai para o de avisos.
-  async function avisarDono(c, t) {
+  async function avisarDono(c, t, prof) {
     const s = sock(); if (!s || !cfg) return;
     const f = String(c.fone || ""), quem = `${c.nome || c.pushName || "Cliente"}${f ? ` (+${f.slice(0, 2)} ${f.slice(2, 4)} ${f.slice(4, -4)}-${f.slice(-4)})` : ""}`, txt = t.replace("{quem}", quem);
+    // Líder de barbeiros da unidade: recebe também os feedbacks negativos sobre a equipe desta unidade
+    // (sem profissional dito, também). Se a crítica é sobre o próprio líder, ele já recebe o aviso de profissional.
+    if (cfg.lider) {
+      const pf = prof ? foneProfissional(prof) : null, daqui = !prof || !!pf;
+      if (daqui && !(pf && pf.fone && chaveFone(pf.fone) === chaveFone(cfg.lider))) {
+        try { const [w] = await s.onWhatsApp(cfg.lider.length <= 11 ? "55" + cfg.lider : cfg.lider); if (!w || !w.exists) throw new Error("líder sem WhatsApp");
+          const r = await s.sendMessage(w.jid, { text: `${cfg.nome} · ${cfg.barbearia}\n${txt}` }); marcarMinha(r && r.key && r.key.id); log("Sofia: crítica enviada ao líder da unidade.");
+        } catch (e) { log("Sofia: crítica não enviada ao líder: " + e.message); }
+      }
+    }
     if (!cfg.critica) return alertaEquipe(c, txt);
     try {
       const d = cfg.critica, [w] = await s.onWhatsApp(d.length <= 11 ? "55" + d : d); if (!w || !w.exists) throw new Error("número do dono sem WhatsApp");
@@ -1998,7 +2008,7 @@ export function criarSofia({ dir, log, api, sock, ignorar = () => new Set(), res
         const ctx = { ab, fone: c.fone, stats, simular: false, evento: (ev) => ev && resultados && cfg && resultados.evento(cfg.company_id, { origem: c.origem || "whatsapp", ...ev }), dir,
           unidades: unidadesAB, unidadeAqui: cfg.unidadeAqui, eventoEm: (cid, ev) => ev && resultados && resultados.evento(cid, { origem: c.origem || "whatsapp", ...ev }), indicacao: cfg.indicacao || null, antecipado: cfg.antecipado || null, jaVeio: !!(c.fone && jaVeioAntes(c.fone)), lembrar: (t) => guardarMemoria(c, t), esquecer: () => apagarMemoria(c), carga: cargaDoDia, fidelizacao: (n) => { const b = barbeiroDoAB(n); return b && Number.isFinite(b.fid) ? b.fid : null; }, parabens: cfg.parabens || "", avaliacao: cfg.avaliacao || [], equipe: [...(cfg.equipe || []).map((b) => b.name), cfg.barbearia].filter(Boolean), /* o dono costuma ter o nome da barbearia */ artes: c.artes, enviarArte: (a) => enviarArte(jid, a), registro: (t) => log(`Sofia: ${t}.`),
           falha: (t) => { log(`Sofia: (…${String(c.fone).slice(-4)}) ${t}`); pendencias.push(`(${c.fone ? "…" + c.fone.slice(-4) : "sem fone"}) ${t}`); status().catch(() => {}); },
-          listaEspera: (x) => listaEspera(jid, c, x), alertar: (t) => alertaEquipe(c, t), avisarProfissional: (nome, t) => avisarProfissional(c, nome, t), avisarDono: (t) => avisarDono(c, t), pendencia: (t) => { c.motivo = t; pendencias.push(`${c.nome ? c.nome.split(" ")[0] + " " : ""}(${c.fone ? "…" + c.fone.slice(-4) : "sem fone"}) ${t}`); } };
+          listaEspera: (x) => listaEspera(jid, c, x), alertar: (t) => alertaEquipe(c, t), avisarProfissional: (nome, t) => avisarProfissional(c, nome, t), avisarDono: (t, prof) => avisarDono(c, t, prof), pendencia: (t) => { c.motivo = t; pendencias.push(`${c.nome ? c.nome.split(" ")[0] + " " : ""}(${c.fone ? "…" + c.fone.slice(-4) : "sem fone"}) ${t}`); } };
         const antesStats = { agendou: stats.agendados, remarcou: stats.remarcados, cancelou: stats.cancelados };
         const artesAntes = (c.artesEnviadas || []).length;
         // Instruções congeladas no começo da conversa (mudanças no app valem para as próximas conversas).
