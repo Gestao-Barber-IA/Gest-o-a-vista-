@@ -9193,6 +9193,12 @@ Content-Type: application/json</pre>
     const podeCmd = aberto && (agP('cm_lancar') || agP('cm_finalizar')), fin = agFin(e);
     const fone = agP('fone') ? agFone(e.cliente_fone) : '';
     const wa = fone.length >= 10 ? `https://wa.me/55${fone}?text=${encodeURIComponent(`Olá, ${String(e.cliente_nome || '').split(' ')[0]}! Lembrete do seu horário ${new Date(e.inicio).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' })} às ${agHm(s)} com ${String(b.name).split(' ')[0]}.`)}` : '';
+    // Pedir feedback e mandar o link de agendamento (já com o profissional) pelo WhatsApp de quem está usando.
+    const pNome = String(b.name).split(' ')[0], cNome = String(e.cliente_nome || '').split(' ')[0], hh = new Date().getHours(), saud = hh < 12 ? 'bom dia' : hh < 18 ? 'boa tarde' : 'boa noite';
+    const unid = unidades().length > 1 ? String(unidadeAtual().unidade || '').trim() : '';
+    const waFb = fone.length >= 10 ? `https://wa.me/55${fone}?text=${encodeURIComponent(`Olá ${cNome}, ${saud}!\nVenho através dessa mensagem lhe pedir a gentileza de nos enviar um feedback🙏🏾\n\nO que achou do atendimento do barbeiro ${pNome}${unid ? ` na nossa unidade ${unid}` : ''}?`)}` : '';
+    const lkAg = (Cloud.enabled || DB.demo) ? agLinkProf((ui.ag && ui.ag.cfg) || {}, e.barber_id) : '';
+    const waLink = fone.length >= 10 && lkAg ? `https://wa.me/55${fone}?text=${encodeURIComponent(`Olá, ${cNome}! 😊 Para marcar seu próximo horário com ${pNome}, é só acessar:\n${lkAg}`)}` : '';
     const lin = (t, v) => `<div class="ag-hl"><span>${t}</span><b>${v}</b></div>`;
     const prim = [];
     if (e.status === 'agendado') prim.push(['confirmado', 'Confirmar', 'check', '']);
@@ -9210,9 +9216,10 @@ Content-Type: application/json</pre>
       ${lock ? `<p class="section-note">${icon('lock')} Comanda finalizada. Só o dono pode reabrir ou cancelar.</p>` : ''}
       ${aberto ? `<div class="ag-hbs">${prim.map(([st, t, ic, cl]) => `<button type="button" class="btn ${cl} ag-hb" data-action="agStatus" data-s="${st}">${icon(ic)} ${t}</button>`).join('')}${cmdBtn}</div>` : ''}
       <div class="ag-hbs2">${wa ? `<a class="btn btn-sm ag-wa" href="${esc(wa)}" target="_blank" rel="noopener">${icon('chat')} Lembrete no WhatsApp</a>` : ''}
+        ${waFb ? `<a class="btn btn-sm ag-wa" href="${esc(waFb)}" target="_blank" rel="noopener">${icon('chat')} Pedir feedback</a>` : ''}
+        ${waLink ? `<a class="btn btn-sm ag-wa" href="${esc(waLink)}" target="_blank" rel="noopener">${icon('chat')} Enviar link de agendamento</a>` : ''}
         ${!lock && (agP('remarcar') || agP('cl_obs') || agDono()) ? `<button type="button" class="btn btn-sm" data-action="agEditar">${icon('edit')} ${agP('remarcar') ? 'Editar ou remarcar' : 'Editar'}</button>` : ''}
         ${aberto && agP('falta') ? `<button type="button" class="btn btn-sm" data-action="agStatus" data-s="faltou">Faltou</button>` : ''}
-        ${e.cliente_id && (agDono() || agP('cl_obs') || agP('cl_cadastrar')) ? `<button type="button" class="btn btn-sm" data-action="agNc" aria-pressed="${!!e.cliente_nc}">🤫 ${e.cliente_nc ? 'Pode conversar' : 'Não deseja conversar'}</button>` : ''}
         ${!lock && agP('cancelar') ? `<button type="button" class="btn btn-sm ${ui.confirm === 'agc' ? 'btn-danger' : ''}" data-action="agStatus" data-s="${e.status === 'cancelado' ? 'agendado' : 'cancelado'}">${e.status === 'cancelado' ? 'Reativar' : ui.confirm === 'agc' ? 'Confirmar cancelamento' : 'Cancelar horário'}</button>` : ''}</div>
       ${agPacHor(e)}
       ${e.status !== 'finalizado' ? agVendasDoHorario(e) : ''}
