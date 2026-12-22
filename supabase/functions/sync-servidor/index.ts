@@ -40,6 +40,8 @@ async function avisosProprios(db: any, ids: string[]) {
     if (Date.now() - (ultimoAviso.get(cid) || 0) < 60000) continue; ultimoAviso.set(cid, Date.now());
     const { data: i } = await db.from("integrations").select("wa_app_estado, cf_on, cf_hour, cf_text, cl_on, cl_lead, cl_lead_pm, cl_pm_from, cl_text, wa_limites").eq("company_id", cid).maybeSingle();
     if (!i || i.wa_app_estado !== "conectado" || (!i.cf_on && !i.cl_on)) continue;
+    // Número restringido pelo WhatsApp (não pode iniciar conversas): nada automático até wa_limites.restrito_ate.
+    if (i.wa_limites && i.wa_limites.restrito_ate && Date.parse(i.wa_limites.restrito_ate) > Date.now()) continue;
     const { data: co } = await db.from("companies").select("name, settings").eq("id", cid).maybeSingle();
     const fechados: number[] = Array.isArray(co?.settings?.ocup?.closed) ? co.settings.ocup.closed.map(Number) : [];
     const { data: bs } = await db.from("barbers").select("id, name").eq("company_id", cid);
