@@ -660,13 +660,17 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
     // Quem pega o aviso primeiro (programa da equipe ou dos clientes) manda; se não conseguir, devolve (wa_app_avisado).
     let avisosWaApp: unknown[] = [];
     if (url.searchParams.get("avisos") === "1") {
+      // Avisa 3 min depois de cair e repete a cada hora (8h às 21h) enquanto continuar desconectado.
+      const hSP = (new Date().getUTCHours() + 21) % 24, repete = hSP >= 8 && hSP < 21;
       const { data: av } = await db.from("integrations").update({ wa_app_avisado_em: new Date().toISOString() }).eq("wa_app_estado", "desconectado").not("wa_app_alerta", "is", null)
-        .is("wa_app_avisado_em", null).lt("wa_app_em", new Date(Date.now() - 3 * 60000).toISOString()).select("company_id, wa_app_alerta, wa_app_numero");
+        .or(`wa_app_avisado_em.is.null${repete ? `,wa_app_avisado_em.lt.${new Date(Date.now() - 3600000).toISOString()}` : ""}`).lt("wa_app_em", new Date(Date.now() - 3 * 60000).toISOString()).select("company_id, wa_app_alerta, wa_app_numero, wa_app_em");
       for (const a of av || []) {
-        const fone = String(a.wa_app_alerta || "").replace(/\D/g, ""); if (fone.length < 10) continue;
-        const { data: c } = await db.from("companies").select("name").eq("id", a.company_id).maybeSingle();
-        const fim = String(a.wa_app_numero || "").slice(-4);
-        avisosWaApp.push({ company_id: a.company_id, fone, texto: `⚠️ Gestão Barber IA: o WhatsApp da ${c?.name || "empresa"}${fim ? ` (final ${fim})` : ""} se desconectou do sistema.\n\nEnquanto ele estiver desconectado, as clientes não recebem lembretes, confirmações nem o código para agendar pelo link.\n\nPara religar: abra o app › Configurações › WhatsApp do salão › Conectar WhatsApp e leia o QR code com o celular do salão.` });
+        // wa_app_alerta pode ter mais de um número (separados por vírgula).
+        const fones = String(a.wa_app_alerta || "").split(/[,;\/\n]+/).map((x) => x.replace(/\D/g, "")).filter((x) => x.length >= 10).slice(0, 5); if (!fones.length) continue;
+        const { data: c } = await db.from("companies").select("name, settings").eq("id", a.company_id).maybeSingle();
+        const fim = String(a.wa_app_numero || "").slice(-4), un = String(c?.settings?.unidadeNome || "").trim();
+        const desde = a.wa_app_em ? new Date(a.wa_app_em).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }) : "";
+        for (const fone of fones) avisosWaApp.push({ company_id: a.company_id, fone, texto: `⚠️ Gestão Barber IA: o WhatsApp da ${c?.name || "empresa"}${un ? ` (${un})` : ""}${fim ? ` (final ${fim})` : ""} se desconectou do sistema${desde ? ` (desde ${desde})` : ""}.\n\nEnquanto ele estiver desconectado, as clientes não recebem lembretes, confirmações nem o código para agendar pelo link.\n\nPara religar: abra o app › Configurações › WhatsApp do salão › Conectar WhatsApp e leia o QR code com o celular do salão.` });
       }
     }
     return json({ hoje, empresas, avisosWaApp });
