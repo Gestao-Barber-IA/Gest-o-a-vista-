@@ -126,15 +126,17 @@ Deno.serve(async (req) => {
     // Quem manda o código: o WhatsApp da própria unidade; se ele estiver desconectado, o de uma unidade irmã
     // (mesmo dono) que esteja no ar. A mensagem fica na fila da unidade que vai enviar.
     const vivo = (x: any) => x && x.ws_seen_at && Date.now() - new Date(x.ws_seen_at).getTime() <= 120000;
-    const { data: it } = await db.from("integrations").select("ws_seen_at, wa_app_estado, wa_proprio").eq("company_id", empresa).maybeSingle();
+    const { data: it } = await db.from("integrations").select("ws_seen_at, wa_app_estado, wa_proprio, wa_limites").eq("company_id", empresa).maybeSingle();
     let envia = empresa;
-    if (!vivo(it) || (it.wa_app_estado && it.wa_app_estado !== "conectado" && it.wa_proprio !== false)) {
+    // Restringido pelo WhatsApp (não pode iniciar conversa): também manda pela unidade irmã.
+    const restrito = !!(it && it.wa_limites && it.wa_limites.restrito_ate && Date.parse(it.wa_limites.restrito_ate) > Date.now());
+    if (!vivo(it) || restrito || (it.wa_app_estado && it.wa_app_estado !== "conectado" && it.wa_proprio !== false)) {
       const { data: donos } = await db.from("company_members").select("user_id").eq("company_id", empresa).eq("role", "gestor").eq("status", "ativo");
       const { data: irm } = donos && donos.length ? await db.from("company_members").select("company_id").in("user_id", donos.map((d: any) => d.user_id)).eq("role", "gestor").eq("status", "ativo").neq("company_id", empresa) : { data: [] };
       const ids = [...new Set((irm || []).map((x: any) => x.company_id))].slice(0, 10);
       const { data: alt } = ids.length ? await db.from("integrations").select("company_id, ws_seen_at, wa_app_estado").in("company_id", ids) : { data: [] };
       const ok = (alt || []).find((x: any) => vivo(x) && (!x.wa_app_estado || x.wa_app_estado === "conectado" || x.wa_app_estado === "desligado"));
-      if (ok) envia = ok.company_id; else if (!vivo(it)) return erro("Não conseguimos enviar o código pelo WhatsApp agora. Tente em alguns minutos ou fale com a barbearia.", 503);
+      if (ok) envia = ok.company_id; else if (!vivo(it) || restrito) return erro("Não conseguimos enviar o código pelo WhatsApp agora. Tente em alguns minutos ou fale com a barbearia.", 503);
     }
     const codigo = String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, "0");
     await db.from("ag_codigos").insert({ company_id: empresa, fone, codigo_hash: await sha256(empresa + fone + codigo), nome, sobrenome, expira: new Date(Date.now() + 10 * 60000).toISOString() });
