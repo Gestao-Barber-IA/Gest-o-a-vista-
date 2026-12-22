@@ -8918,6 +8918,9 @@ Content-Type: application/json</pre>
         <div class="ag-cm-m ag-cm-m2" role="menu"><p class="ag-cm-q">${money2(tot)} · pago em:</p>${Object.entries(AG_FORMAS).map(([k, t]) => it('fin:' + k, k === 'pix' ? '◆' : k === 'dinheiro' ? '$' : '▭', t)).join('')}</div></div>`);
       if (aberto && x.status !== 'confirmado' && x.status !== 'chegou') l.push(it('st:confirmado', '👍', 'Confirmar'));
       if (aberto && x.status !== 'chegou') l.push(it('st:chegou', '📍', 'No local'));
+      // Marcou "No local" ou "Ausente" por engano: volta para agendado.
+      if (x.status === 'chegou') l.push(it('st:agendado', '↩', 'Reverter "No local"'));
+      if (x.status === 'faltou' && agP('cancelar')) l.push(it('st:agendado', '↩', 'Reverter "Ausente"'));
       if (aberto && agP('falta')) l.push(it('st:faltou', '✖', 'Ausente'));
       if (agP('cancelar') && x.status !== 'cancelado' && (x.status !== 'finalizado' || agDono())) l.push(it('cancelar', '❌', 'Cancelar horário'));
       if (x.status === 'cancelado' && agP('cancelar')) l.push(it('st:agendado', '↺', 'Reativar'));
