@@ -608,6 +608,14 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
         const ids = new Set(unSofia.map((u: any) => u.nome)); mud.irmas = mud.irmas.map((u: any) => ({ ...u, sofia: ids.has(u.nome) }));
         if (emp.sofia) emp.sofia = { ...emp.sofia, notas: (emp.sofia.notas + notaUnidades(mud)).slice(0, 10000), mudancas: mud.lista, unidades: unSofia, ...(unSofia.length ? { barbearia: co.name } : {}) };
       }
+      // Link de avaliação no Google de cada unidade (fb_reply): elogio espontâneo a um profissional recebe o da unidade dele.
+      if (emp.sofia) {
+        const ids = [co.id, ...irmas(co.id)], av: any[] = [];
+        const { data: fr } = await db.from("integrations").select("company_id, fb_reply").in("company_id", ids);
+        for (const r of fr || []) { const resp = String(r.fb_reply || "").trim(); if (!resp) continue; const u = await unidadeInfo(r.company_id);
+          av.push({ unidade: u.nome, aqui: r.company_id === co.id, profs: u.barbers.filter((b: any) => b.active).map((b: any) => b.name), resposta: resp.slice(0, 1200) }); }
+        emp.sofia = { ...emp.sofia, avaliacao: av };
+      }
       // Unidade que usa o WhatsApp de outra unidade da mesma barbearia (wa_numero_de): fala pelos números dela.
       // Unidade com WhatsApp próprio (wa_proprio): o servidor abre um processo só para ela. Até o número dela ser
       // conectado pelo QR code (cl_qr_estado = ok), continua falando pelo número da unidade irmã.
