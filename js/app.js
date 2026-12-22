@@ -9412,6 +9412,17 @@ Content-Type: application/json</pre>
     }).catch(() => { ui.cxAl = { ...(al || {}), carregando: false, em: Date.now() }; });
   }
   setInterval(() => { if (!document.hidden) cxAlertasCarregar(true); }, 60000);
+  // Acesso rápido ao caixa na agenda: botão pequeno no canto inferior direito que abre o caixa do dia num cartão.
+  function cxMini(user, route) {
+    if (route !== 'agenda' || !Cloud.enabled || !cxOk(user)) { ui.cxMini = false; return ''; }
+    const ab = !!ui.cxMini, btn = `<button type="button" class="cx-mini-b${ab ? ' on' : ''}" data-action="cxMini" aria-expanded="${ab}" aria-label="${ab ? 'Fechar o caixa rápido' : 'Abrir o caixa rápido'}" title="Caixa">${icon(ab ? 'x' : 'wallet')}</button>`;
+    if (!ab) return btn;
+    const c = ui.cx = ui.cx || { tab: 'hoje', per: 'hoje' };
+    if (c.tab !== 'hoje' || c.per !== 'hoje') { c.tab = 'hoje'; c.per = 'hoje'; c.dados = null; }
+    cxCarregar();
+    const corpo = c.erro ? `<p class="form-msg err">Não consegui abrir o caixa (${esc(c.erro)}).</p>` : !c.dados ? '<p class="muted">Carregando…</p>' : cxHoje();
+    return `<aside class="cx-mini" aria-label="Caixa rápido"><div class="cx-mini-top"><b>${icon('wallet')} Caixa</b><a class="btn btn-sm" href="#caixa">Abrir completo</a></div><div class="cx-mini-c">${corpo}</div></aside>${btn}`;
+  }
   function cxBarra(user, route) {
     if (!Cloud.enabled || !cxOk(user) || route === 'apresentacao') return '';
     cxAlertasCarregar();
@@ -12482,6 +12493,7 @@ Content-Type: application/json</pre>
       ${demoBar(user)}
       ${trialBanner(user)}
       <main class="main" id="main">${route === 'ajuda' ? '' : helpBtn(route, user)}${cxBarra(user, route)}${page.r(user)}</main>
+      ${cxMini(user, route)}
       ${helpSheet()}
       <button class="fab" data-action="openDrawer" aria-label="Abrir menu">${icon('menu')}</button>
       ${drawer(user, route)}
@@ -13415,6 +13427,7 @@ Content-Type: application/json</pre>
       if (b2 && min !== null) { const dif = b2.getBoundingClientRect().top + min * Number(b2.dataset.px) - (dentro && g2 ? (g2.getBoundingClientRect().top + g2.getBoundingClientRect().bottom) / 2 : meio); if (dentro && g2) g2.scrollTop += dif; else window.scrollBy(0, dif); } },
     agDiaSet(el) { const a = ui.ag; a.dia = el.dataset.d; a.pMes = null; a.edit = a.bloq = null; render(); },
     agLivre() { const a = ui.ag; a.livre = !a.livre; render(); },
+    cxMini() { ui.cxMini = !ui.cxMini; if (ui.cxMini && ui.cx) ui.cx.form = null; render(); },
     agPainel() { const a = ui.ag; a.painel = !a.painel; a.pMes = null; a.pCons = false; a.pEsp = false; DB.pref.set('agPainel', a.painel ? '1' : ''); render(); },
     agPMes(el) { const a = ui.ag, [y, m] = (a.pMes || a.dia.slice(0, 7)).split('-').map(Number), d = new Date(y, m - 1 + Number(el.dataset.d), 1); a.pMes = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; render(); },
     agPCons() { ui.ag.pCons = !ui.ag.pCons; ui.ag.pEsp = false; render(); },
