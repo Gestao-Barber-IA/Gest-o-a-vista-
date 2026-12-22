@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-22-agenda-fim', date: '2026-12-22', title: 'Agenda mostra até que horas vai o atendimento', items: [
+    ['melhoria', 'Cada horário na agenda mostra o início e o fim (ex.: 19:40–20:20 Gustavo).'],
+  ] },
   { id: '2026-12-21-trocar-item-motivo', date: '2026-12-21', title: 'Trocar item da comanda com motivo', items: [
     ['melhoria', 'Quem tem a permissão "Tirar ou trocar itens da comanda" (Parâmetros › Comanda) pode tirar ou trocar um serviço ou produto depois que o cliente chegou, escrevendo o motivo. O motivo fica no registro da agenda para o dono.'],
   ] },

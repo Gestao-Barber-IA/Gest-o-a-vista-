@@ -3300,6 +3300,7 @@ html[data-theme="light"] .res-page { --cf-ok: #1f9d55; --cf-rem: #2a78d6; --cf-c
 .ag-bl .ico { width: 12px; height: 12px; vertical-align: -2px; }
 .ag-ev { position: absolute; left: 3px; right: 3px; z-index: 2; border-radius: 8px; border: 0; border-left: 4px solid var(--ag-c, #3987e5); background: color-mix(in srgb, var(--ag-c, #3987e5) 20%, var(--surface)); color: var(--fg); text-align: left; padding: 3px 7px; display: flex; flex-direction: column; gap: 1px; overflow: hidden; cursor: pointer; font-size: calc(12px * var(--ag-f, 1)); line-height: 1.25; }
 .ag-ev b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: calc(12px * var(--ag-f, 1)); }
+.ag-ev .ag-ev-fim { font-weight: 500; opacity: .75; }
 .ag-ev small { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: calc(11px * var(--ag-f, 1)); }
 .ag-ev:focus-visible { outline: 2px solid var(--accent); }
 .ag-st-agendado { --ag-c: #3987e5; } .ag-st-confirmado { --ag-c: #9085e9; } .ag-st-chegou { --ag-c: #c98500; } .ag-st-finalizado { --ag-c: #0ca30c; } .ag-st-faltou { --ag-c: #e66767; opacity: .75; }
