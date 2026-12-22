@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync, existsSync } from "node:
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.40";
+export const SOFIA_VERSAO = "13.41";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -342,8 +342,8 @@ export const TOOLS = [
     input_schema: obj({ arte: { type: "string", description: "Nome exato da arte, como aparece na lista de artes" } }, ["arte"]) },
   { name: "parabenizar_profissional", description: "Manda para o WhatsApp do profissional os parabéns pelo elogio que o cliente fez ao atendimento dele (resposta a um pedido de feedback). Use uma vez, só quando o cliente elogiar.", strict: false,
     input_schema: obj({ profissional: { type: "string", description: "Nome do profissional que atendeu" }, elogio: { type: "string", description: "As palavras do cliente sobre o atendimento, como ele escreveu" } }, ["profissional", "elogio"]) },
-  { name: "registrar_critica", description: "Feedback negativo: o cliente criticou ou reclamou de um atendimento (do profissional, do corte, da espera, do ambiente). Manda o relato direto para o WhatsApp do dono e avisa o profissional para procurar a gerência. Use uma vez por conversa, com as palavras do cliente. Depois disso a conversa passa para a gerência. Só use quando a reclamação for CLARA; elogio com gíria ou expressão (ex.: \"sem contar com a recepção, todos vocês são foda\" = a recepção TAMBÉM foi ótima) não é crítica. Na dúvida, pergunte antes.", strict: false,
-    input_schema: obj({ profissional: { type: ["string", "null"], description: "Nome do profissional que atendeu (do pedido de feedback ou de consultar_cliente), ou null se não souber" }, relato: { type: "string", description: "O que o cliente disse, com as palavras dele (e o dia/serviço se souber)" } }, ["profissional", "relato"]) },
+  { name: "registrar_critica", description: "Feedback negativo: o cliente criticou ou reclamou de um atendimento (do profissional, do corte, da espera, do ambiente). Manda o relato direto para o WhatsApp do dono e avisa o profissional para procurar a gerência. Use uma vez por conversa, com as palavras do cliente. Depois disso a conversa passa para a gerência. Registre SEMPRE, mesmo que o cliente diga que não precisa de contato (aí use sem_contato: true). Se ele disser isso depois da crítica já registrada, chame de novo com sem_contato: true para a gerência saber. Só use quando a reclamação for CLARA; elogio com gíria ou expressão (ex.: \"sem contar com a recepção, todos vocês são foda\" = a recepção TAMBÉM foi ótima) não é crítica. Na dúvida, pergunte antes.", strict: false,
+    input_schema: obj({ profissional: { type: ["string", "null"], description: "Nome do profissional que atendeu (do pedido de feedback ou de consultar_cliente), ou null se não souber" }, relato: { type: "string", description: "O que o cliente disse, com as palavras dele (e o dia/serviço se souber)" }, sem_contato: { type: "boolean", description: "true se o cliente disse que não quer ou não precisa que a gerência entre em contato" } }, ["profissional", "relato"]) },
   { name: "desfazer_critica", description: "Use quando, depois de uma crítica registrada (registrar_critica), o cliente disser que foi mal-entendido (ex.: \"não, você entendeu errado, a recepção foi excelente também\"). Avisa o dono (e o profissional, se foi avisado) que era engano e a conversa volta para você.", strict: true,
     input_schema: { type: "object", properties: { explicacao: { type: "string", description: "O que o cliente quis dizer, com as palavras dele" } }, required: ["explicacao"], additionalProperties: false } },
   { name: "incluir_adicional", description: "Inclui no agendamento um adicional 'sem tempo extra' (serviço de 0 minutos na agenda, ex.: sobrancelha no combo) que o cliente aceitou, junto do horário já marcado, com o mesmo profissional. Se der erro, use avisar_equipe para a equipe incluir na comanda.", strict: true,
@@ -871,18 +871,26 @@ export async function executar(nomeTool, input, ctx) {
       return { ok: true, nota: "o profissional recebeu os parabéns. Não precisa contar isso ao cliente." };
     }
     case "registrar_critica": {
-      if (conv.critica) return { ok: true, nota: "a crítica já foi registrada nesta conversa; a gerência já sabe" };
+      if (conv.critica) {
+        // Cliente avisou depois que não quer contato: a gerência fica sabendo do ocorrido e dessa vontade.
+        if (input.sem_contato && !conv.criticaSemContato) { conv.criticaSemContato = true;
+          const extra = String(input.relato || "").replace(/\s+/g, " ").trim().slice(0, 300);
+          if (simular) ctx.registro("avisaria o dono: cliente pediu para não ser contatado"); else if (ctx.avisarDono) await ctx.avisarDono(`ℹ️ Atualização do feedback negativo\nCliente: {quem}\n${conv.criticaProf ? `Profissional: ${conv.criticaProf}\n` : ""}O cliente disse que NÃO precisa que a gerência entre em contato.${extra ? `\nO que disse: "${extra}"` : ""}\nFica o registro do ocorrido para a gerência acompanhar.`);
+          return { ok: true, nota: "A gerência foi avisada de que o cliente não quer contato. Respeite: não diga que alguém vai entrar em contato." }; }
+        return { ok: true, nota: "a crítica já foi registrada nesta conversa; a gerência já sabe" };
+      }
       const relato = String(input.relato || "").replace(/\s+/g, " ").trim().slice(0, 500); if (!relato) return { erro: "falta o relato do cliente" };
       const prof = String(input.profissional || "").trim(), cli = String(conv.nome || conv.pushName || "").trim() || "Cliente";
       conv.critica = true; conv.criticaEm = Date.now(); conv.criticaProf = prof; conv.criticaRevista = false; conv.recepcao = true; conv.recepcaoEm = Date.now(); ctx.stats.recepcao++; ctx.pendencia(`crítica de cliente${prof ? ` sobre ${prof.split(" ")[0]}` : ""}: ${relato.slice(0, 120)}`);
       if (ctx.evento) ctx.evento({ tipo: "critica", dados: { profissional: prof, relato: relato.slice(0, 160) } });
-      const tDono = `⚠️ Feedback negativo de cliente\nCliente: {quem}\n${prof ? `Profissional: ${prof}\n` : ""}O que disse: "${relato}"\nA conversa ficou para a gerência responder.`;
+      if (input.sem_contato) conv.criticaSemContato = true;
+      const tDono = `⚠️ Feedback negativo de cliente\nCliente: {quem}\n${prof ? `Profissional: ${prof}\n` : ""}O que disse: "${relato}"\n${input.sem_contato ? "O cliente disse que NÃO precisa que a gerência entre em contato. Fica o registro do ocorrido." : "A conversa ficou para a gerência responder."}`;
       const tProf = `⚠️ ${prof.split(" ")[0] || "Oi"}, o cliente ${cli.split(" ")[0]} fez uma crítica sobre o atendimento: "${relato}". A gerência já foi avisada. Procure a gerência para conversarem e resolverem o ocorrido com o cliente.`;
       if (simular) { ctx.registro(`avisaria o dono: ${tDono}`); if (prof) ctx.registro(`avisaria ${prof}: ${tProf}`); return { ok: true, simulado: true }; }
       if (ctx.avisarDono) await ctx.avisarDono(tDono);
       if (prof && ctx.avisarProfissional) await ctx.avisarProfissional(prof, tProf);
       ctx.registro(`registrou crítica de cliente${prof ? ` sobre ${prof.split(" ")[0]}` : ""}`);
-      return { ok: true, nota: "O dono e o profissional foram avisados. Agradeça a sinceridade, peça desculpas e diga que a gerência vai entrar em contato para resolver. Não discuta nem prometa desconto." };
+      return { ok: true, nota: input.sem_contato ? "O dono e o profissional foram avisados. Agradeça a sinceridade e peça desculpas; como o cliente não quer contato, NÃO diga que alguém vai entrar em contato. Não discuta nem prometa desconto." : "O dono e o profissional foram avisados. Agradeça a sinceridade, peça desculpas e diga que a gerência vai entrar em contato para resolver. Não discuta nem prometa desconto." };
     }
     case "desfazer_critica": {
       if (!conv.critica) return { ok: true, nota: "não há crítica registrada nesta conversa; só agradeça o elogio" };
