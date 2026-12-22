@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-22-data-legivel', date: '2026-12-22', title: 'Dia da agenda mais fácil de ler', items: [
+    ['melhoria', 'O dia mostrado no topo da agenda (ex.: Terça-feira, 22 de dezembro) ficou maior e na cor do texto, em vez do dourado clarinho.'],
+  ] },
   { id: '2026-12-22-pesquisa-servico', date: '2026-12-22', title: 'Pesquisar serviço ao agendar', items: [
     ['melhoria', 'No novo agendamento (e ao editar um horário), tem um campo para pesquisar o serviço pelo nome: digite parte do nome (ex.: "naval") e clique no serviço, ou aperte Enter para escolher o primeiro.'],
   ] },
