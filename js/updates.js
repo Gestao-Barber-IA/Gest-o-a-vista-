@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-22-pesquisa-servico', date: '2026-12-22', title: 'Pesquisar serviço ao agendar', items: [
+    ['melhoria', 'No novo agendamento (e ao editar um horário), tem um campo para pesquisar o serviço pelo nome: digite parte do nome (ex.: "naval") e clique no serviço, ou aperte Enter para escolher o primeiro.'],
+  ] },
   { id: '2026-12-22-caixa-rapido', date: '2026-12-22', title: 'Caixa rápido na agenda', items: [
     ['novo', 'Na agenda, o botãozinho da carteira no canto de baixo, à direita, abre o caixa do dia num cartão pequeno na mesma tela: abrir e fechar o caixa, ver o que tem na gaveta e lançar entrada, despesa, sangria e suprimento sem sair da agenda.'],
   ] },

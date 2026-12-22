@@ -4745,3 +4745,11 @@ button.cmd-vend-op { cursor: pointer; }
 body.ag-pro-bar .cx-mini-b { bottom: calc(164px + env(safe-area-inset-bottom, 0px)); }
 body.ag-pro-bar .cx-mini { bottom: calc(220px + env(safe-area-inset-bottom, 0px)); max-height: 55vh; }
 body:has(.ag-painel) .cx-mini-b, body:has(.ag-painel) .cx-mini { right: calc(360px + env(safe-area-inset-right, 0px)); }
+
+/* Pesquisa de serviço no formulário do horário */
+.ag-sv-q { margin-bottom: 6px; }
+.ag-sv-res { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.ag-sv-res:empty { display: none; }
+.ag-sv-op { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2, var(--surface)); color: var(--text); cursor: pointer; font: inherit; }
+.ag-sv-op:hover, .ag-sv-op:focus-visible { border-color: var(--accent, #c9a54a); }
+.ag-sv-op small { margin-left: auto; }

@@ -9001,6 +9001,8 @@ Content-Type: application/json</pre>
     if (!ev.target.closest('.ag-cm-m')) { ev.preventDefault(); ev.stopPropagation(); agMenuFechar(); }
   }, true);
   // Lupa da comanda: Enter escolhe o 1º item da lista filtrada (e nunca finaliza a comanda sem querer).
+  // Enter na pesquisa de serviço escolhe o primeiro da lista (e não salva o horário).
+  document.addEventListener('keydown', ev => { if (ev.key !== 'Enter' || !ev.target.matches || !ev.target.matches('[data-ag-sv-q]')) return; ev.preventDefault(); document.querySelector('#ag-sv-res .ag-sv-op')?.click(); });
   document.addEventListener('keydown', ev => { if (ev.key !== 'Enter' || !ev.target.matches || !ev.target.matches('[data-cmd-busca]')) return; ev.preventDefault();
     const b = [...ev.target.closest('.cmd-pick').querySelectorAll('.cmd-op[data-n]')].find(x => !x.hidden); if (b && ev.target.value.trim()) b.click(); }, true);
   document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && document.querySelector('.ag-cm')) { ev.stopImmediatePropagation(); agMenuFechar(); } }, true);
@@ -9166,7 +9168,7 @@ Content-Type: application/json</pre>
       ${!novo ? agVendasDoHorario(e) : ''}
       <form class="form" data-form="agSalvar" novalidate><fieldset class="ag-lock" ${lock ? 'disabled' : ''}>
         <div class="ag-cli">${cli}</div>
-        <fieldset class="field"><legend>Serviços</legend>${servs.length ? `<div class="ag-svrows">${sv.map((id, i) => `<div class="ag-svrow"><select class="input" name="sv" aria-label="Serviço ${i + 1}">${opts(id)}</select>${sv.length > 1 ? `<button type="button" class="icon-btn" data-action="agSvDel" data-i="${i}" aria-label="Tirar este serviço">${icon('x')}</button>` : ''}</div>`).join('')}</div>
+        <fieldset class="field"><legend>Serviços</legend>${servs.length ? `<input class="input ag-sv-q" type="search" data-ag-sv-q placeholder="Pesquisar serviço pelo nome" autocomplete="off" aria-label="Pesquisar serviço"><div id="ag-sv-res" class="ag-sv-res" aria-live="polite"></div><div class="ag-svrows">${sv.map((id, i) => `<div class="ag-svrow"><select class="input" name="sv" aria-label="Serviço ${i + 1}">${opts(id)}</select>${sv.length > 1 ? `<button type="button" class="icon-btn" data-action="agSvDel" data-i="${i}" aria-label="Tirar este serviço">${icon('x')}</button>` : ''}</div>`).join('')}</div>
           <button type="button" class="btn btn-sm ag-svadd" data-action="agSvAdd">${icon('plus')} adicionar serviço</button> <small class="muted" data-ag-total>${valor ? `Total: ${dur} min · ${money0(valor)}` : ''}</small>` : '<p class="muted">Cadastre os serviços em Configurar.</p>'}</fieldset>
         <div class="grid-2"><label class="field"><span>Profissional</span><select class="input" name="barber" ${remarca ? '' : 'disabled'}>${(agP('criar_outros') ? profs : profs.filter(({ b }) => b.id === agMeu() || b.id === e.barber_id)).map(({ b }) => `<option value="${esc(b.id)}" ${b.id === e.barber_id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
           <label class="field"><span>Dia</span><input class="input" type="date" name="dia" value="${esc(e.dia || a.dia)}" required ${remarca ? '' : 'disabled'}></label></div>
@@ -13304,6 +13306,7 @@ Content-Type: application/json</pre>
       agLerForm(); const a = ui.ag, c = (a.cliRes || []).find(x => x.id === el.dataset.id); if (!c) return;
       a.edit.cli = { id: c.id, nome: (c.nome + ' ' + (c.sobrenome || '')).trim(), fone: c.fone || '', fone4: c.fone4 || String(c.fone || '').slice(-4) }; a.edit.novoCli = false; agHist(a.edit.cli); render();
     },
+    agSvPick(b) { agLerForm(); const e = ui.ag.edit, l = [...(e.sv && e.sv.length ? e.sv : [''])], i = l.indexOf(''); if (i >= 0) l[i] = b.dataset.id; else l.push(b.dataset.id); e.sv = l; e.dur = 0; render(); document.querySelector('.ag-form [data-ag-sv-q]')?.focus(); },
     agSvAdd() { agLerForm(); const e = ui.ag.edit; e.sv = [...(e.sv && e.sv.length ? e.sv : ['']), '']; e.dur = 0; render(); const l = document.querySelectorAll('.ag-form select[name="sv"]'); l[l.length - 1]?.focus(); },
     agSvDel(el) { agLerForm(); const e = ui.ag.edit; e.sv.splice(Number(el.dataset.i), 1); e.dur = 0; render(); },
     agFiltroTodos() { DB.pref.set('agFiltro', 'null'); render(); },
@@ -15568,6 +15571,13 @@ Content-Type: application/json</pre>
     if (e.target.matches && e.target.matches('[data-cad-q]')) { const C = ui.cadCli; if (!C) return; C.q = e.target.value; clearTimeout(cadBuscaT); cadBuscaT = setTimeout(() => cadCliCarregar(), 350); return; }
     if (e.target.matches && e.target.matches('[data-pac-cli-q]')) return pacBuscar(e.target);
     if (e.target.matches && e.target.matches('[data-ag-cli-q]')) return agBuscar(e.target, 'cli');
+    if (e.target.matches && e.target.matches('[data-ag-sv-q]')) { // pesquisa de serviço no formulário do horário
+      const box = document.getElementById('ag-sv-res'), q = semAc(e.target.value.trim()); if (!box) return;
+      if (!q) { box.innerHTML = ''; return; }
+      const ws = q.split(/\s+/), l = ((ui.ag || {}).servicos || []).filter(s => s.ativo !== false && ws.every(w => semAc(s.nome).includes(w))).slice(0, 12);
+      box.innerHTML = l.length ? l.map(s => `<button type="button" class="ag-sv-op" data-action="agSvPick" data-id="${esc(s.id)}">${icon('plus')} ${esc(s.nome)} <small class="muted">${s.duracao} min · ${money0(Number(s.preco) || 0)}</small></button>`).join('') : '<p class="muted">Nenhum serviço com esse nome.</p>';
+      return;
+    }
     if (e.target.matches && e.target.matches('[data-ag-busca]')) return agBuscar(e.target, 'ag');
     if (e.target.matches && e.target.matches('[data-pro-q]')) { const c = ui.ag && ui.ag.proCmd; if (c) { c.q = e.target.value; const pos = e.target.selectionStart; render(); const i = document.querySelector('[data-pro-q]'); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch (er) { /* */ } } } return; }
     if (e.target.matches && e.target.matches('[data-pro-per]')) { const a = ui.ag, k = e.target.dataset.pro_per || e.target.dataset.proPer, c = k === 'cmd' ? a.proCmd : a.proCom; if (c && e.target.value) c[e.target.dataset.q] = e.target.value; return; }
