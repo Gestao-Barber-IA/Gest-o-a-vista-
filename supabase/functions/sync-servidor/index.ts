@@ -69,6 +69,20 @@ async function avisosProprios(db: any, ids: string[]) {
       vagas = limHora - (ult || []).filter((x: any) => !/^(Seu código|✅)/.test(String(x.texto || ""))).length;
       if (vagas <= 0) continue;
     }
+    // Lembrete antes do horário (vem antes da confirmação: no limite por hora, ele tem prioridade). Manhã e tarde podem ter antecedências diferentes, das 7h às 21h. Não manda para quem marcou há menos de 30 min.
+    if (i.cl_on && hm >= "07:00" && hm <= "21:00") {
+      const lead = Math.max(15, Number(i.cl_lead) || 60), leadPm = Number(i.cl_lead_pm) || lead, desde = /^\d{2}:\d{2}$/.test(i.cl_pm_from || "") ? i.cl_pm_from : "13:00";
+      const { data: alvo } = await db.from("ag_agendamentos").select("id, inicio").eq("company_id", cid).in("status", ["agendado", "confirmado"]).is("aviso_lemb_em", null)
+        .gt("inicio", new Date(Date.now() + 5 * 60000).toISOString()).lte("inicio", new Date(Date.now() + Math.max(lead, leadPm) * 60000).toISOString()).lt("criado_em", new Date(Date.now() - 30 * 60000).toISOString()).order("inicio").limit(40);
+      for (const x of alvo || []) {
+        if (vagas <= 0) break;
+        const ini = SP(new Date(x.inicio)), l = ini.slice(11, 16) >= desde ? leadPm : lead;
+        if (new Date(x.inicio).getTime() - Date.now() > l * 60000 || ini.slice(0, 10) !== hojeIso) continue;
+        const { data: a } = await db.from("ag_agendamentos").update({ aviso_lemb_em: agora.toISOString() }).eq("id", x.id).is("aviso_lemb_em", null).select("inicio, cliente_nome, cliente_fone, barber_id, servicos").maybeSingle();
+        if (a) { Object.assign(a, await juntar(a, "aviso_lemb_em", ["agendado", "confirmado"])); await fila(a, montar(sorteia(i.cl_text || LEMB_PADRAO), a, "hoje")); nLemb++; }
+      }
+      if (nLemb) await db.from("integrations").update({ cl_status: `ok: pelo WhatsApp do salão · último lembrete às ${hm}`, cl_status_at: agora.toISOString() }).eq("company_id", cid);
+    }
     // Confirmação na véspera, a partir da hora escolhida e até 20h30, em dia aberto (horários depois de dias fechados saem junto).
     const hoje = new Date(hojeIso + "T12:00:00Z").getUTCDay();
     if (i.cf_on && hm >= (/^\d{2}:\d{2}$/.test(i.cf_hour || "") ? i.cf_hour : "17:00") && hm <= "20:30" && !fechados.includes(hoje)) {
@@ -83,20 +97,6 @@ async function avisosProprios(db: any, ids: string[]) {
         await fila(a, montar(sorteia(i.cf_text || CONF_PADRAO), a, diaTxt) + CONF_RESP); nConf++;
       }
       if (nConf) await db.from("integrations").update({ cf_status: `ok: pelo WhatsApp do salão · ${nConf} pedido(s) de confirmação enviados às ${hm}`, cf_status_at: agora.toISOString() }).eq("company_id", cid);
-    }
-    // Lembrete antes do horário (manhã e tarde podem ter antecedências diferentes), das 7h às 21h. Não manda para quem marcou há menos de 30 min.
-    if (i.cl_on && hm >= "07:00" && hm <= "21:00") {
-      const lead = Math.max(15, Number(i.cl_lead) || 60), leadPm = Number(i.cl_lead_pm) || lead, desde = /^\d{2}:\d{2}$/.test(i.cl_pm_from || "") ? i.cl_pm_from : "13:00";
-      const { data: alvo } = await db.from("ag_agendamentos").select("id, inicio").eq("company_id", cid).in("status", ["agendado", "confirmado"]).is("aviso_lemb_em", null)
-        .gt("inicio", new Date(Date.now() + 5 * 60000).toISOString()).lte("inicio", new Date(Date.now() + Math.max(lead, leadPm) * 60000).toISOString()).lt("criado_em", new Date(Date.now() - 30 * 60000).toISOString()).order("inicio").limit(40);
-      for (const x of alvo || []) {
-        if (vagas <= 0) break;
-        const ini = SP(new Date(x.inicio)), l = ini.slice(11, 16) >= desde ? leadPm : lead;
-        if (new Date(x.inicio).getTime() - Date.now() > l * 60000 || ini.slice(0, 10) !== hojeIso) continue;
-        const { data: a } = await db.from("ag_agendamentos").update({ aviso_lemb_em: agora.toISOString() }).eq("id", x.id).is("aviso_lemb_em", null).select("inicio, cliente_nome, cliente_fone, barber_id, servicos").maybeSingle();
-        if (a) { Object.assign(a, await juntar(a, "aviso_lemb_em", ["agendado", "confirmado"])); await fila(a, montar(sorteia(i.cl_text || LEMB_PADRAO), a, "hoje")); nLemb++; }
-      }
-      if (nLemb) await db.from("integrations").update({ cl_status: `ok: pelo WhatsApp do salão · último lembrete às ${hm}`, cl_status_at: agora.toISOString() }).eq("company_id", cid);
     }
   }
 }
