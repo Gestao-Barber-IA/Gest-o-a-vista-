@@ -111,3 +111,4 @@ alter table integrations add column if not exists copia_assinantes jsonb;
 
 -- Feedback pela unidade irmã: o pedido de feedback sai pelo número da Sofia da unidade irmã.
 alter table integrations add column if not exists fb_pela_irma boolean not null default false;
+alter table wa_saida add column if not exists origem text; -- 'aviso' = lembrete/confirmação automáticos (contam no limite por hora)

@@ -80,14 +80,15 @@ async function avisosProprios(db: any, ids: string[]) {
       for (const t of todos) for (const sv of t.servicos || []) if (sv && sv.nome && !nomes.includes(sv.nome)) nomes.push(sv.nome);
       return { ...todos[0], servicos: nomes.map((nome) => ({ nome })) };
     };
-    const fila = async (a: any, texto: string) => { const fone = String(a.cliente_fone || "").replace(/\D/g, ""); if (fone.length < 10 || !texto) return; await db.from("wa_saida").insert({ company_id: cid, fone, texto: texto.slice(0, 2000) }); vagas--; };
+    const fila = async (a: any, texto: string) => { const fone = String(a.cliente_fone || "").replace(/\D/g, ""); if (fone.length < 10 || !texto) return; await db.from("wa_saida").insert({ company_id: cid, fone, texto: texto.slice(0, 2000), origem: "aviso" }); vagas--; };
     // Freio por hora (integrations.wa_limites.hora, número em aquecimento): lembretes e confirmações da última hora
     // contam no limite; códigos do web app e avisos para a equipe não contam. O que passar fica para o próximo minuto.
     const limHora = Math.round(Number(i.wa_limites && i.wa_limites.hora)) || 0;
     let vagas = 9999;
     if (limHora > 0) {
-      const { data: ult } = await db.from("wa_saida").select("texto").eq("company_id", cid).gte("criado_em", new Date(Date.now() - 3600000).toISOString()).neq("status", "erro").limit(500);
-      vagas = limHora - (ult || []).filter((x: any) => !/^(Seu código|✅)/.test(String(x.texto || ""))).length;
+      // Só os avisos automáticos (lembrete/confirmação) contam; mensagens avulsas mandadas à parte não.
+      const { data: ult } = await db.from("wa_saida").select("texto").eq("company_id", cid).eq("origem", "aviso").gte("criado_em", new Date(Date.now() - 3600000).toISOString()).neq("status", "erro").limit(500);
+      vagas = limHora - (ult || []).length;
       if (vagas <= 0) continue;
     }
     // Lembrete antes do horário (vem antes da confirmação: no limite por hora, ele tem prioridade). Manhã e tarde podem ter antecedências diferentes, das 7h às 21h. Não manda para quem marcou há menos de 30 min.
