@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync, existsSync } from "node:
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.42";
+export const SOFIA_VERSAO = "13.43";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -1480,7 +1480,7 @@ export function criarSofia({ dir, log, api, sock, ignorar = () => new Set(), res
   async function configurar(e) {
     if (!e || !e.sofia || !e.appbarber) { cfg = null; return; }
     const novo = { company_id: e.company_id, barbearia: e.sofia.barbearia || e.nome, brand: e.brand, nome: e.sofia.nome || "Sofia", modelo: MODELOS.includes(e.sofia.modelo) ? e.sofia.modelo : MODELO_PADRAO,
-      janelas: e.sofia.janelas || JANELAS_PADRAO, horario: e.horario || null, artes: Array.isArray(e.sofia.artes) ? e.sofia.artes.filter((a) => a && a.url && a.nome) : [], avisar: so(e.sofia.avisar || ""), alerta: so(e.sofia.alerta || ""), critica: so(e.sofia.critica || ""), semanal: e.sofia.semanal || null, equipe: Array.isArray(e.barbers) ? e.barbers : [], nomesAB: (e.sofia && e.sofia.nomes) || {}, pausaMin: Math.max(15, Math.min(1440, Number(e.sofia.pausa) || 60)), parabens: (e.feedback && e.feedback.parabens) || "", avaliacao: Array.isArray(e.sofia.avaliacao) ? e.sofia.avaliacao : [], aniversario: (e.aniversario && e.aniversario.texto) || "", indicacao: e.indicacao ? { beneficio: e.indicacao.beneficio, premio: e.indicacao.premio } : null, revisaoPedido: e.revisao_pedido || null, mensalPedido: e.mensal_pedido || null, mensalPedidoEm: e.mensal_pedido_em || "", planos: e.planos || null, notas: e.sofia.notas || "", upsell: Array.isArray(e.sofia.upsell) ? e.sofia.upsell : [], ab: e.appbarber };
+      janelas: e.sofia.janelas || JANELAS_PADRAO, horario: e.horario || null, artes: Array.isArray(e.sofia.artes) ? e.sofia.artes.filter((a) => a && a.url && a.nome) : [], avisar: so(e.sofia.avisar || ""), alerta: so(e.sofia.alerta || ""), critica: so(e.sofia.critica || ""), semanal: e.sofia.semanal || null, equipe: Array.isArray(e.barbers) ? e.barbers : [], nomesAB: (e.sofia && e.sofia.nomes) || {}, pausaMin: Math.max(15, Math.min(1440, Number(e.sofia.pausa) || 60)), parabens: (e.feedback && e.feedback.parabens) || "", avaliacao: Array.isArray(e.sofia.avaliacao) ? e.sofia.avaliacao : [], equipeIrmas: Array.isArray(e.sofia.equipeIrmas) ? e.sofia.equipeIrmas : [], aniversario: (e.aniversario && e.aniversario.texto) || "", indicacao: e.indicacao ? { beneficio: e.indicacao.beneficio, premio: e.indicacao.premio } : null, revisaoPedido: e.revisao_pedido || null, mensalPedido: e.mensal_pedido || null, mensalPedidoEm: e.mensal_pedido_em || "", planos: e.planos || null, notas: e.sofia.notas || "", upsell: Array.isArray(e.sofia.upsell) ? e.sofia.upsell : [], ab: e.appbarber };
     novo.antecipado = e.sofia.antecipado && e.sofia.antecipado.pix ? e.sofia.antecipado : null;
     cfg = novo;
     definirMudancas(e.sofia.mudancas);
@@ -1977,11 +1977,16 @@ export function criarSofia({ dir, log, api, sock, ignorar = () => new Set(), res
           c.noturna = 0; c.pendTipo = null;
         }
         const antes = c.contexto.splice(0).sort((a, b) => a.ts - b.ts).map((x) => x.linha);
-        const cadLinha = c.verificado ? "" : (c.verificado = true, (/@instagram$/.test(jid) && !c.fone ? "[Canal: Instagram Direct. Você não tem o celular deste cliente. Para consultar horários marcados ou agendar, peça o celular com DDD (uma vez) e use informar_celular; para tirar dúvidas, não precisa.]\n" : "") + (await verificarCadastro(ab, c.fone, c)) + "\n" + (c.fone ? (await costumeLinhaAtual(dir, c.fone, ab)) + memoriaLinha(dir, c.fone) : "") + (c.plano ? "" : dicaPlano({ dir, fone: c.fone, planosCfg: cfg.planos })) + (jaApresentou(c.fone)
+        // Número de alguém da equipe (desta unidade ou de uma unidade irmã): não é cliente.
+        const eqm = !c.equipeVisto && c.fone ? [...((cfg && cfg.equipe) || []).map((x) => ({ nome: x.name, fone: x.phone, unidade: (cfg && cfg.unidadeAqui) || "" })), ...((cfg && cfg.equipeIrmas) || [])]
+          .find((x) => x.fone && chaveFone(x.fone) === chaveFone(c.fone)) : null;
+        if (eqm) { c.equipeVisto = true; c.verificado = true; c.nome = eqm.nome; }
+        const eqLinha = eqm ? `[Quem escreve é da EQUIPE da barbearia: ${eqm.nome}${eqm.unidade ? ` (profissional da unidade ${eqm.unidade})` : ""}, NÃO é cliente (ignore o nome do cadastro de cliente deste número). Chame pelo nome, não se apresente, não ofereça horário nem trate como cliente; se for recado ou pedido interno, responda curto ou use avisar_equipe.]\n` : "";
+        const cadLinha = eqm ? eqLinha : (c.verificado ? "" : (c.verificado = true, (/@instagram$/.test(jid) && !c.fone ? "[Canal: Instagram Direct. Você não tem o celular deste cliente. Para consultar horários marcados ou agendar, peça o celular com DDD (uma vez) e use informar_celular; para tirar dúvidas, não precisa.]\n" : "") + (await verificarCadastro(ab, c.fone, c)) + "\n" + (c.fone ? (await costumeLinhaAtual(dir, c.fone, ab)) + memoriaLinha(dir, c.fone) : "") + (c.plano ? "" : dicaPlano({ dir, fone: c.fone, planosCfg: cfg.planos })) + (jaApresentou(c.fone)
           ? "[Apresentação: você já se apresentou a este cliente em outra conversa; não se apresente de novo]\n"
           : c.origem && c.origem !== "whatsapp" && c.origem !== "instagram"
           ? "[Apresentação: o cliente está respondendo a uma mensagem da barbearia (confirmação, lembrete ou convite); não se apresente, vá direto ao assunto]\n"
-          : `[Apresentação: é a primeira vez que você fala com este cliente; na sua resposta, apresente-se em uma frase curta e simpática (ex.: "Eu sou a ${cfg.nome}, atendente da ${cfg.barbearia} 😊")]\n`));
+          : `[Apresentação: é a primeira vez que você fala com este cliente; na sua resposta, apresente-se em uma frase curta e simpática (ex.: "Eu sou a ${cfg.nome}, atendente da ${cfg.barbearia} 😊")]\n`)));
         const naoEnviada = (c.naoEnviada ? "[Sua resposta anterior NÃO foi enviada, porque o cliente mandou mais mensagens enquanto você respondia. Responda agora considerando tudo.]\n" : "")
           + (c.acabouDeEnviar ? "[Você ACABOU de enviar a mensagem acima, e estas mensagens do cliente chegaram enquanto você a escrevia. Se elas já foram atendidas por ela (ex.: ele confirmou o que você já fez), responda exatamente [sem resposta]. Se pedirem algo novo, responda só o que falta, sem repetir nada do que já disse (nem confirmações, nem pedido de data de nascimento).]\n" : "");
         c.naoEnviada = false; c.acabouDeEnviar = false;
