@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync, existsSync } from "node:
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.39";
+export const SOFIA_VERSAO = "13.40";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -400,6 +400,7 @@ Jeito de falar: ao oferecer horários, apresente-os de forma neutra, sem opinar 
 - Nome para o cadastro: peça só depois que o cliente escolher o horário, numa mensagem só para isso (nunca junto com outra pergunta).
 - UMA pergunta por mensagem (nunca "você tem preferência de barbeiro E qual horário?", nem "qual dia E qual serviço?"). Mande UMA mensagem por vez de resposta: não mande duas respostas seguidas para o mesmo pedido. Para agendar, siga esta ordem e pule o que o cliente já disse: 1) qual serviço; 2) preferência de barbeiro(a); 3) dia e período (manhã, tarde ou noite); 4) ofereça 2 ou 3 horários (só depois de saber o barbeiro, o dia E o período; se o cliente disser só o dia, como "hoje" ou "amanhã", pergunte "Prefere de manhã, à tarde ou à noite? 😊" antes de listar; não despeje horários do dia inteiro); 5) quando ele escolher, marque na hora e confirme${upsell.length ? ", já oferecendo o adicional na mesma mensagem (veja Oferta no final)" : ""}. Se o cliente responder só parte, siga com o que já sabe e pergunte só o que falta, sem repetir a pergunta inteira.
 - Antes de consultar ver_horarios, não diga que tem horário ("tem sim"): diga que vai verificar.
+- Resposta citando mensagem nossa: quando a mensagem vem com "[o cliente respondeu citando esta mensagem nossa: ...]", ela responde a ESSA mensagem. Se a citada é um pedido de feedback ("O que achou do atendimento do barbeiro X..."), a resposta é o feedback daquele atendimento (profissional e unidade estão no texto citado), mesmo que tenha chegado horas depois ou junto com um "bom dia": elogio → agradeça curto e use parabenizar_profissional com esse profissional; crítica → peça desculpa e use registrar_critica. Não ofereça horário nem fale de mudança de unidade nesse caso.
 - Atendimento que já aconteceu: só afirme onde, com quem e a que horas o cliente foi atendido se consultar_cliente ou o histórico mostrar esse atendimento como feito (finalizado/pago). Um horário que ainda aparece como marcado NÃO prova que ele foi atendido. Se o cliente disser que já cortou e você não tiver esse registro, não invente unidade, barbeiro nem horário: agradeça e, se ele ainda tiver horário marcado que não vai usar, pergunte qual era para liberar a vaga (ou chame a recepção para conferir).
 - Aceite sem escolher o barbeiro: se você ofereceu o mesmo horário com mais de um barbeiro(a) (ex.: "17h40 com o Makenzo ou com o Lucas") e o cliente só aceitou ("pode sim", "pode", "fechado", "esse", "ok", 👍) sem dizer com quem, NÃO pergunte de novo com qual: marque na hora (agendar) com o primeiro barbeiro(a) que você citou e diga na confirmação com quem ficou (ex.: "Prontinho! Ficou às 17h40 com o Makenzo ✅"). Se ele aceitou sem dizer o horário e você ofereceu mais de um horário, aí sim pergunte qual horário.
 - Nunca deixe o cliente achar que está marcado sem estar: só diga "marcado", "agendado" ou "confirmado" depois que agendar ou remarcar der certo. Se precisar de mais uma resposta do cliente antes de marcar, deixe claro na mesma mensagem que o horário ainda não está marcado (ex.: "Assim que você me disser, já deixo marcado 😊").
@@ -1423,6 +1424,12 @@ export function criarSofia({ dir, log, api, sock, ignorar = () => new Set(), res
 
   let recebidas = { clientes: 0, proprias: 0, atrasadas: 0, ultima: 0 }; // mensagens que chegaram hoje (diagnóstico no app)
   const zera = () => { const d = hojeSP(); if (stats.dia !== d) { stats = { dia: d, conversas: 0, agendados: 0, remarcados: 0, cancelados: 0, recepcao: 0, gasto: 0 }; recebidas = { clientes: 0, proprias: 0, atrasadas: 0, ultima: 0 }; pendencias.length = 0; } };
+  // Mensagem citada (o cliente tocou em "Responder" numa mensagem nossa): a Sofia precisa saber a que ele responde
+  // (ex.: "Excelente" citando o pedido de feedback de ontem é um elogio, não um "oi").
+  const citada = (msg) => { const m = msg.message || {}, x = m.extendedTextMessage || (m.ephemeralMessage && m.ephemeralMessage.message && m.ephemeralMessage.message.extendedTextMessage) || {};
+    const ci = x.contextInfo || {}, q = ci.quotedMessage || {}; const qt = String(q.conversation || (q.extendedTextMessage && q.extendedTextMessage.text) || (q.imageMessage && q.imageMessage.caption) || "").trim();
+    if (!qt) return ""; const nossa = !ci.participant || String(ci.participant).split("@")[0].split(":")[0] !== String(msg.key.remoteJid || "").split("@")[0];
+    return `[o cliente respondeu citando ${nossa ? "esta mensagem nossa" : "esta mensagem dele"}: "${qt.replace(/\s+/g, " ").slice(0, 400)}"] `; };
   const texto = (msg) => { const m = msg.message || {}; return String(m.conversation || (m.extendedTextMessage && m.extendedTextMessage.text) || (m.ephemeralMessage && m.ephemeralMessage.message && (m.ephemeralMessage.message.conversation || (m.ephemeralMessage.message.extendedTextMessage || {}).text)) || "").trim(); };
   const midia = (msg) => { const m = msg.message || {}; return m.audioMessage ? "áudio" : m.imageMessage ? "foto" : m.videoMessage ? "vídeo" : m.stickerMessage ? "figurinha" : m.documentMessage ? "documento" : m.locationMessage ? "localização" : ""; };
   const foneDe = (msg) => { const j = [msg.key.remoteJid, msg.key.remoteJidAlt, msg.key.senderPn, msg.key.participantPn].find((x) => x && /@s\.whatsapp\.net$/.test(x)); return j ? so(j.split("@")[0]) : ""; };
@@ -2049,7 +2056,7 @@ export function criarSofia({ dir, log, api, sock, ignorar = () => new Set(), res
       }
       if (idade > 600 && !atrasada) continue;
       if (atrasada) recebidas.atrasadas++;
-      const t0 = texto(msg), md = midia(msg);
+      const t0 = texto(msg) ? citada(msg) + texto(msg) : "", md = midia(msg);
       const t = t0 && atrasada ? `[mensagem que o cliente mandou às ${new Date(ts * 1000).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" })} e só chegou agora porque o WhatsApp do atendimento ficou fora do ar; peça desculpa pela demora] ${t0}` : t0;
       const conteudo = t || (md ? `[mandou um(a) ${md}]` : "");
       // Mensagem que o WhatsApp do servidor não conseguiu abrir ("aguardando esta mensagem": falha de criptografia do
