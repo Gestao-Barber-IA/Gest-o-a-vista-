@@ -113,12 +113,25 @@ Deno.serve(async (req) => {
     const { data: antes } = await db.from("ag_agendamentos").select("barber_id, cliente_id, cliente_fone").eq("company_id", empresa).eq("status", "finalizado").gte("inicio", ini).lt("inicio", quando(dia, 0)).limit(20000);
     const { data: bs } = await db.from("barbers").select("id, name").eq("company_id", empresa);
     const nomeB = new Map((bs || []).map((b: any) => [b.id, String(b.name || "").split(" ")[0]])), plano = new Set((await assinantes()).map((x) => chave(x.fone)));
+    // Visitas na AppBarber (ag_historico_ext) desta unidade e das irmãs (mesmo dono): quem já era cliente antes
+    // de a agenda própria começar não conta como novo. [dia, minuto, profissional, serviços]
+    const semAc = (s: string) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+    const mesmoProf = (ext: string, nome: string) => { const a = semAc(ext).split(" "), b = semAc(nome).split(" "); return !!a[0] && (a.join(" ") === b.join(" ") || (a[0].slice(0, 4) === b[0].slice(0, 4) && a[a.length - 1] === b[b.length - 1])); };
+    const ext = new Map<string, any[]>();
+    { const ks = [...new Set((hoje || []).map((a: any) => chave(a.cliente_fone)).filter((k: string) => k.length === 10))];
+      const { data: donos } = await db.from("company_members").select("user_id").eq("company_id", empresa).eq("role", "gestor").eq("status", "ativo");
+      const { data: irm } = (donos || []).length ? await db.from("company_members").select("company_id").eq("role", "gestor").eq("status", "ativo").in("user_id", (donos || []).map((d: any) => d.user_id)) : { data: [] as any[] };
+      const ids = [...new Set([empresa, ...(irm || []).map((x: any) => x.company_id)])], ini10 = ini.slice(0, 10);
+      if (ks.length) { const { data: hx } = await db.from("ag_historico_ext").select("fone_key, visitas").in("company_id", ids).in("fone_key", ks);
+        for (const r of hx || []) for (const v of Array.isArray(r.visitas) ? r.visitas : []) if (Array.isArray(v) && String(v[0]) >= ini10 && String(v[0]) < dia) { const l = ext.get(r.fone_key) || []; l.push(String(v[2] || "")); ext.set(r.fone_key, l); } } }
+    const nomeCompleto = new Map((bs || []).map((b: any) => [b.id, String(b.name || "")]));
     const quem = (a: any) => a.cliente_id || chave(a.cliente_fone), prim = (n: string) => { const w = String(n || "").trim().split(/\s+/)[0] || ""; return w ? w[0].toUpperCase() + w.slice(1).toLowerCase() : ""; };
     const out: any[] = [], ja = new Set<string>();
     for (const a of hoje || []) {
       const f = fone10(a.cliente_fone), k = quem(a); if (f.length < 10 || !k || ja.has(k) || plano.has(chave(f))) continue;
       const veio = (antes || []).filter((x: any) => quem(x) === k); if (veio.some((x: any) => x.barber_id === a.barber_id)) continue;
-      ja.add(k); out.push({ cod: "ag" + a.codigo, fone: f, nome: prim(a.cliente_nome), prof: nomeB.get(a.barber_id) || "", em: new Date(a.pago_em || a.atualizado_em || Date.now()).getTime(), dia, tipo: veio.length ? "novo_profissional" : "novo" });
+      const fora = ext.get(chave(f)) || []; if (fora.some((p: string) => mesmoProf(p, nomeCompleto.get(a.barber_id) || ""))) continue;
+      ja.add(k); out.push({ cod: "ag" + a.codigo, fone: f, nome: prim(a.cliente_nome), prof: nomeB.get(a.barber_id) || "", em: new Date(a.pago_em || a.atualizado_em || Date.now()).getTime(), dia, tipo: veio.length || fora.length ? "novo_profissional" : "novo" });
     }
     return ok(out);
   }
