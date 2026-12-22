@@ -113,8 +113,18 @@ async function avisosProprios(db: any, ids: string[]) {
       let fimIso = somaDiaIso(hojeIso, 1); for (let k = 0; k < 6 && fechados.includes(new Date(fimIso + "T12:00:00Z").getUTCDay()); k++) fimIso = somaDiaIso(fimIso, 1);
       const { data: alvo } = await db.from("ag_agendamentos").select("id").eq("company_id", cid).eq("status", "agendado").is("aviso_conf_em", null)
         .gte("inicio", somaDiaIso(hojeIso, 1) + "T00:00:00-03:00").lte("inicio", fimIso + "T23:59:59-03:00").lt("criado_em", new Date(Date.now() - 3 * 3600000).toISOString()).order("inicio").limit(80);
+      // Número em aquecimento (limite por hora): uma confirmação por vez, espalhadas até 20h30 (intervalo de 6 a 30 min,
+      // conforme quantas faltam), em vez de todas de uma vez na hora marcada.
+      let maxConf = 9999;
+      if (limHora > 0 && (alvo || []).length) {
+        const { data: ultC } = await db.from("ag_agendamentos").select("aviso_conf_em").eq("company_id", cid).gte("aviso_conf_em", hojeIso + "T00:00:00-03:00").order("aviso_conf_em", { ascending: false }).limit(1);
+        const resta = Math.max(10, (20 * 60 + 30) - (Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5))));
+        const gap = Math.min(30, Math.max(6, Math.floor(resta / (alvo || []).length))) * 60000;
+        const ult = ultC && ultC[0] ? Date.parse(ultC[0].aviso_conf_em) : 0;
+        maxConf = Date.now() - ult >= gap ? 1 : 0;
+      }
       for (const x of alvo || []) {
-        if (vagas <= 0) break;
+        if (vagas <= 0 || nConf >= maxConf) break;
         const { data: a } = await db.from("ag_agendamentos").update({ aviso_conf_em: agora.toISOString() }).eq("id", x.id).is("aviso_conf_em", null).select("inicio, cliente_nome, cliente_fone, barber_id, servicos, obs, origem").maybeSingle();
         if (!a) continue; Object.assign(a, await juntar(a, "aviso_conf_em", ["agendado"])); const d = SP(new Date(a.inicio)).slice(0, 10), wd = new Date(d + "T12:00:00Z").getUTCDay();
         const dm = `${d.slice(8, 10)}/${d.slice(5, 7)}`, diaTxt = d === somaDiaIso(hojeIso, 1) ? `amanhã (${DIAS_SEM[wd]}, ${dm})` : `${DIAS_SEM[wd]} (${dm})`;
