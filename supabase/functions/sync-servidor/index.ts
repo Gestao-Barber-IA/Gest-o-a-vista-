@@ -619,8 +619,9 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
       const emp: any = empresas[empresas.length - 1], mud = await mudancasDe(co.id);
       if (mud) {
         emp.unidade = mud.unidade; emp.mudancas = mud.lista; emp.endereco = (await unidadeInfo(co.id)).endereco; emp.agendaLink = (await unidadeInfo(co.id)).link; emp.nome = `${co.name} (${mud.unidade})`;
-        // A Sofia desta unidade também marca na agenda própria das outras unidades (quando o cliente escolhe a unidade).
-        const unSofia = emp.sofia && fonte && !fonte.propria ? await Promise.all(irmas(co.id).filter((x) => agUsa.has(x) && !(ints || []).some((y: any) => y.company_id === x && y.est_code)).map(async (x) => { const u = await unidadeInfo(x);
+        // A Sofia desta unidade também marca na agenda própria das outras unidades (quando o cliente escolhe a unidade),
+        // com a AppBarber ou já na agenda própria (Nova América depois da virada).
+        const unSofia = emp.sofia && fonte ? await Promise.all(irmas(co.id).filter((x) => agUsa.has(x) && !(ints || []).some((y: any) => y.company_id === x && y.est_code)).map(async (x) => { const u = await unidadeInfo(x);
           return { id: x, nome: u.nome, endereco: u.endereco, mapa: u.mapa, link: u.link, equipe: u.barbers.filter((b: any) => b.active).map((b: any) => b.name), cfg: { codigo_estabelecimento: x, codigo_filial: "", appbarber_api_key: await assinar(x), api_base: base, propria: true } }; })) : [];
         const ids = new Set(unSofia.map((u: any) => u.nome)); mud.irmas = mud.irmas.map((u: any) => ({ ...u, sofia: ids.has(u.nome) }));
         if (emp.sofia) emp.sofia = { ...emp.sofia, notas: (emp.sofia.notas + notaUnidades(mud)).slice(0, 10000), mudancas: mud.lista, unidades: unSofia, ...(unSofia.length ? { barbearia: co.name } : {}) };
