@@ -400,7 +400,7 @@
     abrir: async (inicial, obs) => RPC('cx_abrir', { p_inicial: Number(inicial) || 0, p_obs: obs || '' }),
     lancar: async row => RPC('cx_lancar', { p: row }),
     excluir: async id => RPC('cx_excluir', { p_id: id }),
-    fechar: async (contado, obs, troco) => RPC('cx_fechar', { p_contado: Number(contado) || 0, p_obs: obs || '', p_troco: troco == null || troco === '' ? null : Number(troco) }),
+    fechar: async (contado, obs, troco, motivo) => RPC('cx_fechar', { p_contado: Number(contado) || 0, p_obs: obs || '', p_troco: troco == null || troco === '' ? null : Number(troco), p_motivo: motivo || null }),
   };
   Cloud.est = {
     mov: async row => RPC('est_mov', { p: row }),

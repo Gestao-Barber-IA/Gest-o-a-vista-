@@ -9567,15 +9567,16 @@ Content-Type: application/json</pre>
       .sort((a, b) => (a.em < b.em ? 1 : -1)).map(x => x.html).join('');
     return `<section class="section card cx-dia">
       <div class="cx-head"><div><h2 class="section-title">${icon('wallet')} Caixa aberto</h2><p class="section-note">Desde ${desde.toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} por ${esc(ab.aberto_por || '')} · troco inicial ${money2(Number(ab.valor_inicial) || 0)}</p></div></div>
-      <div class="cx-kpis">${cxKpi('Na gaveta (dinheiro)', money2(gaveta), 'troco + dinheiro − saídas', 'cx-destaque')}${cxKpi('Pix', money2(Number(t.pix) || 0))}${cxKpi('Débito', money2(Number(t.debito) || 0))}${cxKpi('Crédito', money2(Number(t.credito) || 0))}
+      <div class="cx-kpis">${isGestor(currentUser()) ? cxKpi('Na gaveta (dinheiro)', money2(gaveta), 'troco + dinheiro − saídas', 'cx-destaque') : cxKpi('Troco inicial', money2(Number(ab.valor_inicial) || 0), 'a gaveta é conferida no fechamento')}${cxKpi('Pix', money2(Number(t.pix) || 0))}${cxKpi('Débito', money2(Number(t.debito) || 0))}${cxKpi('Crédito', money2(Number(t.credito) || 0))}
         ${cxKpi('Comandas', money2(Number(t.comandas) || 0), `${t.n_comandas || 0} atendimento${t.n_comandas === 1 ? '' : 's'}${t.n_comandas ? ' · ticket ' + money2(t.comandas / t.n_comandas) : ''}`)}${cxKpi('Saídas', money2(Number(t.saidas) || 0), '', 'cx-saida')}${Number(t.gorjetas) ? cxKpi('Gorjetas', money2(Number(t.gorjetas)), 'já somadas nas formas; são dos profissionais') : ''}</div>
       <div class="btn-row cx-acoes"><button class="btn btn-sm cx-ent" type="button" data-action="cxForm" data-t="entrada">${icon('plus')} Entrada</button><button class="btn btn-sm cx-sai" type="button" data-action="cxForm" data-t="saida">${icon('dash')} Despesa</button>
         <button class="btn btn-sm" type="button" data-action="cxForm" data-t="sangria">${icon('download')} Sangria</button><button class="btn btn-sm" type="button" data-action="cxForm" data-t="suprimento">${icon('upload')} Suprimento</button>
         <button class="btn btn-sm btn-primary" type="button" data-action="cxForm" data-t="fechar">${icon('lock')} Fechar caixa</button></div>
       ${c.form === 'fechar' ? `<form class="form cx-form" data-form="cxFechar" novalidate><h3 class="ag-sub">Fechar o caixa</h3>
-        <p class="section-note">Conte o dinheiro da gaveta e digite abaixo. O sistema esperava <b>${money2(gaveta)}</b>. Pix e cartão entram pelo que foi lançado nas comandas.</p>
+        <p class="section-note">${icon('lock')} <b>Fechamento cego:</b> conte o dinheiro da gaveta com calma e digite abaixo. O sistema só mostra se bateu depois. Pix e cartão entram pelo que foi lançado nas comandas.</p>
+        ${c.precisaMotivo ? `<p class="form-msg err">${icon('alert')} A contagem não bateu com o sistema. Conte de novo; se mesmo assim não bater, escreva o motivo para fechar.</p>` : ''}
         <div class="grid-2"><label class="field"><span>Dinheiro contado (R$)</span><input class="input num" type="number" name="contado" min="0" step="0.01" required autofocus></label>
-          <label class="field"><span>Troco que fica para o próximo dia (R$)</span><input class="input num" type="number" name="troco" min="0" step="0.01" placeholder="Ex.: 100,00"><small class="muted">Opcional. O dinheiro que fica na gaveta; a próxima abertura já vem com esse valor. O resto você retira.</small></label><label class="field"><span>Observação</span><input class="input" name="obs" maxlength="200"></label></div>
+          ${c.precisaMotivo ? `<label class="field"><span>Motivo da diferença *</span><input class="input" name="motivo" maxlength="300" placeholder="Ex.: troco dado a mais para um cliente"></label>` : ''}<label class="field"><span>Troco que fica para o próximo dia (R$)</span><input class="input num" type="number" name="troco" min="0" step="0.01" placeholder="Ex.: 100,00"><small class="muted">Opcional. O dinheiro que fica na gaveta; a próxima abertura já vem com esse valor. O resto você retira.</small></label><label class="field"><span>Observação</span><input class="input" name="obs" maxlength="200"></label></div>
         <p class="form-msg" data-msg></p><div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">${icon('lock')} Fechar caixa</button><button class="btn btn-sm" type="button" data-action="cxForm" data-t="">Cancelar</button></div></form>` : c.form ? cxForm(c.form) : ''}
       <h3 class="ag-sub">Movimentos do caixa</h3><ul class="ag-cmdl cx-movs">${linhas || '<li class="muted">Nada ainda. As comandas finalizadas aparecem aqui sozinhas.</li>'}</ul></section>`;
   }
@@ -14805,7 +14806,11 @@ Content-Type: application/json</pre>
       const v = Number(raw), trRaw = f.elements.troco ? f.elements.troco.value : '', tr = trRaw === '' ? null : Number(trRaw);
       if (tr != null && (tr < 0 || tr > v)) return setMsg(f, 'O troco para o próximo dia tem que ser entre 0 e o dinheiro contado.');
       setMsg(f, 'Fechando…', true);
-      Cloud.cx.fechar(v, f.elements.obs.value.trim(), tr).then(r => {
+      const mot = f.elements.motivo ? f.elements.motivo.value.trim() : '';
+      if (f.elements.motivo && mot && mot.length < 5) return setMsg(f, 'Escreva o motivo com mais detalhes (pelo menos 5 letras).');
+      Cloud.cx.fechar(v, f.elements.obs.value.trim(), tr, mot).then(r => {
+        if (r && r.fechado === false) { ui.cx.precisaMotivo = true; render(); setTimeout(() => { const i = document.querySelector('.cx-form [name="contado"]'); if (i) { i.value = ''; i.focus(); } }, 0); return; }
+        ui.cx.precisaMotivo = false;
         const d = Number(r && r.diferenca) || 0;
         toast((d ? (d < 0 ? `Caixa fechado. Faltou ${money2(-d)} na gaveta.` : `Caixa fechado. Sobrou ${money2(d)} na gaveta.`) : 'Caixa fechado. Bateu certinho.') + (tr != null ? ` Troco para o próximo dia: ${money2(tr)} (retirar ${money2(Math.max(0, v - tr))}).` : ''), 8000, d ? 'alert' : 'check');
         ui.cx.form = null; cxCarregar(true); cxAlertasCarregar(true);
