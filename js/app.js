@@ -8480,6 +8480,7 @@ Content-Type: application/json</pre>
     const m = String((err && (err.message || err.code)) || err || '');
     if (/ag_sem_conflito|exclusion|conflict/i.test(m)) return 'Esse profissional já tem cliente nesse horário. Escolha outro horário.';
     if (/preco_justificar/.test(m)) return 'Escreva o motivo da mudança de valor (pelo menos 5 letras) para salvar a comanda.';
+    if (/troco_invalido/.test(m)) return 'O troco para o próximo dia tem que ser entre 0 e o dinheiro contado.';
     if (/hx_so_estender/.test(m)) return 'Você só pode começar mais cedo ou sair mais tarde nesse dia (sem mudar o almoço). Para outras mudanças, fale com a recepção.';
     if (/hx_folga/.test(m)) return 'Esse dia é a sua folga. Para trabalhar nele, fale com a recepção.';
     if (/hx_passado/.test(m)) return 'Esse dia já passou.';
@@ -9444,7 +9445,7 @@ Content-Type: application/json</pre>
     // Atalhos sempre à mão: vender, entrada, saída, sangria, suprimento e abrir/fechar o caixa.
     const aberto = !!(c.dados && c.dados.aberto), atual = ui.vd ? 'vender' : c.form || 'caixa';
     const ats = [['caixa', 'wallet', 'Caixa'], ['vender', 'gift', 'Vender'], ...(aberto ? [['entrada', 'plus', 'Entrada'], ['saida', 'dash', 'Saída'], ['sangria', 'download', 'Sangria'], ['suprimento', 'upload', 'Suprimento'], ['fechar', 'lock', 'Fechar caixa']] : [['abrir', 'check', 'Abrir caixa']])];
-    const barra = c.dados ? `<div class="cx-mini-ats" role="group" aria-label="Ações do caixa">${ats.map(([k, ic, n]) => `<button type="button" class="${atual === k || (k === 'caixa' && atual === 'abrir') ? 'on' : ''}${k === 'fechar' || k === 'abrir' ? ' cx-mini-pri' : ''}" data-action="cxMiniIr" data-t="${k}">${icon(ic)} ${n}</button>`).join('')}</div>` : '';
+    const barra = c.dados ? `<div class="cx-mini-ats" role="group" aria-label="Ações do caixa">${ats.map(([k, ic, n]) => `<button type="button" class="${atual === k || (k === 'caixa' && atual === 'abrir') ? 'on' : ''}${k === 'fechar' || k === 'abrir' ? ' cx-mini-pri' : ''}${k === 'entrada' ? ' cx-ent' : k === 'saida' ? ' cx-sai' : ''}" data-action="cxMiniIr" data-t="${k}">${icon(ic)} ${n}</button>`).join('')}</div>` : '';
     return `<aside class="cx-mini" aria-label="Caixa rápido"><div class="cx-mini-top"><b>${icon('wallet')} ${ui.vd ? 'Vender produto' : aberto ? 'Caixa aberto' : 'Caixa'}</b><a class="btn btn-sm" href="#caixa">Caixa completo</a></div>${barra}<div class="cx-mini-c">${corpo}</div></aside>${btn}`;
   }
   // Venda de produto sem horário: comanda só de produtos, finalizada na hora (entra no caixa, baixa o estoque,
@@ -9554,7 +9555,7 @@ Content-Type: application/json</pre>
       const ult = (D.caixas || []).filter(x => x.status === 'fechado').slice(-1)[0];
       return `<section class="section card"><h2 class="section-title">${icon('wallet')} Abrir o caixa</h2>
         <p class="section-note">Conte o dinheiro que está na gaveta para o troco e abra o caixa. As comandas finalizadas na agenda entram sozinhas; despesas e sangrias você lança aqui.</p>
-        <form class="form cx-abrir" data-form="cxAbrir" novalidate><label class="field"><span>Troco na gaveta (R$)</span><input class="input num" type="number" name="inicial" min="0" step="0.01" value="${ult && ult.contado != null ? Math.max(0, Number(ult.contado) || 0) : ''}"></label>
+        <form class="form cx-abrir" data-form="cxAbrir" novalidate><label class="field"><span>Troco na gaveta (R$)</span><input class="input num" type="number" name="inicial" min="0" step="0.01" required placeholder="Ex.: 100,00" value="${D.troco_prox != null ? Number(D.troco_prox) : ''}"></label>
           <label class="field"><span>Observação</span><input class="input" name="obs" maxlength="200"></label>
           <p class="form-msg" data-msg></p><div><button class="btn btn-primary" type="submit">${icon('check')} Abrir caixa</button></div></form>
         ${ult ? `<p class="section-note">Último fechamento: ${new Date(ult.fechado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} por ${esc(ult.fechado_por || '')} · contado ${money2(Number(ult.contado) || 0)}${Number(ult.diferenca) ? ` · <b class="${Number(ult.diferenca) < 0 ? 'cx-neg' : ''}">${Number(ult.diferenca) < 0 ? 'faltou ' + money2(-ult.diferenca) : 'sobrou ' + money2(ult.diferenca)}</b>` : ' · bateu certinho'}</p>` : ''}</section>`;
@@ -9568,12 +9569,13 @@ Content-Type: application/json</pre>
       <div class="cx-head"><div><h2 class="section-title">${icon('wallet')} Caixa aberto</h2><p class="section-note">Desde ${desde.toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} por ${esc(ab.aberto_por || '')} · troco inicial ${money2(Number(ab.valor_inicial) || 0)}</p></div></div>
       <div class="cx-kpis">${cxKpi('Na gaveta (dinheiro)', money2(gaveta), 'troco + dinheiro − saídas', 'cx-destaque')}${cxKpi('Pix', money2(Number(t.pix) || 0))}${cxKpi('Débito', money2(Number(t.debito) || 0))}${cxKpi('Crédito', money2(Number(t.credito) || 0))}
         ${cxKpi('Comandas', money2(Number(t.comandas) || 0), `${t.n_comandas || 0} atendimento${t.n_comandas === 1 ? '' : 's'}${t.n_comandas ? ' · ticket ' + money2(t.comandas / t.n_comandas) : ''}`)}${cxKpi('Saídas', money2(Number(t.saidas) || 0), '', 'cx-saida')}${Number(t.gorjetas) ? cxKpi('Gorjetas', money2(Number(t.gorjetas)), 'já somadas nas formas; são dos profissionais') : ''}</div>
-      <div class="btn-row cx-acoes"><button class="btn btn-sm" type="button" data-action="cxForm" data-t="entrada">${icon('plus')} Entrada</button><button class="btn btn-sm" type="button" data-action="cxForm" data-t="saida">${icon('dash')} Despesa</button>
+      <div class="btn-row cx-acoes"><button class="btn btn-sm cx-ent" type="button" data-action="cxForm" data-t="entrada">${icon('plus')} Entrada</button><button class="btn btn-sm cx-sai" type="button" data-action="cxForm" data-t="saida">${icon('dash')} Despesa</button>
         <button class="btn btn-sm" type="button" data-action="cxForm" data-t="sangria">${icon('download')} Sangria</button><button class="btn btn-sm" type="button" data-action="cxForm" data-t="suprimento">${icon('upload')} Suprimento</button>
         <button class="btn btn-sm btn-primary" type="button" data-action="cxForm" data-t="fechar">${icon('lock')} Fechar caixa</button></div>
       ${c.form === 'fechar' ? `<form class="form cx-form" data-form="cxFechar" novalidate><h3 class="ag-sub">Fechar o caixa</h3>
         <p class="section-note">Conte o dinheiro da gaveta e digite abaixo. O sistema esperava <b>${money2(gaveta)}</b>. Pix e cartão entram pelo que foi lançado nas comandas.</p>
-        <div class="grid-2"><label class="field"><span>Dinheiro contado (R$)</span><input class="input num" type="number" name="contado" min="0" step="0.01" required autofocus></label><label class="field"><span>Observação</span><input class="input" name="obs" maxlength="200"></label></div>
+        <div class="grid-2"><label class="field"><span>Dinheiro contado (R$)</span><input class="input num" type="number" name="contado" min="0" step="0.01" required autofocus></label>
+          <label class="field"><span>Troco que fica para o próximo dia (R$)</span><input class="input num" type="number" name="troco" min="0" step="0.01" placeholder="Ex.: 100,00"><small class="muted">Opcional. O dinheiro que fica na gaveta; a próxima abertura já vem com esse valor. O resto você retira.</small></label><label class="field"><span>Observação</span><input class="input" name="obs" maxlength="200"></label></div>
         <p class="form-msg" data-msg></p><div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">${icon('lock')} Fechar caixa</button><button class="btn btn-sm" type="button" data-action="cxForm" data-t="">Cancelar</button></div></form>` : c.form ? cxForm(c.form) : ''}
       <h3 class="ag-sub">Movimentos do caixa</h3><ul class="ag-cmdl cx-movs">${linhas || '<li class="muted">Nada ainda. As comandas finalizadas aparecem aqui sozinhas.</li>'}</ul></section>`;
   }
@@ -14776,7 +14778,8 @@ Content-Type: application/json</pre>
         .catch(e => setMsg(f, agErro(e)));
     },
     cxAbrir(f) {
-      const v = Number(f.elements.inicial.value) || 0; if (v < 0) return setMsg(f, 'O troco não pode ser negativo.');
+        const raw = f.elements.inicial.value; if (raw === '') return setMsg(f, 'Digite o valor inicial (o troco que está na gaveta). Se não tiver nada, digite 0.');
+      const v = Number(raw) || 0; if (v < 0) return setMsg(f, 'O troco não pode ser negativo.');
       setMsg(f, 'Abrindo…', true);
       Cloud.cx.abrir(v, f.elements.obs.value.trim()).then(() => { toast(`Caixa aberto com ${money2(v)} de troco.`); ui.cx.form = null; cxCarregar(true); cxAlertasCarregar(true); })
         .catch(e => setMsg(f, /ja_aberto|duplicate|unique/i.test(String(e && e.message)) ? 'Já tem um caixa aberto. Atualize a tela.' : agErro(e)));
@@ -14799,10 +14802,12 @@ Content-Type: application/json</pre>
     },
     cxFechar(f) {
       const raw = f.elements.contado.value; if (raw === '') return setMsg(f, 'Digite quanto dinheiro tem na gaveta.');
-      const v = Number(raw); setMsg(f, 'Fechando…', true);
-      Cloud.cx.fechar(v, f.elements.obs.value.trim()).then(r => {
+      const v = Number(raw), trRaw = f.elements.troco ? f.elements.troco.value : '', tr = trRaw === '' ? null : Number(trRaw);
+      if (tr != null && (tr < 0 || tr > v)) return setMsg(f, 'O troco para o próximo dia tem que ser entre 0 e o dinheiro contado.');
+      setMsg(f, 'Fechando…', true);
+      Cloud.cx.fechar(v, f.elements.obs.value.trim(), tr).then(r => {
         const d = Number(r && r.diferenca) || 0;
-        toast(d ? (d < 0 ? `Caixa fechado. Faltou ${money2(-d)} na gaveta.` : `Caixa fechado. Sobrou ${money2(d)} na gaveta.`) : 'Caixa fechado. Bateu certinho.', 6000, d ? 'alert' : 'check');
+        toast((d ? (d < 0 ? `Caixa fechado. Faltou ${money2(-d)} na gaveta.` : `Caixa fechado. Sobrou ${money2(d)} na gaveta.`) : 'Caixa fechado. Bateu certinho.') + (tr != null ? ` Troco para o próximo dia: ${money2(tr)} (retirar ${money2(Math.max(0, v - tr))}).` : ''), 8000, d ? 'alert' : 'check');
         ui.cx.form = null; cxCarregar(true); cxAlertasCarregar(true);
       }).catch(e => setMsg(f, agErro(e)));
     },

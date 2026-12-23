@@ -4785,3 +4785,10 @@ body:has(.ag-painel) .cx-mini-b, body:has(.ag-painel) .cx-mini { right: calc(360
 .cx-mini .cx-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .cx-mini .section.card { box-shadow: none; border: 0; padding: 4px; margin: 0; }
 .cx-mini .cx-acoes { display: none; } /* os mesmos botões ficam na barra de atalhos */
+
+/* Entrada verde, saída vermelha (caixa e caixa rápido) */
+.btn.cx-ent, .cx-mini-ats button.cx-ent { background: #1f9d55; border-color: #1f9d55; color: #fff; }
+.btn.cx-sai, .cx-mini-ats button.cx-sai { background: #d64545; border-color: #d64545; color: #fff; }
+.btn.cx-ent:hover, .cx-mini-ats button.cx-ent:hover { background: #18804a; }
+.btn.cx-sai:hover, .cx-mini-ats button.cx-sai:hover { background: #b83939; }
+.cx-mini-ats button.cx-ent.on, .cx-mini-ats button.cx-sai.on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px currentColor; }
