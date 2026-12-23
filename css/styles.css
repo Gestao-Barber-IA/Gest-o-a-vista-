@@ -4753,3 +4753,11 @@ body:has(.ag-painel) .cx-mini-b, body:has(.ag-painel) .cx-mini { right: calc(360
 .ag-sv-op { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2, var(--surface)); color: var(--text); cursor: pointer; font: inherit; }
 .ag-sv-op:hover, .ag-sv-op:focus-visible { border-color: var(--accent, #c9a54a); }
 .ag-sv-op small { margin-left: auto; }
+
+/* Venda de produto sem horário (cartão do caixa rápido) */
+.vd-add { display: flex; gap: 6px; } .vd-add select { flex: 1; min-width: 0; }
+.vd-itens { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.vd-itens li { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; }
+.vd-q { display: inline-flex; align-items: center; gap: 4px; } .vd-q .icon-btn { width: 28px; height: 28px; }
+.vd-total { font-size: 1.05rem; margin: 6px 0; }
+.cx-mini-top .btn-row { display: flex; gap: 6px; }

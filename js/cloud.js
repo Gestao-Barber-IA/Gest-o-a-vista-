@@ -280,6 +280,7 @@
     // (o que pode ver e fazer) e escondem o telefone de quem não pode ver.
     dia: async (ini, fim) => { const r = await RPC('ag_dia', { p_ini: ini, p_fim: fim }); return { ags: r.ags || [], bloqs: r.bloqs || [], pedidos: r.pedidos || [] }; },
     agSave: async row => RPC('ag_salvar', { p: row }),
+    vendaProduto: async p => RPC('ag_venda_produto', { p }),
     bloqSave: async row => RPC('ag_bloq_salvar', { p: row }),
     // Lista de espera e "cliente não deseja conversar".
     espera: async () => (await RPC('ag_espera_lista')) || [],

@@ -262,7 +262,7 @@ Deno.serve(async (req) => {
   async function ocupacao(de: string, ate: string) {
     const ini = quando(de, 0), fim = quando(ate, 24 * 60 - 1);
     const [{ data: ags }, { data: bls }] = await Promise.all([
-      db.from("ag_agendamentos").select("id, barber_id, inicio, fim, status").eq("company_id", empresa).lt("inicio", fim).gt("fim", ini).not("status", "in", "(cancelado,faltou)").limit(5000),
+      db.from("ag_agendamentos").select("id, barber_id, inicio, fim, status").eq("company_id", empresa).eq("venda", false).lt("inicio", fim).gt("fim", ini).not("status", "in", "(cancelado,faltou)").limit(5000),
       db.from("ag_bloqueios").select("barber_id, inicio, fim").eq("company_id", empresa).lt("inicio", fim).gt("fim", ini).limit(2000),
     ]);
     return { ags: ags || [], bls: bls || [] };

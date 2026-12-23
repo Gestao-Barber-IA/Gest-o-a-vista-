@@ -8793,6 +8793,7 @@ Content-Type: application/json</pre>
         <span class="ag-rec-z" role="group" aria-label="Tamanho da agenda"><button type="button" data-action="agZoom" data-z="-1" aria-label="Diminuir a agenda" ${Zb <= AG_ZOOM[0] ? 'disabled' : ''}>−</button><button type="button" data-action="agZoom" data-z="0" title="Voltar ao tamanho normal">${Math.round(Zb * 100)}%</button><button type="button" data-action="agZoom" data-z="1" aria-label="Aumentar a agenda" ${Zb >= AG_ZOOM[AG_ZOOM.length - 1] ? 'disabled' : ''}>+</button></span>
         <button class="ag-rec-b${document.body.classList.contains('ag-full') ? ' on' : ''}" type="button" data-action="agFull">${document.body.classList.contains('ag-full') ? 'Sair da tela cheia' : 'Modo recepção'}</button>
         <button class="ag-rec-b${a.livre ? ' on' : ''}" type="button" data-action="agLivre" aria-pressed="${!!a.livre}">Horário livre</button>
+        ${Cloud.enabled && cxOk(user) ? '<button class="ag-rec-b" type="button" data-action="vdAbrir">Vender produto</button>' : ''}
         <button class="ag-rec-b ag-rec-pbtn${a.painel ? ' on' : ''}" type="button" data-action="agPainel" aria-pressed="${!!a.painel}">Painel</button></div>
     </section>${gorj}${a.livre ? agLivrePainel(dia, hoje) : ''}${a.painel ? agPainel(dia, hoje) : ''}`;
     const nav = pro ? agProTop(dia, hoje) : rec ? recBar : `<section class="section card ag-bar${cel ? ' ag-bar-cel' : ''}">
@@ -9429,8 +9430,29 @@ Content-Type: application/json</pre>
     const c = ui.cx = ui.cx || { tab: 'hoje', per: 'hoje' };
     if (c.tab !== 'hoje' || c.per !== 'hoje') { c.tab = 'hoje'; c.per = 'hoje'; c.dados = null; }
     cxCarregar();
-    const corpo = c.erro ? `<p class="form-msg err">Não consegui abrir o caixa (${esc(c.erro)}).</p>` : !c.dados ? '<p class="muted">Carregando…</p>' : cxHoje();
-    return `<aside class="cx-mini" aria-label="Caixa rápido"><div class="cx-mini-top"><b>${icon('wallet')} Caixa</b><a class="btn btn-sm" href="#caixa">Abrir completo</a></div><div class="cx-mini-c">${corpo}</div></aside>${btn}`;
+    const corpo = ui.vd ? vdForm() : c.erro ? `<p class="form-msg err">Não consegui abrir o caixa (${esc(c.erro)}).</p>` : !c.dados ? '<p class="muted">Carregando…</p>' : cxHoje();
+    return `<aside class="cx-mini" aria-label="Caixa rápido"><div class="cx-mini-top"><b>${icon('wallet')} ${ui.vd ? 'Vender produto' : 'Caixa'}</b>${ui.vd ? '<button type="button" class="btn btn-sm" data-action="vdFechar">Voltar ao caixa</button>' : '<span class="btn-row"><button type="button" class="btn btn-sm btn-primary" data-action="vdAbrir">🛍️ Vender produto</button><a class="btn btn-sm" href="#caixa">Completo</a></span>'}</div><div class="cx-mini-c">${corpo}</div></aside>${btn}`;
+  }
+  // Venda de produto sem horário: comanda só de produtos, finalizada na hora (entra no caixa, baixa o estoque,
+  // comissão de produto para quem vendeu, histórico do cliente); não aparece na grade da agenda.
+  function vdForm() {
+    const v = ui.vd, prods = ((ui.ag || {}).prods || []).filter(p => p.ativo !== false && p.venda !== false).sort((x, y) => String(x.nome).localeCompare(String(y.nome)));
+    const itens = Object.entries(v.itens).map(([id, q]) => ({ p: prods.find(x => x.id === id), q })).filter(x => x.p && x.q > 0);
+    const total = itens.reduce((s, x) => s + (Number(x.p.preco) || 0) * x.q, 0);
+    const bs = (state.barbers || []).filter(b => b.active !== false);
+    const cli = v.cli ? `<div class="ag-cli-sel"><div><b>${esc(v.cli.nome)}</b><p class="ag-ok">Cliente selecionado.</p></div><button type="button" class="btn btn-sm" data-action="vdCliTrocar">Trocar</button></div>`
+      : `<label class="field"><span>Cliente (buscar cadastrado)</span><input class="input" type="search" data-vd-q placeholder="Nome ou telefone" autocomplete="off"></label><div id="vd-cli-res" class="ag-res" aria-live="polite"></div>
+        <div class="grid-2"><label class="field"><span>Ou só o nome</span><input class="input" name="vd_nome" maxlength="60" value="${esc(v.nome || '')}" placeholder="Em branco: Venda no balcão"></label><label class="field"><span>Celular (opcional)</span><input class="input" name="vd_fone" inputmode="tel" maxlength="20" value="${esc(v.fone || '')}"></label></div>`;
+    return `<form class="form vd-form" data-form="vdFinalizar" novalidate>${cli}
+      <div class="field"><span>Produtos</span><div class="vd-add"><select class="input" name="vd_prod">${prods.map(p => `<option value="${esc(p.id)}">${esc(p.nome)} · ${money2(Number(p.preco) || 0)}${p.controla && p.estoque != null ? ` · estoque ${p.estoque}` : ''}</option>`).join('')}</select><button type="button" class="btn btn-sm" data-action="vdAdd">${icon('plus')} Adicionar</button></div>
+        ${itens.length ? `<ul class="vd-itens">${itens.map(x => `<li><span>${esc(x.p.nome)}</span><span class="vd-q"><button type="button" class="icon-btn" data-action="vdQtd" data-id="${esc(x.p.id)}" data-d="-1" aria-label="Menos">−</button><b>${x.q}</b><button type="button" class="icon-btn" data-action="vdQtd" data-id="${esc(x.p.id)}" data-d="1" aria-label="Mais">+</button></span><b class="num">${money2((Number(x.p.preco) || 0) * x.q)}</b></li>`).join('')}</ul>` : '<p class="muted">Nenhum produto ainda.</p>'}</div>
+      <div class="grid-2"><label class="field"><span>Quem vendeu *</span><select class="input" name="vd_bid"><option value="">Escolha</option>${bs.map(b => `<option value="${esc(b.id)}" ${b.id === v.bid ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
+        <label class="field"><span>Pagamento</span><select class="input" name="vd_forma">${Object.entries(AG_FORMAS).map(([k, n]) => `<option value="${k}" ${k === v.forma ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+      <p class="vd-total">Total: <b class="num">${money2(total)}</b></p>
+      <p class="form-msg" data-msg></p><div class="btn-row"><button class="btn btn-primary" type="submit" ${itens.length ? '' : 'disabled'}>${icon('check')} Finalizar venda</button></div></form>`;
+  }
+  function vdLer() { const f = document.querySelector('.vd-form'), v = ui.vd; if (!f || !v) return; const g = n => f.elements[n] ? f.elements[n].value : undefined;
+    if (g('vd_nome') !== undefined) v.nome = g('vd_nome'); if (g('vd_fone') !== undefined) v.fone = g('vd_fone'); v.bid = g('vd_bid') || v.bid; v.forma = g('vd_forma') || v.forma;
   }
   function cxBarra(user, route) {
     if (!Cloud.enabled || !cxOk(user) || route === 'apresentacao') return '';
@@ -13437,6 +13459,12 @@ Content-Type: application/json</pre>
       if (b2 && min !== null) { const dif = b2.getBoundingClientRect().top + min * Number(b2.dataset.px) - (dentro && g2 ? (g2.getBoundingClientRect().top + g2.getBoundingClientRect().bottom) / 2 : meio); if (dentro && g2) g2.scrollTop += dif; else window.scrollBy(0, dif); } },
     agDiaSet(el) { const a = ui.ag; a.dia = el.dataset.d; a.pMes = null; a.edit = a.bloq = null; render(); },
     agLivre() { const a = ui.ag; a.livre = !a.livre; render(); },
+    vdAbrir() { ui.vd = { cli: null, nome: '', fone: '', itens: {}, bid: '', forma: 'pix' }; ui.cxMini = true; render(); },
+    vdFechar() { ui.vd = null; render(); },
+    vdAdd() { vdLer(); const s = document.querySelector('.vd-form [name="vd_prod"]'); if (!s || !s.value) return; ui.vd.itens[s.value] = (ui.vd.itens[s.value] || 0) + 1; render(); },
+    vdQtd(b) { vdLer(); const id = b.dataset.id, q = (ui.vd.itens[id] || 0) + Number(b.dataset.d); if (q > 0) ui.vd.itens[id] = q; else delete ui.vd.itens[id]; render(); },
+    vdCliSel(b) { vdLer(); ui.vd.cli = { id: b.dataset.id, nome: b.dataset.nome }; render(); },
+    vdCliTrocar() { vdLer(); ui.vd.cli = null; render(); },
     cxMini() { ui.cxMini = !ui.cxMini; if (ui.cxMini && ui.cx) ui.cx.form = null; render(); },
     agPainel() { const a = ui.ag; a.painel = !a.painel; a.pMes = null; a.pCons = false; a.pEsp = false; DB.pref.set('agPainel', a.painel ? '1' : ''); render(); },
     agPMes(el) { const a = ui.ag, [y, m] = (a.pMes || a.dia.slice(0, 7)).split('-').map(Number), d = new Date(y, m - 1 + Number(el.dataset.d), 1); a.pMes = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; render(); },
@@ -14689,6 +14717,18 @@ Content-Type: application/json</pre>
       Cloud.integ.save(row).then(r => { ui.integ = r || { ...cur, ...row }; toast(row.bd_on ? 'Parabéns automático ligado.' : 'Parabéns automático desligado.'); render(); })
         .catch(e => { const m = Cloud.message(e); setMsg(f, /bd_|column|schema cache/i.test(m) ? 'O parabéns automático ainda está sendo ativado no servidor.' : m); });
     },
+    vdFinalizar(f) {
+      vdLer(); const v = ui.vd, prods = (ui.ag || {}).prods || [];
+      const itens = Object.entries(v.itens).map(([id, q]) => { const p = prods.find(x => x.id === id); return p && q > 0 ? { id: p.id, nome: p.nome, preco: Number(p.preco) || 0, qtd: q } : null; }).filter(Boolean);
+      if (!itens.length) return setMsg(f, 'Adicione pelo menos um produto.');
+      if (!v.bid) return setMsg(f, 'Escolha quem vendeu (a comissão do produto vai para essa pessoa).');
+      const total = Math.round(itens.reduce((s, x) => s + x.preco * x.qtd, 0) * 100) / 100;
+      setMsg(f, 'Finalizando…', true);
+      Cloud.ag.vendaProduto({ barber_id: v.bid, ...(v.cli ? { cliente_id: v.cli.id } : { cliente_nome: (v.nome || '').trim(), cliente_fone: (v.fone || '').replace(/\D/g, '') }), produtos: itens, subtotal: total, valor: total,
+        pagamento: { forma: v.forma, partes: [{ forma: v.forma, valor: total }], gorjeta: 0 } })
+        .then(() => { toast(`Venda finalizada: ${money2(total)} (${AG_FORMAS[v.forma]}).`, 5000, 'check'); ui.vd = null; if (ui.cx) cxCarregar(true); if (ui.ag) { ui.ag.vendas = {}; AG().prods().then(l => { ui.ag.prods = l || ui.ag.prods; render(); }).catch(() => {}); } render(); })
+        .catch(e => setMsg(f, agErro(e)));
+    },
     cxAbrir(f) {
       const v = Number(f.elements.inicial.value) || 0; if (v < 0) return setMsg(f, 'O troco não pode ser negativo.');
       setMsg(f, 'Abrindo…', true);
@@ -15578,6 +15618,11 @@ Content-Type: application/json</pre>
     if (e.target.matches && e.target.matches('[data-cad-q]')) { const C = ui.cadCli; if (!C) return; C.q = e.target.value; clearTimeout(cadBuscaT); cadBuscaT = setTimeout(() => cadCliCarregar(), 350); return; }
     if (e.target.matches && e.target.matches('[data-pac-cli-q]')) return pacBuscar(e.target);
     if (e.target.matches && e.target.matches('[data-ag-cli-q]')) return agBuscar(e.target, 'cli');
+    if (e.target.matches && e.target.matches('[data-vd-q]')) { // venda sem horário: buscar cliente
+      clearTimeout(agBuscaT); const q = e.target.value.trim(), box = document.getElementById('vd-cli-res'); if (!box) return; if (q.length < 2) { box.innerHTML = ''; return; }
+      agBuscaT = setTimeout(() => AG().clientesBuscar(q).then(l => { box.innerHTML = l.length ? `<ul>${l.slice(0, 8).map(c => { const n = (c.nome + ' ' + (c.sobrenome || '')).trim(); return `<li><button type="button" class="ag-res-i" data-action="vdCliSel" data-id="${esc(c.id)}" data-nome="${esc(n)}"><b>${esc(n)}</b><small>${c.fone4 ? 'final ' + esc(c.fone4) : ''}</small></button></li>`; }).join('')}</ul>` : '<p class="muted">Ninguém com esse nome. Use o campo "Ou só o nome".</p>'; }).catch(() => {}), 300);
+      return;
+    }
     if (e.target.matches && e.target.matches('[data-ag-sv-q]')) { // pesquisa de serviço no formulário do horário
       const box = document.getElementById('ag-sv-res'), q = semAc(e.target.value.trim()); if (!box) return;
       if (!q) { box.innerHTML = ''; return; }

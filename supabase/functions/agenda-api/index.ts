@@ -64,7 +64,7 @@ Deno.serve(async (req) => {
   async function ocupacao(dia: string) {
     const ini = quando(dia, 0), fim = quando(dia, 24 * 60 - 1);
     const [{ data: ags }, { data: bls }] = await Promise.all([
-      db.from("ag_agendamentos").select("id, barber_id, inicio, fim").eq("company_id", empresa).lt("inicio", fim).gt("fim", ini).not("status", "in", "(cancelado,faltou)"),
+      db.from("ag_agendamentos").select("id, barber_id, inicio, fim").eq("company_id", empresa).eq("venda", false).lt("inicio", fim).gt("fim", ini).not("status", "in", "(cancelado,faltou)"),
       db.from("ag_bloqueios").select("barber_id, inicio, fim").eq("company_id", empresa).lt("inicio", fim).gt("fim", ini)]);
     const faixa = (x: any): [number, number] => [diaDe(x.inicio) < dia ? 0 : minDe(x.inicio), diaDe(x.fim) > dia ? 24 * 60 : minDe(x.fim)];
     return (barber: string) => [...(ags || []).filter((a: any) => a.barber_id === barber), ...(bls || []).filter((b: any) => !b.barber_id || b.barber_id === barber)].map(faixa);
@@ -106,11 +106,11 @@ Deno.serve(async (req) => {
   // anteriores) ou de cliente da casa atendido pela 1ª vez por esse profissional. Assinantes de plano ficam de fora.
   if (req.method === "GET" && rota === "/v1/feedback") {
     const dia = /^\d{4}-\d{2}-\d{2}$/.test(String(q.get("date") || "")) ? String(q.get("date")) : hojeSP();
-    const { data: hoje } = await db.from("ag_agendamentos").select("codigo, barber_id, cliente_id, cliente_nome, cliente_fone, pago_em, atualizado_em").eq("company_id", empresa).eq("status", "finalizado")
+    const { data: hoje } = await db.from("ag_agendamentos").select("codigo, barber_id, cliente_id, cliente_nome, cliente_fone, pago_em, atualizado_em").eq("company_id", empresa).eq("status", "finalizado").eq("venda", false)
       .gte("inicio", quando(dia, 0)).lte("inicio", quando(dia, 24 * 60 - 1)).limit(1000);
     if (!(hoje || []).length) return ok([]);
     const ini = new Date(new Date(quando(dia, 0)).getTime() - 180 * 86400000).toISOString();
-    const { data: antes } = await db.from("ag_agendamentos").select("barber_id, cliente_id, cliente_fone").eq("company_id", empresa).eq("status", "finalizado").gte("inicio", ini).lt("inicio", quando(dia, 0)).limit(20000);
+    const { data: antes } = await db.from("ag_agendamentos").select("barber_id, cliente_id, cliente_fone").eq("company_id", empresa).eq("status", "finalizado").eq("venda", false).gte("inicio", ini).lt("inicio", quando(dia, 0)).limit(20000);
     const { data: bs } = await db.from("barbers").select("id, name").eq("company_id", empresa);
     const nomeB = new Map((bs || []).map((b: any) => [b.id, String(b.name || "").split(" ")[0]])), plano = new Set((await assinantes()).map((x) => chave(x.fone)));
     // Visitas na AppBarber (ag_historico_ext) desta unidade e das irmãs (mesmo dono): quem já era cliente antes
@@ -138,7 +138,7 @@ Deno.serve(async (req) => {
   if (req.method === "GET" && rota === "/v1/appointments/history") {
     const de = String(q.get("start_date") || hojeSP()).slice(0, 10), ate = String(q.get("end_date") || de).slice(0, 10), st = STATUS[String(q.get("status_type") || "1")] || STATUS["1"];
     if (!st.length) return ok([]);
-    const [{ data: ags }, ps, assin] = await Promise.all([db.from("ag_agendamentos").select("*").eq("company_id", empresa).gte("inicio", quando(de, 0)).lte("inicio", quando(ate, 24 * 60 - 1)).in("status", st).order("inicio").limit(5000), profs(), assinantes()]);
+    const [{ data: ags }, ps, assin] = await Promise.all([db.from("ag_agendamentos").select("*").eq("company_id", empresa).eq("venda", false).gte("inicio", quando(de, 0)).lte("inicio", quando(ate, 24 * 60 - 1)).in("status", st).order("inicio").limit(5000), profs(), assinantes()]);
     const doPlano = new Map(assin.map((x) => [chave(x.fone), x.barber_id]));
     const servs = await servicos(), cod = new Map(servs.map((s: any) => [s.id, Number(s.codigo)])), pBy = new Map(ps.map((p: any) => [p.barber_id, p]));
     const { data: bs } = await db.from("barbers").select("id, name, ag_codigo").eq("company_id", empresa);
@@ -166,7 +166,7 @@ Deno.serve(async (req) => {
       const { count } = await db.from("ag_clientes").select("id", { count: "exact", head: true }).eq("company_id", empresa);
       lista = (await db.from("ag_clientes").select("*").eq("company_id", empresa).order("criado_em").range(pg * 200, pg * 200 + 199)).data || [];
       const ids = lista.map((c: any) => c.id), ult: Record<string, string> = {};
-      for (let i = 0; i < ids.length; i += 100) { const { data } = await db.from("ag_agendamentos").select("cliente_id, inicio").in("cliente_id", ids.slice(i, i + 100)).eq("status", "finalizado").order("inicio", { ascending: false }).limit(5000);
+      for (let i = 0; i < ids.length; i += 100) { const { data } = await db.from("ag_agendamentos").select("cliente_id, inicio").in("cliente_id", ids.slice(i, i + 100)).eq("status", "finalizado").eq("venda", false).order("inicio", { ascending: false }).limit(5000);
         for (const a of data || []) if (!ult[a.cliente_id]) ult[a.cliente_id] = diaDe(a.inicio); }
       const tot = Math.max(1, Math.ceil((count || 0) / 200));
       return ok(lista.map((c: any) => ({ ...cliOut(c, ult[c.id]), total_pages: tot })));
