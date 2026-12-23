@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-23-venda-produto', date: '2026-12-23', title: 'Vender produto sem horário', items: [
+    ['novo', 'A recepção vende produto para quem não tem horário: na agenda, botão Vender produto (no topo ou no caixa rápido, o botão da carteira no canto). Escolha o cliente (ou só o nome), os produtos, quem vendeu e a forma de pagamento. A venda entra no caixa do dia, baixa o estoque, conta a comissão do produto para quem vendeu e fica no histórico do cliente, sem ocupar horário na agenda.'],
+  ] },
   { id: '2026-12-23-reabrir-comanda', date: '2026-12-23', title: 'Reabrir comanda finalizada por engano', items: [
     ['novo', 'Finalizou a comanda errado? Clique com o botão direito no horário (ou segure o dedo no celular) e escolha Reabrir comanda. Precisa escrever o motivo, que fica no registro. O horário volta para No local e o pagamento sai do caixa até finalizar de novo. Liberado para o dono, a recepção e o nível Gestor; para outros, ligue a permissão Reabrir comanda em Parâmetros.'],
   ] },
