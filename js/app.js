@@ -9011,6 +9011,7 @@ Content-Type: application/json</pre>
   // Lupa da comanda: Enter escolhe o 1º item da lista filtrada (e nunca finaliza a comanda sem querer).
   // Enter na pesquisa de serviço escolhe o primeiro da lista (e não salva o horário).
   document.addEventListener('keydown', ev => { if (ev.key !== 'Enter' || !ev.target.matches || !ev.target.matches('[data-ag-sv-q]')) return; ev.preventDefault(); document.querySelector('#ag-sv-res .ag-sv-op')?.click(); });
+  document.addEventListener('keydown', ev => { if (ev.key !== 'Enter' || !ev.target.matches || !ev.target.matches('[data-vd-pq], [data-vd-q]')) return; ev.preventDefault(); if (ev.target.matches('[data-vd-pq]')) document.querySelector('#vd-p-res .ag-sv-op')?.click(); });
   document.addEventListener('keydown', ev => { if (ev.key !== 'Enter' || !ev.target.matches || !ev.target.matches('[data-cmd-busca]')) return; ev.preventDefault();
     const b = [...ev.target.closest('.cmd-pick').querySelectorAll('.cmd-op[data-n]')].find(x => !x.hidden); if (b && ev.target.value.trim()) b.click(); }, true);
   document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && document.querySelector('.ag-cm')) { ev.stopImmediatePropagation(); agMenuFechar(); } }, true);
@@ -9445,7 +9446,11 @@ Content-Type: application/json</pre>
       : `<label class="field"><span>Cliente (buscar cadastrado)</span><input class="input" type="search" data-vd-q placeholder="Nome ou telefone" autocomplete="off"></label><div id="vd-cli-res" class="ag-res" aria-live="polite"></div>
         <div class="grid-2"><label class="field"><span>Ou só o nome</span><input class="input" name="vd_nome" maxlength="60" value="${esc(v.nome || '')}" placeholder="Em branco: Venda no balcão"></label><label class="field"><span>Celular (opcional)</span><input class="input" name="vd_fone" inputmode="tel" maxlength="20" value="${esc(v.fone || '')}"></label></div>`;
     return `<form class="form vd-form" data-form="vdFinalizar" novalidate>${cli}
-      <div class="field"><span>Produtos</span><div class="vd-add"><select class="input" name="vd_prod">${prods.map(p => `<option value="${esc(p.id)}">${esc(p.nome)} · ${money2(Number(p.preco) || 0)}${p.controla && p.estoque != null ? ` · estoque ${p.estoque}` : ''}</option>`).join('')}</select><button type="button" class="btn btn-sm" data-action="vdAdd">${icon('plus')} Adicionar</button></div>
+      <div class="field"><span>Produtos</span>
+        <div class="seg vd-cats" role="group" aria-label="Categoria">${['Todos', ...PROD_CATS].map(c => `<button type="button" class="${(v.cat || 'Todos') === c ? 'on' : ''}" data-action="vdCat" data-c="${c}">${c}</button>`).join('')}</div>
+        <input class="input" type="search" data-vd-pq placeholder="Pesquisar produto pelo nome" autocomplete="off" aria-label="Pesquisar produto">
+        <div id="vd-p-res" class="ag-sv-res" aria-live="polite"></div>
+        <div class="vd-add"><select class="input" name="vd_prod">${PROD_CATS.filter(c => (v.cat || 'Todos') === 'Todos' || v.cat === c).map(c => { const l = prods.filter(p => (p.categoria || 'Beleza') === c); return l.length ? `<optgroup label="${c}">${l.map(p => `<option value="${esc(p.id)}">${esc(p.nome)} · ${money2(Number(p.preco) || 0)}${p.controla && p.estoque != null ? ` · estoque ${p.estoque}` : ''}</option>`).join('')}</optgroup>` : ''; }).join('')}</select><button type="button" class="btn btn-sm" data-action="vdAdd">${icon('plus')} Adicionar</button></div>
         ${itens.length ? `<ul class="vd-itens">${itens.map(x => `<li><span>${esc(x.p.nome)}</span><span class="vd-q"><button type="button" class="icon-btn" data-action="vdQtd" data-id="${esc(x.p.id)}" data-d="-1" aria-label="Menos">−</button><b>${x.q}</b><button type="button" class="icon-btn" data-action="vdQtd" data-id="${esc(x.p.id)}" data-d="1" aria-label="Mais">+</button></span><b class="num">${money2((Number(x.p.preco) || 0) * x.q)}</b></li>`).join('')}</ul>` : '<p class="muted">Nenhum produto ainda.</p>'}</div>
       <div class="grid-2"><label class="field"><span>Quem vendeu *</span><select class="input" name="vd_bid"><option value="">Escolha</option>${bs.map(b => `<option value="${esc(b.id)}" ${b.id === v.bid ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
         <label class="field"><span>Pagamento</span><select class="input" name="vd_forma">${Object.entries(AG_FORMAS).map(([k, n]) => `<option value="${k}" ${k === v.forma ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
@@ -9763,6 +9768,8 @@ Content-Type: application/json</pre>
     } catch (e) { say(String((e && e.message) || e)); }
   }
   // ---------- Vendas no agendamento (funil do web app) ----------
+  const PROD_CATS = ['Beleza', 'Consumo', 'Acessórios'];
+  const prodCatSel = v => `<select class="input ag-pcat" name="categoria" aria-label="Categoria">${PROD_CATS.map(c => `<option ${c === (v || 'Beleza') ? 'selected' : ''}>${c}</option>`).join('')}</select>`;
   function agProdLista() {
     const prods = ui.ag.prods || [];
     const img = u => u ? `<img class="ag-pfoto" src="${esc(u)}" alt="">` : `<span class="ag-pfoto">${icon('gift')}</span>`;
@@ -9771,6 +9778,7 @@ Content-Type: application/json</pre>
         <input class="input" name="nome" maxlength="60" value="${esc(p.nome)}" aria-label="Nome do produto">
         <input class="input ag-desc" name="descricao" maxlength="80" value="${esc(p.descricao || '')}" placeholder="Descrição curta" aria-label="Descrição">
         <label class="ag-mini"><span>R$</span><input class="input num" type="number" name="preco" min="0" step="0.01" value="${Number(p.preco) || 0}"></label>
+        ${prodCatSel(p.categoria)}
         <label class="check ag-mini"><input type="checkbox" name="online" ${p.online !== false ? 'checked' : ''}><span>No app</span></label>
         <label class="check ag-mini"><input type="checkbox" name="ativo" ${p.ativo !== false ? 'checked' : ''}><span>Ativo</span></label>
         <button class="icon-btn" type="submit" aria-label="Salvar ${esc(p.nome)}">${icon('check')}</button>
@@ -9779,6 +9787,7 @@ Content-Type: application/json</pre>
         <input class="input" name="nome" maxlength="60" placeholder="Novo produto (ex.: Pomada matte)" aria-label="Nome do novo produto">
         <input class="input ag-desc" name="descricao" maxlength="80" placeholder="Descrição curta" aria-label="Descrição">
         <label class="ag-mini"><span>R$</span><input class="input num" type="number" name="preco" min="0" step="0.01" value="0"></label>
+        ${prodCatSel('')}
         <input type="hidden" name="online" value="on"><input type="hidden" name="ativo" value="on">
         <button class="btn btn-sm btn-primary" type="submit">${icon('plus')} Adicionar</button></form><p class="form-msg" id="ag-prod-msg"></p>`;
   }
@@ -13464,6 +13473,8 @@ Content-Type: application/json</pre>
     agLivre() { const a = ui.ag; a.livre = !a.livre; render(); },
     vdAbrir() { ui.vd = { cli: null, nome: '', fone: '', itens: {}, bid: '', forma: 'pix' }; ui.cxMini = true; render(); },
     vdFechar() { ui.vd = null; render(); },
+    vdCat(b) { vdLer(); ui.vd.cat = b.dataset.c; render(); },
+    vdPick(b) { vdLer(); ui.vd.itens[b.dataset.id] = (ui.vd.itens[b.dataset.id] || 0) + 1; render(); document.querySelector('.vd-form [data-vd-pq]')?.focus(); },
     vdAdd() { vdLer(); const s = document.querySelector('.vd-form [name="vd_prod"]'); if (!s || !s.value) return; ui.vd.itens[s.value] = (ui.vd.itens[s.value] || 0) + 1; render(); },
     vdQtd(b) { vdLer(); const id = b.dataset.id, q = (ui.vd.itens[id] || 0) + Number(b.dataset.d); if (q > 0) ui.vd.itens[id] = q; else delete ui.vd.itens[id]; render(); },
     vdCliSel(b) { vdLer(); ui.vd.cli = { id: b.dataset.id, nome: b.dataset.nome }; render(); },
@@ -14974,7 +14985,7 @@ Content-Type: application/json</pre>
       const aviso = t => { if (f.dataset.id) toast(t); else { const m = document.getElementById('ag-prod-msg'); if (m) { m.textContent = t; m.className = 'form-msg err'; } } };
       if (!nome) return aviso('Digite o nome do produto.');
       const row = { ...(f.dataset.id ? { id: f.dataset.id } : { ordem: (ui.ag.prods || []).length }), nome, descricao: E.descricao.value.trim().slice(0, 80), preco: Math.max(0, preco),
-        online: E.online.type === 'hidden' ? true : !!E.online.checked, ativo: E.ativo.type === 'hidden' ? true : !!E.ativo.checked };
+        online: E.online.type === 'hidden' ? true : !!E.online.checked, ativo: E.ativo.type === 'hidden' ? true : !!E.ativo.checked, ...(E.categoria ? { categoria: E.categoria.value } : {}) };
       AG().prodSave(row).then(() => { toast(f.dataset.id ? 'Produto salvo.' : 'Produto adicionado.'); agCarregar('base'); }).catch(err => aviso(Cloud.message ? Cloud.message(err) : String(err)));
     },
     agOfertasSalvar(f) {
@@ -15625,6 +15636,13 @@ Content-Type: application/json</pre>
     if (e.target.matches && e.target.matches('[data-cad-q]')) { const C = ui.cadCli; if (!C) return; C.q = e.target.value; clearTimeout(cadBuscaT); cadBuscaT = setTimeout(() => cadCliCarregar(), 350); return; }
     if (e.target.matches && e.target.matches('[data-pac-cli-q]')) return pacBuscar(e.target);
     if (e.target.matches && e.target.matches('[data-ag-cli-q]')) return agBuscar(e.target, 'cli');
+    if (e.target.matches && e.target.matches('[data-vd-pq]')) { // venda sem horário: pesquisar produto
+      const box = document.getElementById('vd-p-res'), q = semAc(e.target.value.trim()); if (!box) return; if (!q) { box.innerHTML = ''; return; }
+      const ws = q.split(/\s+/), cat = (ui.vd && ui.vd.cat) || 'Todos';
+      const l = ((ui.ag || {}).prods || []).filter(p => p.ativo !== false && p.venda !== false && (cat === 'Todos' || (p.categoria || 'Beleza') === cat) && ws.every(w => semAc(p.nome).includes(w))).slice(0, 10);
+      box.innerHTML = l.length ? l.map(p => `<button type="button" class="ag-sv-op" data-action="vdPick" data-id="${esc(p.id)}">${icon('plus')} ${esc(p.nome)} <small class="muted">${esc(p.categoria || 'Beleza')} · ${money2(Number(p.preco) || 0)}</small></button>`).join('') : '<p class="muted">Nenhum produto com esse nome.</p>';
+      return;
+    }
     if (e.target.matches && e.target.matches('[data-vd-q]')) { // venda sem horário: buscar cliente
       clearTimeout(agBuscaT); const q = e.target.value.trim(), box = document.getElementById('vd-cli-res'); if (!box) return; if (q.length < 2) { box.innerHTML = ''; return; }
       agBuscaT = setTimeout(() => AG().clientesBuscar(q).then(l => { box.innerHTML = l.length ? `<ul>${l.slice(0, 8).map(c => { const n = (c.nome + ' ' + (c.sobrenome || '')).trim(); return `<li><button type="button" class="ag-res-i" data-action="vdCliSel" data-id="${esc(c.id)}" data-nome="${esc(n)}"><b>${esc(n)}</b><small>${c.fone4 ? 'final ' + esc(c.fone4) : ''}</small></button></li>`; }).join('')}</ul>` : '<p class="muted">Ninguém com esse nome. Use o campo "Ou só o nome".</p>'; }).catch(() => {}), 300);

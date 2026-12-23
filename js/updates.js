@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-23-produto-categoria', date: '2026-12-23', title: 'Produtos por categoria', items: [
+    ['novo', 'Cada produto agora tem categoria: Beleza, Consumo (bebidas e comidas) ou Acessórios. Os produtos já cadastrados foram separados automaticamente; dá para trocar no cadastro do produto.'],
+    ['melhoria', 'Na venda de produto sem horário: filtre por categoria e pesquise pelo nome (Enter adiciona o primeiro).'],
+  ] },
   { id: '2026-12-23-venda-desconto', date: '2026-12-23', title: 'Desconto na venda de produto', items: [
     ['melhoria', 'Na venda de produto sem horário dá para dar um desconto em % (ex.: cliente com benefício), com o motivo. A recepção vai até o limite de desconto dela nos Parâmetros; o dono, sem limite.'],
   ] },
