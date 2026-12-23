@@ -64,6 +64,8 @@ begin
   if exists (select 1 from barbers b where b.company_id = p_company and b.active is not false and b.role ilike '%recep%') then
     return public.cx_recepcao_ausente_em(p_company, p_ts); end if;
   if coalesce(oc->'closed', '[0]'::jsonb) @> to_jsonb(dow) or hm < coalesce(oc->>'open', '09:00') or hm >= coalesce(oc->>'close', '20:00') then return true; end if;
+  -- recep_folga: dias da semana em que a recepção não trabalha (0 = domingo … 6 = sábado)
+  if coalesce(oc->'recep_folga', '[]'::jsonb) @> to_jsonb(dow) then return true; end if;
   -- recep_almoco: ["12:00","14:00"] (todo dia) ou por dia da semana {"2":["12:00","14:00"], "4":["13:00","15:00"]}
   if jsonb_typeof(oc->'recep_almoco') = 'array' and hm >= oc->'recep_almoco'->>0 and hm < oc->'recep_almoco'->>1 then return true; end if;
   if jsonb_typeof(oc->'recep_almoco'->(dow::text)) = 'array' and hm >= oc->'recep_almoco'->(dow::text)->>0 and hm < oc->'recep_almoco'->(dow::text)->>1 then return true; end if;
