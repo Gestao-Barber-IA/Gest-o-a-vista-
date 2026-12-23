@@ -9485,7 +9485,7 @@ Content-Type: application/json</pre>
     if (d.caixa_antigo) it.push(['alert', 'O caixa de um dia anterior ainda está aberto: feche antes de começar o dia', 'hoje']);
     if ((d.aguardando || []).length) it.push(['wallet', `${d.aguardando.length} comanda${d.aguardando.length === 1 ? '' : 's'} aguardando pagamento`, 'hoje']);
     if (d.caixa_sem_abrir) it.push(['wallet', 'Caixa ainda não foi aberto hoje', 'hoje']);
-    if ((d.comandas || []).length) it.push(['clock', `${d.comandas.length} comanda${d.comandas.length === 1 ? '' : 's'} passou do horário sem finalizar nem marcar falta`, 'alertas']);
+    if ((d.comandas || []).length) it.push(['clock', `${d.comandas.length} ${d.comandas.length === 1 ? 'comanda passou' : 'comandas passaram'} do horário sem finalizar nem marcar falta`, 'alertas']);
     if ((d.estoque || []).length) it.push(['gift', `${d.estoque.length} produto${d.estoque.length === 1 ? '' : 's'} acabando no estoque`, 'estoque']);
     if (!it.length) return '<div id="cx-barra" hidden></div>';
     return `<div id="cx-barra" class="cx-barra" role="status">${it.map(([ic, t, tab]) => `<a class="cx-al" href="#caixa" data-action="cxIr" data-t="${tab}">${icon(ic)}<span>${esc(t)}</span></a>`).join('')}</div>`;
