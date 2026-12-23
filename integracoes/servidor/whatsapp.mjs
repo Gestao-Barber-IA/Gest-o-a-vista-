@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.68";
+const VERSAO = "16.69";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -53,6 +53,9 @@ function novasGravar() {
 // Código de verificação e confirmação do horário que o próprio cliente acabou de pedir no link: passam na frente do limite
 // (contam nele, mas não ficam barrados; sem o código o cliente não consegue agendar).
 let prioridade = false;
+const PED_SALVAR = join(DIR, "pediu-salvar.json");
+let pedSalvar = (() => { try { return JSON.parse(readFileSync(PED_SALVAR, "utf8")) || {}; } catch { return {}; } })();
+function pedSalvarGravar() { const lim = Date.now() - 90 * 86400000; for (const [k, v] of Object.entries(pedSalvar)) if (v < lim) delete pedSalvar[k]; try { writeFileSync(PED_SALVAR, JSON.stringify(pedSalvar), { mode: 0o600 }); } catch { /* opcional */ } }
 const conversaAtiva = (j) => (novasEst.vistos[j] || 0) > Date.now() - 86400000;
 function marcarConversa(msg) { const k = (msg && msg.key) || {}; for (const j of [k.remoteJid, k.remoteJidAlt, k.senderPn]) if (ehPessoa(j)) novasEst.vistos[String(j).replace(/:\d+@/, "@")] = Date.now(); }
 function limiteNovas() { const h = novasEst.envios.filter((t) => t > Date.now() - 3600000).length, d = novasEst.envios.filter((t) => t > Date.now() - 86400000).length;
@@ -465,11 +468,15 @@ async function lembretesClientes(e, hoje) {
     const ultHora = ritmo.envios.filter((t) => Date.now() - t < 3600000).length;
     if (ultHora >= L.hora || ritmo.envios.length >= L.dia) { log(`${e.nome}: limite de envios atingido (${ultHora}/h, ${ritmo.envios.length}/dia); o resto fica para o próximo ciclo.`); break; }
     let texto = versoes[Math.floor(Math.random() * versoes.length)].replace(/\{cliente\}/g, b.nome || "tudo bem").replace(/\{hora\}/g, hhmm(b.min)).replace(/\{profissional\}/g, junta(b.profs) || "a nossa equipe")
-      .replace(/\{servico\}/g, junta(b.servs) || "seu atendimento").replace(/\{barbearia\}/g, e.nome).replace(/ \(\)/g, "")
+      .replace(/\{servico\}/g, junta(b.servs) || "seu atendimento").replace(/\{barbearia\}/g, e.nome + (e.soFeedback && e.unidade && !String(e.nome).includes(e.unidade) ? ` (${e.unidade})` : "")).replace(/ \(\)/g, "")
       .replace(/\{endereco\}/g, e.endereco || "").replace(/^[ \t]*📍?[ \t]*$\n?/gm, "").replace(/\n{3,}/g, "\n\n");
     // Profissional que mudou de unidade há pouco: o lembrete avisa onde ele atende agora.
     const mud = (e.mudancas || []).find((x) => x.mudou && b.profs.some((p) => mesmoProf(p, x.nome)));
     if (mud) texto += `\n\n📍 Atenção: ${primeiro(mud.nome)} agora atende na nossa unidade ${mud.unidade}${mud.endereco && !texto.includes(mud.endereco) ? `: ${mud.endereco}` : " (endereço acima)"}.`;
+    // Primeira mensagem para o cliente neste número (sem conversa recente e sem pedido nos últimos 90 dias): pede para
+    // salvar o contato. Contato salvo quase nunca vira denúncia, o que protege o número.
+    const fk = so(b.fone).length <= 11 ? "55" + so(b.fone) : so(b.fone);
+    if (CLI && !conversaAtiva(fk + "@s.whatsapp.net") && !((pedSalvar[fk] || 0) > Date.now() - 90 * 86400000)) { texto += "\n\n📲 Salve este número nos seus contatos: assim você recebe nossos avisos certinho."; pedSalvar[fk] = Date.now(); pedSalvarGravar(); }
     if (principal) texto = texto.replace(/https?:\/\/\S+/gi, "").replace(/[ \t]+\n/g, "\n").replace(/:\s*$/gm, ".").trim(); // sem links no número principal
     try {
       const env1 = await enviar(b.fone, texto); n++; erroSeguido = 0; ritmo.envios.push(Date.now());

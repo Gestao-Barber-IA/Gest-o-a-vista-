@@ -432,7 +432,7 @@ Deno.serve(async (req) => {
   if (req.method === "GET" && url.searchParams.get("acao") === "lembretes") {
     const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
     const { data: ints, error } = await db.from("integrations")
-      .select("company_id, wa_app_estado, cl_qr_estado, wa_numero_de, wa_proprio, copia_pedido, copia_feita, est_code, api_key, branch_code, pl_sem, oa_on, oa_daily, oa_text, cl_lead_pm, cl_pm_from, in_on, in_daily, in_min, in_beneficio, in_premio, in_text, ig_on, ig_token, rm_pedido, rv_pedido, fc_agenda, srv_update_req, srv_update_done, bo_on, bo_hour, bo_phone, bo_sent_on, bo_force, ia_report_phone, ac_status, cf_status, ac_on, ac_limit, ac_daily, ac_days, ac_text, pl_on, pl_chat, pl_daily, pl_days, pl_plans, pl_text, cf_on, cf_hour, cf_second, cf_before, cf_text, cf_text2, fv_on, fv_per, fv_daily, fv_lead, fv_days, fv_text, wa_on, wa_hour, wa_min, wa_text, cl_on, cl_lead, cl_text, cl_reply, cl_numero, wa_limites, fb_on, fb_pela_irma, fb_text, fb_reply, fb_pro_text, wb_on, wb_daily, wb_min_days, wb_max_days, wb_text, wb_gift, wb_gift_done, cl_status, cl_status_at, rt_on, rt_daily, rt_lead, rt_text, tt_on, tt_notify, tt_days, upsell, bd_on, bd_text, ia_on, ia_name, ia_model, ia_hours, ia_pause, ia_notes, ia_report_phone, ia_alert_phone, fb_dono, fb_lider, ia_arts, names, rs_on, rs_dia, rs_hora, rs_sem, rs_teste_req, rs_teste_done, ga_on, ga_customer, ga_teto, ga_auto, ga_pedido").or("wa_on.eq.true,cl_on.eq.true,fb_on.eq.true,wb_on.eq.true,rt_on.eq.true,tt_on.eq.true,bd_on.eq.true,ia_on.eq.true,ga_on.eq.true");
+      .select("company_id, wa_app_estado, cl_qr_estado, wa_numero_de, wa_proprio, copia_pedido, copia_feita, est_code, api_key, branch_code, pl_sem, oa_on, oa_daily, oa_text, cl_lead_pm, cl_pm_from, in_on, in_daily, in_min, in_beneficio, in_premio, in_text, ig_on, ig_token, rm_pedido, rv_pedido, fc_agenda, srv_update_req, srv_update_done, bo_on, bo_hour, bo_phone, bo_sent_on, bo_force, ia_report_phone, ac_status, cf_status, ac_on, ac_limit, ac_daily, ac_days, ac_text, pl_on, pl_chat, pl_daily, pl_days, pl_plans, pl_text, cf_on, cf_hour, cf_second, cf_before, cf_text, cf_text2, fv_on, fv_per, fv_daily, fv_lead, fv_days, fv_text, wa_on, wa_hour, wa_min, wa_text, cl_on, cl_lead, cl_text, cl_reply, cl_numero, wa_limites, fb_on, fb_pela_irma, lemb_pela_irma, fb_text, fb_reply, fb_pro_text, wb_on, wb_daily, wb_min_days, wb_max_days, wb_text, wb_gift, wb_gift_done, cl_status, cl_status_at, rt_on, rt_daily, rt_lead, rt_text, tt_on, tt_notify, tt_days, upsell, bd_on, bd_text, ia_on, ia_name, ia_model, ia_hours, ia_pause, ia_notes, ia_report_phone, ia_alert_phone, fb_dono, fb_lider, ia_arts, names, rs_on, rs_dia, rs_hora, rs_sem, rs_teste_req, rs_teste_done, ga_on, ga_customer, ga_teto, ga_auto, ga_pedido").or("wa_on.eq.true,cl_on.eq.true,fb_on.eq.true,wb_on.eq.true,rt_on.eq.true,tt_on.eq.true,bd_on.eq.true,ia_on.eq.true,ga_on.eq.true");
     if (error) return json({ erro: error.message }, 500);
     const { data: agc } = await db.from("ag_config").select("company_id, ativo");
     const agOn = new Set((agc || []).filter((x: any) => x.ativo).map((x: any) => x.company_id)), agUsa = new Set((agc || []).map((x: any) => x.company_id));
@@ -670,6 +670,16 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
       if (i.fb_pela_irma && eu.company_id === co.id && eu.feedback && irmas(co.id).length) {
         if (url.searchParams.get("avisos") === "1") fbIrma.push({ company_id: co.id, nome: eu.nome, unidade: eu.unidade, feedback: eu.feedback, appbarber: eu.appbarber, soFeedback: true, cfg: { ligado: false } });
         eu.feedback = null;
+      }
+      // Lembretes e confirmações pela unidade irmã (lemb_pela_irma): número em aquecimento fica só com as respostas aos
+      // clientes e os avisos da equipe; lembrete e confirmação saem pelo número da Sofia da irmã (já conhecido dos clientes).
+      if (i.lemb_pela_irma && eu.company_id === co.id && (eu.clientes || eu.confirmacao) && irmas(co.id).length) {
+        if (url.searchParams.get("avisos") === "1") {
+          const extra = { endereco: eu.endereco, mudancas: eu.mudancas, abMovidos: eu.abMovidos, clientes: eu.clientes, confirmacao: eu.confirmacao, numeroDe: i.wa_numero_de || irmas(co.id)[0] };
+          const ja = fbIrma.find((x: any) => x.company_id === co.id); // feedback pela irmã já criou a entrada: junta
+          if (ja) Object.assign(ja, extra); else fbIrma.push({ company_id: co.id, nome: eu.nome, unidade: eu.unidade, appbarber: eu.appbarber, ...extra, soFeedback: true, cfg: { ligado: false } });
+        }
+        eu.clientes = null; eu.confirmacao = null;
       }
     }
     for (const x of fbIrma) empresas.push(x); // só o programa principal (número da Sofia) recebe
@@ -1037,18 +1047,25 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
     if (b.acao === "zap_confirma") {
       let f = String(b.fone || "").replace(/\D/g, ""); if (f.length > 11 && f.startsWith("55")) f = f.slice(2);
       const cod = String(b.codigo || "").replace(/\D/g, "").slice(0, 4);
-      if (f.length < 10 || cod.length !== 4) return json({ ok: false, motivo: "invalido" });
+      const reg = (r: string, n = 0) => db.from("ag_log").insert({ company_id: b.company_id, acao: "confirmação pelo WhatsApp", detalhe: `final ${f.slice(-4)} · ${r}${n ? ` · ${n} pendente(s)` : ""}` }).then(() => {}, () => {});
+      if (f.length < 10 || cod.length !== 4) { await reg("inválido (" + String(b.fone || "").replace(/\D/g, "").length + " dígitos)"); return json({ ok: false, motivo: "invalido" }); }
       const vars = new Set([f, f.length === 11 ? f.slice(0, 2) + f.slice(3) : f.slice(0, 2) + "9" + f.slice(2)]);
-      const { data: pend } = await db.from("ag_codigos").select("id, company_id, fone, codigo_hash, tentativas").eq("via", b.company_id).eq("modo", "zap").eq("usado", false)
+      // O servidor atende as unidades irmãs (mesmo dono): o pedido pode estar em nome de qualquer uma delas.
+      const { data: donos } = await db.from("company_members").select("user_id").eq("company_id", b.company_id).eq("role", "gestor").eq("status", "ativo");
+      const { data: irm } = donos && donos.length ? await db.from("company_members").select("company_id").in("user_id", donos.map((d: any) => d.user_id)).eq("role", "gestor").eq("status", "ativo") : { data: [] };
+      const vias = [...new Set([String(b.company_id), ...(irm || []).map((x: any) => String(x.company_id))])].slice(0, 10);
+      const { data: pend, error: ePend } = await db.from("ag_codigos").select("id, company_id, fone, codigo_hash, tentativas").in("via", vias).eq("modo", "zap").eq("usado", false)
         .is("confirmado_em", null).gt("expira", new Date().toISOString()).order("criado_em", { ascending: false }).limit(200);
+      if (ePend) { await reg("erro: " + ePend.message.slice(0, 120)); return json({ ok: false, motivo: "erro" }); }
       for (const c of pend || []) {
         if (c.codigo_hash !== await sha256(c.company_id + c.fone + cod)) continue;
-        if (!vars.has(String(c.fone))) return json({ ok: false, motivo: "fone_diferente" });
+        if (!vars.has(String(c.fone))) { await reg("número diferente (pedido final " + String(c.fone).slice(-4) + ")"); return json({ ok: false, motivo: "fone_diferente" }); }
         await db.from("ag_codigos").update({ confirmado_em: new Date().toISOString() }).eq("id", c.id);
+        await reg("confirmado");
         const { data: e } = await db.from("companies").select("name, settings").eq("id", c.company_id).maybeSingle();
         return json({ ok: true, empresa: e ? e.name + (e.settings?.unidadeNome ? ` (${e.settings.unidadeNome})` : "") : "" });
       }
-      return json({ ok: false, motivo: "nao_achou" });
+      await reg("não achou", (pend || []).length); return json({ ok: false, motivo: "nao_achou" });
     }
     if (b.acao === "saida_ok") {
       const { error } = await db.from("wa_saida").update({ status: b.ok ? "enviado" : "erro", enviado_em: new Date().toISOString(), ...(b.ok ? {} : { erro: String(b.motivo || "").slice(0, 200) || null }) }).eq("id", Number(b.id)).eq("company_id", b.company_id);

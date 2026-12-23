@@ -151,7 +151,9 @@ Deno.serve(async (req) => {
     let envia = empresa;
     // Restringido pelo WhatsApp (não pode iniciar conversa): também manda pela unidade irmã.
     const restrito = !!(it && it.wa_limites && it.wa_limites.restrito_ate && Date.parse(it.wa_limites.restrito_ate) > Date.now());
-    if (!vivo(it) || restrito || (it.wa_app_estado && it.wa_app_estado !== "conectado" && it.wa_proprio !== false)) {
+    // Número em aquecimento (wa_limites.codigos_irma): os códigos saem pela unidade irmã e não gastam a cota pequena dele.
+    const poupar = !!(it && it.wa_limites && it.wa_limites.codigos_irma);
+    if (!vivo(it) || restrito || poupar || (it.wa_app_estado && it.wa_app_estado !== "conectado" && it.wa_proprio !== false)) {
       const ids = await irmasDe(empresa);
       const { data: alt } = ids.length ? await db.from("integrations").select("company_id, ws_seen_at, wa_app_estado").in("company_id", ids) : { data: [] };
       const ok = (alt || []).find((x: any) => vivo(x) && (!x.wa_app_estado || x.wa_app_estado === "conectado" || x.wa_app_estado === "desligado"));
