@@ -4792,3 +4792,8 @@ body:has(.ag-painel) .cx-mini-b, body:has(.ag-painel) .cx-mini { right: calc(360
 .btn.cx-ent:hover, .cx-mini-ats button.cx-ent:hover { background: #18804a; }
 .btn.cx-sai:hover, .cx-mini-ats button.cx-sai:hover { background: #b83939; }
 .cx-mini-ats button.cx-ent.on, .cx-mini-ats button.cx-sai.on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px currentColor; }
+
+/* Aviso: o mesmo login foi trocado de unidade em outro aparelho */
+.un-guarda { position:fixed; inset:0; z-index:9999; background:rgba(0,0,0,.72); display:flex; align-items:center; justify-content:center; padding:20px; }
+.un-guarda-c { background:var(--card, #1b1a17); color:var(--text, #f3efe6); border:1px solid var(--line, #3a362d); border-radius:16px; padding:22px; max-width:440px; width:100%; display:flex; flex-direction:column; gap:10px; }
+.un-guarda-c b { font-size:18px; } .un-guarda-c p { margin:0; opacity:.85; font-size:14px; line-height:1.45; }
