@@ -9441,7 +9441,11 @@ Content-Type: application/json</pre>
     if (c.tab !== 'hoje' || c.per !== 'hoje') { c.tab = 'hoje'; c.per = 'hoje'; c.dados = null; }
     cxCarregar();
     const corpo = ui.vd ? vdForm() : c.erro ? `<p class="form-msg err">Não consegui abrir o caixa (${esc(c.erro)}).</p>` : !c.dados ? '<p class="muted">Carregando…</p>' : cxHoje();
-    return `<aside class="cx-mini" aria-label="Caixa rápido"><div class="cx-mini-top"><b>${icon('wallet')} ${ui.vd ? 'Vender produto' : 'Caixa'}</b>${ui.vd ? '<button type="button" class="btn btn-sm" data-action="vdFechar">Voltar ao caixa</button>' : '<span class="btn-row"><button type="button" class="btn btn-sm btn-primary" data-action="vdAbrir">🛍️ Vender produto</button><a class="btn btn-sm" href="#caixa">Completo</a></span>'}</div><div class="cx-mini-c">${corpo}</div></aside>${btn}`;
+    // Atalhos sempre à mão: vender, entrada, saída, sangria, suprimento e abrir/fechar o caixa.
+    const aberto = !!(c.dados && c.dados.aberto), atual = ui.vd ? 'vender' : c.form || 'caixa';
+    const ats = [['caixa', 'wallet', 'Caixa'], ['vender', 'gift', 'Vender'], ...(aberto ? [['entrada', 'plus', 'Entrada'], ['saida', 'dash', 'Saída'], ['sangria', 'download', 'Sangria'], ['suprimento', 'upload', 'Suprimento'], ['fechar', 'lock', 'Fechar caixa']] : [['abrir', 'check', 'Abrir caixa']])];
+    const barra = c.dados ? `<div class="cx-mini-ats" role="group" aria-label="Ações do caixa">${ats.map(([k, ic, n]) => `<button type="button" class="${atual === k || (k === 'caixa' && atual === 'abrir') ? 'on' : ''}${k === 'fechar' || k === 'abrir' ? ' cx-mini-pri' : ''}" data-action="cxMiniIr" data-t="${k}">${icon(ic)} ${n}</button>`).join('')}</div>` : '';
+    return `<aside class="cx-mini" aria-label="Caixa rápido"><div class="cx-mini-top"><b>${icon('wallet')} ${ui.vd ? 'Vender produto' : aberto ? 'Caixa aberto' : 'Caixa'}</b><a class="btn btn-sm" href="#caixa">Caixa completo</a></div>${barra}<div class="cx-mini-c">${corpo}</div></aside>${btn}`;
   }
   // Venda de produto sem horário: comanda só de produtos, finalizada na hora (entra no caixa, baixa o estoque,
   // comissão de produto para quem vendeu, histórico do cliente); não aparece na grade da agenda.
@@ -13482,6 +13486,8 @@ Content-Type: application/json</pre>
     agLivre() { const a = ui.ag; a.livre = !a.livre; render(); },
     vdAbrir() { ui.vd = { cli: null, nome: '', fone: '', itens: {}, bid: '', forma: 'pix' }; ui.cxMini = true; render(); },
     vdFechar() { ui.vd = null; render(); },
+    cxMiniIr(b) { const k = b.dataset.t, c = ui.cx = ui.cx || {}; if (k === 'vender') return ACTIONS.vdAbrir(); ui.vd = null; c.form = ['caixa', 'abrir'].includes(k) ? null : k; render();
+      setTimeout(() => (document.querySelector('.cx-mini .cx-form [autofocus]') || document.querySelector('.cx-mini .cx-abrir input'))?.focus(), 0); },
     agHoraExtra(b) {
       const a = ui.ag, bid = b.dataset.b, dia = a.dia, x = agProfs(a.profs).find(v => v.b.id === bid); if (!x) return;
       const atual = agFaixasDia(x.p, dia).map(([u, v]) => `${u}-${v}`).join(', '), temDia = !!((x.p.horarios_dia || {})[dia]);

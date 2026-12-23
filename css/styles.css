@@ -4771,3 +4771,17 @@ body:has(.ag-painel) .cx-mini-b, body:has(.ag-painel) .cx-mini { right: calc(360
 .ag-hx:hover { opacity: 1; color: var(--text); }
 .ag-hx .ico { width: 15px; height: 15px; }
 .ag-hx-on { position: absolute; top: -3px; right: -3px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent, #c9a54a); }
+
+/* Caixa rápido: atalhos e formulários em uma coluna (o cartão é estreito) */
+.cx-mini { width: min(440px, calc(100vw - 32px)); }
+.cx-mini-ats { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.cx-mini-ats button { display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: .82rem; cursor: pointer; }
+.cx-mini-ats button .ico { width: 14px; height: 14px; }
+.cx-mini-ats button.on { background: var(--text); color: var(--bg, #fff); border-color: var(--text); }
+.cx-mini-ats button.cx-mini-pri:not(.on) { border-color: var(--accent, #c9a54a); }
+.cx-mini-c { overflow-x: hidden; }
+.cx-mini .grid-2 { grid-template-columns: 1fr; }
+.cx-mini .vd-add .btn { white-space: nowrap; flex: none; }
+.cx-mini .cx-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cx-mini .section.card { box-shadow: none; border: 0; padding: 4px; margin: 0; }
+.cx-mini .cx-acoes { display: none; } /* os mesmos botões ficam na barra de atalhos */
