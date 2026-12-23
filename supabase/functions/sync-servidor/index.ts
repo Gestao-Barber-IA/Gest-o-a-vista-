@@ -432,7 +432,7 @@ Deno.serve(async (req) => {
   if (req.method === "GET" && url.searchParams.get("acao") === "lembretes") {
     const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
     const { data: ints, error } = await db.from("integrations")
-      .select("company_id, wa_app_estado, cl_qr_estado, wa_numero_de, wa_proprio, copia_pedido, copia_feita, est_code, api_key, branch_code, pl_sem, oa_on, oa_daily, oa_text, cl_lead_pm, cl_pm_from, in_on, in_daily, in_min, in_beneficio, in_premio, in_text, ig_on, ig_token, rm_pedido, rv_pedido, fc_agenda, srv_update_req, srv_update_done, bo_on, bo_hour, bo_phone, bo_sent_on, bo_force, ia_report_phone, ac_status, cf_status, ac_on, ac_limit, ac_daily, ac_days, ac_text, pl_on, pl_chat, pl_daily, pl_days, pl_plans, pl_text, cf_on, cf_hour, cf_second, cf_before, cf_text, cf_text2, fv_on, fv_per, fv_daily, fv_lead, fv_days, fv_text, wa_on, wa_hour, wa_min, wa_text, cl_on, cl_lead, cl_text, cl_reply, cl_numero, wa_limites, fb_on, fb_pela_irma, lemb_pela_irma, fb_text, fb_reply, fb_pro_text, wb_on, wb_daily, wb_min_days, wb_max_days, wb_text, wb_gift, wb_gift_done, cl_status, cl_status_at, rt_on, rt_daily, rt_lead, rt_text, tt_on, tt_notify, tt_days, upsell, bd_on, bd_text, ia_on, ia_name, ia_model, ia_hours, ia_pause, ia_notes, ia_report_phone, ia_alert_phone, fb_dono, fb_lider, ia_arts, names, rs_on, rs_dia, rs_hora, rs_sem, rs_teste_req, rs_teste_done, ga_on, ga_customer, ga_teto, ga_auto, ga_pedido").or("wa_on.eq.true,cl_on.eq.true,fb_on.eq.true,wb_on.eq.true,rt_on.eq.true,tt_on.eq.true,bd_on.eq.true,ia_on.eq.true,ga_on.eq.true");
+      .select("company_id, wa_app_estado, cl_qr_estado, wa_numero_de, wa_proprio, copia_pedido, copia_feita, est_code, api_key, branch_code, pl_sem, oa_on, oa_daily, oa_text, cl_lead_pm, cl_pm_from, in_on, in_daily, in_min, in_beneficio, in_premio, in_text, ig_on, ig_token, rm_pedido, rv_pedido, fc_agenda, srv_update_req, srv_update_done, bo_on, bo_hour, bo_phone, bo_sent_on, bo_force, ia_report_phone, ac_status, cf_status, ac_on, ac_limit, ac_daily, ac_days, ac_text, pl_on, pl_chat, pl_daily, pl_days, pl_plans, pl_text, cf_on, cf_hour, cf_second, cf_before, cf_text, cf_text2, fv_on, fv_per, fv_daily, fv_lead, fv_days, fv_text, wa_on, wa_hour, wa_min, wa_text, cl_on, cl_lead, cl_text, cl_reply, cl_numero, wa_limites, fb_on, fb_pela_irma, lemb_pela_irma, lemb_reserva_ate, lemb_feitos, fb_text, fb_reply, fb_pro_text, wb_on, wb_daily, wb_min_days, wb_max_days, wb_text, wb_gift, wb_gift_done, cl_status, cl_status_at, rt_on, rt_daily, rt_lead, rt_text, tt_on, tt_notify, tt_days, upsell, bd_on, bd_text, ia_on, ia_name, ia_model, ia_hours, ia_pause, ia_notes, ia_report_phone, ia_alert_phone, fb_dono, fb_lider, ia_arts, names, rs_on, rs_dia, rs_hora, rs_sem, rs_teste_req, rs_teste_done, ga_on, ga_customer, ga_teto, ga_auto, ga_pedido").or("wa_on.eq.true,cl_on.eq.true,fb_on.eq.true,wb_on.eq.true,rt_on.eq.true,tt_on.eq.true,bd_on.eq.true,ia_on.eq.true,ga_on.eq.true");
     if (error) return json({ erro: error.message }, 500);
     const { data: agc } = await db.from("ag_config").select("company_id, ativo");
     const agOn = new Set((agc || []).filter((x: any) => x.ativo).map((x: any) => x.company_id)), agUsa = new Set((agc || []).map((x: any) => x.company_id));
@@ -673,13 +673,18 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
       }
       // Lembretes e confirmações pela unidade irmã (lemb_pela_irma): número em aquecimento fica só com as respostas aos
       // clientes e os avisos da equipe; lembrete e confirmação saem pelo número da Sofia da irmã (já conhecido dos clientes).
+      // Lembretes já mandados hoje por qualquer um dos números (para o outro não repetir).
+      if (eu.company_id === co.id && eu.clientes) { const lf = i.lemb_feitos || {}; eu.clientes = { ...eu.clientes, feitos: lf.dia === new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()) && Array.isArray(lf.cods) ? lf.cods.slice(-3000) : [] }; }
+      // Reserva: o número da Sofia da irmã está no limite; por 30 min os lembretes ficam com o número desta unidade.
+      const reserva = !!(i.lemb_reserva_ate && Date.parse(i.lemb_reserva_ate) > Date.now());
       if (i.lemb_pela_irma && eu.company_id === co.id && (eu.clientes || eu.confirmacao) && irmas(co.id).length) {
         if (url.searchParams.get("avisos") === "1") {
-          const extra = { endereco: eu.endereco, mudancas: eu.mudancas, abMovidos: eu.abMovidos, clientes: eu.clientes, confirmacao: eu.confirmacao, numeroDe: i.wa_numero_de || irmas(co.id)[0] };
+          const extra = { endereco: eu.endereco, mudancas: eu.mudancas, abMovidos: eu.abMovidos, clientes: reserva ? null : eu.clientes, confirmacao: eu.confirmacao, numeroDe: i.wa_numero_de || irmas(co.id)[0] };
           const ja = fbIrma.find((x: any) => x.company_id === co.id); // feedback pela irmã já criou a entrada: junta
           if (ja) Object.assign(ja, extra); else fbIrma.push({ company_id: co.id, nome: eu.nome, unidade: eu.unidade, appbarber: eu.appbarber, ...extra, soFeedback: true, cfg: { ligado: false } });
         }
-        eu.clientes = null; eu.confirmacao = null;
+        if (!reserva) eu.clientes = null;
+        eu.confirmacao = null;
       }
     }
     for (const x of fbIrma) empresas.push(x); // só o programa principal (número da Sofia) recebe
@@ -1066,6 +1071,20 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
         return json({ ok: true, empresa: e ? e.name + (e.settings?.unidadeNome ? ` (${e.settings.unidadeNome})` : "") : "" });
       }
       await reg("não achou", (pend || []).length); return json({ ok: false, motivo: "nao_achou" });
+    }
+    // Lembretes mandados (códigos dos horários): junta com os de hoje, para o outro número da unidade não repetir.
+    if (b.acao === "lemb_feitos") {
+      const dia = String(b.dia || ""), cods = (Array.isArray(b.cods) ? b.cods : []).map(String).slice(0, 500);
+      if (!/^\d{4}-\d\d-\d\d$/.test(dia) || !cods.length) return json({ ok: true });
+      const { data: it } = await db.from("integrations").select("lemb_feitos").eq("company_id", b.company_id).maybeSingle();
+      const lf = it && it.lemb_feitos && it.lemb_feitos.dia === dia && Array.isArray(it.lemb_feitos.cods) ? it.lemb_feitos.cods : [];
+      await db.from("integrations").update({ lemb_feitos: { dia, cods: [...new Set([...lf, ...cods])].slice(-3000) } }).eq("company_id", b.company_id);
+      return json({ ok: true });
+    }
+    // Número da Sofia no limite com lembretes de uma unidade que usa ele (lemb_pela_irma): a reserva é o número dela, por 30 min.
+    if (b.acao === "lemb_lotado") {
+      await db.from("integrations").update({ lemb_reserva_ate: new Date(Date.now() + 30 * 60000).toISOString() }).eq("company_id", b.company_id).eq("lemb_pela_irma", true);
+      return json({ ok: true });
     }
     if (b.acao === "saida_ok") {
       const { error } = await db.from("wa_saida").update({ status: b.ok ? "enviado" : "erro", enviado_em: new Date().toISOString(), ...(b.ok ? {} : { erro: String(b.motivo || "").slice(0, 200) || null }) }).eq("id", Number(b.id)).eq("company_id", b.company_id);

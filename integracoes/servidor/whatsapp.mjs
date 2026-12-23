@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.69";
+const VERSAO = "16.70";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -453,6 +453,8 @@ async function lembretesClientes(e, hoje) {
   if (e.horario && (agora < min(e.horario.abertura) - leadManha - 15 || agora > min(e.horario.fechamento))) return;
   const env = lerCli(); for (const d of Object.keys(env)) if (d < hoje) delete env[d];
   const feitos = new Set((env[hoje] = env[hoje] || {})[e.company_id] || []);
+  for (const k of (Array.isArray(c.feitos) ? c.feitos : [])) feitos.add(String(k)); // mandados pelo outro número da unidade
+  const novosFeitos = [];
   const lista = blocos(await agendaHoje(e, hoje), hoje);
   // Hora de mandar: faltam no máximo `lead` minutos (e ainda falta pelo menos 10).
   // Quem agendou em cima da hora (depois desse momento) recebe 20 minutos antes, se agendou com pelo menos 20 minutos.
@@ -489,14 +491,18 @@ async function lembretesClientes(e, hoje) {
       }
     }
     catch (err) {
-      if (err.limite) { log(`${e.nome}: lembretes esperando — ${err.message}.`); break; }
+      if (err.limite) { log(`${e.nome}: lembretes esperando — ${err.message}.`);
+        // Lembretes de outra unidade por este número: com ele no limite, o número da própria unidade assume (reserva).
+        if (e.soFeedback) await api("POST", { company_id: e.company_id, acao: "lemb_lotado" }).catch(() => {});
+        break; }
       log(`${e.nome}: lembrete de cliente não enviado (${err.message}).`);
       // "número sem WhatsApp" é do cliente; outros erros seguidos podem ser o WhatsApp barrando: freio automático.
       if (!/sem WhatsApp/.test(err.message) && ++erroSeguido >= 3) { pausadoDia = hoje; await status(`erro: pausado até amanhã por segurança — 3 envios seguidos falharam (${err.message}). Confira o WhatsApp no celular.`, [e.company_id]); break; }
     }
-    b.cods.forEach((k) => feitos.add(k)); env[hoje][e.company_id] = [...feitos]; writeFileSync(ENV_CLI, JSON.stringify(env));
+    b.cods.forEach((k) => { feitos.add(k); novosFeitos.push(String(k)); }); env[hoje][e.company_id] = [...feitos]; writeFileSync(ENV_CLI, JSON.stringify(env));
     if (i < fila.length - 1) await espera(L.de + Math.random() * (L.ate - L.de));
   }
+  if (novosFeitos.length) await api("POST", { company_id: e.company_id, acao: "lemb_feitos", dia: hoje, cods: novosFeitos }).catch(() => {});
   if (pausadoDia === hoje) return;
   if (n || !cliStatusEm[e.company_id] || Date.now() - cliStatusEm[e.company_id] > 3600000) {
     cliStatusEm[e.company_id] = Date.now();
