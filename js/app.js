@@ -9438,7 +9438,8 @@ Content-Type: application/json</pre>
   function vdForm() {
     const v = ui.vd, prods = ((ui.ag || {}).prods || []).filter(p => p.ativo !== false && p.venda !== false).sort((x, y) => String(x.nome).localeCompare(String(y.nome)));
     const itens = Object.entries(v.itens).map(([id, q]) => ({ p: prods.find(x => x.id === id), q })).filter(x => x.p && x.q > 0);
-    const total = itens.reduce((s, x) => s + (Number(x.p.preco) || 0) * x.q, 0);
+    const sub = itens.reduce((s, x) => s + (Number(x.p.preco) || 0) * x.q, 0), pct = Math.min(100, Math.max(0, Number(v.pct) || 0));
+    const desc = Math.round(sub * pct) / 100, total = Math.max(0, Math.round((sub - desc) * 100) / 100), lim = agDono() ? 100 : Number(agPerm().cm_desc) || 0;
     const bs = (state.barbers || []).filter(b => b.active !== false);
     const cli = v.cli ? `<div class="ag-cli-sel"><div><b>${esc(v.cli.nome)}</b><p class="ag-ok">Cliente selecionado.</p></div><button type="button" class="btn btn-sm" data-action="vdCliTrocar">Trocar</button></div>`
       : `<label class="field"><span>Cliente (buscar cadastrado)</span><input class="input" type="search" data-vd-q placeholder="Nome ou telefone" autocomplete="off"></label><div id="vd-cli-res" class="ag-res" aria-live="polite"></div>
@@ -9448,11 +9449,13 @@ Content-Type: application/json</pre>
         ${itens.length ? `<ul class="vd-itens">${itens.map(x => `<li><span>${esc(x.p.nome)}</span><span class="vd-q"><button type="button" class="icon-btn" data-action="vdQtd" data-id="${esc(x.p.id)}" data-d="-1" aria-label="Menos">−</button><b>${x.q}</b><button type="button" class="icon-btn" data-action="vdQtd" data-id="${esc(x.p.id)}" data-d="1" aria-label="Mais">+</button></span><b class="num">${money2((Number(x.p.preco) || 0) * x.q)}</b></li>`).join('')}</ul>` : '<p class="muted">Nenhum produto ainda.</p>'}</div>
       <div class="grid-2"><label class="field"><span>Quem vendeu *</span><select class="input" name="vd_bid"><option value="">Escolha</option>${bs.map(b => `<option value="${esc(b.id)}" ${b.id === v.bid ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
         <label class="field"><span>Pagamento</span><select class="input" name="vd_forma">${Object.entries(AG_FORMAS).map(([k, n]) => `<option value="${k}" ${k === v.forma ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
-      <p class="vd-total">Total: <b class="num">${money2(total)}</b></p>
+      <div class="grid-2"><label class="field"><span>Desconto (%)</span><input class="input num" type="number" name="vd_pct" min="0" max="100" step="1" value="${pct || ''}" placeholder="0" data-change="vdPct"><small class="muted">${agDono() ? 'Benefício do cliente, por exemplo.' : `Até ${lim}% com a sua permissão.`}</small></label>
+        <label class="field"><span>Motivo do desconto</span><input class="input" name="vd_mot" maxlength="120" value="${esc(v.mot || '')}" placeholder="Ex.: cliente assinante"></label></div>
+      <p class="vd-total">${desc ? `Subtotal ${money2(sub)} · desconto ${money2(desc)} (${pct}%) · ` : ''}Total: <b class="num">${money2(total)}</b></p>
       <p class="form-msg" data-msg></p><div class="btn-row"><button class="btn btn-primary" type="submit" ${itens.length ? '' : 'disabled'}>${icon('check')} Finalizar venda</button></div></form>`;
   }
   function vdLer() { const f = document.querySelector('.vd-form'), v = ui.vd; if (!f || !v) return; const g = n => f.elements[n] ? f.elements[n].value : undefined;
-    if (g('vd_nome') !== undefined) v.nome = g('vd_nome'); if (g('vd_fone') !== undefined) v.fone = g('vd_fone'); v.bid = g('vd_bid') || v.bid; v.forma = g('vd_forma') || v.forma;
+    if (g('vd_nome') !== undefined) v.nome = g('vd_nome'); if (g('vd_fone') !== undefined) v.fone = g('vd_fone'); v.bid = g('vd_bid') || v.bid; v.forma = g('vd_forma') || v.forma; if (g('vd_pct') !== undefined) v.pct = g('vd_pct'); if (g('vd_mot') !== undefined) v.mot = g('vd_mot');
   }
   function cxBarra(user, route) {
     if (!Cloud.enabled || !cxOk(user) || route === 'apresentacao') return '';
@@ -14722,9 +14725,12 @@ Content-Type: application/json</pre>
       const itens = Object.entries(v.itens).map(([id, q]) => { const p = prods.find(x => x.id === id); return p && q > 0 ? { id: p.id, nome: p.nome, preco: Number(p.preco) || 0, qtd: q } : null; }).filter(Boolean);
       if (!itens.length) return setMsg(f, 'Adicione pelo menos um produto.');
       if (!v.bid) return setMsg(f, 'Escolha quem vendeu (a comissão do produto vai para essa pessoa).');
-      const total = Math.round(itens.reduce((s, x) => s + x.preco * x.qtd, 0) * 100) / 100;
+      const sub = Math.round(itens.reduce((s, x) => s + x.preco * x.qtd, 0) * 100) / 100, pct = Math.min(100, Math.max(0, Number(v.pct) || 0));
+      const desc = Math.round(sub * pct) / 100, total = Math.max(0, Math.round((sub - desc) * 100) / 100), lim = agDono() ? 100 : Number(agPerm().cm_desc) || 0;
+      if (pct > lim) return setMsg(f, `Seu limite de desconto é ${lim}%. Para mais, fale com o dono.`);
+      if (pct > 0 && (v.mot || '').trim().length < 3) return setMsg(f, 'Escreva o motivo do desconto (ex.: cliente assinante).');
       setMsg(f, 'Finalizando…', true);
-      Cloud.ag.vendaProduto({ barber_id: v.bid, ...(v.cli ? { cliente_id: v.cli.id } : { cliente_nome: (v.nome || '').trim(), cliente_fone: (v.fone || '').replace(/\D/g, '') }), produtos: itens, subtotal: total, valor: total,
+      Cloud.ag.vendaProduto({ barber_id: v.bid, ...(v.cli ? { cliente_id: v.cli.id } : { cliente_nome: (v.nome || '').trim(), cliente_fone: (v.fone || '').replace(/\D/g, '') }), produtos: itens, subtotal: sub, valor: total, desconto_manual: desc, obs: pct > 0 ? `desconto ${pct}%: ${(v.mot || '').trim()}` : '',
         pagamento: { forma: v.forma, partes: [{ forma: v.forma, valor: total }], gorjeta: 0 } })
         .then(() => { toast(`Venda finalizada: ${money2(total)} (${AG_FORMAS[v.forma]}).`, 5000, 'check'); ui.vd = null; if (ui.cx) cxCarregar(true); if (ui.ag) { ui.ag.vendas = {}; AG().prods().then(l => { ui.ag.prods = l || ui.ag.prods; render(); }).catch(() => {}); } render(); })
         .catch(e => setMsg(f, agErro(e)));
@@ -15338,6 +15344,7 @@ Content-Type: application/json</pre>
   };
 
   const CHANGES = {
+    vdPct() { vdLer(); render(); }, // desconto da venda sem horário: recalcula o total
     rnProf(el) { ui.rnBid = el.value; ui.rnEd = null; ui.confirm = null; render(); },
     rnMes(el) { ui.rnYm = el.value; ui.rnEd = null; ui.confirm = null; render(); },
     agEncForm() { agLerForm(); ui.confirm = null; render(); },
