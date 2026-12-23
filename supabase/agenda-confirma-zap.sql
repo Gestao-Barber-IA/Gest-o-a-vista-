@@ -13,3 +13,7 @@ update integrations set zap_confirma = true where company_id in ('15c4cec0-3a23-
 alter table integrations add column if not exists lemb_pela_irma boolean not null default false;
 update integrations set lemb_pela_irma = true where company_id = 'eaf7bc72-45db-494b-8a96-df866d9fb751';
 update integrations set wa_limites = wa_limites || '{"codigos_irma":true}'::jsonb where company_id = 'eaf7bc72-45db-494b-8a96-df866d9fb751';
+-- Reserva: com o número da Sofia no limite, os lembretes da unidade voltam por 30 min para o número dela (lemb_reserva_ate);
+-- lemb_feitos ({dia, cods}) evita que os dois números mandem o mesmo lembrete.
+alter table integrations add column if not exists lemb_reserva_ate timestamptz;
+alter table integrations add column if not exists lemb_feitos jsonb;
