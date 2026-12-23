@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-23-reabrir-comanda', date: '2026-12-23', title: 'Reabrir comanda finalizada por engano', items: [
+    ['novo', 'Finalizou a comanda errado? Clique com o botão direito no horário (ou segure o dedo no celular) e escolha Reabrir comanda. Precisa escrever o motivo, que fica no registro. O horário volta para No local e o pagamento sai do caixa até finalizar de novo. Liberado para o dono, a recepção e o nível Gestor; para outros, ligue a permissão Reabrir comanda em Parâmetros.'],
+  ] },
   { id: '2026-12-22-data-legivel', date: '2026-12-22', title: 'Dia da agenda mais fácil de ler', items: [
     ['melhoria', 'O dia mostrado no topo da agenda (ex.: Terça-feira, 22 de dezembro) ficou maior e na cor do texto, em vez do dourado clarinho.'],
   ] },

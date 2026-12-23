@@ -8480,6 +8480,7 @@ Content-Type: application/json</pre>
     const m = String((err && (err.message || err.code)) || err || '');
     if (/ag_sem_conflito|exclusion|conflict/i.test(m)) return 'Esse profissional já tem cliente nesse horário. Escolha outro horário.';
     if (/preco_justificar/.test(m)) return 'Escreva o motivo da mudança de valor (pelo menos 5 letras) para salvar a comanda.';
+    if (/reabrir_justificar/.test(m)) return 'Escreva o motivo de reabrir a comanda (pelo menos 5 letras).';
     if (/remover_justificar/.test(m)) return 'Escreva o motivo de tirar ou trocar o item (pelo menos 5 letras) para salvar a comanda.';
     let x = m.match(/perm_negada:\s*(.+)/); if (x) return `Você não tem permissão para ${x[1]}. Fale com o dono (menu Parâmetros).`;
     x = m.match(/perm_antecedencia:\s*(\d+)/); if (x) return `Bloqueios só com ${x[1]} h de antecedência. Para hoje, fale com a recepção ou o gestor.`;
@@ -8921,6 +8922,7 @@ Content-Type: application/json</pre>
       // Marcou "No local" ou "Ausente" por engano: volta para agendado.
       if (x.status === 'chegou') l.push(it('st:agendado', '↩', 'Reverter "No local"'));
       if (x.status === 'faltou' && agP('cancelar')) l.push(it('st:agendado', '↩', 'Reverter "Ausente"'));
+      if (x.status === 'finalizado' && (agDono() || agP('cm_reabrir'))) l.push(it('reabrir', '↩', 'Reabrir comanda'));
       if (aberto && agP('falta')) l.push(it('st:faltou', '✖', 'Ausente'));
       if (agP('cancelar') && x.status !== 'cancelado' && (x.status !== 'finalizado' || agDono())) l.push(it('cancelar', '❌', 'Cancelar horário'));
       if (x.status === 'cancelado' && agP('cancelar')) l.push(it('st:agendado', '↺', 'Reativar'));
@@ -8960,6 +8962,11 @@ Content-Type: application/json</pre>
     if (k === 'editar') return abre(true);
     if (k === 'cmd') { abre(false); a.cmd = agCmdDe(a.edit); if (Cloud.enabled && !agRecepFin() && agP('cm_finalizar')) Cloud.perm.agora().then(p => { if (p) { a.perm = p; render(); } }).catch(() => {}); return render(); }
     const st0 = x.status, volta = () => AG().agSave({ id: x.id, status: st0 }).then(() => fim('Desfeito: status ' + (AG_ST[st0] || st0) + '.', { status: st0 })).catch(erro);
+    if (k === 'reabrir') { // comanda finalizada por engano: volta para "No local", com o motivo (fica no registro)
+      const mot = (window.prompt('Por que reabrir a comanda? (fica no registro para o dono)') || '').trim();
+      if (!mot) return; if (mot.length < 5) return toast('Escreva o motivo com pelo menos 5 letras.', 4000, 'alert');
+      return AG().agSave({ id: x.id, status: 'chegou', preco_just: mot }).then(() => { fim('Comanda reaberta. O pagamento saiu do caixa até finalizar de novo.', { status: 'chegou', pagamento: {}, pago_em: null }); }).catch(erro);
+    }
     if (k.startsWith('st:')) { const st = k.slice(3); return AG().agSave({ id: x.id, status: st }).then(() => { fim('Status: ' + AG_ST[st] + '.', { status: st }); agDesfazer('Status: ' + AG_ST[st], volta); }).catch(erro); }
     if (k === 'cancelar!') return AG().agSave({ id: x.id, status: 'cancelado', ...(!Cloud.enabled ? { obs: (x.obs ? x.obs + ' · ' : '') + 'Cancelado pela equipe' } : {}) }).then(() => { fim('Horário cancelado.', { status: 'cancelado' }); agDesfazer('Horário cancelado', volta); }).catch(erro);
     if (k === 'atraso') return AG().avisarAtraso(x.id).then(() => fim(`Mensagem de atraso enviada para ${String(x.cliente_nome || 'o cliente').split(' ')[0]}.`, { atraso_avisado_em: new Date().toISOString() })).catch(e2 => toast(/atraso_ja_avisado/.test(String(e2 && e2.message)) ? 'Já foi avisado há menos de 10 minutos.' : /sem_telefone/.test(String(e2 && e2.message)) ? 'Cliente sem WhatsApp no cadastro.' : agErro(e2), 4500, 'alert'));
@@ -9163,7 +9170,7 @@ Content-Type: application/json</pre>
     const recor = novo && e.aba === 'rec', qtd = Math.max(2, Math.min(12, Number(e.qtd) || 4)), rep = [1, 2, 3, 4].includes(Number(e.rep)) ? Number(e.rep) : 1;
     return `<section class="section card ag-form"><h2 class="section-title">${icon(novo ? 'plus' : 'edit')} ${recor ? 'Agendamento recorrente' : novo ? 'Novo agendamento' : 'Horário de ' + esc(e.cliente_nome || 'cliente')}</h2>
       ${!novo ? `<p class="section-note"><span class="chip ag-chip-${esc(e.status)}">${AG_ST[e.status] || e.status}</span> ${AG_OR[e.origem] ? 'Marcado por: ' + AG_OR[e.origem] : ''}${e.status === 'finalizado' && agPagTxt(e.pagamento, e.valor) ? ` · <b>Pago: ${money2(Number(e.valor) || 0)} · ${esc(agPagTxt(e.pagamento, e.valor))}</b>` : ''}${fone4 ? ` · WhatsApp final ${esc(fone4)}` : ''}</p>
-      ${lock ? `<p class="section-note">${icon('lock')} Comanda finalizada. Só o dono pode reabrir ou cancelar.</p>` : `<div class="btn-row ag-sts">${['confirmado', 'chegou', 'finalizado', 'faltou'].filter(s => s !== 'faltou' || agP('falta')).filter(s => s !== 'finalizado' || agP('cm_lancar') || agP('cm_finalizar')).map(s => `<button type="button" class="btn btn-sm ${e.status === s ? 'btn-primary' : ''}" data-action="agStatus" data-s="${s}">${s === 'finalizado' && !agFin(e) ? 'Comanda' : AG_ST[s]}</button>`).join('')}
+      ${lock ? `<p class="section-note">${icon('lock')} Comanda finalizada. ${agP('cm_reabrir') ? 'Para corrigir, reabra pelo botão direito no horário (Reabrir comanda).' : 'Só o dono (ou quem tem a permissão Reabrir comanda) pode reabrir.'}</p>` : `<div class="btn-row ag-sts">${['confirmado', 'chegou', 'finalizado', 'faltou'].filter(s => s !== 'faltou' || agP('falta')).filter(s => s !== 'finalizado' || agP('cm_lancar') || agP('cm_finalizar')).map(s => `<button type="button" class="btn btn-sm ${e.status === s ? 'btn-primary' : ''}" data-action="agStatus" data-s="${s}">${s === 'finalizado' && !agFin(e) ? 'Comanda' : AG_ST[s]}</button>`).join('')}
         ${agP('cancelar') ? `<button type="button" class="btn btn-sm ${ui.confirm === 'agc' ? 'btn-danger' : ''}" data-action="agStatus" data-s="${e.status === 'cancelado' ? 'agendado' : 'cancelado'}">${e.status === 'cancelado' ? 'Reativar' : ui.confirm === 'agc' ? 'Confirmar cancelamento' : 'Cancelar horário'}</button>` : ''}</div>`}` : ''}
       ${!novo ? agVendasDoHorario(e) : ''}
       <form class="form" data-form="agSalvar" novalidate><fieldset class="ag-lock" ${lock ? 'disabled' : ''}>
@@ -9218,7 +9225,7 @@ Content-Type: application/json</pre>
         ${e.status === 'finalizado' && agPagTxt(e.pagamento, e.valor) ? lin('Pago', esc(agPagTxt(e.pagamento, e.valor))) : ''}
         ${fone4 ? lin('Celular', agP('fone') && e.cliente_fone ? esc(e.cliente_fone) : 'final ' + esc(fone4)) : ''}
         ${e.obs ? lin('Observação', esc(e.obs)) : ''}</div>
-      ${lock ? `<p class="section-note">${icon('lock')} Comanda finalizada. Só o dono pode reabrir ou cancelar.</p>` : ''}
+      ${lock ? `<p class="section-note">${icon('lock')} Comanda finalizada. ${agP('cm_reabrir') ? 'Para corrigir, reabra pelo botão direito no horário (Reabrir comanda).' : 'Só o dono (ou quem tem a permissão Reabrir comanda) pode reabrir.'}</p>` : ''}
       ${aberto ? `<div class="ag-hbs">${prim.map(([st, t, ic, cl]) => `<button type="button" class="btn ${cl} ag-hb" data-action="agStatus" data-s="${st}">${icon(ic)} ${t}</button>`).join('')}${cmdBtn}</div>` : ''}
       <div class="ag-hbs2">${wa ? `<a class="btn btn-sm ag-wa" href="${esc(wa)}" target="_blank" rel="noopener">${icon('chat')} Lembrete no WhatsApp</a>` : ''}
         ${waFb ? `<a class="btn btn-sm ag-wa" href="${esc(waFb)}" target="_blank" rel="noopener">${icon('chat')} Pedir feedback</a>` : ''}
@@ -9615,7 +9622,7 @@ Content-Type: application/json</pre>
       ['bl_proprio', 'Bloquear horários da própria agenda (almoço, compromisso)'], ['bl_outros', 'Bloquear ou desbloquear a agenda de outros profissionais'],
       ['bl_dia', 'Bloquear o dia inteiro ou vários dias (mais de 4 horas)', 'sel'], ['bl_antec', 'Antecedência mínima para bloquear (horas)', 'num', 0, 168]]],
     ['Clientes', 'users', [['cl_cadastrar', 'Cadastrar cliente novo'], ['cl_historico', 'Ver o histórico completo do cliente (desligado: só os atendimentos que ele mesmo fez)'], ['cl_obs', 'Ver e escrever as observações do horário']]],
-    ['Comanda', 'wallet', [['cm_lancar', 'Abrir a comanda e lançar serviços e produtos'], ['cm_remover', 'Tirar ou trocar itens da comanda depois que o cliente chegou (precisa escrever o motivo; fica no registro para o dono)'],
+    ['Comanda', 'wallet', [['cm_lancar', 'Abrir a comanda e lançar serviços e produtos'], ['cm_remover', 'Tirar ou trocar itens da comanda depois que o cliente chegou (precisa escrever o motivo; fica no registro para o dono)'], ['cm_reabrir', 'Reabrir comanda finalizada por engano (precisa escrever o motivo; o pagamento sai do caixa até finalizar de novo)'],
       ['cm_preco', 'Alterar o valor de um serviço ou produto na comanda (precisa escrever o motivo; o dono recebe o registro)'],
       ['cm_desc', 'Desconto máximo sem a senha do gestor (% da comanda)', 'num', 0, 100], ['cm_finalizar', 'Finalizar a comanda (receber o pagamento). Para quem não é da recepção: só a própria comanda e só quando a recepção está de folga, no almoço ou fora do horário da casa (hora extra)']]],
     ['Cadastro na agenda', 'idcard', [['meu_horario', 'Editar o próprio horário de trabalho'], ['meus_servicos', 'Editar os próprios serviços (quais faz)']]],
