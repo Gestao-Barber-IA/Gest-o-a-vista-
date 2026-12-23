@@ -1027,7 +1027,7 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
     }
     if (b.acao === "wa_app_resposta") return json({ ok: true, ...(await respostaPropria(db, String(b.company_id || ""), String(b.fone || ""), String(b.texto || "").slice(0, 60))) });
     if (b.acao === "saida_ok") {
-      const { error } = await db.from("wa_saida").update({ status: b.ok ? "enviado" : "erro", enviado_em: new Date().toISOString() }).eq("id", Number(b.id)).eq("company_id", b.company_id);
+      const { error } = await db.from("wa_saida").update({ status: b.ok ? "enviado" : "erro", enviado_em: new Date().toISOString(), ...(b.ok ? {} : { erro: String(b.motivo || "").slice(0, 200) || null }) }).eq("id", Number(b.id)).eq("company_id", b.company_id);
       return error ? json({ erro: error.message }, 500) : json({ ok: true });
     }
     if (b.acao === "totem_resposta") {
