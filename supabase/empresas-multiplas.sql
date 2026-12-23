@@ -113,3 +113,4 @@ alter table integrations add column if not exists copia_assinantes jsonb;
 alter table integrations add column if not exists fb_pela_irma boolean not null default false;
 alter table wa_saida add column if not exists origem text; -- 'aviso' = lembrete/confirmação automáticos (contam no limite por hora)
 alter table integrations add column if not exists fb_lider text; -- líder da unidade: recebe também os feedbacks negativos da equipe desta unidade
+alter table wa_saida add column if not exists erro text; -- motivo da falha no envio (servidor do WhatsApp)
