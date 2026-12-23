@@ -4797,3 +4797,17 @@ body:has(.ag-painel) .cx-mini-b, body:has(.ag-painel) .cx-mini { right: calc(360
 .un-guarda { position:fixed; inset:0; z-index:9999; background:rgba(0,0,0,.72); display:flex; align-items:center; justify-content:center; padding:20px; }
 .un-guarda-c { background:var(--card, #1b1a17); color:var(--text, #f3efe6); border:1px solid var(--line, #3a362d); border-radius:16px; padding:22px; max-width:440px; width:100%; display:flex; flex-direction:column; gap:10px; }
 .un-guarda-c b { font-size:18px; } .un-guarda-c p { margin:0; opacity:.85; font-size:14px; line-height:1.45; }
+
+/* Menu lateral: o menu é sempre escuro (mesmo no tema claro). A troca de unidade usa fundo translúcido sobre ele,
+   e nada no menu pode ficar mais largo que ele (sem barra de rolagem lateral nem itens cortados). */
+.drawer { grid-template-columns: minmax(0, 1fr); overflow-x: hidden; }
+.drawer > * { min-width: 0; }
+.drawer .brand-co { min-width: 0; max-width: 100%; }
+.drawer .brand-co .brand-text { min-width: 0; }
+.drawer .un-switch { background: rgba(255, 255, 255, .12); border: 1px solid rgba(255, 255, 255, .14); }
+.drawer .un-switch .un-opt { color: rgba(255, 255, 255, .88); }
+.drawer .un-switch .un-opt:hover { background: rgba(255, 255, 255, .10); }
+.drawer .un-switch .un-opt[aria-pressed="true"] { background: var(--primary, #c9a227); color: var(--on-primary, #111); }
+.drawer .nav-item > span { overflow: hidden; text-overflow: ellipsis; }
+.drawer .brand-co .brand-co-name:has(.brand-un) { -webkit-line-clamp: 3; }
+.drawer .brand-co .brand-un { display: block; margin-top: 2px; font-size: 13px; }
