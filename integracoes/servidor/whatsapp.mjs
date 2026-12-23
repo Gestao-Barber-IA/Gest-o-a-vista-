@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.65";
+const VERSAO = "16.66";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -50,6 +50,9 @@ function novasGravar() {
   for (const [j, t] of Object.entries(novasEst.vistos)) if (t < lim) delete novasEst.vistos[j];
   try { writeFileSync(NOVAS, JSON.stringify(novasEst), { mode: 0o600 }); } catch { /* opcional */ }
 }
+// Código de verificação e confirmação do horário que o próprio cliente acabou de pedir no link: passam na frente do limite
+// (contam nele, mas não ficam barrados; sem o código o cliente não consegue agendar).
+let prioridade = false;
 const conversaAtiva = (j) => (novasEst.vistos[j] || 0) > Date.now() - 86400000;
 function marcarConversa(msg) { const k = (msg && msg.key) || {}; for (const j of [k.remoteJid, k.remoteJidAlt, k.senderPn]) if (ehPessoa(j)) novasEst.vistos[String(j).replace(/:\d+@/, "@")] = Date.now(); }
 function limiteNovas() { const h = novasEst.envios.filter((t) => t > Date.now() - 3600000).length, d = novasEst.envios.filter((t) => t > Date.now() - 86400000).length;
@@ -146,7 +149,7 @@ async function saidaLaco() {
       const r = await api("GET", null, `?acao=saida_espera&empresas=${encodeURIComponent(saidaEmpresas.join(","))}`);
       for (const x of r.mensagens || []) {
         let ok = false, motivo = "";
-        try { if (!sock || !aberto) throw new Error("WhatsApp desconectado"); await enviar(x.fone, x.texto); ok = true; log(`Agenda online: mensagem enviada (final ${String(x.fone).slice(-4)}).`); }
+        try { if (!sock || !aberto) throw new Error("WhatsApp desconectado"); prioridade = /^(Seu código|✅ Horário marcado)/.test(String(x.texto || "")); try { await enviar(x.fone, x.texto); } finally { prioridade = false; } ok = true; log(`Agenda online: mensagem enviada (final ${String(x.fone).slice(-4)}).`); }
         catch (err) { motivo = String((err && (err.message || err)) || "erro").slice(0, 200) + (err && err.output && err.output.statusCode ? ` (${err.output.statusCode})` : ""); log("Agenda online: não enviada: " + motivo); }
         await api("POST", { company_id: x.company_id, acao: "saida_ok", id: x.id, ok, motivo }).catch(() => {});
       }
@@ -194,7 +197,7 @@ async function conectar({ qr = false, codigo = "", app = "" } = {}) {
   const envia = sock.sendMessage.bind(sock);
   sock.sendMessage = async (...a) => {
     const nova = CLI && ehPessoa(a[0]) && !(a[1] && a[1].delete) && !conversaAtiva(String(a[0]).replace(/:\d+@/, "@"));
-    if (nova) { const m = limiteNovas(); if (m) { const err = new Error(`limite de proteção do número (${m}); fica para depois`); err.limite = true; throw err; }
+    if (nova) { const m = prioridade ? "" : limiteNovas(); if (m) { const err = new Error(`limite de proteção do número (${m}); fica para depois`); err.limite = true; throw err; }
       novasEst.vistos[String(a[0]).replace(/:\d+@/, "@")] = Date.now(); } // antes de enviar: o eco da própria mensagem não conta como conversa da recepção
     const r = await envia(...a); if (sofia) sofia.marcarMinha(r && r.key && r.key.id);
     if (CLI && ehPessoa(a[0]) && !(a[1] && a[1].delete)) { if (nova) novasEst.envios.push(Date.now()); novasEst.vistos[String(a[0]).replace(/:\d+@/, "@")] = Date.now(); novasGravar(); }
