@@ -8481,6 +8481,7 @@ Content-Type: application/json</pre>
     if (/ag_sem_conflito|exclusion|conflict/i.test(m)) return 'Esse profissional já tem cliente nesse horário. Escolha outro horário.';
     if (/preco_justificar/.test(m)) return 'Escreva o motivo da mudança de valor (pelo menos 5 letras) para salvar a comanda.';
     if (/troco_invalido/.test(m)) return 'O troco para o próximo dia tem que ser entre 0 e o dinheiro contado.';
+    if (/cliente_nao_encontrado/.test(m)) { unGuardaCk(); return 'Esse cliente não é desta unidade. O login pode ter sido trocado de unidade em outro aparelho: atualize a página e procure o cliente de novo.'; }
     if (/hx_so_estender/.test(m)) return 'Você só pode começar mais cedo ou sair mais tarde nesse dia (sem mudar o almoço). Para outras mudanças, fale com a recepção.';
     if (/hx_folga/.test(m)) return 'Esse dia é a sua folga. Para trabalhar nele, fale com a recepção.';
     if (/hx_passado/.test(m)) return 'Esse dia já passou.';
@@ -15795,6 +15796,31 @@ Content-Type: application/json</pre>
     else if (['', '#inicio'].includes(location.hash) && currentUser()) { state = DB.load(); rkCache = {}; render(); }
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && location.hash === '#apresentacao') keepAwake(); });
+  // Mesmo login aberto em duas unidades (ex.: o celular do dono numa e a recepção na outra): a unidade ativa é do login,
+  // não do aparelho. Se outro aparelho trocou a unidade, este passaria a buscar clientes/agenda da outra unidade sem
+  // perceber. Confere a cada 20 s e ao voltar para a tela; se mudou, trava com um aviso e o botão para voltar.
+  let unGuardaT = 0, unGuardaAberta = false;
+  async function unidadeGuarda() {
+    if (!Cloud.enabled || !Cloud.client || !Cloud.user || !Cloud.companyId || unidades().length < 2 || document.hidden || unGuardaAberta) return;
+    const { data } = await Cloud.client.from('profiles').select('company_id').eq('id', Cloud.user.id).maybeSingle();
+    if (!data || !data.company_id || data.company_id === Cloud.companyId) return;
+    const aqui = unidades().find(e => e.id === Cloud.companyId) || {}, la = unidades().find(e => e.id === data.company_id) || {};
+    const escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    unGuardaAberta = true;
+    const d = document.createElement('div'); d.className = 'un-guarda'; d.setAttribute('role', 'alertdialog');
+    d.innerHTML = `<div class="un-guarda-c"><b>Este login foi aberto na unidade ${escH(unidadeNome(la) || 'outra')} em outro aparelho</b>
+      <p>A unidade escolhida vale para o login inteiro. Para não marcar nada na unidade errada, este aparelho parou.</p>
+      <p>Para usar os dois aparelhos ao mesmo tempo, cada unidade precisa do seu próprio login (ex.: um login para a recepção).</p>
+      <button type="button" class="btn primary" data-un-voltar>Continuar na ${escH(unidadeNome(aqui) || 'unidade deste aparelho')}</button>
+      <button type="button" class="btn ghost" data-un-ir>Abrir a ${escH(unidadeNome(la) || 'outra unidade')} aqui</button></div>`;
+    document.body.appendChild(d);
+    d.querySelector('[data-un-voltar]').onclick = async () => { try { await Cloud.trocarEmpresa(Cloud.companyId); location.reload(); } catch (e) { toast('Não consegui trocar de unidade: ' + Cloud.message(e), 5000); } };
+    d.querySelector('[data-un-ir]').onclick = () => { location.hash = ''; location.reload(); };
+  }
+  const unGuardaCk = () => unidadeGuarda().catch(() => {});
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) unGuardaCk(); });
+  window.addEventListener('focus', unGuardaCk);
+  unGuardaT = setInterval(unGuardaCk, 20000);
 
   // ---------- nuvem: carregar, ouvir mudanças e iniciar ----------
   async function loadCloud() {
