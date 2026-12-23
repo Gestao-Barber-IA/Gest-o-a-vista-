@@ -1040,7 +1040,11 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
       const reg = (r: string, n = 0) => db.from("ag_log").insert({ company_id: b.company_id, acao: "confirmação pelo WhatsApp", detalhe: `final ${f.slice(-4)} · ${r}${n ? ` · ${n} pendente(s)` : ""}` }).then(() => {}, () => {});
       if (f.length < 10 || cod.length !== 4) { await reg("inválido (" + String(b.fone || "").replace(/\D/g, "").length + " dígitos)"); return json({ ok: false, motivo: "invalido" }); }
       const vars = new Set([f, f.length === 11 ? f.slice(0, 2) + f.slice(3) : f.slice(0, 2) + "9" + f.slice(2)]);
-      const { data: pend, error: ePend } = await db.from("ag_codigos").select("id, company_id, fone, codigo_hash, tentativas").eq("via", b.company_id).eq("modo", "zap").eq("usado", false)
+      // O servidor atende as unidades irmãs (mesmo dono): o pedido pode estar em nome de qualquer uma delas.
+      const { data: donos } = await db.from("company_members").select("user_id").eq("company_id", b.company_id).eq("role", "gestor").eq("status", "ativo");
+      const { data: irm } = donos && donos.length ? await db.from("company_members").select("company_id").in("user_id", donos.map((d: any) => d.user_id)).eq("role", "gestor").eq("status", "ativo") : { data: [] };
+      const vias = [...new Set([String(b.company_id), ...(irm || []).map((x: any) => String(x.company_id))])].slice(0, 10);
+      const { data: pend, error: ePend } = await db.from("ag_codigos").select("id, company_id, fone, codigo_hash, tentativas").in("via", vias).eq("modo", "zap").eq("usado", false)
         .is("confirmado_em", null).gt("expira", new Date().toISOString()).order("criado_em", { ascending: false }).limit(200);
       if (ePend) { await reg("erro: " + ePend.message.slice(0, 120)); return json({ ok: false, motivo: "erro" }); }
       for (const c of pend || []) {
