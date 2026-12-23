@@ -4,6 +4,10 @@
   "installCommand": "npm install --no-audit --no-fund",
   "rewrites": [
     {
+      "source": "/nunosantos",
+      "destination": "/nunosantos.html"
+    },
+    {
       "source": "/agendar/:nome",
       "destination": "/agendar.html"
     },
