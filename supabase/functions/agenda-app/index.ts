@@ -31,7 +31,8 @@ const diaHor = (o: any, dow: number): [string, string] => { const d = ((o && o.d
 // Horários livres de um profissional num dia (mesma regra do app da equipe).
 function livres(p: any, data: string, dur: number, ocupados: [number, number][], cfg: any, fech: number[], padrao: any, desde: number) {
   const dow = new Date(data + "T12:00:00Z").getUTCDay();
-  let faixas: [string, string][] = Array.isArray((p.horarios || {})[dow]) ? p.horarios[dow] : null as any;
+  const hd = (p.horarios_dia || {})[data]; // horário só deste dia (hora extra) vence o da semana
+  let faixas: [string, string][] = Array.isArray(hd) ? hd : Array.isArray((p.horarios || {})[dow]) ? p.horarios[dow] : null as any;
   if (!faixas) faixas = fech.includes(dow) ? [] : [diaHor(padrao, dow)];
   const passo = Math.max(5, Number(cfg.passo) || 20), out: number[] = [];
   for (const [a, b] of faixas) {

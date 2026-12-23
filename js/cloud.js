@@ -281,6 +281,7 @@
     dia: async (ini, fim) => { const r = await RPC('ag_dia', { p_ini: ini, p_fim: fim }); return { ags: r.ags || [], bloqs: r.bloqs || [], pedidos: r.pedidos || [] }; },
     agSave: async row => RPC('ag_salvar', { p: row }),
     vendaProduto: async p => RPC('ag_venda_produto', { p }),
+    horaExtra: async (bid, dia, faixas) => RPC('ag_hora_extra', { p_bid: bid, p_dia: dia, p_faixas: faixas }),
     bloqSave: async row => RPC('ag_bloq_salvar', { p: row }),
     // Lista de espera e "cliente não deseja conversar".
     espera: async () => (await RPC('ag_espera_lista')) || [],

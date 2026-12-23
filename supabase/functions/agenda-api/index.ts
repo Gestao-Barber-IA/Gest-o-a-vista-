@@ -60,7 +60,7 @@ Deno.serve(async (req) => {
     return (bs || []).filter((b: any) => b.active !== false).map((b: any) => ({ ...(by.get(b.id) || { barber_id: b.id, ativo: !/recep/i.test(b.role || ""), servicos: [], horarios: {} }), nome: b.name, codigo: Number(b.ag_codigo) }))
       .filter((p: any) => p.ativo);
   };
-  const faixasDe = (p: any, dia: string): [string, string][] => { const dow = new Date(dia + "T12:00:00Z").getUTCDay(), h = (p.horarios || {})[dow]; return Array.isArray(h) ? h : fech.includes(dow) ? [] : [diaHor(o, dow)]; };
+  const faixasDe = (p: any, dia: string): [string, string][] => { const dow = new Date(dia + "T12:00:00Z").getUTCDay(), hd = (p.horarios_dia || {})[dia], h = (p.horarios || {})[dow]; return Array.isArray(hd) ? hd : Array.isArray(h) ? h : fech.includes(dow) ? [] : [diaHor(o, dow)]; };
   async function ocupacao(dia: string) {
     const ini = quando(dia, 0), fim = quando(dia, 24 * 60 - 1);
     const [{ data: ags }, { data: bls }] = await Promise.all([

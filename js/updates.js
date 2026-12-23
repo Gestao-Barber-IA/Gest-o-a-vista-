@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-23-hora-extra', date: '2026-12-23', title: 'Hora extra só num dia', items: [
+    ['novo', 'Na agenda do dia, o reloginho no topo da coluna do profissional muda o horário dele só naquele dia (ex.: hora extra das 08:00 às 21:00), sem mexer nos outros dias. Também dá para marcar folga no dia ou voltar ao normal. O link de agendamento já abre os horários novos. Para recepção, nível Gestor e dono.'],
+  ] },
   { id: '2026-12-23-produto-categoria', date: '2026-12-23', title: 'Produtos por categoria', items: [
     ['novo', 'Cada produto agora tem categoria: Beleza, Consumo (bebidas e comidas) ou Acessórios. Os produtos já cadastrados foram separados automaticamente; dá para trocar no cadastro do produto.'],
     ['melhoria', 'Na venda de produto sem horário: filtre por categoria e pesquise pelo nome (Enter adiciona o primeiro).'],
