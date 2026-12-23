@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-23-caixa-troco', date: '2026-12-23', title: 'Caixa: troco para o próximo dia', items: [
+    ['novo', 'Ao fechar o caixa, informe o troco que fica na gaveta para o próximo dia; a próxima abertura já vem com esse valor. Para abrir, o valor inicial é obrigatório (0 se não tiver nada).'],
+    ['melhoria', 'Botão de Entrada em verde e de Saída em vermelho.'],
+  ] },
   { id: '2026-12-23-caixa-rapido-atalhos', date: '2026-12-23', title: 'Caixa rápido com atalhos', items: [
     ['melhoria', 'No caixa rápido da agenda (botão da carteira no canto), uma barra de atalhos: Caixa, Vender, Entrada, Saída, Sangria, Suprimento e Abrir/Fechar caixa. O cartão ficou mais largo e sem rolagem para o lado.'],
   ] },
