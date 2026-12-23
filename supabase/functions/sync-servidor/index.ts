@@ -34,6 +34,7 @@ const CONF_RESP = "\n\nResponda *1* para confirmar ou *2* se precisar cancelar."
 const LEMB_PADRAO = "Olá, {cliente}! 👋 Passando para lembrar do seu horário hoje às {hora} com {profissional} ({servico}) na {barbearia}.\n\nTe esperamos! ✨ Se não puder vir, avise para liberarmos o horário.";
 const ultimoAviso = new Map<string, number>();
 
+const ultimoFin = new Map<string, number>();
 async function avisosProprios(db: any, ids: string[]) {
   const agora = new Date(), agoraSP = SP(agora), hojeIso = agoraSP.slice(0, 10), hm = agoraSP.slice(11, 16);
   for (const cid of ids) {
@@ -366,6 +367,9 @@ Deno.serve(async (req) => {
     if (!ids.length) return json({ mensagens: [] });
     await db.from("integrations").update({ ws_seen_at: new Date().toISOString() }).in("company_id", ids);
     await avisosProprios(db, ids).catch((e) => console.error("avisos: " + (e as Error).message));
+    // Comanda esquecida aberta sem recepção: 20 min após o fim, WhatsApp para o profissional finalizar (uma vez por horário).
+    { const fin = ids.filter((x) => Date.now() - (ultimoFin.get(x) || 0) > 60000); fin.forEach((x) => ultimoFin.set(x, Date.now()));
+      if (fin.length) await db.rpc("ag_avisar_comandas_abertas", { p_ids: fin }).then((r: any) => r.error && console.error("comanda aberta: " + r.error.message)); }
     if (Math.random() < 0.05) { await db.from("wa_saida").delete().lt("criado_em", new Date(Date.now() - 7 * 86400000).toISOString()); await db.from("ag_codigos").delete().lt("criado_em", new Date(Date.now() - 86400000).toISOString()); }
     const fim = Date.now() + 25000;
     while (Date.now() < fim) {
