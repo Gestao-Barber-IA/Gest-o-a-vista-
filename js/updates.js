@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-23-venda-desconto', date: '2026-12-23', title: 'Desconto na venda de produto', items: [
+    ['melhoria', 'Na venda de produto sem horário dá para dar um desconto em % (ex.: cliente com benefício), com o motivo. A recepção vai até o limite de desconto dela nos Parâmetros; o dono, sem limite.'],
+  ] },
   { id: '2026-12-23-venda-produto', date: '2026-12-23', title: 'Vender produto sem horário', items: [
     ['novo', 'A recepção vende produto para quem não tem horário: na agenda, botão Vender produto (no topo ou no caixa rápido, o botão da carteira no canto). Escolha o cliente (ou só o nome), os produtos, quem vendeu e a forma de pagamento. A venda entra no caixa do dia, baixa o estoque, conta a comissão do produto para quem vendeu e fica no histórico do cliente, sem ocupar horário na agenda.'],
   ] },
