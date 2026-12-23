@@ -4764,3 +4764,10 @@ body:has(.ag-painel) .cx-mini-b, body:has(.ag-painel) .cx-mini { right: calc(360
 
 .vd-cats { margin: 4px 0 6px; flex-wrap: wrap; }
 .ag-pcat { max-width: 130px; }
+
+/* Horário só deste dia (hora extra) no topo da coluna do profissional */
+.ag-colh { position: relative; }
+.ag-hx { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--muted, inherit); display: grid; place-items: center; cursor: pointer; opacity: .7; }
+.ag-hx:hover { opacity: 1; color: var(--text); }
+.ag-hx .ico { width: 15px; height: 15px; }
+.ag-hx-on { position: absolute; top: -3px; right: -3px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent, #c9a54a); }

@@ -8577,8 +8577,11 @@ Content-Type: application/json</pre>
     const by = new Map((lista || []).map(p => [p.barber_id, p]));
     return state.barbers.filter(b => b.active !== false).map(b => ({ b, p: by.get(b.id) || { barber_id: b.id, ativo: !isRecep(b.id), online: true, servicos: [], horarios: {}, novo: true } })).filter(x => x.p.ativo);
   }
+  // Hora extra / horário diferente só num dia: recepção, nível Gestor e dono.
+  const agHxPode = () => Cloud.enabled && (agDono() || ['recepcao', 'gestor'].includes(agPerm().tipo));
   function agFaixasDia(p, dia) {
-    const dow = fromIso(dia).getDay(), h = (p.horarios || {})[dow], oc = GB.ocupCfgOf(state);
+    const dow = fromIso(dia).getDay(), h = (p.horarios || {})[dow], oc = GB.ocupCfgOf(state), hd = (p.horarios_dia || {})[dia];
+    if (Array.isArray(hd)) return hd; // horário só deste dia (hora extra)
     if (Array.isArray(h)) return h;
     const x = GB.ocupDia(oc, dow); return x ? [x] : [];
   }
@@ -8849,11 +8852,11 @@ Content-Type: application/json</pre>
         return `<button type="button" class="ag-ev ag-st-${esc(x.status)}${agAtrasado(x) ? ' ag-atraso' : ''}${x.encaixe ? ' ag-enc' : ''}${agTipo(x)}${h <= (rec ? 46 : 34) * F ? ' ag-ev-1' : ''}" style="top:${top(s)}px;height:${Math.max(18, h - 2).toFixed(1)}px${lado}" data-action="agAbrir" data-id="${esc(x.id)}"${['agendado', 'confirmado'].includes(x.status) ? ` data-t0="${new Date(x.inicio).getTime()}" data-t1="${new Date(x.fim).getTime()}"` : ''}${arrasta(x) ? ` data-arrasta="1" data-s="${s}" data-dur="${e - s}" data-enc="${x.encaixe ? 1 : ''}"` : ''}>${arrasta(x) ? '<i class="ag-rs ag-rs-t" title="Arraste para mudar o início"></i><i class="ag-rs ag-rs-b" title="Arraste para mudar o fim"></i>' : ''}
           ${pro ? `<small class="ag-pro-h">${agHm(s)} - ${agHm(e)}</small><b>${agPrimeira(x) ? AG_TROFEU : ''}${(x.servicos || []).length ? esc((x.servicos || []).map(v => v.nome).join(' + ')) + ' - ' : ''}${esc(x.cliente_nome || 'Cliente')}${agIcones(x)}</b>` : `<b>${agPrimeira(x) ? AG_TROFEU : ''}${agHm(s)}<span class="ag-ev-fim">–${agHm(e)}</span> ${esc(x.cliente_nome || 'Cliente')}${agIcones(x)}</b>`}${pro ? '' : (x.servicos || []).length ? `<small>${esc((x.servicos || []).map(s => s.nome).join(' + '))}</small>` : ''}${h > (rec ? 76 : 52) * F ? `<small>${AG_ST[x.status] || ''}${x.origem && x.origem !== 'equipe' && AG_OR[x.origem] ? ' · ' + AG_OR[x.origem] : ''}</small>` : ''}</button>`; });
       const n = a.ags.filter(x => x.barber_id === b.id && agAtivo(x)), mt = agMetaDia(b.id, dia), rl = agReal([b.id], dia);
-      if (rec) return `<div class="ag-col"><div class="ag-colh">${avatar(b, 32)}<div class="ag-colh-t"><b>${esc(b.name)}</b>${(verDinheiro || b.id === meuId) && mt > 0 ? `<small class="num">${money0(rl)} / ${money0(mt)}</small>${agBarra(rl, mt)}` : `<small>${n.length} horário${n.length === 1 ? '' : 's'}</small>`}</div></div>
+      if (rec) return `<div class="ag-col"><div class="ag-colh">${avatar(b, 32)}${agHxPode() ? `<button type="button" class="ag-hx" data-action="agHoraExtra" data-b="${esc(b.id)}" title="Horário só deste dia (hora extra)" aria-label="Horário de ${esc(b.name)} só neste dia">${icon('clock')}${(((agProfs(a.profs).find(v => v.b.id === b.id) || {}).p || {}).horarios_dia || {})[dia] ? '<i class="ag-hx-on"></i>' : ''}</button>` : ''}<div class="ag-colh-t"><b>${esc(b.name)}</b>${(verDinheiro || b.id === meuId) && mt > 0 ? `<small class="num">${money0(rl)} / ${money0(mt)}</small>${agBarra(rl, mt)}` : `<small>${n.length} horário${n.length === 1 ? '' : 's'}</small>`}</div></div>
         <div class="ag-body" style="${grade}" data-ini="${ini}" data-px="${PX}" data-passo="${passo}" data-dia="${dia}" data-b="${esc(b.id)}">${fora.map(([x, y]) => `<div class="ag-fora" style="top:${top(x)}px;height:${((y - x) * PX).toFixed(1)}px"></div>`).join('')}${slots.join('')}${bl.join('')}${pd.join('')}${ev.join('')}${agora >= ini && agora <= fim ? `<i class="ag-agora" style="top:${top(agora)}px"></i>` : ''}</div></div>`;
       const din = verDinheiro || b.id === meuId;
       const sub = mt > 0 && din ? `<small class="num">${money0(rl)} / ${money0(mt)}</small>${agBarra(rl, mt)}` : `<small>${n.length} horário${n.length === 1 ? '' : 's'}${n.length && din ? ' · ' + money0(n.reduce((s, x) => s + (Number(x.valor) || 0), 0)) : ''}</small>`;
-      return `<div class="ag-col"><div class="ag-colh"><b>${esc(b.name)}</b>${sub}</div>
+      return `<div class="ag-col"><div class="ag-colh"><b>${esc(b.name)}</b>${sub}${agHxPode() ? `<button type="button" class="ag-hx" data-action="agHoraExtra" data-b="${esc(b.id)}" title="Horário só deste dia (hora extra)" aria-label="Horário de ${esc(b.name)} só neste dia">${icon('clock')}${(((agProfs(a.profs).find(v => v.b.id === b.id) || {}).p || {}).horarios_dia || {})[dia] ? '<i class="ag-hx-on"></i>' : ''}</button>` : ''}</div>
         <div class="ag-body" style="${grade}" data-ini="${ini}" data-px="${PX}" data-passo="${passo}" data-dia="${dia}" data-b="${esc(b.id)}">${fora.map(([x, y]) => `<div class="ag-fora" style="top:${top(x)}px;height:${((y - x) * PX).toFixed(1)}px"></div>`).join('')}${slots.join('')}${bl.join('')}${pd.join('')}${ev.join('')}${agora >= ini && agora <= fim ? `<i class="ag-agora" style="top:${top(agora)}px"></i>` : ''}</div></div>`;
     }).join('');
     const canc = a.ags.filter(x => x.status === 'cancelado');
@@ -13473,6 +13476,18 @@ Content-Type: application/json</pre>
     agLivre() { const a = ui.ag; a.livre = !a.livre; render(); },
     vdAbrir() { ui.vd = { cli: null, nome: '', fone: '', itens: {}, bid: '', forma: 'pix' }; ui.cxMini = true; render(); },
     vdFechar() { ui.vd = null; render(); },
+    agHoraExtra(b) {
+      const a = ui.ag, bid = b.dataset.b, dia = a.dia, x = agProfs(a.profs).find(v => v.b.id === bid); if (!x) return;
+      const atual = agFaixasDia(x.p, dia).map(([u, v]) => `${u}-${v}`).join(', '), temDia = !!((x.p.horarios_dia || {})[dia]);
+      const r = window.prompt(`Horário de ${x.b.name} só em ${dBR(dia)} (os outros dias não mudam).\nEx.: 08:00-12:00, 13:00-21:00${temDia ? '\nDeixe em branco para voltar ao horário normal.' : ''}\nPara folga neste dia, escreva: folga`, atual);
+      if (r === null) return;
+      const txt = r.trim(); let faixas;
+      if (!txt) { if (!temDia) return; faixas = null; }
+      else if (/^folga$/i.test(txt)) faixas = [];
+      else { faixas = agFaixasDe(txt); if (!faixas.length || faixas.some(f => !f)) return toast('Não entendi o horário. Use assim: 08:00-12:00, 13:00-21:00', 5000, 'alert'); faixas.sort((p, q) => (p[0] < q[0] ? -1 : 1)); }
+      Cloud.ag.horaExtra(bid, dia, faixas).then(() => { toast(faixas === null ? `${x.b.name.split(' ')[0]} voltou ao horário normal em ${dBR(dia)}.` : faixas.length ? `${x.b.name.split(' ')[0]} em ${dBR(dia)}: ${faixas.map(f => f.join('-')).join(', ')}. Só neste dia.` : `${x.b.name.split(' ')[0]} de folga em ${dBR(dia)}.`, 6000, 'check'); agCarregar('base'); })
+        .catch(e => toast(agErro(e), 5000, 'alert'));
+    },
     vdCat(b) { vdLer(); ui.vd.cat = b.dataset.c; render(); },
     vdPick(b) { vdLer(); ui.vd.itens[b.dataset.id] = (ui.vd.itens[b.dataset.id] || 0) + 1; render(); document.querySelector('.vd-form [data-vd-pq]')?.focus(); },
     vdAdd() { vdLer(); const s = document.querySelector('.vd-form [name="vd_prod"]'); if (!s || !s.value) return; ui.vd.itens[s.value] = (ui.vd.itens[s.value] || 0) + 1; render(); },
