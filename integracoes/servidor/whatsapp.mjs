@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.64";
+const VERSAO = "16.65";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -329,8 +329,15 @@ async function quemRecebe(e) {
 const lerEnviados = () => { try { return JSON.parse(readFileSync(ENVIADOS, "utf8")); } catch { return {}; } };
 async function enviar(numero, texto) {
   const n = so(numero), cand = n.length <= 11 ? "55" + n : n;
-  const [r] = await sock.onWhatsApp(cand).catch(() => []);
-  if (!r || !r.exists) throw new Error("número sem WhatsApp");
+  // Celular do Brasil: o WhatsApp pode estar registrado sem o 9 da frente (cadastros antigos) ou com ele; tenta os dois.
+  const alt = /^55\d{2}9\d{8}$/.test(cand) ? cand.slice(0, 4) + cand.slice(5) : /^55\d{2}[6-9]\d{7}$/.test(cand) ? cand.slice(0, 4) + "9" + cand.slice(4) : "";
+  let r = null, falha = "";
+  for (const c of [cand, alt].filter(Boolean)) {
+    try { const [x] = await sock.onWhatsApp(c); if (x && x.exists) { r = x; break; } }
+    catch (err) { falha = String((err && err.message) || err); }
+  }
+  if (!r && falha) r = { jid: cand + "@s.whatsapp.net", exists: true }; // a consulta falhou (limite do WhatsApp): tenta mandar mesmo assim
+  if (!r || !r.exists) throw new Error("número sem WhatsApp" + (alt ? " (com e sem o 9)" : ""));
   await sock.presenceSubscribe(r.jid).catch(() => {});
   await sock.sendPresenceUpdate("composing", r.jid).catch(() => {});
   await espera(2500 + Math.random() * 2500);

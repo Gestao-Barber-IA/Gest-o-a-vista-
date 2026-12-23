@@ -84,8 +84,14 @@ export function iniciarEmpresasWa({ dir, log, api, baileys, pino }) {
 
   async function enviar(sock, numero, texto) {
     const n = so(numero), cand = n.length <= 11 ? "55" + n : n;
-    const [r] = await sock.onWhatsApp(cand).catch(() => []);
-    if (!r || !r.exists) throw new Error("número sem WhatsApp");
+    // Celular do Brasil registrado com ou sem o 9 da frente: tenta os dois; se a consulta falhar, manda mesmo assim.
+    const alt = /^55\d{2}9\d{8}$/.test(cand) ? cand.slice(0, 4) + cand.slice(5) : /^55\d{2}[6-9]\d{7}$/.test(cand) ? cand.slice(0, 4) + "9" + cand.slice(4) : "";
+    let r = null, falha = "";
+    for (const c of [cand, alt].filter(Boolean)) {
+      try { const [x] = await sock.onWhatsApp(c); if (x && x.exists) { r = x; break; } } catch (err) { falha = String((err && err.message) || err); }
+    }
+    if (!r && falha) r = { jid: cand + "@s.whatsapp.net", exists: true };
+    if (!r || !r.exists) throw new Error("número sem WhatsApp" + (alt ? " (com e sem o 9)" : ""));
     await sock.sendPresenceUpdate("composing", r.jid).catch(() => {});
     await espera(1500 + Math.random() * 1500);
     await sock.sendPresenceUpdate("paused", r.jid).catch(() => {});
