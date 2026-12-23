@@ -8480,6 +8480,10 @@ Content-Type: application/json</pre>
     const m = String((err && (err.message || err.code)) || err || '');
     if (/ag_sem_conflito|exclusion|conflict/i.test(m)) return 'Esse profissional já tem cliente nesse horário. Escolha outro horário.';
     if (/preco_justificar/.test(m)) return 'Escreva o motivo da mudança de valor (pelo menos 5 letras) para salvar a comanda.';
+    if (/hx_so_estender/.test(m)) return 'Você só pode começar mais cedo ou sair mais tarde nesse dia (sem mudar o almoço). Para outras mudanças, fale com a recepção.';
+    if (/hx_folga/.test(m)) return 'Esse dia é a sua folga. Para trabalhar nele, fale com a recepção.';
+    if (/hx_passado/.test(m)) return 'Esse dia já passou.';
+    if (/faixas_invalidas/.test(m)) return 'Não entendi o horário. Use assim: 08:00-12:00, 13:00-21:00';
     if (/reabrir_justificar/.test(m)) return 'Escreva o motivo de reabrir a comanda (pelo menos 5 letras).';
     if (/remover_justificar/.test(m)) return 'Escreva o motivo de tirar ou trocar o item (pelo menos 5 letras) para salvar a comanda.';
     let x = m.match(/perm_negada:\s*(.+)/); if (x) return `Você não tem permissão para ${x[1]}. Fale com o dono (menu Parâmetros).`;
@@ -8578,7 +8582,9 @@ Content-Type: application/json</pre>
     return state.barbers.filter(b => b.active !== false).map(b => ({ b, p: by.get(b.id) || { barber_id: b.id, ativo: !isRecep(b.id), online: true, servicos: [], horarios: {}, novo: true } })).filter(x => x.p.ativo);
   }
   // Hora extra / horário diferente só num dia: recepção, nível Gestor e dono.
-  const agHxPode = () => Cloud.enabled && (agDono() || ['recepcao', 'gestor'].includes(agPerm().tipo));
+  // O próprio profissional também pode, mas só esticar o expediente dele (antes/depois); o dono e a gerência recebem aviso no WhatsApp.
+  const agHxGestao = () => agDono() || ['recepcao', 'gestor'].includes(agPerm().tipo);
+  const agHxPode = (bid, meuId) => Cloud.enabled && (agHxGestao() || (!!bid && bid === meuId));
   function agFaixasDia(p, dia) {
     const dow = fromIso(dia).getDay(), h = (p.horarios || {})[dow], oc = GB.ocupCfgOf(state), hd = (p.horarios_dia || {})[dia];
     if (Array.isArray(hd)) return hd; // horário só deste dia (hora extra)
@@ -8852,11 +8858,11 @@ Content-Type: application/json</pre>
         return `<button type="button" class="ag-ev ag-st-${esc(x.status)}${agAtrasado(x) ? ' ag-atraso' : ''}${x.encaixe ? ' ag-enc' : ''}${agTipo(x)}${h <= (rec ? 46 : 34) * F ? ' ag-ev-1' : ''}" style="top:${top(s)}px;height:${Math.max(18, h - 2).toFixed(1)}px${lado}" data-action="agAbrir" data-id="${esc(x.id)}"${['agendado', 'confirmado'].includes(x.status) ? ` data-t0="${new Date(x.inicio).getTime()}" data-t1="${new Date(x.fim).getTime()}"` : ''}${arrasta(x) ? ` data-arrasta="1" data-s="${s}" data-dur="${e - s}" data-enc="${x.encaixe ? 1 : ''}"` : ''}>${arrasta(x) ? '<i class="ag-rs ag-rs-t" title="Arraste para mudar o início"></i><i class="ag-rs ag-rs-b" title="Arraste para mudar o fim"></i>' : ''}
           ${pro ? `<small class="ag-pro-h">${agHm(s)} - ${agHm(e)}</small><b>${agPrimeira(x) ? AG_TROFEU : ''}${(x.servicos || []).length ? esc((x.servicos || []).map(v => v.nome).join(' + ')) + ' - ' : ''}${esc(x.cliente_nome || 'Cliente')}${agIcones(x)}</b>` : `<b>${agPrimeira(x) ? AG_TROFEU : ''}${agHm(s)}<span class="ag-ev-fim">–${agHm(e)}</span> ${esc(x.cliente_nome || 'Cliente')}${agIcones(x)}</b>`}${pro ? '' : (x.servicos || []).length ? `<small>${esc((x.servicos || []).map(s => s.nome).join(' + '))}</small>` : ''}${h > (rec ? 76 : 52) * F ? `<small>${AG_ST[x.status] || ''}${x.origem && x.origem !== 'equipe' && AG_OR[x.origem] ? ' · ' + AG_OR[x.origem] : ''}</small>` : ''}</button>`; });
       const n = a.ags.filter(x => x.barber_id === b.id && agAtivo(x)), mt = agMetaDia(b.id, dia), rl = agReal([b.id], dia);
-      if (rec) return `<div class="ag-col"><div class="ag-colh">${avatar(b, 32)}${agHxPode() ? `<button type="button" class="ag-hx" data-action="agHoraExtra" data-b="${esc(b.id)}" title="Horário só deste dia (hora extra)" aria-label="Horário de ${esc(b.name)} só neste dia">${icon('clock')}${(((agProfs(a.profs).find(v => v.b.id === b.id) || {}).p || {}).horarios_dia || {})[dia] ? '<i class="ag-hx-on"></i>' : ''}</button>` : ''}<div class="ag-colh-t"><b>${esc(b.name)}</b>${(verDinheiro || b.id === meuId) && mt > 0 ? `<small class="num">${money0(rl)} / ${money0(mt)}</small>${agBarra(rl, mt)}` : `<small>${n.length} horário${n.length === 1 ? '' : 's'}</small>`}</div></div>
+      if (rec) return `<div class="ag-col"><div class="ag-colh">${avatar(b, 32)}${agHxPode(b.id, meuId) ? `<button type="button" class="ag-hx" data-action="agHoraExtra" data-b="${esc(b.id)}" title="Horário só deste dia (hora extra)" aria-label="Horário de ${esc(b.name)} só neste dia">${icon('clock')}${(((agProfs(a.profs).find(v => v.b.id === b.id) || {}).p || {}).horarios_dia || {})[dia] ? '<i class="ag-hx-on"></i>' : ''}</button>` : ''}<div class="ag-colh-t"><b>${esc(b.name)}</b>${(verDinheiro || b.id === meuId) && mt > 0 ? `<small class="num">${money0(rl)} / ${money0(mt)}</small>${agBarra(rl, mt)}` : `<small>${n.length} horário${n.length === 1 ? '' : 's'}</small>`}</div></div>
         <div class="ag-body" style="${grade}" data-ini="${ini}" data-px="${PX}" data-passo="${passo}" data-dia="${dia}" data-b="${esc(b.id)}">${fora.map(([x, y]) => `<div class="ag-fora" style="top:${top(x)}px;height:${((y - x) * PX).toFixed(1)}px"></div>`).join('')}${slots.join('')}${bl.join('')}${pd.join('')}${ev.join('')}${agora >= ini && agora <= fim ? `<i class="ag-agora" style="top:${top(agora)}px"></i>` : ''}</div></div>`;
       const din = verDinheiro || b.id === meuId;
       const sub = mt > 0 && din ? `<small class="num">${money0(rl)} / ${money0(mt)}</small>${agBarra(rl, mt)}` : `<small>${n.length} horário${n.length === 1 ? '' : 's'}${n.length && din ? ' · ' + money0(n.reduce((s, x) => s + (Number(x.valor) || 0), 0)) : ''}</small>`;
-      return `<div class="ag-col"><div class="ag-colh"><b>${esc(b.name)}</b>${sub}${agHxPode() ? `<button type="button" class="ag-hx" data-action="agHoraExtra" data-b="${esc(b.id)}" title="Horário só deste dia (hora extra)" aria-label="Horário de ${esc(b.name)} só neste dia">${icon('clock')}${(((agProfs(a.profs).find(v => v.b.id === b.id) || {}).p || {}).horarios_dia || {})[dia] ? '<i class="ag-hx-on"></i>' : ''}</button>` : ''}</div>
+      return `<div class="ag-col"><div class="ag-colh"><b>${esc(b.name)}</b>${sub}${agHxPode(b.id, meuId) ? `<button type="button" class="ag-hx" data-action="agHoraExtra" data-b="${esc(b.id)}" title="Horário só deste dia (hora extra)" aria-label="Horário de ${esc(b.name)} só neste dia">${icon('clock')}${(((agProfs(a.profs).find(v => v.b.id === b.id) || {}).p || {}).horarios_dia || {})[dia] ? '<i class="ag-hx-on"></i>' : ''}</button>` : ''}</div>
         <div class="ag-body" style="${grade}" data-ini="${ini}" data-px="${PX}" data-passo="${passo}" data-dia="${dia}" data-b="${esc(b.id)}">${fora.map(([x, y]) => `<div class="ag-fora" style="top:${top(x)}px;height:${((y - x) * PX).toFixed(1)}px"></div>`).join('')}${slots.join('')}${bl.join('')}${pd.join('')}${ev.join('')}${agora >= ini && agora <= fim ? `<i class="ag-agora" style="top:${top(agora)}px"></i>` : ''}</div></div>`;
     }).join('');
     const canc = a.ags.filter(x => x.status === 'cancelado');
@@ -13479,11 +13485,13 @@ Content-Type: application/json</pre>
     agHoraExtra(b) {
       const a = ui.ag, bid = b.dataset.b, dia = a.dia, x = agProfs(a.profs).find(v => v.b.id === bid); if (!x) return;
       const atual = agFaixasDia(x.p, dia).map(([u, v]) => `${u}-${v}`).join(', '), temDia = !!((x.p.horarios_dia || {})[dia]);
-      const r = window.prompt(`Horário de ${x.b.name} só em ${dBR(dia)} (os outros dias não mudam).\nEx.: 08:00-12:00, 13:00-21:00${temDia ? '\nDeixe em branco para voltar ao horário normal.' : ''}\nPara folga neste dia, escreva: folga`, atual);
+      const ges = agHxGestao();
+      const r = window.prompt(ges ? `Horário de ${x.b.name} só em ${dBR(dia)} (os outros dias não mudam).\nEx.: 08:00-12:00, 13:00-21:00${temDia ? '\nDeixe em branco para voltar ao horário normal.' : ''}\nPara folga neste dia, escreva: folga`
+        : `Hora extra só em ${dBR(dia)}: comece mais cedo e/ou saia mais tarde (o almoço e os outros dias não mudam).\nEx.: mude ${atual || '09:00-20:00'} para começar 08:00 ou sair 21:00.${temDia ? '\nDeixe em branco para voltar ao horário normal.' : ''}\nO dono e a gerência recebem um aviso no WhatsApp.`, atual);
       if (r === null) return;
       const txt = r.trim(); let faixas;
       if (!txt) { if (!temDia) return; faixas = null; }
-      else if (/^folga$/i.test(txt)) faixas = [];
+      else if (/^folga$/i.test(txt)) { if (!ges) return toast('Folga no dia é com a recepção.', 5000, 'alert'); faixas = []; }
       else { faixas = agFaixasDe(txt); if (!faixas.length || faixas.some(f => !f)) return toast('Não entendi o horário. Use assim: 08:00-12:00, 13:00-21:00', 5000, 'alert'); faixas.sort((p, q) => (p[0] < q[0] ? -1 : 1)); }
       Cloud.ag.horaExtra(bid, dia, faixas).then(() => { toast(faixas === null ? `${x.b.name.split(' ')[0]} voltou ao horário normal em ${dBR(dia)}.` : faixas.length ? `${x.b.name.split(' ')[0]} em ${dBR(dia)}: ${faixas.map(f => f.join('-')).join(', ')}. Só neste dia.` : `${x.b.name.split(' ')[0]} de folga em ${dBR(dia)}.`, 6000, 'check'); agCarregar('base'); })
         .catch(e => toast(agErro(e), 5000, 'alert'));
