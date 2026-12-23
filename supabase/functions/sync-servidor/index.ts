@@ -1026,6 +1026,30 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
       return json({ ok: true });
     }
     if (b.acao === "wa_app_resposta") return json({ ok: true, ...(await respostaPropria(db, String(b.company_id || ""), String(b.fone || ""), String(b.texto || "").slice(0, 60))) });
+    // Número do WhatsApp do servidor (para o link mostrar onde o cliente manda a confirmação).
+    if (b.acao === "srv_numero") {
+      const n = String(b.numero || "").replace(/\D/g, "");
+      if (!/^\d{12,13}$/.test(n)) return json({ erro: "Número inválido." }, 400);
+      await db.from("integrations").update({ wa_srv_numero: n }).eq("company_id", b.company_id);
+      return json({ ok: true });
+    }
+    // Cliente mandou "Confirmar meu agendamento: 1234" para o WhatsApp do servidor: confere o código e se veio do número informado.
+    if (b.acao === "zap_confirma") {
+      let f = String(b.fone || "").replace(/\D/g, ""); if (f.length > 11 && f.startsWith("55")) f = f.slice(2);
+      const cod = String(b.codigo || "").replace(/\D/g, "").slice(0, 4);
+      if (f.length < 10 || cod.length !== 4) return json({ ok: false, motivo: "invalido" });
+      const vars = new Set([f, f.length === 11 ? f.slice(0, 2) + f.slice(3) : f.slice(0, 2) + "9" + f.slice(2)]);
+      const { data: pend } = await db.from("ag_codigos").select("id, company_id, fone, codigo_hash, tentativas").eq("via", b.company_id).eq("modo", "zap").eq("usado", false)
+        .is("confirmado_em", null).gt("expira", new Date().toISOString()).order("criado_em", { ascending: false }).limit(200);
+      for (const c of pend || []) {
+        if (c.codigo_hash !== await sha256(c.company_id + c.fone + cod)) continue;
+        if (!vars.has(String(c.fone))) return json({ ok: false, motivo: "fone_diferente" });
+        await db.from("ag_codigos").update({ confirmado_em: new Date().toISOString() }).eq("id", c.id);
+        const { data: e } = await db.from("companies").select("name, settings").eq("id", c.company_id).maybeSingle();
+        return json({ ok: true, empresa: e ? e.name + (e.settings?.unidadeNome ? ` (${e.settings.unidadeNome})` : "") : "" });
+      }
+      return json({ ok: false, motivo: "nao_achou" });
+    }
     if (b.acao === "saida_ok") {
       const { error } = await db.from("wa_saida").update({ status: b.ok ? "enviado" : "erro", enviado_em: new Date().toISOString(), ...(b.ok ? {} : { erro: String(b.motivo || "").slice(0, 200) || null }) }).eq("id", Number(b.id)).eq("company_id", b.company_id);
       return error ? json({ erro: error.message }, 500) : json({ ok: true });

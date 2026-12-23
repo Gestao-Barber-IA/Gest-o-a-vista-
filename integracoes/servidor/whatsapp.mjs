@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.67";
+const VERSAO = "16.68";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -226,7 +226,7 @@ async function conectar({ qr = false, codigo = "", app = "" } = {}) {
       if (k.fromMe && m.type === "notify" && !enviadasRecentes.has(k.id) && !conversaAtiva(String(k.remoteJid).replace(/:\d+@/, "@"))) novasEst.envios.push(Date.now());
       marcarConversa(x); mudou = true; } if (mudou) novasGravar(); }
     if ((m.messages || []).some((x) => x.key && !x.key.fromMe && /@(s\.whatsapp\.net|lid)$/.test(x.key.remoteJid || ""))) { ultimoCliente = Date.now(); enviosSemResposta = 0; }
-    m = filtrarSentinela(m); if (!m.messages.length) return; responder(m).catch(() => {}); if (sofia) sofia.aoReceber(m).catch(() => {}); });
+    m = filtrarSentinela(m); m = filtrarConfirmaZap(m); if (!m.messages.length) return; responder(m).catch(() => {}); if (sofia) sofia.aoReceber(m).catch(() => {}); });
   let pediuCodigo = false;
   return new Promise((ok) => {
     sock.ev.on("connection.update", async (u) => {
@@ -242,7 +242,7 @@ async function conectar({ qr = false, codigo = "", app = "" } = {}) {
       if (u.qr && codigo && !pediuCodigo) { pediuCodigo = true; const c = await sock.requestPairingCode(so(codigo)); console.log(`\nNo WhatsApp do chip: Aparelhos conectados › Conectar um aparelho › Conectar com número de telefone e digite: ${c}\n`); }
       if (u.qr && !qr && !codigo && !app) { aberto = false; await status(`desconectado: o número precisa ser conectado de novo (no app: Integração › Atendente IA › Conectar pelo QR code; ou no servidor: ${CMD}).`); log(`Sem sessão: conecte pelo app ou rode ${CMD} no servidor.`); }
       // Ao conectar (ou reconectar sozinho), o app volta a mostrar "conectado" e uma nova queda é avisada na hora.
-      if (u.connection === "open") { if (CLI) { try { writeFileSync(join(DIR, "meu-numero.json"), JSON.stringify({ numero: so(String((sock && sock.user && sock.user.id) || "").split(/[:@]/)[0]) })); } catch { /* opcional */ } } aberto = true; avisarConectado = true; avisouOff = 0; saiu = false; log(`WhatsApp conectado (${PAPEL}).`);
+      if (u.connection === "open") { if (CLI) { srvNumero = so(String((sock && sock.user && sock.user.id) || "").split(/[:@]/)[0]); srvNumeroEnviado = new Set(); setTimeout(() => informarNumero().catch(() => {}), 15000); try { writeFileSync(join(DIR, "meu-numero.json"), JSON.stringify({ numero: so(String((sock && sock.user && sock.user.id) || "").split(/[:@]/)[0]) })); } catch { /* opcional */ } } aberto = true; avisarConectado = true; avisouOff = 0; saiu = false; log(`WhatsApp conectado (${PAPEL}).`);
         if (app && qrApp && qrApp.cid === app) { qrApp = null; const n = so(String((sock.user && sock.user.id) || "").split(":")[0].split("@")[0]);
           await api("POST", { company_id: app, acao: "cl_qr_evento", tipo: "conectado", numero: n }).catch(() => {}); log(`Conectado pelo app (final ${n.slice(-4)}).`); }
         ok(true); }
@@ -1075,6 +1075,40 @@ async function ciclo() {
 // As mensagens de teste são apagadas dos dois lados (não aparecem para a recepção).
 const SENT_P = join(DIR, "sentinela-principal.json"), SENT_PONG = join(DIR, "sentinela-pong.json"), SENT_SURDO = join(DIR, "sentinela-surdo.json"), SENT_EQ = join(DIR, "sentinela-equipe.json");
 const TESTE_RE = /^🔄 GBIA-TESTE ([A-Z0-9]{6})\b/;
+// Confirmação do agendamento online: o cliente manda "Confirmar meu agendamento: 1234" (texto pronto do link).
+// O servidor confere no sistema (código + número de quem mandou) e responde; a Sofia não trata essa mensagem.
+const ZAP_RE = /confirmar meu agendamento\D{0,6}(\d{4})\b/i;
+let srvNumero = "", srvNumeroEnviado = new Set();
+async function informarNumero() {
+  if (!CLI || !srvNumero) return;
+  for (const id of empresasConhecidas) if (!srvNumeroEnviado.has(id)) { const r = await api("POST", { company_id: id, acao: "srv_numero", numero: srvNumero }).catch(() => null); if (r && r.ok) srvNumeroEnviado.add(id); }
+}
+setInterval(() => informarNumero().catch(() => {}), 60000).unref?.();
+function filtrarConfirmaZap(m) {
+  if (!CLI || !m || m.type !== "notify") return m;
+  const fica = [];
+  for (const msg of m.messages || []) {
+    const k = msg.key || {}, t = (msg.message && (msg.message.conversation || (msg.message.extendedTextMessage && msg.message.extendedTextMessage.text))) || "";
+    const x = !k.fromMe && /@(s\.whatsapp\.net|lid)$/.test(k.remoteJid || "") && ZAP_RE.exec(t);
+    if (!x) { fica.push(msg); continue; }
+    confirmaZap(msg, x[1]).catch((e) => log("Confirmação do agendamento: " + e.message));
+  }
+  return { ...m, messages: fica };
+}
+async function confirmaZap(msg, cod) {
+  const k = msg.key, jid = k.remoteJid;
+  let fone = so(String([k.remoteJid, k.remoteJidAlt, k.senderPn, k.participantPn].find((j) => j && /@s\.whatsapp\.net$/.test(j)) || "").split(/[:@]/)[0]);
+  if (!fone && /@lid$/.test(jid)) { try { const lm = sock.signalRepository && sock.signalRepository.lidMapping; const pn = lm && (await (lm.getPNForLID || lm.getPnForLid).call(lm, jid)); fone = so(String(pn || "").split(/[:@]/)[0]); } catch { /* sem mapa */ } }
+  let r = null;
+  if (fone) for (const id of empresasConhecidas) { r = await api("POST", { company_id: id, acao: "zap_confirma", fone, codigo: cod }).catch(() => null); if (r && (r.ok || r.motivo === "fone_diferente")) break; }
+  const texto = r && r.ok ? `✅ Número confirmado${r.empresa ? ` na ${r.empresa}` : ""}! Pode voltar para a página do agendamento e escolher o seu horário.`
+    : r && r.motivo === "fone_diferente" ? "Esta mensagem veio de um WhatsApp diferente do número digitado no agendamento. Volte para a página, confira o número e tente de novo."
+    : !fone ? "Não consegui identificar o seu número. Volte para a página do agendamento e use a opção de receber o código."
+    : "Esse pedido de confirmação venceu ou já foi usado. Volte para a página do agendamento e tente de novo.";
+  log(`Confirmação do agendamento (final ${fone.slice(-4) || "?"}): ${r && r.ok ? "confirmado" : (r && r.motivo) || "sem resposta"}.`);
+  await espera(1200 + Math.random() * 1500);
+  await sock.sendMessage(jid, { text: texto }).catch(() => {});
+}
 function filtrarSentinela(m) {
   const fica = [];
   for (const msg of (m && m.messages) || []) {

@@ -73,11 +73,29 @@ Deno.serve(async (req) => {
   const cfg = cfg0, o = (co.settings || {}).ocup || {}, padrao = { open: typeof o.open === "string" ? o.open : "09:00", close: typeof o.close === "string" ? o.close : "20:00", dias: o.dias || null };
   const fech = Array.isArray(o.closed) ? o.closed.map(Number) : [0];
 
+  // Unidades irmãs: outras empresas do mesmo dono (gestor ativo).
+  const irmasDe = async (id: string): Promise<string[]> => {
+    const { data: donos } = await db.from("company_members").select("user_id").eq("company_id", id).eq("role", "gestor").eq("status", "ativo");
+    const { data: irm } = donos && donos.length ? await db.from("company_members").select("company_id").in("user_id", donos.map((d: any) => d.user_id)).eq("role", "gestor").eq("status", "ativo").neq("company_id", id) : { data: [] };
+    return [...new Set((irm || []).map((x: any) => String(x.company_id)))].slice(0, 10);
+  };
   // Sessão do cliente
   let cli: any = null;
   if (b.token && /^[0-9a-f]{64}$/.test(String(b.token))) {
     const { data: c } = await db.from("ag_clientes").select("*").eq("company_id", empresa).eq("sessao_hash", await sha256(String(b.token))).maybeSingle();
     if (c && c.sessao_expira && new Date(c.sessao_expira).getTime() > Date.now()) cli = c;
+    // Já confirmou o número na unidade irmã (mesmo dono): vale aqui também, sem pedir código de novo.
+    if (!cli && !c) {
+      const h = await sha256(String(b.token)), irmas = await irmasDe(empresa);
+      const { data: o } = irmas.length ? await db.from("ag_clientes").select("fone, nome, sobrenome, sessao_expira").in("company_id", irmas).eq("sessao_hash", h).limit(1).maybeSingle() : { data: null };
+      if (o && o.fone && o.sessao_expira && new Date(o.sessao_expira).getTime() > Date.now()) {
+        const sess = { sessao_hash: h, sessao_expira: o.sessao_expira, verificado_em: new Date().toISOString() };
+        const { data: ja } = await db.from("ag_clientes").select("id, nome, sobrenome").eq("company_id", empresa).eq("fone", o.fone).maybeSingle();
+        if (ja) await db.from("ag_clientes").update({ ...sess, ...(ja.nome ? {} : { nome: o.nome }), ...(ja.sobrenome ? {} : { sobrenome: o.sobrenome }) }).eq("id", ja.id);
+        else await db.from("ag_clientes").insert({ company_id: empresa, fone: o.fone, nome: o.nome, sobrenome: o.sobrenome, ...sess });
+        const { data: c2 } = await db.from("ag_clientes").select("*").eq("company_id", empresa).eq("sessao_hash", h).maybeSingle(); cli = c2 || null;
+      }
+    }
   }
   const precisaLogin = () => erro("Entre de novo com o seu WhatsApp, por favor.", 401);
   const servicosAtivos = async () => ((await db.from("ag_servicos").select("id, nome, duracao, preco, precos, online, ativo, ordem, icone, descricao, categoria, extra_sem_tempo, recomenda, recomenda_produtos").eq("company_id", empresa).eq("ativo", true).order("ordem")).data || []).filter((s: any) => s.online);
@@ -92,7 +110,7 @@ Deno.serve(async (req) => {
   if (acao === "info") {
     // Regra da fonte da agenda: com um sistema externo conectado (ex.: AppBarber), o sistema usa só os dados dele e
     // esta agenda fica em modo teste; ela só vale como agenda da barbearia quando não há API conectada.
-    const [servs, profs, { data: ext }, { count: nCupons }, { data: avs }] = await Promise.all([servicosAtivos(), profsAtivos(), db.from("integrations").select("est_code, active").eq("company_id", empresa).maybeSingle(),
+    const [servs, profs, { data: ext }, { count: nCupons }, { data: avs }] = await Promise.all([servicosAtivos(), profsAtivos(), db.from("integrations").select("est_code, active, zap_confirma").eq("company_id", empresa).maybeSingle(),
       db.from("ag_cupons").select("id", { count: "exact", head: true }).eq("company_id", empresa).eq("ativo", true),
       cfg.avaliacoes_on ? db.from("ag_avaliacoes").select("nota, comentario, publico, oculto, nome_publico, barber_id, criado_em").eq("company_id", empresa).order("criado_em", { ascending: false }).limit(500) : Promise.resolve({ data: [] })]);
     // Vitrine: só endereços https (imagens no armazenamento), textos limpos.
@@ -112,10 +130,12 @@ Deno.serve(async (req) => {
       avaliacoes: cfg.avaliacoes_on ? { media, total: notas.length, lista: notas.filter((a: any) => a.publico && !a.oculto && a.comentario).slice(0, 20).map((a: any) => ({ nota: a.nota, comentario: texto(a.comentario, 400), nome: limpo(a.nome_publico, 40), profissional: String(nomeP.get(a.barber_id) || "").split(" ")[0], em: String(a.criado_em).slice(0, 10) })) } : null,
       servicos: servs.map((s: any) => ({ id: s.id, nome: s.nome, duracao: s.duracao, preco: Number(s.preco) || 0, icone: /^[a-z]{2,20}$/.test(s.icone || "") ? s.icone : url(s.icone), descricao: limpo(s.descricao, 80), categoria: limpo(s.categoria, 40), sem_tempo: !!s.extra_sem_tempo })),
       profissionais: profs.map((p: any) => ({ id: p.barber_id, nome: p.nome, foto: url(p.foto), servicos: p.servicos || [], unidade: units.length > 1 ? p.unidade : "" })),
+      zap_confirma: !!(ext && ext.zap_confirma),
       cliente: cli ? { nome: cli.nome, sobrenome: cli.sobrenome, fone: cli.fone, email: cli.email, nascimento: cli.nascimento, favorito: cli.favorito || null } : null });
   }
 
-  if (acao === "codigo") {
+  if (acao === "codigo" || acao === "codigo_zap") {
+    const zapModo = acao === "codigo_zap";
     const fone = foneBR(d.fone), nome = limpo(d.nome, 40), sobrenome = limpo(d.sobrenome, 60);
     if (!fone) return erro("Confira o número de WhatsApp com DDD.");
     if (!nome || !sobrenome) return erro("Informe o nome e o sobrenome.");
@@ -132,33 +152,56 @@ Deno.serve(async (req) => {
     // Restringido pelo WhatsApp (não pode iniciar conversa): também manda pela unidade irmã.
     const restrito = !!(it && it.wa_limites && it.wa_limites.restrito_ate && Date.parse(it.wa_limites.restrito_ate) > Date.now());
     if (!vivo(it) || restrito || (it.wa_app_estado && it.wa_app_estado !== "conectado" && it.wa_proprio !== false)) {
-      const { data: donos } = await db.from("company_members").select("user_id").eq("company_id", empresa).eq("role", "gestor").eq("status", "ativo");
-      const { data: irm } = donos && donos.length ? await db.from("company_members").select("company_id").in("user_id", donos.map((d: any) => d.user_id)).eq("role", "gestor").eq("status", "ativo").neq("company_id", empresa) : { data: [] };
-      const ids = [...new Set((irm || []).map((x: any) => x.company_id))].slice(0, 10);
+      const ids = await irmasDe(empresa);
       const { data: alt } = ids.length ? await db.from("integrations").select("company_id, ws_seen_at, wa_app_estado").in("company_id", ids) : { data: [] };
       const ok = (alt || []).find((x: any) => vivo(x) && (!x.wa_app_estado || x.wa_app_estado === "conectado" || x.wa_app_estado === "desligado"));
       if (ok) envia = ok.company_id; else if (!vivo(it) || restrito) return erro("Não conseguimos enviar o código pelo WhatsApp agora. Tente em alguns minutos ou fale com a barbearia.", 503);
     }
     const codigo = String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, "0");
+    if (zapModo) {
+      // O cliente manda a mensagem para o WhatsApp de quem envia (não gasta o limite de conversas novas do número).
+      const [{ data: liga }, { data: ie }] = await Promise.all([db.from("integrations").select("zap_confirma").eq("company_id", empresa).maybeSingle(),
+        db.from("integrations").select("wa_srv_numero, wa_app_estado").eq("company_id", envia).maybeSingle()]);
+      const numero = so(ie && ie.wa_srv_numero);
+      if (!liga || !liga.zap_confirma || numero.length < 12 || (ie && ie.wa_app_estado === "conectado")) return erro("Essa opção não está disponível agora. Use o código pelo WhatsApp.", 503);
+      const chave = [...crypto.getRandomValues(new Uint8Array(24))].map((x) => x.toString(16).padStart(2, "0")).join("");
+      await db.from("ag_codigos").insert({ company_id: empresa, fone, codigo_hash: await sha256(empresa + fone + codigo), nome, sobrenome, modo: "zap", via: envia, chave_hash: await sha256(chave), expira: new Date(Date.now() + 15 * 60000).toISOString() });
+      return json({ ok: true, numero, texto: `Confirmar meu agendamento: ${codigo}`, chave });
+    }
     await db.from("ag_codigos").insert({ company_id: empresa, fone, codigo_hash: await sha256(empresa + fone + codigo), nome, sobrenome, expira: new Date(Date.now() + 10 * 60000).toISOString() });
     await db.from("wa_saida").insert({ company_id: envia, fone, texto: `Seu código para agendar na ${co.name}${envia !== empresa && co.settings?.unidadeNome ? ` (${co.settings.unidadeNome})` : ""}: *${codigo}*\nEle vale por 10 minutos. Se não foi você, ignore esta mensagem.` });
     return json({ ok: true });
   }
 
-  if (acao === "verificar") {
-    const fone = foneBR(d.fone), codigo = so(d.codigo).slice(0, 4);
-    if (!fone || codigo.length !== 4) return erro("Digite o código de 4 números.");
-    const { data: c } = await db.from("ag_codigos").select("*").eq("company_id", empresa).eq("fone", fone).eq("usado", false).order("criado_em", { ascending: false }).limit(1).maybeSingle();
-    if (!c || new Date(c.expira).getTime() < Date.now()) return erro("O código venceu. Peça outro.");
-    if (c.tentativas >= 5) return erro("Muitas tentativas. Peça outro código.");
-    if (c.codigo_hash !== await sha256(empresa + fone + codigo)) { await db.from("ag_codigos").update({ tentativas: c.tentativas + 1 }).eq("id", c.id); return erro("Código errado. Confira e tente de novo."); }
-    await db.from("ag_codigos").update({ usado: true }).eq("id", c.id);
+  async function abrirSessao(fone: string, c: any) {
     const token = [...crypto.getRandomValues(new Uint8Array(32))].map((x) => x.toString(16).padStart(2, "0")).join("");
     const { data: ja } = await db.from("ag_clientes").select("id, nome, sobrenome").eq("company_id", empresa).eq("fone", fone).maybeSingle();
     const dados = { sessao_hash: await sha256(token), sessao_expira: new Date(Date.now() + 180 * 86400000).toISOString(), verificado_em: new Date().toISOString() };
     if (ja) await db.from("ag_clientes").update({ ...dados, ...(ja.nome ? {} : { nome: c.nome }), ...(ja.sobrenome ? {} : { sobrenome: c.sobrenome }) }).eq("id", ja.id);
     else await db.from("ag_clientes").insert({ company_id: empresa, fone, nome: c.nome, sobrenome: c.sobrenome, ...dados });
-    return json({ ok: true, token });
+    return token;
+  }
+
+  if (acao === "verificar") {
+    const fone = foneBR(d.fone), codigo = so(d.codigo).slice(0, 4);
+    if (!fone || codigo.length !== 4) return erro("Digite o código de 4 números.");
+    const { data: c } = await db.from("ag_codigos").select("*").eq("company_id", empresa).eq("fone", fone).eq("usado", false).is("modo", null).order("criado_em", { ascending: false }).limit(1).maybeSingle();
+    if (!c || new Date(c.expira).getTime() < Date.now()) return erro("O código venceu. Peça outro.");
+    if (c.tentativas >= 5) return erro("Muitas tentativas. Peça outro código.");
+    if (c.codigo_hash !== await sha256(empresa + fone + codigo)) { await db.from("ag_codigos").update({ tentativas: c.tentativas + 1 }).eq("id", c.id); return erro("Código errado. Confira e tente de novo."); }
+    await db.from("ag_codigos").update({ usado: true }).eq("id", c.id);
+    return json({ ok: true, token: await abrirSessao(fone, c) });
+  }
+
+  // A página espera a confirmação feita pelo WhatsApp do cliente (só quem pediu tem a chave).
+  if (acao === "checar_zap") {
+    const fone = foneBR(d.fone), chave = String(d.chave || "");
+    if (!fone || !/^[0-9a-f]{48}$/.test(chave)) return erro("Pedido inválido. Comece de novo.");
+    const { data: c } = await db.from("ag_codigos").select("*").eq("company_id", empresa).eq("fone", fone).eq("modo", "zap").eq("chave_hash", await sha256(chave)).eq("usado", false).maybeSingle();
+    if (!c) return erro("Pedido vencido. Comece de novo.");
+    if (!c.confirmado_em) return new Date(c.expira).getTime() < Date.now() ? erro("O tempo acabou. Comece de novo.") : json({ ok: true, pendente: true });
+    await db.from("ag_codigos").update({ usado: true }).eq("id", c.id);
+    return json({ ok: true, token: await abrirSessao(fone, c) });
   }
 
   if (!cli) return precisaLogin();
