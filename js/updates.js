@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-23-caixa-rapido-atalhos', date: '2026-12-23', title: 'Caixa rápido com atalhos', items: [
+    ['melhoria', 'No caixa rápido da agenda (botão da carteira no canto), uma barra de atalhos: Caixa, Vender, Entrada, Saída, Sangria, Suprimento e Abrir/Fechar caixa. O cartão ficou mais largo e sem rolagem para o lado.'],
+  ] },
   { id: '2026-12-23-hora-extra-prof', date: '2026-12-23', title: 'Hora extra pelo próprio profissional', items: [
     ['novo', 'O profissional também pode fazer hora extra num dia: no reloginho do topo da coluna dele, comece mais cedo e/ou saia mais tarde (o almoço e os outros dias não mudam). Na hora, o dono e a gerência recebem um aviso no WhatsApp com o horário de antes e o novo.'],
   ] },
