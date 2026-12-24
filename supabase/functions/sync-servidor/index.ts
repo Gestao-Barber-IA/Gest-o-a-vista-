@@ -1049,6 +1049,20 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
       return json({ ok: true });
     }
     // Cliente mandou "Confirmar meu agendamento: 1234" para o WhatsApp do servidor: confere o código e se veio do número informado.
+    // Mensagem de confirmação que chegou só com o código interno do WhatsApp (@lid), sem o número: o servidor pede os
+    // números dos pedidos pendentes com esse código e confere no próprio WhatsApp se o @lid é desse número.
+    if (b.acao === "zap_candidatos") {
+      const cod = String(b.codigo || "").replace(/\D/g, "").slice(0, 4);
+      if (cod.length !== 4) return json({ fones: [] });
+      const { data: donos } = await db.from("company_members").select("user_id").eq("company_id", b.company_id).eq("role", "gestor").eq("status", "ativo");
+      const { data: irm } = donos && donos.length ? await db.from("company_members").select("company_id").in("user_id", donos.map((d: any) => d.user_id)).eq("role", "gestor").eq("status", "ativo") : { data: [] };
+      const vias = [...new Set([String(b.company_id), ...(irm || []).map((x: any) => String(x.company_id))])].slice(0, 10);
+      const { data: pend } = await db.from("ag_codigos").select("company_id, fone, codigo_hash").in("via", vias).eq("modo", "zap").eq("usado", false)
+        .is("confirmado_em", null).gt("expira", new Date().toISOString()).limit(200);
+      const fones: string[] = [];
+      for (const c of pend || []) if (c.codigo_hash === await sha256(c.company_id + c.fone + cod) && !fones.includes(String(c.fone))) fones.push(String(c.fone));
+      return json({ fones: fones.slice(0, 5) });
+    }
     if (b.acao === "zap_confirma") {
       let f = String(b.fone || "").replace(/\D/g, ""); if (f.length > 11 && f.startsWith("55")) f = f.slice(2);
       const cod = String(b.codigo || "").replace(/\D/g, "").slice(0, 4);

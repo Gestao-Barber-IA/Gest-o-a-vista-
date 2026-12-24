@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.71";
+const VERSAO = "16.72";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -1112,6 +1112,23 @@ async function confirmaZap(msg, cod) {
   const k = msg.key, jid = k.remoteJid;
   let fone = so(String([k.remoteJid, k.remoteJidAlt, k.senderPn, k.participantPn].find((j) => j && /@s\.whatsapp\.net$/.test(j)) || "").split(/[:@]/)[0]);
   if (!fone && /@lid$/.test(jid)) { try { const lm = sock.signalRepository && sock.signalRepository.lidMapping; const pn = lm && (await (lm.getPNForLID || lm.getPnForLid).call(lm, jid)); fone = so(String(pn || "").split(/[:@]/)[0]); } catch { /* sem mapa */ } }
+  // Só o código interno (@lid), sem o número: pega os números dos pedidos pendentes com este código e pergunta ao
+  // WhatsApp qual é o @lid de cada um. Só vale se for o mesmo @lid de quem mandou (a mensagem saiu daquele número).
+  if (!fone && /@lid$/.test(jid || "")) {
+    const usuario = (j) => String(j || "").split(/[:@]/)[0], meuLid = usuario(jid), lm = sock.signalRepository && sock.signalRepository.lidMapping;
+    const lidDe = async (pn) => { let l = "";
+      try { l = String((lm && (await (lm.getLIDForPN || lm.getLidForPn || (() => null)).call(lm, pn + "@s.whatsapp.net"))) || ""); } catch { /* segue */ }
+      if (!l) try { const [w] = (await sock.onWhatsApp(pn)) || []; l = String((w && w.lid) || "");
+        if (!l && w && w.exists && lm) l = String((await (lm.getLIDForPN || lm.getLidForPn || (() => null)).call(lm, String(w.jid || pn + "@s.whatsapp.net"))) || ""); } catch { /* segue */ }
+      return usuario(l); };
+    for (const id of empresasConhecidas.slice(0, 1)) {
+      const c = await api("POST", { company_id: id, acao: "zap_candidatos", codigo: cod }).catch(() => null);
+      for (const f0 of (c && c.fones) || []) {
+        const f = so(f0), cands = [f, f.length === 11 ? f.slice(0, 2) + f.slice(3) : f.slice(0, 2) + "9" + f.slice(2)];
+        for (const v of cands) if (!fone && meuLid && (await lidDe("55" + v)) === meuLid) fone = "55" + v;
+      }
+    }
+  }
   let r = null;
   // Sem o número (contato só com LID e sem mapa): registra a tentativa no sistema mesmo assim, para dar para ver o que houve.
   if (!fone) { const t = [k.remoteJid, k.remoteJidAlt, k.senderPn, k.participantPn, k.addressingMode].map((x) => String(x || "").replace(/\d{6,}(\d{4})/g, "…$1")).join(" | ");
