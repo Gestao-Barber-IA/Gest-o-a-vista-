@@ -250,6 +250,9 @@ body.sem-nav nav.bn { display:none; }
   // Link do profissional: /agendar/<barbearia>/<nome-do-profissional> (ou #e=…&p=nome) já abre o agendamento com ele.
   var mUrl = location.pathname.match(/\/agendar\/([a-z0-9-]{3,40})(?:\/([a-z0-9-]{1,60}))?\/?$/i) || [];
   var emp = '', slug = (mUrl[1] || '').toLowerCase(), profSlug = (mUrl[2] || '').toLowerCase();
+  // "Agendar aqui" na página das unidades (?agendar=1): já abre o agendamento, sem passar pela tela inicial.
+  var direto = /[?&]agendar=1\b/.test(location.search);
+  if (direto) { try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* segue */ } }
   try { var hp = new URLSearchParams(location.hash.slice(1)); emp = hp.get('e') || ''; profSlug = profSlug || (hp.get('p') || '').toLowerCase(); } catch (e) { emp = ''; }
   if (!emp && !slug) { try { emp = localStorage.getItem('gbAgEmp') || ''; } catch (e) { emp = ''; } }
   var KEY = '', token = '';
@@ -619,6 +622,8 @@ body.sem-nav nav.bn { display:none; }
     if (!token || !eu) { st.depois = x; return ir('entrar'); }
     st.sel = (x.sel || []).filter(servPor); st.prof = x.prof && info.profissionais.some(function (p) { return p.id === x.prof; }) ? x.prof : null; st.profFixo = !!st.prof; st.data = null; st.porDia = {}; st.mes = null; st.mapas = {}; st.mapaChave = ''; st.ex = []; st.pr = {}; st.cupom = ''; st.usarCred = false; st.cot = null;
     if (st.prof && st.sel.length) return ir('dia');
+    // Serviço já escolhido na lista da barbearia: não mostra a mesma lista de novo (o "Voltar" de "Com quem?" leva a ela para somar outro serviço).
+    if (st.sel.length) return ir('prof');
     ir('servicos');
   }
   // Espera a confirmação pelo WhatsApp do cliente (consulta a cada 3 s enquanto a tela estiver aberta).
@@ -786,9 +791,9 @@ body.sem-nav nav.bn { display:none; }
     aplicarTema(r.tema);
     if (r.tema === 'auto' && window.matchMedia) { var mq = matchMedia('(prefers-color-scheme: light)'), muda = function () { aplicarTema('auto'); if (r.logo) aplicarCores(r.logo); }; if (mq.addEventListener) mq.addEventListener('change', muda); }
     if (r.logo) aplicarCores(r.logo);
-    if (!token) return ir('inicio');
+    if (!token) { ir('inicio'); if (direto) comecar({}); return; }
     carregando();
-    return carregarEu().then(function () { ir('inicio'); }).catch(function (e) { if (e.status === 401) return ir('inicio'); ir('erro', { erro: e.message, voltar: 'tab' }); });
+    return carregarEu().then(function () { ir('inicio'); if (direto) comecar({}); }).catch(function (e) { if (e.status === 401) return ir('inicio'); ir('erro', { erro: e.message, voltar: 'tab' }); });
   }).catch(function (e) { ir('erro', { erro: e.message }); });
 })();
 </script>

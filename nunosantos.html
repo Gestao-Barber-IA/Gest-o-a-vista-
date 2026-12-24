@@ -115,7 +115,7 @@ footer p { margin:18px 0 0; font-size:13px; opacity:.7; }
         '<div class="corpo">' +
           '<div class="lin">' + ic.pin + '<span>' + esc((info && info.endereco) || u.endereco) + '</span></div>' +
           '<div class="lin">' + ic.rel + '<span>' + dias(info) + (horario(info) ? '<br>' + horario(info) : '') + '</span></div>' +
-          '<div class="cta"><a class="btn pri" href="/agendar/' + u.slug + '" data-ir="' + u.slug + '">' + ic.cal + ' Agendar aqui</a>' +
+          '<div class="cta"><a class="btn pri" href="/agendar/' + u.slug + '?agendar=1" data-ir="' + u.slug + '">' + ic.cal + ' Agendar aqui</a>' +
           '<a class="btn sec" href="' + esc(mapa) + '" target="_blank" rel="noopener" aria-label="Como chegar na unidade ' + esc(u.nome) + '">' + ic.map + '</a></div>' +
         '</div></article>';
     }).join('');
