@@ -53,6 +53,7 @@ input.cod { text-align:center; letter-spacing:.5em; font-family:"Archivo",sans-s
 .op { display:flex; align-items:center; gap:12px; width:100%; text-align:left; font:inherit; color:var(--fg); background:var(--s1); border:1px solid var(--line); border-radius:16px; padding:14px; margin-bottom:10px; cursor:pointer; }
 .op.on { border-color:var(--ac); background:color-mix(in srgb, var(--ac) 12%, var(--s1)); }
 .op .tx { flex:1; min-width:0; } .op b { display:block; font-size:17px; } .op small { color:var(--muted); font-size:14px; }
+.op small.promo { display:block; margin-top:3px; color:var(--ac); font-size:14px; font-weight:600; } .op small.promo b { display:inline; font-size:inherit; }
 .op .ck { width:24px; height:24px; border-radius:50%; border:2px solid var(--line); flex:0 0 24px; display:grid; place-items:center; color:var(--ink); font-size:14px; font-weight:800; }
 .op.on .ck { background:var(--ac); border-color:var(--ac); }
 .av { width:48px; height:48px; border-radius:50%; object-fit:cover; background:var(--s3); flex:0 0 48px; display:grid; place-items:center; font-family:"Archivo",sans-serif; font-weight:800; color:var(--ac); }
@@ -197,6 +198,12 @@ body.sem-nav nav.bn { display:none; }
 (function () {
   'use strict';
   var URL_FN = 'https://sekkmnkajnaqubyhpxvd.supabase.co/functions/v1/agenda-app', ANON = 'sb_publishable_H_B9KotYo03JbNmuERyf6Q_1u-RyKYB';
+  // Preço promocional por dia da semana: "Seg a qua: R$ 45,00" (dias seguidos viram intervalo).
+  function diasTx(l) { var o = [], i = 0; while (i < l.length) { var j = i; while (j + 1 < l.length && l[j + 1] === l[j] + 1) j++;
+      o.push(j - i >= 2 ? DIAS[l[i]] + ' a ' + DIAS[l[j]] : j > i ? DIAS[l[i]] + ' e ' + DIAS[l[j]] : DIAS[l[i]]); i = j + 1; }
+    var t = o.join(', '); return t.charAt(0).toUpperCase() + t.slice(1); }
+  function promoTx(s) { var p = Array.isArray(s.promo) ? s.promo : []; if (!p.length || !s.preco) return '';
+    return p.map(function (x) { return '<small class="promo">🏷️ ' + esc(diasTx(x.dias)) + ': <b>' + reais(x.preco) + '</b></small>'; }).join(''); }
   var DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'], DIASL = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
   // Ícones dos serviços (a barbearia escolhe em Agenda › Configurar; sem escolha, o nome do serviço sugere um).
   var ICONES = {
@@ -394,7 +401,7 @@ body.sem-nav nav.bn { display:none; }
       // Com a profissional já escolhida, só os serviços que ela faz.
       var pf = st.prof && info.profissionais.filter(function (p) { return p.id === st.prof; })[0], lista = pf && pf.servicos.length ? info.servicos.filter(function (s) { return pf.servicos.indexOf(s.id) >= 0 || st.sel.indexOf(s.id) >= 0; }) : info.servicos;
       pinta(passos(1) + voltarBtn('sair_fluxo', 'Cancelar') + '<h1>Qual serviço?</h1><p class="sub">Pode escolher mais de um.' + (grupos(lista).length > 1 ? ' Toque na categoria para ver os serviços.' : '') + '</p>' + (lista.length ? porCategoria(lista, function (s) { var on = st.sel.indexOf(s.id) >= 0;
-        return '<button class="op' + (on ? ' on' : '') + '" data-a="serv" data-id="' + esc(s.id) + '" aria-pressed="' + on + '">' + iconeDe(s) + '<span class="tx"><b>' + esc(s.nome) + '</b><small>' + (s.descricao ? esc(s.descricao) + ' · ' : '') + s.duracao + ' min' + (s.preco ? ' · ' + reais(s.preco) : '') + '</small></span><span class="ck">' + (on ? '✓' : '') + '</span></button>'; }, true) : '<p class="vazio">Nenhum serviço disponível online.</p>') +
+        return '<button class="op' + (on ? ' on' : '') + '" data-a="serv" data-id="' + esc(s.id) + '" aria-pressed="' + on + '">' + iconeDe(s) + '<span class="tx"><b>' + esc(s.nome) + '</b><small>' + (s.descricao ? esc(s.descricao) + ' · ' : '') + s.duracao + ' min' + (s.preco ? ' · ' + reais(s.preco) : '') + '</small>' + promoTx(s) + '</span><span class="ck">' + (on ? '✓' : '') + '</span></button>'; }, true) : '<p class="vazio">Nenhum serviço disponível online.</p>') +
         '<div class="fixo"><button class="btn pri" data-a="aProf"' + (st.sel.length ? '' : ' disabled') + '>Continuar' + (st.sel.length ? ' · ' + st.sel.length + ' serviço' + (st.sel.length > 1 ? 's' : '') + ' · ' + dur + ' min' + (val ? ' · ' + reais(val) : '') : '') + '</button></div>', false, manter);
       if (manter) window.scrollTo(0, y);
     },

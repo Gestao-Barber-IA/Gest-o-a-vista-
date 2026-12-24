@@ -28,6 +28,10 @@
     ['servicos', 'profs', 'ags', 'bloqs', 'clientes'].forEach(function (k) { v[k] = v[k] || []; }); return v; }
   var PADRAO = { barber: [['Corte', 40, 45], ['Barba', 30, 35], ['Corte + barba', 70, 75], ['Pezinho', 15, 15], ['Sobrancelha', 10, 15], ['Pigmentação', 30, 40]],
     salao: [['Corte feminino', 60, 90], ['Escova', 40, 60], ['Manicure', 40, 35], ['Pedicure', 40, 40], ['Coloração', 90, 180], ['Design de sobrancelha', 20, 35]] };
+  // Mesmo cálculo do agenda-app: preço promocional por dia da semana (precos.dias menor que o preço base).
+  function promoDe(s) { var base = Number(s.preco) || 0, ds = (s.precos && s.precos.dias) || {}, g = {};
+    Object.keys(ds).forEach(function (k) { var n = Number(ds[k]), d = Number(k); if (ds[k] === null || ds[k] === '' || !isFinite(n) || !(n < base) || !(d >= 0 && d <= 6)) return; (g[n] = g[n] || []).push(d); });
+    return Object.keys(g).map(function (p) { return { preco: Number(p), dias: g[p].sort(function (a, b) { return a - b; }) }; }).sort(function (a, b) { return a.preco - b.preco; }); }
   function uid(p) { return (p || 'dm_') + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
   // Sem serviços na agenda da demonstração: cria os mais comuns (eles passam a aparecer também na Agenda do sistema).
   function servicos(x) { var v = L(x.s);
@@ -74,7 +78,7 @@
       aviso: cfg.aviso || '', tema: cfg.tema || 'escuro', dias_max: Number(cfg.dias_max) || 30, cancelar_horas: Number(cfg.cancelar_horas) || 0, hoje: H, fechados: O.fech, abre: O.abre, fecha: O.fecha, semana: [0, 1, 2, 3, 4, 5, 6].filter(function (d) { return O.fech.indexOf(d) < 0; }).reduce(function (m, d) { m[d] = hDia(O, d); return m; }, {}), chegar_antes: 10, tem_cupom: false, cashback: null,
       capa: '', banners: [], endereco: 'Rua da Demonstração, 100 · Centro', mapa: '', whatsapp: '', instagram: '', faq: [{ p: 'Isto é uma demonstração?', r: 'Sim. Nada é enviado e o código de confirmação é sempre 1234. Os horários marcados aparecem na Agenda da demonstração do sistema, neste mesmo navegador.' }],
       termos: '', planos: (Array.isArray(x.s.planCatalog) ? x.s.planCatalog : []).filter(function (q) { return q && q.n; }).map(function (q) { return { id: q.id, nome: q.n, valor: Number(q.v) || 0, desc: '' }; }),
-      unidades: [], avaliacoes: null, servicos: sv.map(function (s) { return { id: s.id, nome: s.nome, duracao: Number(s.duracao) || 30, preco: Number(s.preco) || 0, icone: s.icone || '', descricao: s.descricao || '', categoria: s.categoria || '', sem_tempo: !!s.extra_sem_tempo }; }),
+      unidades: [], avaliacoes: null, servicos: sv.map(function (s) { return { id: s.id, nome: s.nome, duracao: Number(s.duracao) || 30, preco: Number(s.preco) || 0, icone: s.icone || '', descricao: s.descricao || '', categoria: s.categoria || '', sem_tempo: !!s.extra_sem_tempo, promo: promoDe(s) }; }),
       profissionais: ps.map(function (p) { return { id: p.id, nome: p.nome, foto: p.foto, servicos: p.servicos, unidade: '' }; }), cliente: c ? cliJ(c) : null });
     if (acao === 'codigo') { if (String(d.fone || '').replace(/\D/g, '').length < 10) return erro('Confira o número de WhatsApp com DDD.'); pend[String(d.fone).replace(/\D/g, '')] = { nome: d.nome, sobrenome: d.sobrenome }; return Promise.resolve({ ok: true }); }
     if (acao === 'verificar') {
