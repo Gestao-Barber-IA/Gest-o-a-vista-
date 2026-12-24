@@ -138,11 +138,30 @@ Deno.serve(async (req) => {
       cliente: cli ? { nome: cli.nome, sobrenome: cli.sobrenome, fone: cli.fone, email: cli.email, nascimento: cli.nascimento, favorito: cli.favorito || null } : null });
   }
 
+  // Cadastro do número (nesta unidade ou numa irmã): quem já é cliente só confirma o número, sem digitar o nome.
+  // Responde só sim/não (nada do cadastro aparece antes da confirmação do número).
+  const cadastroDe = async (fone: string) => {
+    const vars = [fone, fone.length === 11 ? fone.slice(0, 2) + fone.slice(3) : fone.slice(0, 2) + "9" + fone.slice(2)];
+    const ids = [empresa, ...(await irmasDe(empresa))];
+    const { data } = await db.from("ag_clientes").select("company_id, nome, sobrenome").in("company_id", ids).in("fone", vars).not("nome", "is", null).limit(10);
+    const l = (data || []).filter((x: any) => String(x.nome || "").trim());
+    return l.find((x: any) => x.company_id === empresa) || l[0] || null;
+  };
+  if (acao === "fone_existe") {
+    const fone = foneBR(d.fone);
+    if (!fone) return erro("Confira o número de WhatsApp com DDD.");
+    const { count } = await db.from("ag_codigos").select("id", { count: "exact", head: true }).eq("company_id", empresa).gte("criado_em", new Date(Date.now() - 3600000).toISOString());
+    if ((count || 0) > 120) return erro("Muitos pedidos agora. Tente em alguns minutos.", 429);
+    return json({ ok: true, cadastrado: !!(await cadastroDe(fone)) });
+  }
   if (acao === "codigo" || acao === "codigo_zap") {
     const zapModo = acao === "codigo_zap";
-    const fone = foneBR(d.fone), nome = limpo(d.nome, 40), sobrenome = limpo(d.sobrenome, 60);
+    const fone = foneBR(d.fone); let nome = limpo(d.nome, 40), sobrenome = limpo(d.sobrenome, 60);
     if (!fone) return erro("Confira o número de WhatsApp com DDD.");
-    if (!nome || !sobrenome) return erro("Informe o nome e o sobrenome.");
+    // Cliente já cadastrado (aqui ou na unidade irmã) pode pedir sem o nome: usa o do cadastro.
+    if (!nome) { const c = await cadastroDe(fone); if (c) { nome = limpo(c.nome, 40); sobrenome = sobrenome || limpo(c.sobrenome, 60) || ""; } }
+    if (!nome) return erro("Informe o nome e o sobrenome.", 400);
+    if (!sobrenome && d.nome) return erro("Informe o nome e o sobrenome.");
     const { data: ult } = await db.from("ag_codigos").select("criado_em").eq("company_id", empresa).eq("fone", fone).order("criado_em", { ascending: false }).limit(5);
     if (ult && ult[0] && Date.now() - new Date(ult[0].criado_em).getTime() < 60000) return erro("Aguarde 1 minuto para pedir outro código.", 429);
     if (ult && ult.filter((x: any) => Date.now() - new Date(x.criado_em).getTime() < 3600000).length >= 5) return erro("Muitos códigos pedidos. Tente de novo mais tarde.", 429);
