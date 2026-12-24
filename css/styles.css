@@ -4821,3 +4821,9 @@ body:has(.ag-painel) .cx-mini-b, body:has(.ag-painel) .cx-mini { right: calc(360
 .ag-cmd2 .cmd-parte .cmd-parte-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
 .ag-cmd2 .cmd-pv span { font-weight: 600; } .ag-cmd2 .cmd-pv input { width: 130px; font-size: 1.1em; font-weight: 700; }
 .ag-cmd2 .cmd-resto-p { border-style: dashed; } .ag-cmd2 .cmd-resto-v b { font-size: 1.15em; }
+/* Janelas da agenda (comanda, horário) com borda dourada: não se confundem com o fundo no tema escuro */
+.ag-modal-box { border: 1.5px solid var(--accent, #d6b46a); box-shadow: 0 0 0 1px rgba(214, 180, 106, .18), 0 24px 60px rgba(0, 0, 0, .55); }
+.ag-modal-box:has(.ag-cmd2) { border-width: 2px; }
+/* Comanda: salvar o que foi lançado sem cobrar ainda */
+.ag-cmd2 .cmd-salvar { width: 100%; margin-top: 8px; border: 1.5px solid var(--accent, #d6b46a); background: transparent; color: var(--accent, #d6b46a); font-weight: 700; }
+.ag-cmd2 .cmd-salvar-x { display: block; text-align: center; margin-top: 4px; font-size: 12.5px; }
