@@ -35,6 +35,7 @@ const LEMB_PADRAO = "Olá, {cliente}! 👋 Passando para lembrar do seu horário
 const ultimoAviso = new Map<string, number>();
 
 const ultimoFin = new Map<string, number>();
+async function sha256(t: string) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)); return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join(""); }
 async function avisosProprios(db: any, ids: string[]) {
   const agora = new Date(), agoraSP = SP(agora), hojeIso = agoraSP.slice(0, 10), hm = agoraSP.slice(11, 16);
   for (const cid of ids) {
