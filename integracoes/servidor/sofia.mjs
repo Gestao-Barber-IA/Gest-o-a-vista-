@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, rmSync, existsSync } from "node:
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-export const SOFIA_VERSAO = "13.44";
+export const SOFIA_VERSAO = "13.45";
 export const MODELO_PADRAO = "claude-sonnet-5-5";
 const MODELOS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
 // Preço por milhão de tokens (US$): entrada, saída, leitura do cache, gravação do cache (1,25× a entrada).
@@ -582,6 +582,11 @@ export async function executar(nomeTool, input, ctx) {
       if (mudou) return { mudou_de_unidade: true, profissional: input.profissional, unidade: mudou.unidade, link: mudou.link || null, nota: outraUnidade(String(input.profissional), mudou) + " Não ofereça horário com ele(a) nesta unidade; se o cliente preferir ficar aqui, chame ver_horarios sem profissional." + (UN_SOFIA.has(mudou.unidade) ? ` Se o cliente quiser ser atendido por ele(a) na unidade ${mudou.unidade}, chame escolher_unidade com "${mudou.unidade}" e consulte de novo (ver_servicos e ver_horarios de lá).` : "") };
       let lista = await ab.horarios(input.data, input.servico);
       if (input.data === hojeSP()) lista = lista.map((p) => ({ ...p, horarios: p.horarios.filter((h) => mins(h) >= agoraSP() + 15) }));
+      // Cliente que procurou e não achou horário (dia todo cheio, ou o barbeiro pedido cheio): conta no boletim
+      // "Ficaram sem horário". Um registro por cliente, por dia procurado e por barbeiro.
+      const semVaga = (prof) => { const f8 = String(fone || "").replace(/\D/g, "").slice(-8); if (!ctx.evento || simular || !f8) return;
+        try { ctx.evento({ tipo: "sem_vaga", ref: `sv:${f8}:${input.data}:${semAcentoP(prof || "todos").slice(0, 20)}`, dados: { fone8: f8, data: input.data, profissional: prof || null, servico: Number(input.servico) || null } }); } catch { /* não atrapalha o atendimento */ } };
+      if (!lista.some((p) => p.horarios.length)) semVaga(input.profissional ? String(input.profissional) : null);
       // O nome pedido pode ser o do cadastro no sistema ("Izaque Macedo") e a agenda ter outro ("Izaquias Macedo"):
       // compara também pelo nome completo da equipe com o mesmo primeiro nome.
       const pedido = String(input.profissional || "").trim(), daEquipe = (ctx.equipe || []).filter((e) => primeiroDe(e) === primeiroDe(pedido));
@@ -608,6 +613,7 @@ export async function executar(nomeTool, input, ctx) {
           if (!proximo && equipe.length && !equipe.some((n) => mesmoNome(n, input.profissional) || semAcentoP(n).includes(semAcentoP(input.profissional)))) {
             return { nao_atende_mais: true, profissional: input.profissional, nota: `${input.profissional} não está atendendo na barbearia no momento (não está na equipe atual nem tem horários nos próximos dias). Diga isso com naturalidade e gentileza, sem falar em agenda completa nem lista de espera com ele. NÃO ofereça horários ainda: na mesma mensagem, pergunte se ele tem preferência por outro barbeiro(a) da equipe (cite os nomes de outros_com_horario_nesse_dia) ou se pode ser com quem tiver horário. Depois que ele responder, pergunte o período (manhã, tarde ou noite) se ainda não disse, e só então ofereça 2 ou 3 horários.`, outros_com_horario_nesse_dia: lista.filter((p) => p.horarios.length).map((p) => p.nome) };
           }
+          if (lista.some((p) => p.horarios.length)) semVaga(String(input.profissional));
           return { agenda_completa: true, profissional: input.profissional, nota: `A agenda de ${input.profissional} está completa nesse dia (todos os horários já foram reservados). Diga isso com essas palavras, de forma profissional; nunca diga que ele não está disponível, não está na agenda ou não trabalha.`, proximo_dia_com_horario: proximo, outros_com_horario_nesse_dia: lista.filter((p) => p.horarios.length).map((p) => p.nome) };
         }
       }

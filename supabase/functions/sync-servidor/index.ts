@@ -286,7 +286,7 @@ async function boletimTexto(db: any, i: any, co: any, hoje: string, barbers: any
   const nomeB = new Map((barbers || []).map((b: any) => [String(b.id), String(b.name || "").split(" ")[0]]));
   const porB = new Map<string, number>(); let fat = 0, cli = 0;
   for (const e of entries || []) { const d = e.data || {}; const f = Number(d.fat) || 0; fat += f; cli += Number(d.cli) || 0; if (f) porB.set(String(e.barber_id), (porB.get(String(e.barber_id)) || 0) + f); }
-  const { data: ev } = await db.from("ia_eventos").select("tipo, origem, valor, dados").eq("company_id", i.company_id).gte("em", hoje + "T00:00:00-03:00").lt("em", hoje + "T23:59:59.999-03:00").limit(5000);
+  const { data: ev } = await db.from("ia_eventos").select("tipo, origem, valor, dados, ref").eq("company_id", i.company_id).gte("em", hoje + "T00:00:00-03:00").lt("em", hoje + "T23:59:59.999-03:00").limit(5000);
   const n = (f: (x: any) => boolean) => (ev || []).filter(f).length, soma = (f: (x: any) => boolean) => (ev || []).filter(f).reduce((t: number, x: any) => t + (Number(x.valor) || 0), 0);
   const ag = (o?: string) => (x: any) => x.tipo === "agendamento" && (!o || x.origem === o);
   const dt = new Date(hoje + "T12:00:00Z"), dia = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"][dt.getUTCDay()] + ", " + hoje.slice(8, 10) + "/" + hoje.slice(5, 7);
@@ -298,6 +298,18 @@ async function boletimTexto(db: any, i: any, co: any, hoje: string, barbers: any
   if (conv || nAg) L.push(`🤖 *Atendente IA*: ${conv} conversa${conv === 1 ? "" : "s"} · ${nAg} agendamento${nAg === 1 ? "" : "s"} (${brl(soma(ag()))})${n((x) => x.tipo === "adicional") ? ` · ${n((x) => x.tipo === "adicional")} adicional(is) (${brl(soma((x) => x.tipo === "adicional"))})` : ""}${n((x) => x.tipo === "recepcao") ? ` · ${n((x) => x.tipo === "recepcao")} para a recepção` : ""}${custo >= 0.01 ? ` · custo ≈ R$ ${custo.toFixed(2).replace(".", ",")}` : ""}`);
   const cfE = n((x) => x.tipo === "confirmacao"), cfOk = n((x) => x.tipo === "confirmado"), cfR = n((x) => x.tipo === "remarcacao" && x.origem === "confirmacao"), cfC = n((x) => x.tipo === "cancelamento" && x.origem === "confirmacao");
   if (cfE || cfOk) L.push(`✅ *Confirmação de presença*: ${cfE} pedido${cfE === 1 ? "" : "s"} · ${cfOk} confirmaram${cfR ? ` · ${cfR} remarcaram` : ""}${cfC ? ` · ${cfC} cancelaram (vaga liberada)` : ""}`);
+  // Ficaram sem horário: cliente que procurou (WhatsApp ou link) e não achou vaga; conta quem não marcou nada depois.
+  const sv = (ev || []).filter((x: any) => x.tipo === "sem_vaga");
+  if (sv.length) {
+    const quem = (x: any) => String((x.dados || {}).fone8 || String(x.ref || "").split(":")[1] || ""), pessoas = new Map<string, any[]>();
+    for (const x of sv) (pessoas.get(quem(x)) || pessoas.set(quem(x), []).get(quem(x))!).push(x);
+    const { data: novos } = await db.from("ag_agendamentos").select("cliente_fone").eq("company_id", i.company_id).gte("criado_em", hoje + "T00:00:00-03:00").neq("status", "cancelado").limit(3000);
+    const marcou = new Set((novos || []).map((a: any) => String(a.cliente_fone || "").replace(/\D/g, "").slice(-8)).filter(Boolean));
+    const perdidos = [...pessoas.entries()].filter(([k]) => !marcou.has(k)), porP = new Map<string, number>();
+    for (const [, l] of perdidos) for (const p of new Set(l.map((x: any) => String((x.dados || {}).profissional || "qualquer barbeiro").split(" ")[0]))) porP.set(p, (porP.get(p) || 0) + 1);
+    const top = [...porP.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([p, q]) => `${p} ${q}`).join(" · ");
+    L.push(`🚫 *Ficaram sem horário*: ${pessoas.size} cliente${pessoas.size === 1 ? "" : "s"} procuraram e não acharam vaga · ${perdidos.length} não marcaram outro horário${top ? ` (${top})` : ""}`);
+  }
   const extra: string[] = [];
   for (const [o, nome] of [["vaga", "⚡ Vagas preenchidas"], ["agenda", "📅 Agenda cheia"], ["retorno", "🔁 Retorno"], ["reconquista", "🎁 Reconquista"], ["totem", "🖥️ Totem"]]) {
     const c = n((x) => x.tipo === "convite" && x.origem === o), a = n(ag(o));
