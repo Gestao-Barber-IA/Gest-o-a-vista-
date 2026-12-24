@@ -10846,7 +10846,8 @@ Content-Type: application/json</pre>
           : espera ? `<p class="section-note">${icon('lock')} A recepção está trabalhando agora: lance os itens e envie. A recepção recebe o pagamento. Você só finaliza a <b>sua</b> comanda quando a recepção está de folga, no almoço ou fora do horário da casa (hora extra).</p>` : '<p class="section-note">Lance os itens e envie. A recepção recebe o pagamento e finaliza a comanda.</p>'}
         <div class="cmd-foot"><div class="cmd-tot"><span>Valor total${g ? ` <small class="muted">(${money2(t.total)} + gorjeta ${money2(g)})</small>` : ''}${t.sub !== t.total ? ` <small class="muted">(subtotal ${money2(t.sub)})</small>` : ''}</span><b class="num">${money2(fin ? cobrar : t.total)}</b></div>
         <p class="form-msg" data-msg>${esc(c.msg || '')}</p>
-        <button class="btn btn-primary cmd-fin" type="submit">${icon('check')} ${fin ? 'Finalizar' : espera ? 'Enviar para a recepção' : 'Salvar comanda'}</button></div>
+        <button class="btn btn-primary cmd-fin" type="submit">${icon('check')} ${fin ? 'Finalizar' : espera ? 'Enviar para a recepção' : 'Salvar comanda'}</button>
+        ${fin ? `<button class="btn cmd-salvar" type="button" data-action="agCmdSalvarSo">${icon('save')} Salvar e finalizar depois</button><small class="muted cmd-salvar-x">Guarda os serviços e produtos lançados; o cliente continua "no local".</small>` : ''}</div>
       </div></form></section>`;
   }
   // Caixa do dia: o que entrou por forma de pagamento e por profissional, produtos e descontos.
@@ -13472,6 +13473,7 @@ Content-Type: application/json</pre>
       else { const p = (a.prods || []).find(x => x.id === f.elements.addpr.value); if (p) { const ja = c.pr.find(x => x.id === p.id); if (ja) ja.qtd++; else c.pr.push({ id: p.id, nome: p.nome, preco: Number(p.preco) || 0, preco_cat: Number(p.preco) || 0, qtd: 1, novo: true }); } }
       render();
     },
+    agCmdSalvarSo(el) { const f = el.closest('form'); if (!f) return; ui.ag.cmdSoSalvar = true; f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); },
     agCmdForma(el) { agCmdLer(); const c = ui.ag.cmd, p = c.partes[Number(el.dataset.i) || 0]; if (p) p.forma = el.dataset.f; render(); },
     agCmdChip(el) {
       agCmdLer(); const c = ui.ag.cmd, k = el.dataset.k;
@@ -14855,10 +14857,11 @@ Content-Type: application/json</pre>
       setMsg(f, 'Salvando a contagem…', true);
       Cloud.est.contagem(l).then(r => { toast(`Contagem salva: ${l.length} produto${l.length === 1 ? '' : 's'}${r && r.ajustados != null ? `, ${r.ajustados} com diferença ajustada` : ''}.`); ui.cx.contagem = false; ui.cx.estMovs = null; cxCarregar(true); cxAlertasCarregar(true); }).catch(e => setMsg(f, agErro(e)));
     },
+    // Comanda aberta: lançar serviço extra ou produto e sair sem cobrar; finaliza no fim do atendimento.
     async agCmdFechar(f) {
       agCmdLer();
-      const a = ui.ag, e = a.edit, c = a.cmd; if (!e || !c) return;
-      const fin = agFin(e), limpa = l => l.map(({ novo, qtd0, preco0, preco_cat, ...x }) => x);
+      const a = ui.ag, e = a.edit, c = a.cmd, so = !!a.cmdSoSalvar; a.cmdSoSalvar = false; if (!e || !c) return;
+      const fin = agFin(e) && !so, limpa = l => l.map(({ novo, qtd0, preco0, preco_cat, ...x }) => x);
       if (!c.sv.length && !c.pr.length) return setMsg(f, 'A comanda precisa de pelo menos um serviço ou produto.');
       const t = agCmdTotal(c, e), partes = agCmdPartes(c, t.total);
       if (fin && !(agR2(t.total + c.gorjeta) > 0) && partes.length === 1 && !partes[0].forma) partes[0].forma = 'dinheiro'; // nada a cobrar (ex.: tudo pago no plano)
@@ -14884,7 +14887,7 @@ Content-Type: application/json</pre>
         catch (err) { return setMsg(f, agErro(err)); }
       }
       setMsg(f, fin ? 'Fechando…' : 'Salvando…', true);
-      AG().agSave(row).then(async () => { if (!Cloud.enabled && fin && e.pacote_venda_id) { try { await PAC().usar(e.pacote_venda_id, e.barber_id, e.id); } catch (x) { /* já contada */ } } toast(fin ? `Comanda fechada: ${money2(t.total)} · ${agPagTxt(row.pagamento, t.total)}.` : 'Comanda enviada. A recepção finaliza no pagamento.'); a.cmd = null; a.edit = null; a.vendas = {}; a.gorjDia = null; agCarregar('dia'); cxAlertasCarregar(true); render(); })
+      AG().agSave(row).then(async () => { if (!Cloud.enabled && fin && e.pacote_venda_id) { try { await PAC().usar(e.pacote_venda_id, e.barber_id, e.id); } catch (x) { /* já contada */ } } toast(fin ? `Comanda fechada: ${money2(t.total)} · ${agPagTxt(row.pagamento, t.total)}.` : so ? `Comanda salva (${money2(t.total)}). Finalize no fim do atendimento.` : 'Comanda enviada. A recepção finaliza no pagamento.'); a.cmd = null; a.edit = null; a.vendas = {}; a.gorjDia = null; agCarregar('dia'); cxAlertasCarregar(true); render(); })
         .catch(err => { if (/perm_desconto/.test(String(err && err.message)) && Cloud.enabled) { c.pin = true; c.msg = agErro(err); render(); document.querySelector('.ag-cmd [name="pin"]')?.focus(); return; } setMsg(f, agErro(err)); });
     },
     async agSalvar(f) {
