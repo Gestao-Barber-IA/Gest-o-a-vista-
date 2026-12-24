@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.73";
+const VERSAO = "16.74";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -57,6 +57,10 @@ const PED_SALVAR = join(DIR, "pediu-salvar.json");
 let pedSalvar = (() => { try { return JSON.parse(readFileSync(PED_SALVAR, "utf8")) || {}; } catch { return {}; } })();
 function pedSalvarGravar() { const lim = Date.now() - 90 * 86400000; for (const [k, v] of Object.entries(pedSalvar)) if (v < lim) delete pedSalvar[k]; try { writeFileSync(PED_SALVAR, JSON.stringify(pedSalvar), { mode: 0o600 }); } catch { /* opcional */ } }
 const conversaAtiva = (j) => (novasEst.vistos[j] || 0) > Date.now() - 86400000;
+// Equipe (barbeiros e recepção, telefones do cadastro): avisos para eles não contam como conversa nova nem ficam barrados
+// pelo limite de proteção. O limite continua valendo para os clientes.
+let EQUIPE = new Set();
+const ehEquipe = (j) => { const m = /^(\d{8,15})(?::\d+)?@s\.whatsapp\.net$/.exec(String(j || "")); return !!m && EQUIPE.has(m[1].slice(-8)); };
 function marcarConversa(msg) { const k = (msg && msg.key) || {}; for (const j of [k.remoteJid, k.remoteJidAlt, k.senderPn]) if (ehPessoa(j)) novasEst.vistos[String(j).replace(/:\d+@/, "@")] = Date.now(); }
 function limiteNovas() { const h = novasEst.envios.filter((t) => t > Date.now() - 3600000).length, d = novasEst.envios.filter((t) => t > Date.now() - 86400000).length;
   return h >= NOVAS_HORA ? `${h} conversas novas na última hora` : d >= NOVAS_DIA ? `${d} conversas novas nas últimas 24 h` : ""; }
@@ -199,7 +203,7 @@ async function conectar({ qr = false, codigo = "", app = "" } = {}) {
   // Guarda os ids do que este programa manda: assim a Sofia sabe quando foi a recepção que respondeu pelo celular.
   const envia = sock.sendMessage.bind(sock);
   sock.sendMessage = async (...a) => {
-    const nova = CLI && ehPessoa(a[0]) && !(a[1] && a[1].delete) && !conversaAtiva(String(a[0]).replace(/:\d+@/, "@"));
+    const nova = CLI && ehPessoa(a[0]) && !(a[1] && a[1].delete) && !ehEquipe(a[0]) && !conversaAtiva(String(a[0]).replace(/:\d+@/, "@"));
     if (nova) { const m = prioridade ? "" : limiteNovas(); if (m) { const err = new Error(`limite de proteção do número (${m}); fica para depois`); err.limite = true; throw err; }
       novasEst.vistos[String(a[0]).replace(/:\d+@/, "@")] = Date.now(); } // antes de enviar: o eco da própria mensagem não conta como conversa da recepção
     const r = await envia(...a); if (sofia) sofia.marcarMinha(r && r.key && r.key.id);
@@ -929,6 +933,7 @@ let versaoAvisada = false;
 async function ciclo() {
   await atualizar();
   let { empresas = [], hoje, avisosWaApp = [] } = await api("GET", null, EMPRESA ? "?acao=lembretes" : "?acao=lembretes&avisos=1");
+  { const eq = new Set(); for (const e of empresas) for (const f of e.equipe_fones || []) if (/^\d{8}$/.test(String(f))) eq.add(String(f)); if (eq.size) EQUIPE = eq; }
   if (CLI && !EMPRESA) { unidadesProprias(empresas); proprias = new Set(empresas.filter((e) => e.numeroProprio).map((e) => e.company_id)); empresas = empresas.filter((e) => !e.proprioOk); }
   if (EMPRESA) { empresas = empresas.filter((e) => e.company_id === EMPRESA && !e.soFeedback); empresasConhecidas = empresas.map((e) => e.company_id);
     if (!empresas.length || !empresas[0].proprioOk) return; // ainda não conectou o número: só atende o QR code do app

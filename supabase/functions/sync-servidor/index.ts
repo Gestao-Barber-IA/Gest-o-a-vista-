@@ -578,6 +578,8 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
         totem: i.tt_on && fonte ? { avisar: i.tt_notify !== false, dias: Math.max(1, Math.min(30, Number(i.tt_days) || 7)), upsell: upsellCfg(i) } : null,
         // Estado do número dos clientes: o programa da equipe (outro número) avisa quando ele desconecta.
         wa_clientes: i.cl_on || i.ia_on || i.wb_on || i.bd_on || i.fb_on || i.rt_on || i.fv_on || i.cf_on || i.pl_on || i.ac_on ? { status: i.cl_status || "", em: i.cl_status_at, numero: i.cl_numero === "principal" ? "principal" : "chip", sofia: !!i.ia_on, limites: i.wa_limites || null, alerta: String(i.ia_alert_phone || i.ia_report_phone || "").replace(/\D/g, "") } : null,
+        // Telefones da equipe (só os 8 últimos dígitos): avisos para a equipe não contam no limite de conversas novas do número.
+        equipe_fones: [...new Set((profs || []).map((p: any) => String(p.phone || "").replace(/\D/g, "").slice(-8)).filter((x: string) => x.length === 8))],
         cfg: { ligado: !!i.wa_on, hora: i.wa_hour || "13:00", minimo: Number(i.wa_min) || 0, texto: i.wa_text || "" },
         // Lembrete de agendamento para os clientes (o servidor consulta a agenda da AppBarber).
         clientes: i.cl_on && fonte && i.wa_app_estado !== "conectado" ? { numero: i.cl_numero === "principal" ? "principal" : "chip", antecedencia: Number(i.cl_lead) || 60, antecedenciaTarde: Number(i.cl_lead_pm) || null, tardeDesde: /^\d{2}:\d{2}$/.test(String(i.cl_pm_from || "")) ? i.cl_pm_from : "13:00", texto: i.cl_text || "", resposta: i.cl_reply || "", ...fonte } : null,
