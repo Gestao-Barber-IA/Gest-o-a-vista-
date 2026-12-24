@@ -4811,3 +4811,8 @@ body:has(.ag-painel) .cx-mini-b, body:has(.ag-painel) .cx-mini { right: calc(360
 .drawer .nav-item > span { overflow: hidden; text-overflow: ellipsis; }
 .drawer .brand-co .brand-co-name:has(.brand-un) { -webkit-line-clamp: 3; }
 .drawer .brand-co .brand-un { display: block; margin-top: 2px; font-size: 13px; }
+/* Comanda: botão bem visível para dividir o pagamento em duas formas */
+.cmd-dividir { display:flex; align-items:center; gap:10px; width:100%; margin:8px 0 4px; padding:11px 14px; border-radius:12px; border:1.5px dashed var(--accent, #d6b46a); background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; }
+.cmd-dividir svg { flex:none; width:20px; height:20px; color:var(--accent, #d6b46a); }
+.cmd-dividir span { display:flex; flex-direction:column; gap:2px; } .cmd-dividir small { opacity:.75; font-size:12.5px; }
+.cmd-dividir:hover { background:rgba(214,180,106,.08); }
