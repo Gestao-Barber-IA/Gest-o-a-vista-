@@ -4857,3 +4857,6 @@ details.cmd-vend-s[open] > summary { margin-bottom: 8px; }
 .ag-cmd2 .cmd-gorjs .cmd-gorj-b { margin-top: 0; }
 .ag-cmd2 .cmd-row > span { min-width: 0; }
 .ag-cmd2 .cmd-gorj-x { flex: none; margin-left: 4px; }
+.ag-cmd2 .cmd-gorj-x { color: #fff; background: var(--danger, #e5484d); border-color: var(--danger, #e5484d); border-radius: 50%; }
+.ag-cmd2 .cmd-gorj-x:hover { filter: brightness(1.1); }
+.ag-cmd2 .cmd-gorj-x svg { stroke: #fff; }
