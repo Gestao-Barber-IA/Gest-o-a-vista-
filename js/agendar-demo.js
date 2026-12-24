@@ -80,6 +80,7 @@
       termos: '', planos: (Array.isArray(x.s.planCatalog) ? x.s.planCatalog : []).filter(function (q) { return q && q.n; }).map(function (q) { return { id: q.id, nome: q.n, valor: Number(q.v) || 0, desc: '' }; }),
       unidades: [], avaliacoes: null, servicos: sv.map(function (s) { return { id: s.id, nome: s.nome, duracao: Number(s.duracao) || 30, preco: Number(s.preco) || 0, icone: s.icone || '', descricao: s.descricao || '', categoria: s.categoria || '', sem_tempo: !!s.extra_sem_tempo, promo: promoDe(s) }; }),
       profissionais: ps.map(function (p) { return { id: p.id, nome: p.nome, foto: p.foto, servicos: p.servicos, unidade: '' }; }), cliente: c ? cliJ(c) : null });
+    if (acao === 'fone_existe') { if (String(d.fone || '').replace(/\D/g, '').length < 10) return erro('Confira o número de WhatsApp com DDD.'); return Promise.resolve({ ok: true, cadastrado: false }); }
     if (acao === 'codigo') { if (String(d.fone || '').replace(/\D/g, '').length < 10) return erro('Confira o número de WhatsApp com DDD.'); pend[String(d.fone).replace(/\D/g, '')] = { nome: d.nome, sobrenome: d.sobrenome }; return Promise.resolve({ ok: true }); }
     if (acao === 'verificar') {
       if (String(d.codigo) !== '1234') return erro('Código errado. Na demonstração, o código é 1234.');
