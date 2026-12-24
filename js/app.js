@@ -10815,9 +10815,10 @@ Content-Type: application/json</pre>
       : c.add === 'pr' ? `<div class="cmd-pick"><b>Adicionar produto</b>${agCmdBusca('produto', prods.length)}<div class="cmd-pick-l">${prods.map(p => `<button type="button" class="cmd-op" data-action="agCmdPick" data-t="pr" data-id="${esc(p.id)}" data-n="${esc(p.nome)}"><span>${esc(p.nome)}${est(p) ? ` <small class="muted">· ${est(p)}</small>` : ''}</span><b class="num">${money2(Number(p.preco) || 0)}</b></button>`).join('') || `<p class="muted">Nenhum produto cadastrado.${agDono() ? ' Cadastre em Agenda › Configurar › Vendas no agendamento.' : ''}</p>`}</div></div>`
       : c.add === 'pl' ? agCmdPlano(c, e) : '';
     const chip = (k, t, cls) => `<button type="button" class="cmd-chip ${cls}${(k === 'pr' || k === 'sv' || k === 'pl') && c.add === k ? ' on' : ''}" data-action="agCmdChip" data-k="${k}">+ ${t}</button>`;
-    const parte = (x, i) => x.sinal ? `<div class="cmd-parte cmd-sinal"><div class="cmd-parte-h"><b>💵 Sinal já pago no Pix</b><b class="num">${money2(x.valor)}</b></div><small class="muted">Recebido antes do atendimento: entra no caixa como Pix ao finalizar.</small></div>` : `<div class="cmd-parte">${partes.length > 1 ? `<div class="cmd-parte-h"><b>${i ? 'Pagamento ' + (i + 1) : 'Pagamento 1'}</b>${i ? `<button type="button" class="link-btn" data-action="agCmdParteDel" data-i="${i}">Tirar</button>` : ''}</div>` : ''}
+    const ordem = partes.length > 1 ? [...partes.map((x, i) => i).filter(i => i && !partes[i].sinal), 0, ...partes.map((x, i) => i).filter(i => partes[i].sinal)] : [0];
+    const parte = (x, i) => x.sinal ? `<div class="cmd-parte cmd-sinal"><div class="cmd-parte-h"><b>💵 Sinal já pago no Pix</b><b class="num">${money2(x.valor)}</b></div><small class="muted">Recebido antes do atendimento: entra no caixa como Pix ao finalizar.</small></div>` : `<div class="cmd-parte${i ? '' : ' cmd-resto-p'}">${partes.length > 1 ? `<div class="cmd-parte-h"><b>Pagamento ${(ordem.indexOf(i) + 1) || 1}</b>${i ? `<button type="button" class="link-btn" data-action="agCmdParteDel" data-i="${i}">Tirar</button>` : '<small class="muted">o resto fica aqui</small>'}</div>` : ''}
       <div class="seg ag-formas" role="group" aria-label="Forma de pagamento">${Object.entries(AG_FORMAS).map(([k, n]) => `<button type="button" class="${x.forma === k ? 'on' : ''}" data-action="agCmdForma" data-i="${i}" data-f="${k}" aria-pressed="${x.forma === k}">${n}</button>`).join('')}</div>
-      <div class="cmd-parte-v">${partes.length > 1 ? (i ? `<label class="ag-mini"><span>R$</span><input class="input num" type="number" name="pv_${i}" min="0" step="0.01" value="${x.valor || ''}" placeholder="0,00"></label>` : `<span class="muted">Valor: <b class="num ${x.valor <= 0 ? 'cx-neg' : ''}">${money2(x.valor)}</b> <small>(o que falta)</small></span>`) : ''}
+      <div class="cmd-parte-v">${partes.length > 1 ? (i ? `<label class="ag-mini cmd-pv"><span>Valor R$</span><input class="input num" type="number" inputmode="decimal" name="pv_${i}" min="0" step="0.01" value="${x.valor || ''}" placeholder="0,00" data-cmd-pv></label>` : `<span class="cmd-resto-v">Valor: <b class="num ${x.valor <= 0 ? 'cx-neg' : ''}" data-cmd-resto data-tot="${agR2(t.total + agR2(c.gorjeta))}">${money2(x.valor)}</b> <small class="muted">(calculado sozinho)</small></span>`) : ''}
         ${x.forma === 'credito' ? `<label class="ag-mini"><span>Parcelas</span><select class="input" name="pp_${i}">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(n => `<option value="${n}" ${Number(x.parcelas) === n ? 'selected' : ''}>${n === 1 ? 'à vista' : n + 'x'}</option>`).join('')}</select></label>` : ''}${agCmdMaq(x, i)}</div></div>`;
     return `<section class="section card ag-cmd ag-cmd2"><form class="form" data-form="agCmdFechar" novalidate>
       <div class="cmd-cli"><span class="ag-cli-ini" aria-hidden="true">${esc(String(e.cliente_nome || '?').split(/\s+/).slice(0, 2).map(x => x[0] || '').join('').toUpperCase())}</span>
@@ -10841,7 +10842,7 @@ Content-Type: application/json</pre>
         ${c.pin ? `<div class="cmd-row ag-pin"><span>Senha do gestor <small class="muted">(libera este desconto)</small></span><input class="input num" type="password" name="pin" inputmode="numeric" autocomplete="off" maxlength="8"></div>` : ''}
         ${fin && (c.vGor || g > 0) ? `<div class="cmd-row"><span>Gorjeta para ${esc(bn.split(' ')[0] || 'o profissional')} <small class="muted">(não entra no faturamento)</small></span><label class="ag-mini"><span>R$</span><input class="input num" type="number" name="gorjeta" min="0" step="0.01" value="${c.gorjeta || ''}" placeholder="0,00"></label></div>` : ''}
         ${fin && !(cobrar > 0) && partes.length === 1 ? `<p class="section-note">${icon('check')} Nada a cobrar: o atendimento já está pago${c.sv.some(x => x.pacote) ? ' no plano' : ''}.</p>`
-          : fin ? partes.map(parte).join('') + (partes.filter(x => !x.sinal).length === 1 ? `<button type="button" class="cmd-dividir" data-action="agCmdChip" data-k="pg">${icon('plus')} <span><b>Dividir o pagamento</b><small>Ex.: uma parte no Pix e outra no débito, ou dinheiro + crédito</small></span></button>` : '') + (din >= 0 ? `<div class="cmd-row"><span>Recebido em dinheiro</span><label class="ag-mini"><span>R$</span><input class="input num" type="number" name="recebido" min="0" step="0.01" value="${esc(c.recebido)}" placeholder="${partes[din].valor.toFixed(2)}"></label>${troco !== null ? `<b class="ag-troco num">${troco < 0 ? 'Falta ' + money2(-troco) : 'Troco ' + money2(troco)}</b>` : ''}</div>` : '')
+          : fin ? ordem.map(i => parte(partes[i], i)).join('') + (partes.filter(x => !x.sinal).length === 1 ? `<button type="button" class="cmd-dividir" data-action="agCmdChip" data-k="pg">${icon('plus')} <span><b>Dividir o pagamento</b><small>Ex.: uma parte no Pix e outra no débito, ou dinheiro + crédito</small></span></button>` : '') + (din >= 0 ? `<div class="cmd-row"><span>Recebido em dinheiro</span><label class="ag-mini"><span>R$</span><input class="input num" type="number" name="recebido" min="0" step="0.01" value="${esc(c.recebido)}" placeholder="${partes[din].valor.toFixed(2)}"></label>${troco !== null ? `<b class="ag-troco num">${troco < 0 ? 'Falta ' + money2(-troco) : 'Troco ' + money2(troco)}</b>` : ''}</div>` : '')
           : espera ? `<p class="section-note">${icon('lock')} A recepção está trabalhando agora: lance os itens e envie. A recepção recebe o pagamento. Você só finaliza a <b>sua</b> comanda quando a recepção está de folga, no almoço ou fora do horário da casa (hora extra).</p>` : '<p class="section-note">Lance os itens e envie. A recepção recebe o pagamento e finaliza a comanda.</p>'}
         <div class="cmd-foot"><div class="cmd-tot"><span>Valor total${g ? ` <small class="muted">(${money2(t.total)} + gorjeta ${money2(g)})</small>` : ''}${t.sub !== t.total ? ` <small class="muted">(subtotal ${money2(t.sub)})</small>` : ''}</span><b class="num">${money2(fin ? cobrar : t.total)}</b></div>
         <p class="form-msg" data-msg>${esc(c.msg || '')}</p>
@@ -12492,7 +12493,15 @@ Content-Type: application/json</pre>
       <figure><img class="full tmc-full" src="${esc(a.sig)}" alt="Assinatura de ${esc(a.name)}"><figcaption><b>${esc(a.name)}</b>${a.cnpj ? `<span>CNPJ ${esc(a.cnpj)}</span>` : ''}<span>Aceitou em ${esc(new Date(a.at).toLocaleString('pt-BR'))}</span></figcaption>
       <div class="btn-row pops-vnav"><button class="btn" data-action="termView" data-id="">${icon('x')} Fechar</button></div></figure></div>`;
   }
+  // Redesenhar a tela não pode jogar a comanda (ou o painel da agenda) lá para cima: guarda e devolve a rolagem.
   function render() {
+    // Só volta para a mesma posição se continua a mesma janela (mesmo formulário e mesmo título); abrir outra começa do topo.
+    const chave = el => { const f = el.querySelector('form[data-form]'), h = el.querySelector('h2'); return (f ? f.dataset.form : '') + '|' + (h ? h.textContent.trim() : ''); };
+    const sc = ['.ag-modal-box', '.ag-painel', '.ag-es'].map(s => { const el = document.querySelector(s); return el && el.scrollTop > 0 ? [s, el.scrollTop, chave(el)] : null; }).filter(Boolean);
+    renderTela();
+    sc.forEach(([s, y, k]) => { const el = document.querySelector(s); if (el && chave(el) === k) el.scrollTop = y; });
+  }
+  function renderTela() {
     if (lockY !== null) pageLock(false); // a tela foi redesenhada: o menu volta fechado
     syncInds();
     avPrime();
@@ -13469,7 +13478,7 @@ Content-Type: application/json</pre>
       if (k === 'pr' || k === 'sv' || k === 'pl') { c.add = c.add === k ? null : k; if (k === 'pl') c.pl = null; render(); if (c.add && matchMedia('(pointer: fine)').matches) document.querySelector('.ag-cmd [data-cmd-busca]')?.focus(); return; }
       else if (k === 'desc') { c.vDesc = true; render(); return document.querySelector('.cmd-bar [name="desc"]')?.focus(); }
       else if (k === 'gor') { c.vGor = true; render(); return document.querySelector('.cmd-bar [name="gorjeta"]')?.focus(); }
-      else if (k === 'pg') { c.partes.push({ forma: '', valor: 0, parcelas: 1 }); render(); return document.querySelector(`.cmd-bar [name="pv_${c.partes.length - 1}"]`)?.focus(); }
+      else if (k === 'pg') { const so1 = c.partes.filter(x => !x.sinal).length === 1; c.partes.push({ forma: so1 ? c.partes[0].forma || '' : '', valor: 0, parcelas: 1 }); if (so1) c.partes[0].forma = ''; render(); return document.querySelector(`.cmd-bar [name="pv_${c.partes.length - 1}"]`)?.focus(); }
       render();
     },
     agCmdPick(el) {
@@ -15676,6 +15685,12 @@ Content-Type: application/json</pre>
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('ag-full')) { document.body.classList.remove('ag-full'); render(); } });
   root.addEventListener('input', e => {
     if (e.target.matches && e.target.matches('[data-nb-mask]')) return nbMask(e.target);
+    if (e.target.matches && e.target.matches('[data-cmd-pv]')) { // comanda dividida: o último pagamento mostra na hora o que falta
+      const f = e.target.form, r = f && f.querySelector('[data-cmd-resto]'); if (!r) return;
+      const c = (ui.ag || {}).cmd, sinal = c ? c.partes.filter(x => x.sinal).reduce((s, x) => s + agR2(x.valor), 0) : 0;
+      const dig = [...f.querySelectorAll('[data-cmd-pv]')].reduce((s, x) => s + (Number(x.value) || 0), 0), v = agR2(Number(r.dataset.tot) - sinal - dig);
+      r.textContent = money2(v); r.classList.toggle('cx-neg', v <= 0); return;
+    }
     if (e.target.matches && e.target.matches('[data-cad-q]')) { const C = ui.cadCli; if (!C) return; C.q = e.target.value; clearTimeout(cadBuscaT); cadBuscaT = setTimeout(() => cadCliCarregar(), 350); return; }
     if (e.target.matches && e.target.matches('[data-pac-cli-q]')) return pacBuscar(e.target);
     if (e.target.matches && e.target.matches('[data-ag-cli-q]')) return agBuscar(e.target, 'cli');

@@ -4816,3 +4816,8 @@ body:has(.ag-painel) .cx-mini-b, body:has(.ag-painel) .cx-mini { right: calc(360
 .cmd-dividir svg { flex:none; width:20px; height:20px; color:var(--accent, #d6b46a); }
 .cmd-dividir span { display:flex; flex-direction:column; gap:2px; } .cmd-dividir small { opacity:.75; font-size:12.5px; }
 .cmd-dividir:hover { background:rgba(214,180,106,.08); }
+/* Comanda dividida: cada pagamento num cartão; o último mostra sozinho o que falta */
+.ag-cmd2 .cmd-parte { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 8px 0; }
+.ag-cmd2 .cmd-parte .cmd-parte-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.ag-cmd2 .cmd-pv span { font-weight: 600; } .ag-cmd2 .cmd-pv input { width: 130px; font-size: 1.1em; font-weight: 700; }
+.ag-cmd2 .cmd-resto-p { border-style: dashed; } .ag-cmd2 .cmd-resto-v b { font-size: 1.15em; }
