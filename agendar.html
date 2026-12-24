@@ -8,6 +8,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Agendar horário</title>
+<link rel="manifest" id="mf-app">
+<link rel="apple-touch-icon" id="ic-app">
+<meta name="apple-mobile-web-app-title" id="tt-app" content="Agendar">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Hind:wght@400;500;600;700&display=swap">
@@ -184,6 +188,15 @@ body.sem-nav nav.bn { display:none; }
 .rod { padding-top:24px; text-align:center; color:var(--faint); font-size:13px; }
 :focus-visible { outline:2px solid var(--ac); outline-offset:2px; }
 @media (prefers-reduced-motion: reduce) { .spin { animation-duration:3s; } .banners { scroll-behavior:auto; } }
+/* Sugestão de instalar o app na tela inicial */
+.inst-bg { position:fixed; inset:0; z-index:90; background:rgba(0,0,0,.55); display:flex; align-items:flex-end; justify-content:center; animation:instIn .2s ease; }
+.inst { width:min(520px,100%); background:var(--s1); color:var(--fg); border:1px solid var(--line); border-radius:22px 22px 0 0; padding:22px 20px calc(20px + env(safe-area-inset-bottom,0px)); box-shadow:0 -10px 40px rgba(0,0,0,.4); }
+.inst-top { display:flex; gap:14px; align-items:center; margin-bottom:12px; } .inst-top img { width:58px; height:58px; border-radius:14px; flex:none; background:#000; }
+.inst h2 { font-family:Archivo,sans-serif; font-size:21px; margin:0 0 2px; } .inst .sub { margin:0; }
+.inst ol { margin:14px 0 16px; padding:0; list-style:none; counter-reset:p; } .inst li { counter-increment:p; display:flex; gap:10px; align-items:flex-start; padding:9px 0; border-top:1px solid var(--line); font-size:16px; line-height:1.35; }
+.inst li::before { content:counter(p); flex:none; width:26px; height:26px; border-radius:50%; background:var(--ac); color:var(--ink); font-weight:700; display:grid; place-items:center; font-size:14px; }
+.inst .ico-sh { display:inline-block; vertical-align:-4px; width:20px; height:20px; } .inst .seta-b { display:block; text-align:center; font-size:26px; color:var(--ac); animation:instPulo 1.2s infinite; }
+.inst .btns { display:grid; gap:8px; } @keyframes instIn { from { opacity:0 } } @keyframes instPulo { 50% { transform:translateY(6px) } }
 </style>
 </head>
 <body class="sem-nav">
@@ -325,6 +338,7 @@ body.sem-nav nav.bn { display:none; }
         (info.avaliacoes && info.avaliacoes.total ? item('avals', I.estrela, 'Avaliações', 'Nota ' + String(info.avaliacoes.media).replace('.', ',') + ' de 5') : '') +
         (info.faq.length ? item('faq', I.duvida, 'Perguntas frequentes', 'Respostas para as dúvidas mais comuns') : '') +
         (z ? '<a class="mi" href="' + esc(z) + '" target="_blank" rel="noopener">' + I.zap + '<span class="tx"><b>Falar no WhatsApp</b><small>Atendimento ' + daEmp() + '</small></span><span class="seta">↗</span></a>' : '') +
+        (!DEMO && !instalado() && (aparelho().ios || aparelho().and) ? item('instalar', I.estrela, 'Adicionar à tela inicial', 'Tenha o app ' + daEmp() + ' no celular') : '') +
         (info.termos ? item('termos', I.doc, 'Termos de uso', 'Regras de agendamento e privacidade') : '') +
         (c ? '<p class="centro"><button class="lk sair" data-a="sair">Sair</button></p>' : '') + rodape(), true);
     },
@@ -620,7 +634,37 @@ body.sem-nav nav.bn { display:none; }
     }).catch(function (er) { if (tela === 'zapconf') { if (er.status) msg(er.message); else st.zapT = setTimeout(zapChecar, 5000); } });
   }
   document.addEventListener('visibilitychange', function () { if (!document.hidden && tela === 'zapconf') zapChecar(); });
-  function carregarEu() { return chamar('eu').then(function (r) { eu = r; if (token && !DEMO) guardar(token); return r; }); }
+  function carregarEu() { return chamar('eu').then(function (r) { eu = r; if (token && !DEMO) guardar(token); setTimeout(function () { instalar(false); }, 1800); return r; }); }
+  // ---------- App na tela inicial (Android: botão do Chrome ou passo a passo · iPhone: Compartilhar > Adicionar à Tela de Início) ----------
+  var instEvt = null;
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); instEvt = e; });
+  window.addEventListener('appinstalled', function () { try { localStorage.setItem('gbAgInstOk', '1'); } catch (e) { /* segue */ } fecharInst(); });
+  function instalado() { try { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true || localStorage.getItem('gbAgInstOk') === '1' || /[?&]app=1/.test(location.search); } catch (e) { return false; } }
+  function aparelho() { var u = navigator.userAgent || '';
+    var ios = /iPhone|iPad|iPod/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1), and = /Android/i.test(u), dentro = /Instagram|FBAN|FBAV|FB_IAB|Line\/|TikTok|musical_ly|Snapchat/i.test(u);
+    return { ios: ios, and: and, dentro: dentro, safari: ios && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(u), samsung: /SamsungBrowser/i.test(u) }; }
+  function fecharInst() { var x = document.querySelector('.inst-bg'); if (x) x.remove(); }
+  function instalar(pedido) {
+    if (DEMO || !info || instalado() || document.querySelector('.inst-bg')) return;
+    var a = aparelho(); if (!pedido) { if (!eu || !(a.ios || a.and)) return; try { var nao = Number(localStorage.getItem('gbAgInstNao') || 0); if (Date.now() - nao < 14 * 86400000) return; } catch (e) { /* segue */ } if (st.instVisto) return; st.instVisto = true; }
+    var nome = info.nome || 'a barbearia', icone = URL_FN + '?icone=' + encodeURIComponent(emp) + '&s=180';
+    var sh = '<svg class="ico-sh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Compartilhar"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
+    var passos = '', botao = '', rodape = '';
+    if (a.dentro) passos = '<li>Toque nos <b>três pontinhos (⋯)</b> no canto de cima da tela.</li><li>Escolha <b>' + (a.ios ? 'Abrir no navegador externo' : 'Abrir no Chrome') + '</b>.</li><li>No navegador, entre de novo neste link e siga os passos para adicionar à tela inicial.</li>';
+    else if (a.ios) { passos = a.safari ? '<li>Toque no botão <b>Compartilhar</b> ' + sh + ' na barra de baixo do Safari.</li><li>Role a lista e toque em <b>Adicionar à Tela de Início</b>.</li><li>Toque em <b>Adicionar</b>, no canto de cima.</li>'
+        : '<li>Toque no botão <b>Compartilhar</b> ' + sh + ', no canto de cima da tela.</li><li>Toque em <b>Adicionar à Tela de Início</b>.</li><li>Toque em <b>Adicionar</b>.</li>';
+      if (a.safari) rodape = '<span class="seta-b" aria-hidden="true">↓</span>'; }
+    else if (instEvt) botao = '<button class="btn pri" data-inst="sim">Adicionar à tela inicial</button>';
+    else passos = '<li>Toque nos <b>três pontinhos (⋮)</b> no canto de cima do ' + (a.samsung ? 'navegador' : 'Chrome') + '.</li><li>Toque em <b>Adicionar à tela inicial</b> (ou <b>Instalar app</b>).</li><li>Confirme em <b>Adicionar</b>.</li>';
+    var d = document.createElement('div'); d.className = 'inst-bg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Adicionar à tela inicial');
+    d.innerHTML = '<div class="inst"><div class="inst-top"><img src="' + esc(icone) + '" alt=""><div><h2>Tenha a ' + esc(nome) + ' no seu celular 📲</h2><p class="sub">Agende em segundos, direto da tela inicial, sem procurar o link.</p></div></div>' +
+      (passos ? '<ol>' + passos.replace(/<li>/g, '<li><span>').replace(/<\/li>/g, '</span></li>') + '</ol>' : '') + (a.ios && !a.dentro ? '<p class="sub" style="margin:-6px 0 14px">No ícone novo, confirme o seu WhatsApp uma vez e pronto.</p>' : '') +
+      '<div class="btns">' + botao + '<button class="btn" data-inst="nao">' + (botao ? 'Agora não' : 'Entendi') + '</button></div>' + rodape + '</div>';
+    d.addEventListener('click', function (e) { var b = e.target.closest ? e.target.closest('[data-inst]') : null;
+      if (e.target === d || (b && b.dataset.inst === 'nao')) { if (!pedido) { try { localStorage.setItem('gbAgInstNao', String(Date.now())); } catch (er) { /* segue */ } } return fecharInst(); }
+      if (b && b.dataset.inst === 'sim' && instEvt) { var ev = instEvt; instEvt = null; ev.prompt(); (ev.userChoice || Promise.resolve({})).then(function (c) { if (c && c.outcome === 'accepted') { try { localStorage.setItem('gbAgInstOk', '1'); } catch (er) { /* segue */ } } fecharInst(); }); } });
+    document.body.appendChild(d);
+  }
 
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-a]'); if (!b) return; var a = b.dataset.a;
@@ -630,6 +674,7 @@ body.sem-nav nav.bn { display:none; }
     if (['perfil', 'favoritos', 'cashback', 'planos', 'avals', 'faq', 'termos', 'entrar'].indexOf(a) >= 0) { if ((a === 'perfil' || a === 'favoritos' || a === 'cashback') && !eu) return ir('entrar'); return ir(a); }
     if (a === 'sair') { chamar('sair').catch(function () {}); try { if (localStorage.getItem('gbAgTok') === token) localStorage.removeItem('gbAgTok'); } catch (e) { /* segue */ } guardar(''); eu = null; st = { aba: 'inicio', linkProf: st.linkProf, linkNome: st.linkNome, linkUn: st.linkUn }; return ir('inicio'); }
     if (a === 'sair_fluxo') return ir(st.aba || 'inicio');
+    if (a === 'instalar') return instalar(true);
     if (a === 'trocarFone') { st.foneOk = false; st.zap = null; return ir('entrar'); }
     if (a === 'zapAbriu') { st.zapAbriu = true; msg('Esperando a sua mensagem chegar…', true); return; }
     if (a === 'zapCodigo') { clearTimeout(st.zapT); st.zap = null; carregando('Enviando o código…');
@@ -731,6 +776,10 @@ body.sem-nav nav.bn { display:none; }
       if (achou) { st.linkProf = achou.id; st.linkNome = String(achou.nome).split(/\s+/)[0]; st.linkUn = achou.unidade || null; }
     }
     document.title = (r.nome || 'Agendar horário');
+    if (!DEMO && emp) { try { var mf = $('mf-app'), ic = $('ic-app'), tt = $('tt-app');
+      if (mf) mf.href = URL_FN + '?manifest=' + encodeURIComponent(emp) + '&o=' + encodeURIComponent(location.origin);
+      if (ic) ic.href = URL_FN + '?icone=' + encodeURIComponent(emp) + '&s=180';
+      if (tt) tt.content = String(r.nome || 'Agendar').replace(/\s+(barbearia|sal[aã]o)\b.*$/i, '').slice(0, 24); } catch (e) { /* segue */ } }
     aplicarTema(r.tema);
     if (r.tema === 'auto' && window.matchMedia) { var mq = matchMedia('(prefers-color-scheme: light)'), muda = function () { aplicarTema('auto'); if (r.logo) aplicarCores(r.logo); }; if (mq.addEventListener) mq.addEventListener('change', muda); }
     if (r.logo) aplicarCores(r.logo);

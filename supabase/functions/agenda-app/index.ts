@@ -5,8 +5,9 @@
 // O código de 4 dígitos sai pelo WhatsApp da barbearia (fila wa_saida, enviada pelo servidor). A sessão é um token
 // aleatório (só o hash fica salvo), válido por 180 dias.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { Image } from "https://deno.land/x/imagescript@1.3.0/mod.ts";
 
-const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, apikey, authorization, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, apikey, authorization, x-client-info", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 const erro = (m: string, status = 400) => json({ erro: m }, status);
 async function sha256(t: string) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)); return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join(""); }
@@ -51,8 +52,39 @@ function livres(p: any, data: string, dur: number, ocupados: [number, number][],
   return bons.length ? bons : out;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+async function appInstalavel(req: Request) {
+  const u = new URL(req.url), q = u.searchParams, id = String(q.get("manifest") || q.get("icone") || "");
+  if (!UUID.test(id)) return erro("Empresa inválida.", 404);
+  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const { data: co } = await db.from("companies").select("name, logo, settings").eq("id", id).maybeSingle();
+  if (!co) return erro("Empresa não encontrada.", 404);
+  const self = String(Deno.env.get("SUPABASE_URL") || "").replace(/\/$/, "") + "/functions/v1/agenda-app";
+  if (q.get("manifest")) {
+    const o = String(q.get("o") || ""), origem = /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(o) || /^http:\/\/localhost(:\d+)?$/.test(o) ? o : "https://gestaoperformance.vercel.app";
+    const nome = String(co.name || "Agendar horário").slice(0, 60), curto = nome.replace(/\s+(barbearia|barber ?shop|sal[aã]o)\b.*$/i, "").slice(0, 24) || nome.slice(0, 24);
+    const ic = (s: number) => ({ src: `${self}?icone=${id}&s=${s}`, sizes: `${s}x${s}`, type: "image/png", purpose: "any" });
+    const m = { name: nome, short_name: curto, description: `Agende seu horário na ${nome}.`, lang: "pt-BR", id: `${origem}/agendar.html?app=${id}`,
+      start_url: `${origem}/agendar.html?app=1#e=${id}`, scope: `${origem}/`, display: "standalone", orientation: "portrait", background_color: "#0c0c0e", theme_color: "#0c0c0e",
+      icons: [ic(192), ic(512), { ...ic(512), purpose: "maskable" }] };
+    return new Response(JSON.stringify(m), { headers: { ...CORS, "Content-Type": "application/manifest+json", "Cache-Control": "public, max-age=3600" } });
+  }
+  // Ícone quadrado (PNG) feito do logo da barbearia, centralizado num fundo escuro.
+  const s = Math.max(48, Math.min(512, Number(q.get("s")) || 192)), logo = /^https:\/\/[^\s"'<>]+$/.test(String(co.logo || "")) ? String(co.logo) : "";
+  try {
+    const out = new Image(s, s); out.fill(0x0c0c0eff);
+    if (logo) { const r = await fetch(logo); if (r.ok) { const im = await Image.decode(new Uint8Array(await r.arrayBuffer()));
+      out.fill((im.getPixelAt(1, 1) | 0xff) >>> 0); // fundo da cor do canto do logo (sem moldura aparente)
+      const lado = Math.round(s * 0.9), esc = Math.min(lado / im.width, lado / im.height); im.resize(Math.max(1, Math.round(im.width * esc)), Math.max(1, Math.round(im.height * esc)));
+      out.composite(im, Math.round((s - im.width) / 2), Math.round((s - im.height) / 2)); } }
+    return new Response(await out.encode(1), { headers: { ...CORS, "Content-Type": "image/png", "Cache-Control": "public, max-age=86400" } });
+  } catch (_) { return erro("Ícone indisponível.", 500); }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  // App na tela inicial do celular: manifesto e ícone de cada barbearia (GET ?manifest=<empresa>&o=<origem> · ?icone=<empresa>&s=<px>).
+  if (req.method === "GET") return appInstalavel(req);
   if (req.method !== "POST") return erro("Use POST.", 405);
   let b: any; try { b = await req.json(); } catch { return erro("Pedido inválido."); }
   let empresa = String(b?.empresa || "");
