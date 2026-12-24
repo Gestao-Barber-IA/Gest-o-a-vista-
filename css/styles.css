@@ -4856,3 +4856,4 @@ details.cmd-vend-s[open] > summary { margin-bottom: 8px; }
 .ag-cmd2 .cmd-gorjs { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; margin-top: 8px; }
 .ag-cmd2 .cmd-gorjs .cmd-gorj-b { margin-top: 0; }
 .ag-cmd2 .cmd-row > span { min-width: 0; }
+.ag-cmd2 .cmd-gorj-x { flex: none; margin-left: 4px; }
