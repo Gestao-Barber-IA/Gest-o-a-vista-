@@ -98,6 +98,10 @@ Deno.serve(async (req) => {
     }
   }
   const precisaLogin = () => erro("Entre de novo com o seu WhatsApp, por favor.", 401);
+  // Preço promocional por dia da semana (ag_servicos.precos.dias, menor que o preço base): [{ dias: [1,2,3], preco: 45 }].
+  const promoDe = (s: any) => { const base = Number(s.preco) || 0, ds = (s.precos && s.precos.dias) || {}, g = new Map<number, number[]>();
+    for (const [k, v] of Object.entries(ds)) { const n = Number(v), d = Number(k); if (v === null || v === "" || !isFinite(n) || !(n < base) || !(d >= 0 && d <= 6)) continue; if (!g.has(n)) g.set(n, []); g.get(n)!.push(d); }
+    return [...g.entries()].map(([preco, dias]) => ({ preco, dias: dias.sort((a, b) => a - b) })).sort((a, b) => a.preco - b.preco); };
   const servicosAtivos = async () => ((await db.from("ag_servicos").select("id, nome, duracao, preco, precos, online, ativo, ordem, icone, descricao, categoria, extra_sem_tempo, recomenda, recomenda_produtos").eq("company_id", empresa).eq("ativo", true).order("ordem")).data || []).filter((s: any) => s.online);
   const profsAtivos = async () => {
     // Sem cadastro na agenda: entra com o horário da empresa (menos quem é da recepção), como no app da equipe.
@@ -128,7 +132,7 @@ Deno.serve(async (req) => {
       planos: (Array.isArray(st.planos) ? st.planos : []).filter((p: any) => p && p.n && !(pInfo[p.id] || {}).ocultar).map((p: any) => ({ id: p.id, nome: limpo(p.n, 60), valor: Number(p.v) || 0, desc: String((pInfo[p.id] || {}).desc || "").replace(/[<>]/g, "").slice(0, 600) })),
       unidades: units.length > 1 ? units.map((n) => ({ nome: limpo(n, 60), endereco: limpo((uInfo[n] || {}).endereco, 200), mapa: url((uInfo[n] || {}).mapa), capa: url((uInfo[n] || {}).capa), whatsapp: so((uInfo[n] || {}).whatsapp).slice(0, 13) })) : [],
       avaliacoes: cfg.avaliacoes_on ? { media, total: notas.length, lista: notas.filter((a: any) => a.publico && !a.oculto && a.comentario).slice(0, 20).map((a: any) => ({ nota: a.nota, comentario: texto(a.comentario, 400), nome: limpo(a.nome_publico, 40), profissional: String(nomeP.get(a.barber_id) || "").split(" ")[0], em: String(a.criado_em).slice(0, 10) })) } : null,
-      servicos: servs.map((s: any) => ({ id: s.id, nome: s.nome, duracao: s.duracao, preco: Number(s.preco) || 0, icone: /^[a-z]{2,20}$/.test(s.icone || "") ? s.icone : url(s.icone), descricao: limpo(s.descricao, 80), categoria: limpo(s.categoria, 40), sem_tempo: !!s.extra_sem_tempo })),
+      servicos: servs.map((s: any) => ({ id: s.id, nome: s.nome, duracao: s.duracao, preco: Number(s.preco) || 0, icone: /^[a-z]{2,20}$/.test(s.icone || "") ? s.icone : url(s.icone), descricao: limpo(s.descricao, 80), categoria: limpo(s.categoria, 40), sem_tempo: !!s.extra_sem_tempo, promo: promoDe(s) })),
       profissionais: profs.map((p: any) => ({ id: p.barber_id, nome: p.nome, foto: url(p.foto), servicos: p.servicos || [], unidade: units.length > 1 ? p.unidade : "" })),
       zap_confirma: !!(ext && ext.zap_confirma),
       cliente: cli ? { nome: cli.nome, sobrenome: cli.sobrenome, fone: cli.fone, email: cli.email, nascimento: cli.nascimento, favorito: cli.favorito || null } : null });
