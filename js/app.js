@@ -13551,7 +13551,8 @@ Content-Type: application/json</pre>
       render(); },
     agPTab(el) { ui.ag.pTab = el.dataset.t; render(); },
     agPicker() { const i = document.querySelector('.ag-rec-in'); if (!i) return; try { i.showPicker(); } catch (e) { i.focus(); i.click(); } },
-    agPessoa(el) { ui.ag.pessoa = el.dataset.b || null; render(); },
+    agPessoa(el) { ui.ag.pessoa = el.dataset.b || null; const x = el.closest('.ag-pessoas'), sl = x ? x.scrollLeft : 0; render(); // a fileira fica onde estava (não volta para o começo)
+      document.querySelectorAll('.ag-pessoas').forEach(r => { r.style.scrollSnapType = 'none'; r.scrollLeft = sl; requestAnimationFrame(() => { r.style.scrollSnapType = ''; }); }); },
     agCmdSair() { ui.ag.cmd = null; render(); },
     agAbrirCx(el) { const a = ui.ag, x = (a.ags || []).find(v => v.id === el.dataset.id); if (!x) return; a.tab = 'dia'; a.edit = agEditDe(x); a.cmd = null; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
     agImprimir() { window.print(); },
