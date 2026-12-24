@@ -432,6 +432,16 @@ Deno.serve(async (req) => {
     if (!escolhidos.length) return erro("Escolha pelo menos um serviço.");
     if (!dataOk) return erro("Escolha um dia dentro do período de agendamento.");
     const lista = await disponiveis(data, d.profissional ? String(d.profissional) : null);
+    // Procurou e não achou horário (o barbeiro escolhido, ou todos, cheios num dia de funcionamento): conta no
+    // boletim "Ficaram sem horário". Um registro por cliente (ou aparelho, sem login), dia e barbeiro.
+    const alvo = d.profissional ? lista.filter((p: any) => String(p.id) === String(d.profissional)) : lista;
+    if (!alvo.some((p: any) => (p.horarios || []).length) && !fech.includes(new Date(data + "T12:00:00Z").getUTCDay())) {
+      const f8 = cli && cli.fone ? String(cli.fone).replace(/\D/g, "").slice(-8) : "";
+      const quem = f8 || "ip" + (await sha256(String(req.headers.get("x-forwarded-for") || "").split(",")[0].trim() + empresa)).slice(0, 10);
+      const pnome = d.profissional ? String(((alvo[0] || {}) as any).nome || d.profissional) : null;
+      await db.from("ia_eventos").upsert([{ company_id: empresa, tipo: "sem_vaga", origem: "link", ref: `svl:${quem}:${data}:${String(d.profissional || "todos").slice(0, 20)}`,
+        dados: { fone8: f8 || null, data, profissional: pnome, servicos: escolhidos.map((s: any) => s.nome).slice(0, 4) } }], { onConflict: "company_id,ref", ignoreDuplicates: true }).then(() => {}, () => {});
+    }
     return json({ ok: true, data, duracao: dur, profissionais: lista.map(({ carga, ...x }: any) => x) });
   }
 
