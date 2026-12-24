@@ -10746,7 +10746,10 @@ Content-Type: application/json</pre>
     if (!e || ['agendado', 'confirmado'].includes(e.status)) return false;
     const conta = l => { const m = new Map(); (l || []).forEach(x => { if (x && x.id) m.set(x.id, (m.get(x.id) || 0) + (Number(x.qtd) || 1)); }); return m; };
     const falta = (velhos, novos) => { const n = conta(novos); return [...conta(velhos)].some(([id, q]) => (n.get(id) || 0) < q); };
-    return falta(e.servicos, c.sv) || falta(e.produtos, c.pr);
+    if (!(falta(e.servicos, c.sv) || falta(e.produtos, c.pr))) return false;
+    // Trocou por item(ns) de valor igual ou maior (o cliente pediu algo mais completo): é acréscimo, não pede motivo.
+    const val = l => (l || []).reduce((s, x) => s + (Number(x && x.preco) || 0) * (Number(x && x.qtd) || 1), 0);
+    return agR2(val(c.sv) + val(c.pr)) < agR2(val(e.servicos) + val(e.produtos));
   }
   // Guarda o que já foi digitado na comanda antes de redesenhar.
   function agCmdLer() {
@@ -10833,7 +10836,7 @@ Content-Type: application/json</pre>
       ${pick}
       <div class="cmd-bar">
         <div class="cmd-chips">${lanca && prods.length ? chip('pr', 'produto', 'cc-pr') : ''}${lanca ? chip('sv', 'serviço', 'cc-sv') : ''}${lanca ? chip('pl', 'plano mensal', 'cc-pl') : ''}${fin ? chip('pg', 'pagamento', 'cc-pg') : ''}${chip('desc', 'desconto', 'cc-de')}${fin ? chip('gor', 'gorjeta', 'cc-go') : ''}</div>
-        ${!agDono() && ((agP('cm_preco') && agCmdPrecoMudou(c, e)) || (agP('cm_remover') && agCmdTirou(c, e))) ? `<div class="cmd-row cmd-just"><label class="field"><span>${icon('alert')} ${agCmdTirou(c, e) ? 'Por que tirou ou trocou o item?' : 'Por que o valor mudou?'} <small class="muted">(obrigatório · o dono recebe o registro)</small></span><textarea class="input" name="preco_just" rows="2" maxlength="300" placeholder="Ex.: cliente mudou de ideia e fez só o corte; serviço lançado errado…">${esc(c.just || '')}</textarea></label></div>` : ''}
+        ${!agDono() && ((agP('cm_preco') && agCmdPrecoMudou(c, e)) || (agP('cm_remover') && agCmdTirou(c, e))) ? `<div class="cmd-row cmd-just"><label class="field"><span>${icon('alert')} ${agCmdTirou(c, e) ? 'Por que tirou o item?' : 'Por que o valor mudou?'} <small class="muted">(obrigatório · o dono recebe o registro)</small></span><textarea class="input" name="preco_just" rows="2" maxlength="300" placeholder="Ex.: cliente mudou de ideia e fez só o corte; serviço lançado errado…">${esc(c.just || '')}</textarea></label></div>` : ''}
         ${c.vDesc || c.desc > 0 ? `<div class="cmd-row"><span>Desconto${agDono() ? '' : ` <small class="muted">(até ${Number(agPv('cm_desc', 0)) || 0}% sem senha)</small>`}</span><label class="ag-mini"><span>R$</span><input class="input num" type="number" name="desc" min="0" step="0.01" value="${c.desc || ''}" placeholder="0,00"></label></div>` : ''}
         ${c.pin ? `<div class="cmd-row ag-pin"><span>Senha do gestor <small class="muted">(libera este desconto)</small></span><input class="input num" type="password" name="pin" inputmode="numeric" autocomplete="off" maxlength="8"></div>` : ''}
         ${fin && (c.vGor || g > 0) ? `<div class="cmd-row"><span>Gorjeta para ${esc(bn.split(' ')[0] || 'o profissional')} <small class="muted">(não entra no faturamento)</small></span><label class="ag-mini"><span>R$</span><input class="input num" type="number" name="gorjeta" min="0" step="0.01" value="${c.gorjeta || ''}" placeholder="0,00"></label></div>` : ''}
