@@ -4850,3 +4850,9 @@ details.cmd-vend-s[open] > summary { margin-bottom: 8px; }
 .cmd-sep { display: grid; gap: 4px; padding: 8px 0 6px; border-bottom: 1px dashed var(--line, rgba(127,127,127,.3)); margin-bottom: 6px; font-size: .92rem; }
 .cmd-sep > div { display: flex; justify-content: space-between; gap: 8px; }
 .cmd-sep-g { color: var(--money, #2e9d5b); font-weight: 600; }
+/* Comanda: os botões (+ produto, + serviço…) quebram linha em vez de sair da tela; gorjetas lado a lado */
+.ag-cmd2 .cmd-chips { flex-wrap: wrap; overflow: visible; padding-bottom: 4px; }
+.ag-cmd2 .cmd-chip { padding: 7px 12px; }
+.ag-cmd2 .cmd-gorjs { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; margin-top: 8px; }
+.ag-cmd2 .cmd-gorjs .cmd-gorj-b { margin-top: 0; }
+.ag-cmd2 .cmd-row > span { min-width: 0; }
