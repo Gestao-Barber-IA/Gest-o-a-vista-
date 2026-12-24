@@ -4835,3 +4835,13 @@ body:has(.ag-painel) .cx-mini-b, body:has(.ag-painel) .cx-mini { right: calc(360
 .ag-pessoas { overflow-y: hidden; overscroll-behavior-x: contain; padding-top: 6px; }
 .ag-pes .avatar { -webkit-mask-image: -webkit-radial-gradient(white, black); isolation: isolate; transform: translateZ(0); }
 .ag-pes .avatar img { display: block; }
+/* Vendas para este cliente: cartões fechados, abrem ao tocar */
+.cmd-vend-t { font-weight: 700; margin-bottom: 6px; }
+details.cmd-vend-s { margin-top: 6px; border: 1px solid var(--line, rgba(127,127,127,.25)); border-radius: 10px; padding: 8px 10px; background: rgba(127,127,127,.04); }
+details.cmd-vend-s > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; }
+details.cmd-vend-s > summary::-webkit-details-marker { display: none; }
+details.cmd-vend-s > summary > b { margin: 0; flex: 1; }
+details.cmd-vend-s > summary::after { content: '›'; font-size: 1.2rem; line-height: 1; opacity: .6; transition: transform .15s; }
+details.cmd-vend-s[open] > summary::after { transform: rotate(90deg); }
+details.cmd-vend-s[open] > summary { margin-bottom: 8px; }
+.cmd-vend-n { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--surface-3, rgba(127,127,127,.15)); font-size: .78rem; font-weight: 700; display: inline-grid; place-items: center; }

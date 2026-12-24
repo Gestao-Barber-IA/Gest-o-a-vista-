@@ -10935,12 +10935,15 @@ Content-Type: application/json</pre>
       .sort((x, y) => rank(x.id) - rank(y.id)).slice(0, 5);
     const naoS = (a.servicos || []).filter(s => s.ativo !== false && !jaS.has(s.id) && ![...jaSn].some(k => k.includes(agSvcBase(s.nome))) && !nosItens.has(s.id) && agSvcTipo(s.nome) === 'extra').slice(0, 5);
     const chip = (t, x) => pode ? `<button type="button" class="cmd-vend-op" data-action="agCmdPick" data-t="${t}" data-id="${esc(x.id)}" data-n="${esc(x.nome)}"><span>${esc(x.nome)}</span> <small>+ ${money0(Number(x.preco) || 0)}</small></button>` : `<span class="cmd-vend-op">${esc(x.nome)} <small>${money0(Number(x.preco) || 0)}</small></span>`;
-    const sec = (t, inner) => `<div class="cmd-vend-s"><b>${t}</b>${inner}</div>`;
-    return `<details class="cmd-vend" ${naComanda ? 'open' : ''}><summary>🛍️ Vendas para este cliente <small class="muted">${prods.length} produto${prods.length === 1 ? '' : 's'} · ${exs.length} extra${exs.length === 1 ? '' : 's'}</small></summary>
-      ${sec('Produtos que já comprou', prods.length ? `<ul>${prods.join('')}</ul>` : '<p class="muted">Ainda não comprou produto aqui.</p>')}
-      ${sec('Serviços extras que já fez', exs.length ? `<ul>${exs.join('')}</ul>` : '<p class="muted">Ainda não fez serviço extra.</p>')}
-      ${naoP.length || naoS.length ? sec(`Ainda não vendido para ele${pode ? ' <small class="muted">(toque para lançar)</small>' : ''}`, `<div class="cmd-vend-l">${naoS.map(x => chip('sv', x)).join('')}${naoP.map(x => chip('pr', x)).join('')}</div>`) : ''}
-    </details>`;
+    // Cada parte é um cartão fechado (abre ao tocar): a comanda fica limpa para a recepção fechar rápido.
+    const ab = (ui.ag && ui.ag.vendAb) || {};
+    const sec = (k, t, n, inner) => `<details class="cmd-vend-s" data-cmd-vs="${k}"${ab[k] ? ' open' : ''}><summary><b>${t}</b><span class="cmd-vend-n">${n}</span></summary>${inner}</details>`;
+    const nao = naoS.length + naoP.length;
+    return `<div class="cmd-vend"><div class="cmd-vend-t">🛍️ Vendas para este cliente</div>
+      ${sec('p', 'Produtos que já comprou', prods.length, prods.length ? `<ul>${prods.join('')}</ul>` : '<p class="muted">Ainda não comprou produto aqui.</p>')}
+      ${sec('s', 'Serviços extras que já fez', exs.length, exs.length ? `<ul>${exs.join('')}</ul>` : '<p class="muted">Ainda não fez serviço extra.</p>')}
+      ${nao ? sec('n', `Ainda não vendido para ele${pode ? ' <small class="muted">(toque para lançar)</small>' : ''}`, nao, `<div class="cmd-vend-l">${naoS.map(x => chip('sv', x)).join('')}${naoP.map(x => chip('pr', x)).join('')}</div>`) : ''}
+    </div>`;
   }
   function agHist(c) {
     const a = ui.ag; a.hist = a.hist || {}; if (!c || !c.id || a.hist[c.id]) return;
@@ -15685,6 +15688,7 @@ Content-Type: application/json</pre>
     FORMS[f.dataset.form]?.(f);
   });
   // Painel da agenda: lembra quais blocos (Legenda, Ícones, Alertas) ficaram fechados; tela cheia: sai do modo recepção com Esc.
+  root.addEventListener('toggle', e => { const v = e.target; if (v && v.matches && v.matches('[data-cmd-vs]') && ui.ag) { ui.ag.vendAb = { ...(ui.ag.vendAb || {}), [v.dataset.cmdVs]: v.open }; return; } }, true);
   root.addEventListener('toggle', e => { const d = e.target; if (!d.matches || !d.matches('[data-ag-sec]') || !ui.ag) return; const k = d.dataset.agSec, l = new Set(ui.ag.pFech || []); if (d.open) l.delete(k); else l.add(k); ui.ag.pFech = [...l]; }, true);
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('ag-full')) { document.body.classList.remove('ag-full'); render(); } });
   root.addEventListener('input', e => {
