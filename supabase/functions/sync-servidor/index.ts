@@ -1053,7 +1053,7 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
       let f = String(b.fone || "").replace(/\D/g, ""); if (f.length > 11 && f.startsWith("55")) f = f.slice(2);
       const cod = String(b.codigo || "").replace(/\D/g, "").slice(0, 4);
       const reg = (r: string, n = 0) => db.from("ag_log").insert({ company_id: b.company_id, acao: "confirmação pelo WhatsApp", detalhe: `final ${f.slice(-4)} · ${r}${n ? ` · ${n} pendente(s)` : ""}` }).then(() => {}, () => {});
-      if (f.length < 10 || cod.length !== 4) { await reg("inválido (" + String(b.fone || "").replace(/\D/g, "").length + " dígitos)"); return json({ ok: false, motivo: "invalido" }); }
+      if (f.length < 10 || cod.length !== 4) { await reg("inválido (" + String(b.fone || "").replace(/\D/g, "").length + " dígitos)" + (b.diag ? " · " + String(b.diag).slice(0, 220) : "")); return json({ ok: false, motivo: "invalido" }); }
       const vars = new Set([f, f.length === 11 ? f.slice(0, 2) + f.slice(3) : f.slice(0, 2) + "9" + f.slice(2)]);
       // O servidor atende as unidades irmãs (mesmo dono): o pedido pode estar em nome de qualquer uma delas.
       const { data: donos } = await db.from("company_members").select("user_id").eq("company_id", b.company_id).eq("role", "gestor").eq("status", "ativo");
