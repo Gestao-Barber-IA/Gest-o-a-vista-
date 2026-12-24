@@ -10735,6 +10735,21 @@ Content-Type: application/json</pre>
   const agCmdTotal = (c, e) => { const sub = c.sv.reduce((t, s) => t + (Number(s.preco) || 0), 0) + c.pr.reduce((t, p) => t + (Number(p.preco) || 0) * (Number(p.qtd) || 1), 0);
     return { sub: agR2(sub), total: agR2(Math.max(0, sub - (Number(e.desconto) || 0) - (Number(e.credito_usado) || 0) - (Number(c.desc) || 0))) }; };
   // Algum item da comanda com valor diferente do que estava (mesmo item) ou do catálogo (item novo)? Itens do plano não contam.
+  // Item lançado na comanda (serviço extra ou produto) é gravado na hora, sem finalizar: se a recepção fechar a comanda
+  // (X, Voltar) e voltar depois, ele continua lá. Tirar item ou mudar preço segue pedindo o motivo no salvar normal.
+  function agCmdAuto() {
+    const a = ui.ag, e = a.edit, c = a.cmd; if (!e || !c || !e.id || e.status === 'finalizado') return;
+    if (!agDono() && (agCmdPrecoMudou(c, e) || agCmdTirou(c, e))) return;
+    const limpa = l => l.map(({ novo, qtd0, preco0, preco_cat, ...x }) => x), t = agCmdTotal(c, e);
+    const row = { id: e.id, servicos: limpa(c.sv), produtos: limpa(c.pr), subtotal: t.sub, desconto_manual: agR2(c.desc), valor: t.total };
+    const sv = JSON.parse(JSON.stringify(c.sv)), pr = JSON.parse(JSON.stringify(c.pr));
+    a.cmdAutoP = (a.cmdAutoP || Promise.resolve()).then(() => AG().agSave(row)).then(() => {
+      // a base da comparação passa a ser o que está gravado (tirar depois conta como tirar)
+      e.servicos = sv.map(({ novo, ...x }) => x); e.produtos = pr.map(({ novo, ...x }) => x); e.valor = t.total; e.subtotal = t.sub;
+      const na = (a.ags || []).find(x => x.id === e.id); if (na) Object.assign(na, { servicos: e.servicos, produtos: e.produtos, valor: e.valor, subtotal: e.subtotal }); // agenda na tela já com o item
+      toast('✓ Salvo na comanda', 1400, 'check');
+    }).catch(err => toast('Não salvou o item: ' + agErro(err) + ' Toque em "Salvar e finalizar depois".'));
+  }
   function agCmdPrecoMudou(c, e) {
     const a = ui.ag, dif = (l, velhos, cat) => l.some(x => { if (x.pacote || x.pac_desc) return false;
       const v = (velhos || []).find(y => y.id === x.id && !y.pacote), ref = v ? Number(v.preco) : x.preco_cat != null ? Number(x.preco_cat) : Number((cat.find(y => y.id === x.id) || {}).preco);
@@ -13474,7 +13489,7 @@ Content-Type: application/json</pre>
       agCmdLer(); const a = ui.ag, c = a.cmd, f = document.querySelector('form[data-form="agCmdFechar"]'); if (!f) return;
       if (el.dataset.t === 'sv') { const s = a.servicos.find(x => x.id === f.elements.addsv.value); if (s) { const pc = agPreco(s, c.bid, c.dia); c.sv.push({ id: s.id, nome: s.nome, duracao: 0, preco: pc, preco_cat: pc, extra: true, novo: true }); } }
       else { const p = (a.prods || []).find(x => x.id === f.elements.addpr.value); if (p) { const ja = c.pr.find(x => x.id === p.id); if (ja) ja.qtd++; else c.pr.push({ id: p.id, nome: p.nome, preco: Number(p.preco) || 0, preco_cat: Number(p.preco) || 0, qtd: 1, novo: true }); } }
-      render();
+      render(); agCmdAuto();
     },
     agCmdSalvarSo(el) { const f = el.closest('form'); if (!f) return; ui.ag.cmdSoSalvar = true; f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); },
     agCmdForma(el) { agCmdLer(); const c = ui.ag.cmd, p = c.partes[Number(el.dataset.i) || 0]; if (p) p.forma = el.dataset.f; render(); },
@@ -13491,6 +13506,7 @@ Content-Type: application/json</pre>
       if (el.dataset.t === 'sv') { const s = a.servicos.find(x => x.id === el.dataset.id); if (s) { const pc = agPreco(s, c.bid, c.dia); c.sv.push({ id: s.id, nome: s.nome, duracao: 0, preco: pc, preco_cat: pc, extra: true, novo: true }); } }
       else { const p = (a.prods || []).find(x => x.id === el.dataset.id); if (p) { const ja = c.pr.find(x => x.id === p.id); if (ja) ja.qtd++; else c.pr.push({ id: p.id, nome: p.nome, preco: Number(p.preco) || 0, preco_cat: Number(p.preco) || 0, qtd: 1, novo: true }); } }
       c.add = null; render(); toast(`${el.querySelector('span')?.textContent.split(' · ')[0] || 'Item'} adicionado.`, 1800, 'check');
+      agCmdAuto();
     },
     agCmdParteDel(el) { agCmdLer(); const c = ui.ag.cmd; c.partes.splice(Number(el.dataset.i), 1); if (!c.partes.length) c.partes = [{ forma: '', valor: 0, parcelas: 1 }]; render(); },
     agEditar() { agLerForm(); const e = ui.ag.edit; if (!e) return; e.editar = !e.editar; ui.confirm = null; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
