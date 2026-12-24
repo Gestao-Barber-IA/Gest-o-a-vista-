@@ -4830,3 +4830,8 @@ body:has(.ag-painel) .cx-mini-b, body:has(.ag-painel) .cx-mini { right: calc(360
 /* Fotos dos profissionais: enquadra mais para cima (não corta a cabeça) e um contorno fino para o círculo não sumir no fundo */
 .avatar img { object-position: 50% 18%; }
 .ag-pes .avatar { box-shadow: 0 0 0 1.5px var(--line-accent, rgba(214, 180, 106, .5)); }
+/* iPhone: a fileira de profissionais só rola para os lados (rolando para cima cortava o alto das fotos) e o recorte redondo
+   da foto fica estável no Safari */
+.ag-pessoas { overflow-y: hidden; overscroll-behavior-x: contain; padding-top: 6px; }
+.ag-pes .avatar { -webkit-mask-image: -webkit-radial-gradient(white, black); isolation: isolate; transform: translateZ(0); }
+.ag-pes .avatar img { display: block; }
