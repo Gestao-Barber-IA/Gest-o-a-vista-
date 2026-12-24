@@ -1051,6 +1051,10 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
     // Cliente mandou "Confirmar meu agendamento: 1234" para o WhatsApp do servidor: confere o código e se veio do número informado.
     // Mensagem de confirmação que chegou só com o código interno do WhatsApp (@lid), sem o número: o servidor pede os
     // números dos pedidos pendentes com esse código e confere no próprio WhatsApp se o @lid é desse número.
+    if (b.acao === "zap_diag") {
+      await db.from("ag_log").insert({ company_id: b.company_id, acao: "confirmação pelo WhatsApp", detalhe: "diagnóstico: " + String(b.texto || "").slice(0, 400) });
+      return json({ ok: true });
+    }
     if (b.acao === "zap_candidatos") {
       const cod = String(b.codigo || "").replace(/\D/g, "").slice(0, 4);
       if (cod.length !== 4) return json({ fones: [] });

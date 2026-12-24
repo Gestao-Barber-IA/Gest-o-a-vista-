@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.72";
+const VERSAO = "16.73";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -1133,7 +1133,12 @@ async function confirmaZap(msg, cod) {
   // Sem o número (contato só com LID e sem mapa): registra a tentativa no sistema mesmo assim, para dar para ver o que houve.
   if (!fone) { const t = [k.remoteJid, k.remoteJidAlt, k.senderPn, k.participantPn, k.addressingMode].map((x) => String(x || "").replace(/\d{6,}(\d{4})/g, "…$1")).join(" | ");
     for (const id of empresasConhecidas.slice(0, 1)) await api("POST", { company_id: id, acao: "zap_confirma", fone: "", codigo: cod, diag: "sem número: " + t.slice(0, 200) }).catch(() => null); }
-  if (fone) for (const id of empresasConhecidas) { r = await api("POST", { company_id: id, acao: "zap_confirma", fone, codigo: cod }).catch(() => null); if (r && (r.ok || r.motivo === "fone_diferente")) break; }
+  const falhas = [];
+  if (fone) for (const id of empresasConhecidas) { r = await api("POST", { company_id: id, acao: "zap_confirma", fone, codigo: cod }).catch((e) => { falhas.push(String(e && e.message || e).slice(0, 120)); return null; }); if (r && (r.ok || r.motivo === "fone_diferente")) break; }
+  // Diagnóstico: o que aconteceu nesta confirmação (quantas unidades, falhas da consulta), por um caminho separado.
+  if (!(r && r.ok)) { const diag = `final ${fone.slice(-4) || "?"} · jid ${String(jid || "").split("@")[1] || "?"} · unidades ${empresasConhecidas.length} · ${r ? "resposta " + (r.motivo || "?") : "sem resposta"}${falhas.length ? " · falhas: " + falhas.join(" | ") : ""}`;
+    const dests = empresasConhecidas.length ? empresasConhecidas.slice(0, 1) : ["15c4cec0-3a23-4c05-ba00-4bfc2c86adaa"];
+    for (const id of dests) await apiDireto("POST", { company_id: id, acao: "zap_diag", texto: diag }).catch((e) => log("Diagnóstico da confirmação não enviado: " + e.message)); }
   const texto = r && r.ok ? `✅ Número confirmado${r.empresa ? ` na ${r.empresa}` : ""}! Pode voltar para a página do agendamento e escolher o seu horário.`
     : r && r.motivo === "fone_diferente" ? "Esta mensagem veio de um WhatsApp diferente do número digitado no agendamento. Volte para a página, confira o número e tente de novo."
     : !fone ? "Não consegui identificar o seu número. Volte para a página do agendamento e use a opção de receber o código."
