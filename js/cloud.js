@@ -383,7 +383,7 @@
     vendas: async () => RES(await c.from('ag_pacote_vendas').select('*').eq('company_id', Cloud.companyId).order('vendido_em', { ascending: false }).limit(500)) || [],
     usos: async vid => RES(await c.from('ag_pacote_usos').select('*').eq('venda_id', vid).order('em', { ascending: false })) || [],
     vender: async p => RPC('pac_vender', { p }),
-    usar: async (v, b, ag) => RPC('pac_usar', { p_venda: v, p_barber: b || null, p_ag: ag || null }),
+    usar: async (v, b, ag, max) => RPC('pac_usar', { p_venda: v, p_barber: b || null, p_ag: ag || null, ...(max > 1 ? { p_max: max } : {}) }),
     desfazer: async id => RPC('pac_desfazer', { p_uso: id }),
     cancelar: async id => RPC('pac_cancelar', { p_venda: id }),
     cliente: async (cl, ag) => (await RPC('pac_cliente', { p_cliente: cl, p_ag: ag || null })) || [],

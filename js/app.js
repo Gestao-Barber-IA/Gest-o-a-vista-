@@ -9993,12 +9993,12 @@ Content-Type: application/json</pre>
         const n = Math.min(v.sessoes, Math.max(0, ...ags.filter(a => a.pacote_venda_id === vid).map(a => a.pacote_sessao || 0)) + 1), f = new Date(new Date(ini).getTime() + (Number(srv.duracao) || 30) * 6e4).toISOString();
         if (ags.some(a => a.barber_id === bid && !['cancelado', 'faltou'].includes(a.status) && a.inicio < f && a.fim > ini)) throw new Error('pacote_conflito: 1');
         ags.push({ id: nid(), barber_id: bid, cliente_id: v.cliente_id, cliente_nome: (quem && ((v.regras || {}).pessoa2 || {}).nome === quem && quem) || v.cliente_nome, inicio: ini, fim: f, servicos: [{ id: srv.id, nome: srv.nome, preco: Number(srv.preco) || 0, duracao: srv.duracao }], produtos: [], status: 'agendado', valor: Number(srv.preco) || 0, obs: `Plano ${v.nome} · sessão ${n} de ${v.sessoes}`, pacote_venda_id: vid, pacote_sessao: n }); save(); },
-      usar: async (vid, bid, ag) => { const v = L().vendas.find(x => x.id === vid); if (!v || v.usadas >= v.sessoes) throw new Error('Plano sem sessões.'); if (ag && L().usos.some(u => u.venda_id === vid && u.agendamento_id === ag)) throw new Error('pacote_ja_usado'); v.usadas++; L().usos.push({ id: nid(), venda_id: vid, em: new Date().toISOString(), barber_id: bid, agendamento_id: ag, por: (currentUser() || {}).name || '' }); save(); },
+      usar: async (vid, bid, ag, max) => { const v = L().vendas.find(x => x.id === vid); if (!v || v.usadas >= v.sessoes) throw new Error('Plano sem sessões.'); if (ag && L().usos.filter(u => u.venda_id === vid && u.agendamento_id === ag).length >= Math.max(1, Number(max) || 1)) throw new Error('pacote_ja_usado'); v.usadas++; L().usos.push({ id: nid(), venda_id: vid, em: new Date().toISOString(), barber_id: bid, agendamento_id: ag, por: (currentUser() || {}).name || '' }); save(); },
       desfazer: async id => { const u = L().usos.find(x => x.id === id); if (!u) return; L().usos = L().usos.filter(x => x.id !== id); const v = L().vendas.find(x => x.id === u.venda_id); if (v) v.usadas = Math.max(0, v.usadas - 1); save(); },
       cancelar: async vid => { const v = L().vendas.find(x => x.id === vid); if (v) { v.status = 'cancelado'; save(); } },
       cliente: async (cid, ag) => { const A = ag ? ((state.agLocal || {}).ags || []).find(x => x.id === ag) : null;
         return L().vendas.filter(v => v.cliente_id === cid && v.status === 'ativo').map(v => { const u = ag ? L().usos.find(x => x.venda_id === v.id && x.agendamento_id === ag) : null, an = !!A && A.pacote_venda_id === v.id;
-          return { ...v, valor_sessao: Math.round((Number(v.preco) || 0) / v.sessoes * 100) / 100, uso_id: u ? u.id : null, agendado_neste: an, usado_neste: !!u || an, sessao_n: u ? L().usos.filter(x => x.venda_id === v.id && x.em <= u.em).length : an ? A.pacote_sessao : null }; })
+          return { ...v, valor_sessao: Math.round((Number(v.preco) || 0) / v.sessoes * 100) / 100, uso_id: u ? u.id : null, agendado_neste: an, usado_neste: !!u || an, usos_neste: ag ? L().usos.filter(x => x.venda_id === v.id && x.agendamento_id === ag).length : 0, sessao_n: u ? L().usos.filter(x => x.venda_id === v.id && x.em <= u.em).length : an ? A.pacote_sessao : null }; })
           .filter(v => v.usado_neste || (v.usadas < v.sessoes && (!v.validade || v.validade >= todayIso()))); },
     };
   })());
@@ -10682,12 +10682,13 @@ Content-Type: application/json</pre>
     const usados = l.filter(v => v.usado_neste);
     for (const s of c.sv) if (s.pacote && !usados.some(v => v.id === s.pacote)) {
       const cat = ((ui.ag.servicos || []).find(x => x.id === s.id) || {}).preco;
-      s.preco = s.preco0 != null ? s.preco0 : Number(cat) || 0; delete s.pacote; delete s.pac_valor; delete s.preco0;
+      s.preco = s.preco0 != null ? s.preco0 : Number(cat) || 0; delete s.pacote; delete s.pac_valor; delete s.preco0; delete s.preco_tab;
     }
-    for (const v of usados) if (!c.sv.some(s => s.pacote === v.id)) {
-      const s = c.sv.find(x => pacCobre(v, x)) || (v.agendado_neste ? c.sv.find(x => !x.pacote) : null); if (!s) continue;
-      s.preco0 = s.preco; s.preco = 0; s.pacote = v.id; s.pac_valor = Number(v.valor_sessao) || 0;
-    }
+    // Cada sessão usada neste horário cobre um serviço da comanda (corte, barba, corte do filho…).
+    for (const v of usados) { const n = Math.max(Number(v.usos_neste) || 0, v.agendado_neste ? 1 : 0, 1);
+      for (let k = c.sv.filter(s => s.pacote === v.id).length; k < n; k++) {
+        const s = c.sv.find(x => pacCobre(v, x)) || (v.agendado_neste && k === 0 ? c.sv.find(x => !x.pacote) : null); if (!s) break;
+        s.preco0 = s.preco; s.preco_tab = s.preco; s.preco = 0; s.pacote = v.id; s.pac_valor = Number(v.valor_sessao) || 0; } }
     const d = Math.max(0, ...l.map(v => Number(pacR(v).desc_produtos) || 0));
     for (const p of c.pr) {
       const cat = Number(((ui.ag.prods || []).find(x => x.id === p.id) || {}).preco);
@@ -10763,7 +10764,7 @@ Content-Type: application/json</pre>
     const falta = (velhos, novos) => { const n = conta(novos); return [...conta(velhos)].some(([id, q]) => (n.get(id) || 0) < q); };
     if (!(falta(e.servicos, c.sv) || falta(e.produtos, c.pr))) return false;
     // Trocou por item(ns) de valor igual ou maior (o cliente pediu algo mais completo): é acréscimo, não pede motivo.
-    const val = l => (l || []).reduce((s, x) => s + (Number(x && x.preco) || 0) * (Number(x && x.qtd) || 1), 0);
+    const val = l => (l || []).reduce((s, x) => s + (Number(x && (x.pacote && x.preco_tab != null ? x.preco_tab : x.preco)) || 0) * (Number(x && x.qtd) || 1), 0); // pago no plano: conta o preço de tabela
     return agR2(val(c.sv) + val(c.pr)) < agR2(val(e.servicos) + val(e.produtos));
   }
   // Guarda o que já foi digitado na comanda antes de redesenhar.
@@ -10847,9 +10848,14 @@ Content-Type: application/json</pre>
         ${Number(e.credito_usado) ? `<li class="cmd-ab"><span>Crédito de cashback</span><b class="num cx-neg">− ${money2(Number(e.credito_usado))}</b></li>` : ''}</ul>
       ${(() => { const d = Math.max(0, ...pacs.map(v => Number(pacR(v).desc_produtos) || 0)), br = [...new Set(pacs.map(v => pacR(v).brinde).filter(Boolean))];
         return d || br.length ? `<div class="cmd-benef">${icon('gift')}<div><b>Benefícios do plano</b>${d ? `<small>${nf0.format(d)}% de desconto nos produtos (já aplicado)</small>` : ''}${br.map(b => `<small>${esc(b)}</small>`).join('')}</div></div>` : ''; })()}
-      ${pacs.filter(v => !v.usado_neste).map(v => { const s = c.sv.find(x => pacCobre(v, x));
-        return `<div class="cmd-pacote">${icon('diamond')}<div><b>Plano ${esc(v.nome)}</b><small class="muted">${v.usadas} de ${v.sessoes} sessões usadas${v.validade ? ' · vale até ' + dBR(v.validade) : ''}</small></div>
-          ${s ? `<button type="button" class="btn btn-sm btn-primary" data-action="pacCmdUsar" data-id="${esc(v.id)}">${icon('check')} Usar sessão no ${esc(s.nome)}</button>` : '<small class="muted">Nenhum serviço da comanda é coberto por este plano.</small>'}</div>`; }).join('')}
+      ${pacs.map(v => { const s = c.sv.find(x => pacCobre(v, x)), n = c.sv.filter(x => x.pacote === v.id).length, resta = v.usadas < v.sessoes;
+        // Combo (ex.: "Barba e Corte Tradicional") com serviços do plano: separa para cada um contar uma sessão.
+        const cob = (a.servicos || []).filter(x => (v.servicos || []).includes(x.id)), combo = !s && resta && (v.servicos || []).length ? c.sv.findIndex(x => !x.pacote && cob.filter(y => agSvcBase(x.nome).includes(agSvcBase(y.nome))).length >= 2) : -1;
+        const partes = combo >= 0 ? cob.filter(y => agSvcBase(c.sv[combo].nome).includes(agSvcBase(y.nome))) : [];
+        return `<div class="cmd-pacote">${icon('diamond')}<div><b>Plano ${esc(v.nome)}</b><small class="muted">${v.usadas} de ${v.sessoes} sessões usadas${v.validade ? ' · vale até ' + dBR(v.validade) : ''}${n ? ` · <b>${n} nesta comanda</b>` : ''}</small></div>
+          ${s && resta ? `<button type="button" class="btn btn-sm btn-primary" data-action="pacCmdUsar" data-id="${esc(v.id)}" data-max="${n + 1}">${icon('check')} Usar ${n ? 'mais 1 sessão' : 'sessão'} no ${esc(s.nome)}</button>`
+            : combo >= 0 ? `<button type="button" class="btn btn-sm" data-action="pacCmdSeparar" data-i="${combo}" data-ids="${esc(partes.map(y => y.id).join(','))}">${icon('scissors')} Separar em ${esc(partes.map(y => y.nome).join(' + '))}</button>`
+            : n ? '' : !resta ? '<small class="muted">Sem sessões restantes.</small>' : '<small class="muted">Nenhum serviço da comanda é coberto por este plano. Para o corte do filho, lance "+ serviço".</small>'}</div>`; }).join('')}
       ${pick}
       <div class="cmd-bar">
         <div class="cmd-chips">${lanca && prods.length ? chip('pr', 'produto', 'cc-pr') : ''}${lanca ? chip('sv', 'serviço', 'cc-sv') : ''}${lanca ? chip('pl', 'plano mensal', 'cc-pl') : ''}${fin ? chip('pg', partes.filter(x => !x.sinal).length > 1 ? 'outra forma de pagamento' : 'dividir pagamento', 'cc-pg') : ''}${chip('desc', 'desconto', 'cc-de')}${fin ? chip('gor', 'gorjeta', 'cc-go') : ''}</div>
@@ -13464,8 +13470,15 @@ Content-Type: application/json</pre>
     cmExtrato(el) { ui.cmEx = ui.cmEx === el.dataset.b ? null : el.dataset.b; render(); },
     pacCmdUsar(el) {
       agCmdLer(); const a = ui.ag, e = a.edit; if (!e) return; el.disabled = true;
-      PAC().usar(el.dataset.id, e.barber_id || null, e.id).then(() => { toast('Sessão do plano usada: o serviço ficou a R$ 0.'); delete a.pacCli[e.id]; if (ui.pac) ui.pac.ok = false; render(); })
+      PAC().usar(el.dataset.id, e.barber_id || null, e.id, Number(el.dataset.max) || 1).then(() => { toast('Sessão do plano usada: o serviço ficou a R$ 0.'); delete a.pacCli[e.id]; if (ui.pac) ui.pac.ok = false; render(); })
         .catch(err => { el.disabled = false; toast(agErro(err)); });
+    },
+    // Troca o combo pelos serviços do plano separados (cada um conta uma sessão), com o preço da tabela do dia.
+    pacCmdSeparar(el) {
+      agCmdLer(); const a = ui.ag, c = a.cmd, i = Number(el.dataset.i); if (!c || !c.sv[i]) return;
+      const novos = String(el.dataset.ids || '').split(',').map(id => (a.servicos || []).find(x => x.id === id)).filter(Boolean)
+        .map(s => { const pc = agPreco(s, c.bid, c.dia); return { id: s.id, nome: s.nome, duracao: 0, preco: pc, preco_cat: pc, novo: true }; });
+      if (!novos.length) return; c.sv.splice(i, 1, ...novos); render(); toast(`Separado em ${novos.map(x => x.nome).join(' + ')}. Agora use as sessões do plano.`, 2500, 'check');
     },
     pacCmdPlano(el) { agCmdLer(); const c = ui.ag.cmd; c.pl = el.dataset.id ? { id: el.dataset.id, forma: (c.pl || {}).forma || 'pix' } : null; render(); },
     pacCmdPlForma(el) { agCmdLer(); const c = ui.ag.cmd; if (c.pl) c.pl.forma = el.dataset.f; render(); },
