@@ -743,17 +743,19 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
     // Quem pega o aviso primeiro (programa da equipe ou dos clientes) manda; se não conseguir, devolve (wa_app_avisado).
     let avisosWaApp: unknown[] = [];
     if (url.searchParams.get("avisos") === "1") {
-      // Avisa 3 min depois de cair e repete a cada hora (8h às 21h) enquanto continuar desconectado.
-      const hSP = (new Date().getUTCHours() + 21) % 24, repete = hSP >= 8 && hSP < 21;
+      // Avisa 3 min depois de cair; no 1º dia repete a cada 4 horas (8h às 21h); depois, só 1 vez por dia, às 9h.
+      const hSP = (new Date().getUTCHours() + 21) % 24, agoraMs = Date.now(), iso = (h: number) => new Date(agoraMs - h * 3600000).toISOString();
+      const repete = [hSP >= 8 && hSP < 21 ? `and(wa_app_avisado_em.lt.${iso(4)},wa_app_em.gt.${iso(24)})` : "", hSP === 9 ? `and(wa_app_avisado_em.lt.${iso(20)},wa_app_em.lte.${iso(24)})` : ""].filter(Boolean).join(",");
       const { data: av } = await db.from("integrations").update({ wa_app_avisado_em: new Date().toISOString() }).eq("wa_app_estado", "desconectado").not("wa_app_alerta", "is", null)
-        .or(`wa_app_avisado_em.is.null${repete ? `,wa_app_avisado_em.lt.${new Date(Date.now() - 3600000).toISOString()}` : ""}`).lt("wa_app_em", new Date(Date.now() - 3 * 60000).toISOString()).select("company_id, wa_app_alerta, wa_app_numero, wa_app_em");
+        .or(`wa_app_avisado_em.is.null${repete ? "," + repete : ""}`).lt("wa_app_em", new Date(Date.now() - 3 * 60000).toISOString()).select("company_id, wa_app_alerta, wa_app_numero, wa_app_em");
       for (const a of av || []) {
         // wa_app_alerta pode ter mais de um número (separados por vírgula).
         const fones = String(a.wa_app_alerta || "").split(/[,;\/\n]+/).map((x) => x.replace(/\D/g, "")).filter((x) => x.length >= 10).slice(0, 5); if (!fones.length) continue;
         const { data: c } = await db.from("companies").select("name, settings").eq("id", a.company_id).maybeSingle();
         const fim = String(a.wa_app_numero || "").slice(-4), un = String(c?.settings?.unidadeNome || "").trim();
-        const desde = a.wa_app_em ? new Date(a.wa_app_em).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }) : "";
-        for (const fone of fones) avisosWaApp.push({ company_id: a.company_id, fone, texto: `⚠️ Gestão Barber IA: o WhatsApp da ${c?.name || "empresa"}${un ? ` (${un})` : ""}${fim ? ` (final ${fim})` : ""} se desconectou do sistema${desde ? ` (desde ${desde})` : ""}.\n\nEnquanto ele estiver desconectado, as clientes não recebem lembretes, confirmações nem o código para agendar pelo link.\n\nPara religar: abra o app › Configurações › WhatsApp do salão › Conectar WhatsApp e leia o QR code com o celular do salão.` });
+        const fmt = (o: any) => new Date(a.wa_app_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", ...o });
+        const desde = a.wa_app_em ? (fmt({ day: "2-digit", month: "2-digit" }) === new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" }) ? "" : fmt({ day: "2-digit", month: "2-digit" }) + " às ") + fmt({ hour: "2-digit", minute: "2-digit" }) : "";
+        for (const fone of fones) avisosWaApp.push({ company_id: a.company_id, fone, texto: `⚠️ Gestão Barber IA: o WhatsApp da ${c?.name || "empresa"}${un ? ` (${un})` : ""}${fim ? ` (final ${fim})` : ""} se desconectou do sistema${desde ? ` (desde ${desde})` : ""}.\n\nEnquanto ele estiver desconectado, os clientes não recebem lembretes, confirmações nem o código para agendar pelo link.\n\nPara religar: abra o app › Configurações › WhatsApp do salão › Conectar WhatsApp e leia o QR code com o celular do salão.` });
       }
     }
     return json({ hoje, empresas, avisosWaApp });
