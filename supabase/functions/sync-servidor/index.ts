@@ -281,7 +281,7 @@ async function dadosDaSemana(db: any, cid: string, ate: string) {
 }
 // Boletim do dono: texto do resumo do dia (faturamento lançado, atendente IA, confirmações, vagas, agenda cheia, planos).
 const brl = (v: number) => "R$ " + Math.round(v || 0).toLocaleString("pt-BR");
-async function boletimTexto(db: any, i: any, co: any, hoje: string, barbers: any[], entries: any[], partes = false): Promise<any> {
+async function boletimTexto(db: any, i: any, co: any, hoje: string, barbers: any[], entries: any[], partes = false, ocFonte = ""): Promise<any> {
   // (i traz fc_agenda; co traz settings com as metas da casa)
   const nomeB = new Map((barbers || []).map((b: any) => [String(b.id), String(b.name || "").split(" ")[0]]));
   const porB = new Map<string, number>(); let fat = 0, cli = 0;
@@ -318,9 +318,13 @@ async function boletimTexto(db: any, i: any, co: any, hoje: string, barbers: any
   L.push(...extra);
   const plC = n((x) => x.tipo === "convite" && x.origem === "plano"), plF = n((x) => x.tipo === "plano_fechado");
   if (plC || plF) L.push(`💎 *Planos*: ${plC} convite${plC === 1 ? "" : "s"}${plF ? ` · ${plF} fechado${plF === 1 ? "" : "s"} (${brl(soma((x) => x.tipo === "plano_fechado"))}/mês)` : ""}`);
-  const oc = (String(i.ac_status || "").match(/ocupação (.*?) · \d+ convite/) || [])[1];
+  // Ocupação (da Agenda cheia): só os profissionais ativos desta unidade (a agenda de origem pode listar os da unidade
+  // irmã e o "Sem preferência"). A da irmã não serve: ela mede outra agenda.
+  const oc = (String(i.ac_status || ocFonte || "").match(/ocupação (.*?) · \d+ convite/) || [])[1];
   const am = oc ? oc.split(" · ").find((b) => !b.startsWith("hoje")) : "";
-  if (am) L.push(`🔮 *Ocupação ${am.split(": ")[0]}*: ${am.split(": ")[1] || ""}`);
+  const meus = new Set((barbers || []).filter((b: any) => b.active !== false).map((b: any) => String(b.name || "").split(" ")[0].toLowerCase()));
+  const itens = am ? (am.split(": ")[1] || "").split(", ").filter((x) => meus.has(x.replace(/\s+\d+%$/, "").trim().toLowerCase())) : [];
+  if (itens.length) L.push(`🔮 *Ocupação ${am.split(": ")[0]}*: ${itens.join(", ")}`);
   // Meta do mês e previsão.
   const ym = hoje.slice(0, 7), st = co.settings || {}, metaM = ((st.houseGoalsM || {})[ym] || {}).fat, meta = Number(metaM > 1000 ? metaM : (st.houseGoals || {}).fat) || 0;
   if (meta > 0) {
