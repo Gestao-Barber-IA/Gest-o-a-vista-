@@ -281,7 +281,7 @@ async function dadosDaSemana(db: any, cid: string, ate: string) {
 }
 // Boletim do dono: texto do resumo do dia (faturamento lançado, atendente IA, confirmações, vagas, agenda cheia, planos).
 const brl = (v: number) => "R$ " + Math.round(v || 0).toLocaleString("pt-BR");
-async function boletimTexto(db: any, i: any, co: any, hoje: string, barbers: any[], entries: any[]) {
+async function boletimTexto(db: any, i: any, co: any, hoje: string, barbers: any[], entries: any[], partes = false): Promise<any> {
   // (i traz fc_agenda; co traz settings com as metas da casa)
   const nomeB = new Map((barbers || []).map((b: any) => [String(b.id), String(b.name || "").split(" ")[0]]));
   const porB = new Map<string, number>(); let fat = 0, cli = 0;
@@ -333,6 +333,38 @@ async function boletimTexto(db: any, i: any, co: any, hoje: string, barbers: any
     if (pv.prev < meta * 0.97 && falta > 0 && pv.diasAbertos > 0) L.push(`⚠️ Pela previsão faltam uns ${brl(meta - pv.prev)}. Para bater, são ${brl(falta / pv.diasAbertos)} por dia nos ${pv.diasAbertos} dia(s) que restam. Ideias: subir o limite da Agenda cheia automática, ligar mais convites de Retorno ou fazer uma campanha.`);
   }
   if (L.length === 1) L.push("Sem movimento registrado hoje.");
+  if (partes) return { linhas: L.slice(1), fat, cli, porB: [...porB.entries()].map(([b, v]) => [nomeB.get(b) || "?", v]), conv, nAg, vAg: soma(ag()),
+    plF: n((x) => x.tipo === "plano_fechado"), semVaga: (L.find((l) => l.startsWith("🚫")) || "").match(/(\d+) cliente.*?(\d+) não marcaram/)?.slice(1).map(Number) || [0, 0] };
+  L.push("", "Detalhes no app: Resultado da atendente IA.");
+  return L.join("\n");
+}
+// Boletim único das unidades do mesmo dono (integrations.bo_juntar): cada unidade separada e, no fim, o resumo geral.
+async function boletimJunto(db: any, i: any, co: any, hoje: string, barbers: any[], entries: any[]) {
+  const { data: donos } = await db.from("company_members").select("user_id").eq("company_id", i.company_id).eq("role", "gestor").eq("status", "ativo");
+  const { data: irm } = donos && donos.length ? await db.from("company_members").select("company_id").in("user_id", donos.map((d: any) => d.user_id)).eq("role", "gestor").eq("status", "ativo").neq("company_id", i.company_id) : { data: [] };
+  const ids = [...new Set((irm || []).map((x: any) => String(x.company_id)))].slice(0, 5);
+  const un = (c: any) => String(c?.settings?.unidadeNome || c?.name || "Unidade");
+  const partes = [{ nome: un(co), p: await boletimTexto(db, i, co, hoje, barbers, entries, true) }];
+  for (const id of ids) {
+    const [{ data: ci }, { data: cc }, { data: bs }, { data: es }] = await Promise.all([
+      db.from("integrations").select("*").eq("company_id", id).maybeSingle(), db.from("companies").select("id, name, settings").eq("id", id).maybeSingle(),
+      db.from("barbers").select("id, name, active").eq("company_id", id), db.from("entries").select("barber_id, date, data").eq("company_id", id).eq("date", hoje)]);
+    if (cc) partes.push({ nome: un(cc), p: await boletimTexto(db, ci || { company_id: id }, cc, hoje, bs || [], es || [], true) });
+  }
+  if (partes.length < 2) return boletimTexto(db, i, co, hoje, barbers, entries);
+  const dt = new Date(hoje + "T12:00:00Z"), dia = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"][dt.getUTCDay()] + ", " + hoje.slice(8, 10) + "/" + hoje.slice(5, 7);
+  const L: string[] = [`📊 *Boletim de hoje* (${dia}) · ${co.name}`];
+  for (const x of partes) L.push("", `🏠 *${x.nome.toUpperCase()}*`, ...x.p.linhas.filter((l: string) => l !== ""));
+  const s = (k: string) => partes.reduce((t, x) => t + (Number(x.p[k]) || 0), 0), fat = s("fat"), cli = s("cli");
+  L.push("", "📈 *RESUMO GERAL* (" + partes.map((x) => x.nome).join(" + ") + ")");
+  L.push(`💰 Faturamento: *${brl(fat)}*${cli ? ` · ${cli} cliente${cli > 1 ? "s" : ""} · ticket ${brl(fat / cli)}` : ""}`);
+  L.push(partes.map((x) => `• ${x.nome}: ${brl(x.p.fat)}${fat ? ` (${Math.round(x.p.fat / fat * 100)}%)` : ""}`).join("\n"));
+  const top = partes.flatMap((x) => x.p.porB.map(([n, v]: any) => [`${n} (${x.nome.split(" ").map((w: string) => w[0]).join("")})`, v])).sort((a: any, b: any) => b[1] - a[1]).slice(0, 5);
+  if (top.length) L.push(`🏆 ${top.map(([n, v]: any) => `${n} ${brl(v)}`).join(" · ")}`);
+  if (s("conv") || s("nAg")) L.push(`🤖 Atendentes IA: ${s("conv")} conversas · ${s("nAg")} agendamentos (${brl(s("vAg"))})`);
+  if (s("plF")) L.push(`💎 Planos fechados: ${s("plF")}`);
+  const sv = partes.reduce((t, x) => [t[0] + x.p.semVaga[0], t[1] + x.p.semVaga[1]], [0, 0]);
+  if (sv[0]) L.push(`🚫 Ficaram sem horário: ${sv[0]} cliente${sv[0] === 1 ? "" : "s"} · ${sv[1]} não marcaram outro`);
   L.push("", "Detalhes no app: Resultado da atendente IA.");
   return L.join("\n");
 }
@@ -445,7 +477,7 @@ Deno.serve(async (req) => {
   if (req.method === "GET" && url.searchParams.get("acao") === "lembretes") {
     const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
     const { data: ints, error } = await db.from("integrations")
-      .select("company_id, wa_app_estado, cl_qr_estado, wa_numero_de, wa_proprio, copia_pedido, copia_feita, est_code, api_key, branch_code, pl_sem, oa_on, oa_daily, oa_text, cl_lead_pm, cl_pm_from, in_on, in_daily, in_min, in_beneficio, in_premio, in_text, ig_on, ig_token, rm_pedido, rv_pedido, fc_agenda, srv_update_req, srv_update_done, bo_on, bo_hour, bo_phone, bo_sent_on, bo_force, ia_report_phone, ac_status, cf_status, ac_on, ac_limit, ac_daily, ac_days, ac_text, pl_on, pl_chat, pl_daily, pl_days, pl_plans, pl_text, cf_on, cf_hour, cf_second, cf_before, cf_text, cf_text2, fv_on, fv_per, fv_daily, fv_lead, fv_days, fv_text, wa_on, wa_hour, wa_min, wa_text, cl_on, cl_lead, cl_text, cl_reply, cl_numero, wa_limites, fb_on, fb_pela_irma, lemb_pela_irma, lemb_reserva_ate, lemb_feitos, fb_text, fb_reply, fb_pro_text, wb_on, wb_daily, wb_min_days, wb_max_days, wb_text, wb_gift, wb_gift_done, cl_status, cl_status_at, rt_on, rt_daily, rt_lead, rt_text, tt_on, tt_notify, tt_days, upsell, bd_on, bd_text, ia_on, ia_name, ia_model, ia_hours, ia_pause, ia_notes, ia_report_phone, ia_alert_phone, fb_dono, fb_lider, ia_arts, names, rs_on, rs_dia, rs_hora, rs_sem, rs_teste_req, rs_teste_done, ga_on, ga_customer, ga_teto, ga_auto, ga_pedido").or("wa_on.eq.true,cl_on.eq.true,fb_on.eq.true,wb_on.eq.true,rt_on.eq.true,tt_on.eq.true,bd_on.eq.true,ia_on.eq.true,ga_on.eq.true");
+      .select("company_id, wa_app_estado, cl_qr_estado, wa_numero_de, wa_proprio, copia_pedido, copia_feita, est_code, api_key, branch_code, pl_sem, oa_on, oa_daily, oa_text, cl_lead_pm, cl_pm_from, in_on, in_daily, in_min, in_beneficio, in_premio, in_text, ig_on, ig_token, rm_pedido, rv_pedido, fc_agenda, srv_update_req, srv_update_done, bo_on, bo_hour, bo_phone, bo_sent_on, bo_force, bo_juntar, ia_report_phone, ac_status, cf_status, ac_on, ac_limit, ac_daily, ac_days, ac_text, pl_on, pl_chat, pl_daily, pl_days, pl_plans, pl_text, cf_on, cf_hour, cf_second, cf_before, cf_text, cf_text2, fv_on, fv_per, fv_daily, fv_lead, fv_days, fv_text, wa_on, wa_hour, wa_min, wa_text, cl_on, cl_lead, cl_text, cl_reply, cl_numero, wa_limites, fb_on, fb_pela_irma, lemb_pela_irma, lemb_reserva_ate, lemb_feitos, fb_text, fb_reply, fb_pro_text, wb_on, wb_daily, wb_min_days, wb_max_days, wb_text, wb_gift, wb_gift_done, cl_status, cl_status_at, rt_on, rt_daily, rt_lead, rt_text, tt_on, tt_notify, tt_days, upsell, bd_on, bd_text, ia_on, ia_name, ia_model, ia_hours, ia_pause, ia_notes, ia_report_phone, ia_alert_phone, fb_dono, fb_lider, ia_arts, names, rs_on, rs_dia, rs_hora, rs_sem, rs_teste_req, rs_teste_done, ga_on, ga_customer, ga_teto, ga_auto, ga_pedido").or("wa_on.eq.true,cl_on.eq.true,fb_on.eq.true,wb_on.eq.true,rt_on.eq.true,tt_on.eq.true,bd_on.eq.true,ia_on.eq.true,ga_on.eq.true");
     if (error) return json({ erro: error.message }, 500);
     const { data: agc } = await db.from("ag_config").select("company_id, ativo");
     const agOn = new Set((agc || []).filter((x: any) => x.ativo).map((x: any) => x.company_id)), agUsa = new Set((agc || []).map((x: any) => x.company_id));
@@ -625,7 +657,7 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
           const agora = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date());
           if (!i.bo_force && agora < (/^\d{2}:\d{2}$/.test(String(i.bo_hour || "")) ? i.bo_hour : "20:30")) return null;
           const fone = String(i.bo_phone || i.ia_report_phone || "").replace(/\D/g, "").slice(0, 15); if (fone.length < 10) return null;
-          return { fone, texto: await boletimTexto(db, i, co, hoje, barbers || [], entries || []) };
+          return { fone, texto: await (i.bo_juntar ? boletimJunto : boletimTexto)(db, i, co, hoje, barbers || [], entries || []) };
         })(),
       });
       // Os números do servidor (principal e 2º chip) são da empresa dona do servidor: a que conectou o número pelo app ou
