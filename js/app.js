@@ -8498,6 +8498,8 @@ Content-Type: application/json</pre>
     if (/fone_invalido/.test(m)) return 'Confira o WhatsApp com DDD (10 ou 11 números).';
     if (/pacote_vencido/.test(m)) return 'Esse plano já venceu.';
     if (/pacote_esgotado/.test(m)) return 'Esse plano não tem mais sessões.';
+    if (/caixa_fechado/.test(m)) return 'O caixa de hoje ainda não foi aberto. Abra o caixa (menu Caixa › Abrir caixa) e depois finalize. Os itens da comanda ficaram salvos.';
+    x = m.match(/caixa_de_ontem:\s*([\d/]+)/); if (x) return `O caixa aberto é do dia ${x[1]}. Feche esse caixa e abra o de hoje (menu Caixa) para finalizar. Os itens da comanda ficaram salvos.`;
     if (/pacote_ja_usado/.test(m)) return 'Já foi usada uma sessão deste plano neste horário.';
     if (/pacote_invalido/.test(m)) return 'Plano não encontrado ou fora de venda.';
     x = m.match(/pacote_conflito:\s*(\d+)/); if (x) return `A ${x[1]}ª sessão bate com outro cliente desse profissional. Troque o dia ou o horário dela.`;
@@ -14927,7 +14929,8 @@ Content-Type: application/json</pre>
       }
       setMsg(f, fin ? 'Fechando…' : 'Salvando…', true);
       AG().agSave(row).then(async () => { if (!Cloud.enabled && fin && e.pacote_venda_id) { try { await PAC().usar(e.pacote_venda_id, e.barber_id, e.id); } catch (x) { /* já contada */ } } toast(fin ? `Comanda fechada: ${money2(t.total)} · ${agPagTxt(row.pagamento, t.total)}.` : so ? `Comanda salva (${money2(t.total)}). Finalize no fim do atendimento.` : 'Comanda enviada. A recepção finaliza no pagamento.'); a.cmd = null; a.edit = null; a.vendas = {}; a.gorjDia = null; agCarregar('dia'); cxAlertasCarregar(true); render(); })
-        .catch(err => { if (/perm_desconto/.test(String(err && err.message)) && Cloud.enabled) { c.pin = true; c.msg = agErro(err); render(); document.querySelector('.ag-cmd [name="pin"]')?.focus(); return; } setMsg(f, agErro(err)); });
+        .catch(err => { if (/caixa_fechado|caixa_de_ontem/.test(String(err && err.message))) { const { status: _s, pagamento: _p, ...semFin } = row; AG().agSave(semFin).catch(() => {}); return setMsg(f, agErro(err)); }
+          if (/perm_desconto/.test(String(err && err.message)) && Cloud.enabled) { c.pin = true; c.msg = agErro(err); render(); document.querySelector('.ag-cmd [name="pin"]')?.focus(); return; } setMsg(f, agErro(err)); });
     },
     async agSalvar(f) {
       const a = ui.ag, e = a.edit || {}, E = f.elements;
