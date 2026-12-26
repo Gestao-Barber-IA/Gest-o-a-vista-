@@ -91,6 +91,8 @@
     }
     if (!c) return erro('Entre de novo, por favor.', 401);
     if (acao === 'sair') return Promise.resolve({ ok: true });
+    if (acao === 'senha_criar') return Promise.resolve({ ok: true });
+    if (acao === 'entrar_senha') return erro('Na demonstração, entre pelo código 1234.');
     if (acao === 'eu') { var lc = (Number(cfg.cancelar_horas) || 0) * 3600000, nm = {}; (x.s.barbers || []).forEach(function (b) { nm[b.id] = b.name; });
       return Promise.resolve({ ok: true, cliente: cliJ(c), cashback: { saldo: 0, extrato: [] }, agendamentos: v.ags.filter(function (a) { return a.cliente_id === c.id; }).sort(function (a, b) { return a.inicio < b.inicio ? -1 : 1; }).map(function (a) {
         return { id: a.id, inicio: a.inicio, profissional: nm[a.barber_id] || '', servicos: (a.servicos || []).map(function (s) { return s.nome; }), produtos: (a.produtos || []).map(function (q) { return (q.qtd > 1 ? q.qtd + 'x ' : '') + q.nome; }), valor: Number(a.valor) || 0, cashback: 0,

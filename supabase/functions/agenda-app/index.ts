@@ -81,6 +81,18 @@ async function appInstalavel(req: Request) {
   } catch (_) { return erro("Ícone indisponível.", 500); }
 }
 
+// Senha do cliente: PBKDF2-SHA256 com sal (formato pbkdf2$iteracoes$sal$hash, em hex).
+const hex = (u: Uint8Array) => [...u].map((x) => x.toString(16).padStart(2, "0")).join("");
+async function pbkdf2(senha: string, sal: Uint8Array, it: number) {
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(senha), "PBKDF2", false, ["deriveBits"]);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: sal, iterations: it }, k, 256));
+}
+async function senhaHash(senha: string) { const sal = crypto.getRandomValues(new Uint8Array(16)), it = 100000; return `pbkdf2$${it}$${hex(sal)}$${hex(await pbkdf2(senha, sal, it))}`; }
+async function senhaConfere(senha: string, guardado: string) {
+  const [tipo, its, sh, hh] = String(guardado || "").split("$"); if (tipo !== "pbkdf2" || !sh || !hh) return false;
+  const sal = new Uint8Array((sh.match(/../g) || []).map((x) => parseInt(x, 16))), calc = hex(await pbkdf2(senha, sal, Number(its) || 100000));
+  let dif = calc.length ^ hh.length; for (let i = 0; i < Math.min(calc.length, hh.length); i++) dif |= calc.charCodeAt(i) ^ hh.charCodeAt(i); return dif === 0;
+}
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   // App na tela inicial do celular: manifesto e ícone de cada barbearia (GET ?manifest=<empresa>&o=<origem> · ?icone=<empresa>&s=<px>).
@@ -114,8 +126,23 @@ Deno.serve(async (req) => {
   // Sessão do cliente
   let cli: any = null;
   if (b.token && /^[0-9a-f]{64}$/.test(String(b.token))) {
-    const { data: c } = await db.from("ag_clientes").select("*").eq("company_id", empresa).eq("sessao_hash", await sha256(String(b.token))).maybeSingle();
-    if (c && c.sessao_expira && new Date(c.sessao_expira).getTime() > Date.now()) cli = c;
+    // Uma sessão por aparelho (ag_cli_sessoes); a coluna antiga sessao_hash continua valendo para quem já estava logado.
+    const th = await sha256(String(b.token));
+    const { data: ss } = await db.from("ag_cli_sessoes").select("cliente_id, expira").eq("company_id", empresa).eq("token_hash", th).maybeSingle();
+    if (ss && new Date(ss.expira).getTime() > Date.now()) { const { data: c1 } = await db.from("ag_clientes").select("*").eq("id", ss.cliente_id).maybeSingle(); if (c1) cli = c1; }
+    const { data: c } = cli ? { data: cli } : await db.from("ag_clientes").select("*").eq("company_id", empresa).eq("sessao_hash", th).maybeSingle();
+    if (!cli && c && c.sessao_expira && new Date(c.sessao_expira).getTime() > Date.now()) cli = c;
+    if (!cli && !c) {
+      // Sessão aberta na unidade irmã (mesmo dono), pela tabela nova: vale aqui também.
+      const irmas = await irmasDe(empresa);
+      const { data: so2 } = irmas.length ? await db.from("ag_cli_sessoes").select("cliente_id, expira").in("company_id", irmas).eq("token_hash", th).gt("expira", new Date().toISOString()).limit(1).maybeSingle() : { data: null };
+      const { data: o2 } = so2 ? await db.from("ag_clientes").select("fone, nome, sobrenome, senha_hash, senha_em").eq("id", so2.cliente_id).maybeSingle() : { data: null };
+      if (so2 && o2 && o2.fone) {
+        let { data: ja } = await db.from("ag_clientes").select("*").eq("company_id", empresa).eq("fone", o2.fone).maybeSingle();
+        if (!ja) ({ data: ja } = await db.from("ag_clientes").insert({ company_id: empresa, fone: o2.fone, nome: o2.nome, sobrenome: o2.sobrenome, verificado_em: new Date().toISOString(), ...(o2.senha_hash ? { senha_hash: o2.senha_hash, senha_em: o2.senha_em } : {}) }).select("*").single());
+        if (ja) { await db.from("ag_cli_sessoes").insert({ company_id: empresa, cliente_id: ja.id, token_hash: th, expira: so2.expira }); cli = ja; }
+      }
+    }
     // Já confirmou o número na unidade irmã (mesmo dono): vale aqui também, sem pedir código de novo.
     if (!cli && !c) {
       const h = await sha256(String(b.token)), irmas = await irmasDe(empresa);
@@ -172,8 +199,10 @@ Deno.serve(async (req) => {
 
   // Cadastro do número (nesta unidade ou numa irmã): quem já é cliente só confirma o número, sem digitar o nome.
   // Responde só sim/não (nada do cadastro aparece antes da confirmação do número).
+  // O mesmo número com e sem o 9 (e com 55 na frente, de cadastros antigos).
+  const varsFone = (f: string) => { const d = so(f).replace(/^55(?=\d{10,11}$)/, ""), v = [d, d.length === 11 ? d.slice(0, 2) + d.slice(3) : d.slice(0, 2) + "9" + d.slice(2)]; return [...v, ...v.map((x) => "55" + x)]; };
   const cadastroDe = async (fone: string) => {
-    const vars = [fone, fone.length === 11 ? fone.slice(0, 2) + fone.slice(3) : fone.slice(0, 2) + "9" + fone.slice(2)];
+    const vars = varsFone(fone);
     const ids = [empresa, ...(await irmasDe(empresa))];
     const { data } = await db.from("ag_clientes").select("company_id, nome, sobrenome").in("company_id", ids).in("fone", vars).not("nome", "is", null).limit(10);
     const l = (data || []).filter((x: any) => String(x.nome || "").trim());
@@ -184,7 +213,30 @@ Deno.serve(async (req) => {
     if (!fone) return erro("Confira o número de WhatsApp com DDD.");
     const { count } = await db.from("ag_codigos").select("id", { count: "exact", head: true }).eq("company_id", empresa).gte("criado_em", new Date(Date.now() - 3600000).toISOString());
     if ((count || 0) > 120) return erro("Muitos pedidos agora. Tente em alguns minutos.", 429);
-    return json({ ok: true, cadastrado: !!(await cadastroDe(fone)) });
+    const irm = await irmasDe(empresa);
+    const { data: cs } = await db.from("ag_clientes").select("id").in("company_id", [empresa, ...irm]).in("fone", varsFone(fone)).not("senha_hash", "is", null).limit(1);
+    return json({ ok: true, cadastrado: !!(await cadastroDe(fone)), senha: !!(cs && cs.length) });
+  }
+  // Entrar com WhatsApp + senha (criada depois de confirmar o número pelo código). 5 erros: trava 15 minutos.
+  if (acao === "entrar_senha") {
+    const fone = foneBR(d.fone), senha = String(d.senha || "");
+    if (!fone) return erro("Confira o número de WhatsApp com DDD.");
+    if (!senha) return erro("Digite a sua senha.");
+    const irm = await irmasDe(empresa);
+    const { data: cs } = await db.from("ag_clientes").select("id, company_id, fone, nome, sobrenome, senha_hash, senha_em, senha_tent, senha_bloq_ate").in("company_id", [empresa, ...irm]).in("fone", varsFone(fone)).not("senha_hash", "is", null);
+    if (!cs || !cs.length) return erro("Esse número ainda não tem senha. Entre pelo código no WhatsApp.");
+    const travada = "Muitas tentativas com a senha errada. Entre pelo código no WhatsApp ou tente de novo em 15 minutos.";
+    if (cs.some((x: any) => x.senha_bloq_ate && Date.parse(x.senha_bloq_ate) > Date.now())) return erro(travada, 429);
+    let ok: any = null; for (const x of cs) if (await senhaConfere(senha, x.senha_hash)) { ok = x; break; }
+    const ids = cs.map((x: any) => x.id);
+    if (!ok) {
+      const n = Math.max(...cs.map((x: any) => Number(x.senha_tent) || 0)) + 1;
+      await db.from("ag_clientes").update(n >= 5 ? { senha_tent: 0, senha_bloq_ate: new Date(Date.now() + 15 * 60000).toISOString() } : { senha_tent: n }).in("id", ids);
+      return n >= 5 ? erro(travada, 429) : erro("Senha errada. Confira e tente de novo.");
+    }
+    await db.from("ag_clientes").update({ senha_tent: 0, senha_bloq_ate: null }).in("id", ids);
+    const aqui = cs.find((x: any) => x.company_id === empresa);
+    return json({ ok: true, token: await abrirSessao(aqui ? aqui.fone : fone, ok) });
   }
   if (acao === "codigo" || acao === "codigo_zap") {
     const zapModo = acao === "codigo_zap";
@@ -233,9 +285,16 @@ Deno.serve(async (req) => {
   async function abrirSessao(fone: string, c: any) {
     const token = [...crypto.getRandomValues(new Uint8Array(32))].map((x) => x.toString(16).padStart(2, "0")).join("");
     const { data: ja } = await db.from("ag_clientes").select("id, nome, sobrenome").eq("company_id", empresa).eq("fone", fone).maybeSingle();
-    const dados = { sessao_hash: await sha256(token), sessao_expira: new Date(Date.now() + 180 * 86400000).toISOString(), verificado_em: new Date().toISOString() };
+    const dados = { verificado_em: new Date().toISOString() }, expira = new Date(Date.now() + 180 * 86400000).toISOString();
+    let id = ja && ja.id;
     if (ja) await db.from("ag_clientes").update({ ...dados, ...(ja.nome ? {} : { nome: c.nome }), ...(ja.sobrenome ? {} : { sobrenome: c.sobrenome }) }).eq("id", ja.id);
-    else await db.from("ag_clientes").insert({ company_id: empresa, fone, nome: c.nome, sobrenome: c.sobrenome, ...dados });
+    else { const { data: novo } = await db.from("ag_clientes").insert({ company_id: empresa, fone, nome: c.nome, sobrenome: c.sobrenome, ...dados, ...(c.senha_hash ? { senha_hash: c.senha_hash, senha_em: c.senha_em } : {}) }).select("id").single(); id = novo && novo.id; }
+    if (!id) throw new Error("não consegui abrir a sessão");
+    // Um login por aparelho: os outros aparelhos continuam conectados (guarda os 10 mais recentes).
+    await db.from("ag_cli_sessoes").delete().eq("cliente_id", id).lt("expira", new Date().toISOString());
+    await db.from("ag_cli_sessoes").insert({ company_id: empresa, cliente_id: id, token_hash: await sha256(token), expira });
+    const { data: todas } = await db.from("ag_cli_sessoes").select("id").eq("cliente_id", id).order("criado_em", { ascending: false });
+    if (todas && todas.length > 10) await db.from("ag_cli_sessoes").delete().in("id", todas.slice(10).map((x: any) => x.id));
     return token;
   }
 
@@ -263,7 +322,21 @@ Deno.serve(async (req) => {
 
   if (!cli) return precisaLogin();
 
-  if (acao === "sair") { await db.from("ag_clientes").update({ sessao_hash: null, sessao_expira: null }).eq("id", cli.id); return json({ ok: true }); }
+  if (acao === "sair") {
+    const th = await sha256(String(b.token || ""));
+    await db.from("ag_cli_sessoes").delete().eq("token_hash", th);
+    if (cli.sessao_hash === th) await db.from("ag_clientes").update({ sessao_hash: null, sessao_expira: null }).eq("id", cli.id);
+    return json({ ok: true });
+  }
+  // Criar ou trocar a senha (cliente já entrou pelo código ou pela senha). Vale nas unidades irmãs também.
+  if (acao === "senha_criar") {
+    const senha = String(d.senha || "");
+    if (senha.length < 6 || senha.length > 64) return erro("A senha precisa ter de 6 a 64 caracteres.");
+    if (/^(.)\1+$/.test(senha) || ["123456", "1234567", "12345678", "123456789", "654321", "abcdef", "abc123"].includes(senha.toLowerCase())) return erro("Essa senha é fácil de adivinhar. Escolha outra.");
+    const h = await senhaHash(senha), irm = await irmasDe(empresa);
+    await db.from("ag_clientes").update({ senha_hash: h, senha_em: new Date().toISOString(), senha_tent: 0, senha_bloq_ate: null }).in("company_id", [empresa, ...irm]).in("fone", varsFone(cli.fone));
+    return json({ ok: true });
+  }
 
   // Visitas e horários marcados do cliente na AppBarber (ag_historico_ext, enviados pelo servidor), desta unidade e
   // das unidades irmãs (mesmo dono). Itens só de leitura; "Agendar de novo" usa os serviços e profissionais daqui.
@@ -306,7 +379,7 @@ Deno.serve(async (req) => {
     const externos = await historicoExterno(cli.fone, nm).catch(() => []);
     const vistos = new Set(proprios.map((a: any) => new Date(a.inicio).getTime()));
     const todos = [...proprios, ...externos.filter((x: any) => !vistos.has(new Date(x.inicio).getTime()))].sort((x: any, y: any) => new Date(x.inicio).getTime() - new Date(y.inicio).getTime());
-    return json({ ok: true, cliente: { nome: cli.nome, sobrenome: cli.sobrenome, fone: cli.fone, email: cli.email, nascimento: cli.nascimento, favorito: cli.favorito || null },
+    return json({ ok: true, cliente: { nome: cli.nome, sobrenome: cli.sobrenome, fone: cli.fone, email: cli.email, nascimento: cli.nascimento, favorito: cli.favorito || null, tem_senha: !!cli.senha_hash },
       cashback: { saldo: Number(saldo) || 0, extrato: (ext || []).map((x: any) => ({ tipo: x.tipo, valor: Number(x.valor), status: x.status, expira: x.expira, em: String(x.criado_em).slice(0, 10) })) },
       agendamentos: todos });
   }
