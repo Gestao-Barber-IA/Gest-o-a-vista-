@@ -9435,7 +9435,14 @@ Content-Type: application/json</pre>
       else if (!antes || k(antes) !== k(d)) { if (!document.activeElement || !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) render(); }
     }).catch(() => { ui.cxAl = { ...(al || {}), carregando: false, em: Date.now() }; });
   }
-  setInterval(() => { if (!document.hidden) cxAlertasCarregar(true); }, 60000);
+  setInterval(() => {
+    if (document.hidden) return;
+    cxAlertasCarregar(true);
+    // Caixa na tela (caixa rápido da agenda ou Fluxo de caixa › Caixa do dia): atualiza os movimentos sozinho,
+    // menos quando alguém está digitando num formulário.
+    const c = ui.cx, digitando = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+    if (c && c.dados && !c.form && !ui.vd && !digitando && c.tab === 'hoje' && (ui.cxMini || /^#caixa/.test(location.hash))) cxCarregar(true);
+  }, 60000);
   // Acesso rápido ao caixa na agenda: botão pequeno no canto inferior direito que abre o caixa do dia num cartão.
   function cxMini(user, route) {
     if (route !== 'agenda' || !Cloud.enabled || !cxOk(user)) { ui.cxMini = false; return ''; }
@@ -9503,8 +9510,11 @@ Content-Type: application/json</pre>
         <button type="button" class="btn btn-sm btn-primary" data-action="agIr" data-id="${esc(x.id)}" data-d="${iso(new Date(x.inicio))}" data-go="agenda" data-cmd="1">${icon('check')} Receber</button></li>`).join('')}</ul></section>`;
   }
   function cxCarregar(force) {
-    const c = ui.cx; if (!force && c.dados && c.chave === c.per + c.ini + c.fim) return;
-    c.chave = c.per + c.ini + c.fim; c.carregando = true;
+    // Os dados do caixa valem por 30 segundos: depois disso o próximo desenho da tela busca de novo,
+    // para as comandas finalizadas na agenda (neste ou em outro aparelho) aparecerem sem precisar recarregar a página.
+    const c = ui.cx, k = c.per + c.ini + c.fim;
+    if (!force && c.chave === k && (c.carregando || ((c.dados || c.erro) && Date.now() - (c.em || 0) < 30000))) return;
+    c.chave = k; c.carregando = true;
     const [ini, fim] = cxIntervalo();
     const tarefas = [Cloud.cx.periodo(ini, fim), Cloud.ag.prods().catch(() => []), Cloud.cx.alertas().catch(() => ({}))];
     if (c.tab === 'estoque' || c.estMovs) tarefas.push(Cloud.est.movs().catch(() => []));
@@ -9512,9 +9522,9 @@ Content-Type: application/json</pre>
       // Caixa aberto num dia anterior: traz os lançamentos desde a abertura.
       const ab = dados.aberto, d0 = ab ? iso(new Date(ab.aberto_em)) : null;
       if (c.per === 'hoje' && d0 && d0 < ini) dados = await Cloud.cx.periodo(d0, fim).catch(() => dados);
-      Object.assign(c, { dados, prods: prods || [], carregando: false, erro: '' }); if (movs) c.estMovs = movs;
+      Object.assign(c, { dados, prods: prods || [], carregando: false, erro: '', em: Date.now() }); if (movs) c.estMovs = movs;
       ui.cxAl = { carregando: false, em: Date.now(), d: al || {} }; render();
-    }).catch(e => { c.carregando = false; c.erro = Cloud.message(e); render(); });
+    }).catch(e => { c.carregando = false; c.em = Date.now(); c.erro = Cloud.message(e); render(); });
   }
   function cxIntervalo() {
     const c = ui.cx, h = new Date(), d = n => { const x = new Date(); x.setDate(x.getDate() - n); return iso(x); };
@@ -13566,7 +13576,7 @@ Content-Type: application/json</pre>
     vdQtd(b) { vdLer(); const id = b.dataset.id, q = (ui.vd.itens[id] || 0) + Number(b.dataset.d); if (q > 0) ui.vd.itens[id] = q; else delete ui.vd.itens[id]; render(); },
     vdCliSel(b) { vdLer(); ui.vd.cli = { id: b.dataset.id, nome: b.dataset.nome }; render(); },
     vdCliTrocar() { vdLer(); ui.vd.cli = null; render(); },
-    cxMini() { ui.cxMini = !ui.cxMini; if (ui.cxMini && ui.cx) ui.cx.form = null; render(); },
+    cxMini() { ui.cxMini = !ui.cxMini; if (ui.cxMini && ui.cx) { ui.cx.form = null; ui.cx.em = 0; } render(); }, // ao abrir, busca o caixa de novo
     agPainel() { const a = ui.ag; a.painel = !a.painel; a.pMes = null; a.pCons = false; a.pEsp = false; DB.pref.set('agPainel', a.painel ? '1' : ''); render(); },
     agPMes(el) { const a = ui.ag, [y, m] = (a.pMes || a.dia.slice(0, 7)).split('-').map(Number), d = new Date(y, m - 1 + Number(el.dataset.d), 1); a.pMes = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; render(); },
     agPCons() { ui.ag.pCons = !ui.ag.pCons; ui.ag.pEsp = false; render(); },
