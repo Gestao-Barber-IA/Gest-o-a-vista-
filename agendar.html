@@ -380,7 +380,7 @@ body.sem-nav nav.bn { display:none; }
           if (fone.length > 11 && fone.indexOf('55') === 0) fone = fone.slice(2);
           if (fone.length < 10 || fone.length > 11) return msg('Confira o WhatsApp com DDD.');
           ff.querySelector('button').disabled = true; msg('Um instante…', true);
-          chamar('fone_existe', { fone: fone }).then(function (r) { st.fone = fone; st.foneOk = true; st.cadastrado = !!r.cadastrado; ir('entrar'); })
+          chamar('fone_existe', { fone: fone }).then(function (r) { st.fone = fone; st.foneOk = true; st.cadastrado = !!r.cadastrado; st.temSenha = !!r.senha; st.semSenha = false; ir(st.temSenha ? 'senha' : 'entrar'); })
             .catch(function (er) { ff.querySelector('button').disabled = false; msg(er.message); }); });
         return;
       }
@@ -407,6 +407,34 @@ body.sem-nav nav.bn { display:none; }
             var a = document.createElement('a'); a.className = 'btn zap-falar'; a.href = z; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Falar com a ' + (info.nome || 'equipe') + ' no WhatsApp';
             f.querySelector('.msg').insertAdjacentElement('afterend', a); } else msg(er.message); }); });
     },
+    senha: function () {
+      pinta('<button class="voltar" data-a="trocarFone">‹ Trocar número</button><h1>Que bom te ver de novo! 👋</h1><p class="sub">Digite a sua senha para entrar com o WhatsApp <b>' + esc(foneFmt(st.fone)) + '</b>.</p>' +
+        '<form id="fs" novalidate><input type="hidden" name="usuario" autocomplete="username" value="' + esc(st.fone) + '"><label class="f"><span>Senha</span><input class="in" name="senha" type="password" autocomplete="current-password" maxlength="64" autofocus></label>' +
+        '<p class="msg" role="alert"></p><button class="btn pri" type="submit">Entrar</button></form>' +
+        '<p class="centro"><button class="lk" data-a="esqueciSenha">Esqueci a senha (receber código no WhatsApp)</button></p>');
+      var f = $('fs');
+      f.addEventListener('submit', function (e) { e.preventDefault(); var s = f.senha.value; if (!s) return msg('Digite a sua senha.');
+        f.querySelector('button').disabled = true; msg('Entrando…', true);
+        chamar('entrar_senha', { fone: st.fone, senha: s }).then(function (r) { guardar(r.token); return posLogin(true); })
+          .catch(function (er) { f.querySelector('button').disabled = false; f.senha.value = ''; msg(er.message); }); });
+    },
+    criarsenha: function () {
+      var troca = !!(eu && eu.cliente && eu.cliente.tem_senha);
+      pinta((st.senhaDoPerfil ? voltarBtn('perfil', 'Meus dados') : '') + '<h1>' + (troca ? 'Trocar a senha' : 'Crie uma senha') + '</h1><p class="sub">' + (troca ? 'Escolha a nova senha de acesso.' : 'Nas próximas vezes você entra só com o WhatsApp e a senha, sem esperar código.') + '</p>' +
+        '<form id="fn" novalidate><input type="hidden" name="usuario" autocomplete="username" value="' + esc((eu && eu.cliente && eu.cliente.fone) || st.fone || '') + '">' +
+        '<label class="f"><span>' + (troca ? 'Nova senha' : 'Senha') + ' (mínimo 6 caracteres)</span><input class="in" name="senha" type="password" autocomplete="new-password" minlength="6" maxlength="64" autofocus></label>' +
+        '<label class="f"><span>Repita a senha</span><input class="in" name="senha2" type="password" autocomplete="new-password" maxlength="64"></label>' +
+        '<p class="msg" role="alert"></p><button class="btn pri" type="submit">' + (troca ? 'Salvar nova senha' : 'Criar senha') + '</button></form>' +
+        (st.senhaDoPerfil ? '' : '<p class="centro"><button class="lk" data-a="senhaPular">Agora não</button></p>'));
+      var f = $('fn');
+      f.addEventListener('submit', function (e) { e.preventDefault(); var s = f.senha.value, s2 = f.senha2.value;
+        if (s.length < 6) return msg('A senha precisa ter pelo menos 6 caracteres.');
+        if (s !== s2) return msg('As duas senhas não são iguais.');
+        f.querySelector('button').disabled = true; msg('Salvando…', true);
+        chamar('senha_criar', { senha: s }).then(function () { if (eu && eu.cliente) eu.cliente.tem_senha = true; msg('Senha salva! Da próxima vez, entre com o WhatsApp e a senha.', true);
+          setTimeout(function () { var seg = st.posSenha; st.posSenha = null; if (st.senhaDoPerfil) { st.senhaDoPerfil = false; return ir('perfil'); } if (seg) seg(); else ir(st.aba || 'inicio'); }, 1200); })
+          .catch(function (er) { f.querySelector('button').disabled = false; msg(er.message); }); });
+    },
     zapconf: function () {
       var z = st.zap; if (!z) return ir('entrar');
       pinta('<h1>Confirme pelo seu WhatsApp</h1><p class="sub">Toque no botão: o WhatsApp abre com a mensagem pronta, é só <b>enviar</b>. Use o WhatsApp do número <b>' + esc(foneFmt(st.fone)) + '</b>.</p>' +
@@ -424,7 +452,7 @@ body.sem-nav nav.bn { display:none; }
       var f = $('fc'); f.cod.addEventListener('input', function () { f.cod.value = f.cod.value.replace(/\D/g, '').slice(0, 4); if (f.cod.value.length === 4) { if (f.requestSubmit) f.requestSubmit(); else f.querySelector('button').click(); } });
       f.addEventListener('submit', function (e) { e.preventDefault(); var c = f.cod.value; if (c.length !== 4) return msg('Digite os 4 números.');
         f.querySelector('button').disabled = true; msg('Conferindo…', true);
-        chamar('verificar', { fone: st.fone, codigo: c }).then(function (r) { guardar(r.token); return carregarEu().then(function () { if (st.depois) { var x = st.depois; st.depois = null; return comecar(x); } ir(st.aba || 'inicio'); }); })
+        chamar('verificar', { fone: st.fone, codigo: c }).then(function (r) { guardar(r.token); return posLogin(false); })
           .catch(function (er) { f.querySelector('button').disabled = false; f.cod.value = ''; msg(er.message); }); });
     },
     // ---------- Agendar ----------
@@ -538,7 +566,8 @@ body.sem-nav nav.bn { display:none; }
         '<div class="row2"><label class="f"><span>Nome</span><input class="in" name="nome" maxlength="40" value="' + esc(c.nome) + '"></label><label class="f"><span>Sobrenome</span><input class="in" name="sobrenome" maxlength="60" value="' + esc(c.sobrenome) + '"></label></div>' +
         '<label class="f"><span>E-mail (opcional)</span><input class="in" name="email" type="email" inputmode="email" autocomplete="email" maxlength="120" value="' + esc(c.email || '') + '"></label>' +
         '<label class="f"><span>Data de nascimento (opcional)</span><input class="in" name="nascimento" type="date" max="' + esc(info.hoje) + '" value="' + esc(c.nascimento || '') + '"></label>' +
-        '<p class="msg" role="alert"></p><button class="btn pri" type="submit">Salvar</button></form>');
+        '<p class="msg" role="alert"></p><button class="btn pri" type="submit">Salvar</button></form>' +
+        '<div class="card senha-card"><b>Senha de acesso</b><p class="sub">' + (c.tem_senha ? 'Você entra com o WhatsApp e a senha.' : 'Crie uma senha para entrar sem esperar código.') + '</p><button class="btn" data-a="senhaPerfil">' + (c.tem_senha ? 'Trocar a senha' : 'Criar senha') + '</button></div>');
       $('fp').addEventListener('submit', function (e) { e.preventDefault(); var f = e.target, d = { nome: f.nome.value.trim(), sobrenome: f.sobrenome.value.trim(), email: f.email.value.trim(), nascimento: f.nascimento.value };
         if (!d.nome || !d.sobrenome) return msg('Nome e sobrenome não podem ficar vazios.');
         f.querySelector('button').disabled = true; msg('Salvando…', true);
@@ -635,10 +664,20 @@ body.sem-nav nav.bn { display:none; }
       if (tela !== 'zapconf' || st.zap !== z) return;
       if (r.pendente) { st.zapT = setTimeout(zapChecar, 3000); return; }
       st.zap = null; msg('Número confirmado!', true); guardar(r.token);
-      return carregarEu().then(function () { if (st.depois) { var x = st.depois; st.depois = null; return comecar(x); } ir(st.aba || 'inicio'); });
+      return posLogin(false);
     }).catch(function (er) { if (tela === 'zapconf') { if (er.status) msg(er.message); else st.zapT = setTimeout(zapChecar, 5000); } });
   }
   document.addEventListener('visibilitychange', function () { if (!document.hidden && tela === 'zapconf') zapChecar(); });
+  // Depois de entrar: quem confirmou pelo código e ainda não tem senha vê o convite para criar (pode pular; volta a
+  // perguntar depois de 60 dias). Quem entrou com a senha segue direto.
+  function senhaNao() { try { return Date.now() - Number(localStorage.getItem('gbAgSenhaNao:' + st.fone) || 0) < 60 * 86400000; } catch (e) { return false; } }
+  function posLogin(viaSenha) {
+    return carregarEu().then(function () {
+      var seguir = function () { if (st.depois) { var x = st.depois; st.depois = null; return comecar(x); } ir(st.aba || 'inicio'); };
+      if (!viaSenha && eu && eu.cliente && !eu.cliente.tem_senha && !senhaNao()) { st.posSenha = seguir; return ir('criarsenha'); }
+      return seguir();
+    });
+  }
   function carregarEu() { return chamar('eu').then(function (r) { eu = r; if (token && !DEMO) guardar(token); setTimeout(function () { instalar(false); }, 1800); return r; }); }
   // ---------- App na tela inicial (Android: botão do Chrome ou passo a passo · iPhone: Compartilhar > Adicionar à Tela de Início) ----------
   var instEvt = null;
@@ -683,7 +722,10 @@ body.sem-nav nav.bn { display:none; }
     if (a === 'sair') { chamar('sair').catch(function () {}); try { if (localStorage.getItem('gbAgTok') === token) localStorage.removeItem('gbAgTok'); } catch (e) { /* segue */ } guardar(''); eu = null; st = { aba: 'inicio', linkProf: st.linkProf, linkNome: st.linkNome, linkUn: st.linkUn }; return ir('inicio'); }
     if (a === 'sair_fluxo') return ir(st.aba || 'inicio');
     if (a === 'instalar') return instalar(true);
-    if (a === 'trocarFone') { st.foneOk = false; st.zap = null; return ir('entrar'); }
+    if (a === 'trocarFone') { st.foneOk = false; st.zap = null; st.temSenha = false; return ir('entrar'); }
+    if (a === 'esqueciSenha') { st.semSenha = true; return ir('entrar'); }
+    if (a === 'senhaPular') { try { localStorage.setItem('gbAgSenhaNao:' + st.fone, String(Date.now())); } catch (e) { /* segue */ } var sg = st.posSenha; st.posSenha = null; return sg ? sg() : ir(st.aba || 'inicio'); }
+    if (a === 'senhaPerfil') { st.senhaDoPerfil = true; st.posSenha = null; return ir('criarsenha'); }
     if (a === 'zapAbriu') { st.zapAbriu = true; msg('Esperando a sua mensagem chegar…', true); return; }
     if (a === 'zapCodigo') { clearTimeout(st.zapT); st.zap = null; carregando('Enviando o código…');
       return chamar('codigo', { nome: st.nome, sobrenome: st.sobrenome, fone: st.fone }).then(function () { st.enviadoEm = Date.now(); ir('codigo'); }).catch(function (er) { ir('entrar'); msg(er.message); }); }
