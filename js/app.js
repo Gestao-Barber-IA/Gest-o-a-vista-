@@ -9503,8 +9503,11 @@ Content-Type: application/json</pre>
         <button type="button" class="btn btn-sm btn-primary" data-action="agIr" data-id="${esc(x.id)}" data-d="${iso(new Date(x.inicio))}" data-go="agenda" data-cmd="1">${icon('check')} Receber</button></li>`).join('')}</ul></section>`;
   }
   function cxCarregar(force) {
-    const c = ui.cx; if (!force && c.dados && c.chave === c.per + c.ini + c.fim) return;
-    c.chave = c.per + c.ini + c.fim; c.carregando = true;
+    // O caixa do dia se atualiza sozinho: dados com mais de 1 minuto são buscados de novo (comandas fechadas na agenda).
+    const c = ui.cx, velho = c.per === 'hoje' && !c.form && !c.contagem && !ui.vd && Date.now() - (c.em || 0) > 60000;
+    if (!force && c.carregando) return;
+    if (!force && c.dados && c.chave === c.per + c.ini + c.fim && !velho) return;
+    c.chave = c.per + c.ini + c.fim; c.carregando = true; c.em = Date.now();
     const [ini, fim] = cxIntervalo();
     const tarefas = [Cloud.cx.periodo(ini, fim), Cloud.ag.prods().catch(() => []), Cloud.cx.alertas().catch(() => ({}))];
     if (c.tab === 'estoque' || c.estMovs) tarefas.push(Cloud.est.movs().catch(() => []));
@@ -14928,7 +14931,7 @@ Content-Type: application/json</pre>
         catch (err) { return setMsg(f, agErro(err)); }
       }
       setMsg(f, fin ? 'Fechando…' : 'Salvando…', true);
-      AG().agSave(row).then(async () => { if (!Cloud.enabled && fin && e.pacote_venda_id) { try { await PAC().usar(e.pacote_venda_id, e.barber_id, e.id); } catch (x) { /* já contada */ } } toast(fin ? `Comanda fechada: ${money2(t.total)} · ${agPagTxt(row.pagamento, t.total)}.` : so ? `Comanda salva (${money2(t.total)}). Finalize no fim do atendimento.` : 'Comanda enviada. A recepção finaliza no pagamento.'); a.cmd = null; a.edit = null; a.vendas = {}; a.gorjDia = null; agCarregar('dia'); cxAlertasCarregar(true); render(); })
+      AG().agSave(row).then(async () => { if (fin && ui.cx) ui.cx.em = 0; if (!Cloud.enabled && fin && e.pacote_venda_id) { try { await PAC().usar(e.pacote_venda_id, e.barber_id, e.id); } catch (x) { /* já contada */ } } toast(fin ? `Comanda fechada: ${money2(t.total)} · ${agPagTxt(row.pagamento, t.total)}.` : so ? `Comanda salva (${money2(t.total)}). Finalize no fim do atendimento.` : 'Comanda enviada. A recepção finaliza no pagamento.'); a.cmd = null; a.edit = null; a.vendas = {}; a.gorjDia = null; agCarregar('dia'); cxAlertasCarregar(true); render(); })
         .catch(err => { if (/caixa_fechado|caixa_de_ontem/.test(String(err && err.message))) { const { status: _s, pagamento: _p, ...semFin } = row; AG().agSave(semFin).catch(() => {}); return setMsg(f, agErro(err)); }
           if (/perm_desconto/.test(String(err && err.message)) && Cloud.enabled) { c.pin = true; c.msg = agErro(err); render(); document.querySelector('.ag-cmd [name="pin"]')?.focus(); return; } setMsg(f, agErro(err)); });
     },
