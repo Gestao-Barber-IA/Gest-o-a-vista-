@@ -3,7 +3,7 @@
 // GET  → lista as barbearias com sincronização automática ligada e assinatura em dia.
 // GET ?acao=lembretes → dados do dia para os lembretes no WhatsApp.
 // POST { company_id, acao: 'wa_status' | 'cl_status' | 'fb_status' | 'wb_status' | 'rt_status' | 'bd_status' | 'ia_status', status } → grava o estado dos lembretes (equipe | clientes).
-// GET ?acao=totem_espera&empresas=id1,id2 → espera até ~25 s por pedidos novos do totem da recepção e os devolve.
+// GET ?acao=totem_espera&empresas=id1,id2 → espera até ~50 s por pedidos novos do totem da recepção e os devolve.
 // POST { company_id, acao: 'totem_resposta', id, ok, resposta } → grava a resposta de um pedido do totem.
 // POST { company_id, acao: 'ab_servicos', lista } → grava os serviços da AppBarber (para o app sugerir nas ofertas).
 // POST { company_id, acao: 'ia_report', relatorio } → grava o relatório semanal da Sofia.
@@ -381,20 +381,20 @@ Deno.serve(async (req) => {
 
   const url = new URL(req.url);
   // Totem: o servidor espera pedidos novos (long polling). Marca que está no ar (o tablet mostra "sem conexão" se não estiver).
-  // Instagram: o servidor espera mensagens novas (até 25 s) das empresas com o Instagram ligado.
+  // Instagram: o servidor espera mensagens novas (até 50 s, olhando a cada 3 s) das empresas com o Instagram ligado.
   if (req.method === "GET" && url.searchParams.get("acao") === "ig_espera") {
     const ids = String(url.searchParams.get("empresas") || "").split(",").filter((x) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, 20);
     if (!ids.length) return json({ mensagens: [] });
     await db.from("integrations").update({ ig_seen_at: new Date().toISOString() }).in("company_id", ids);
     if (Math.random() < 0.05) await db.from("ig_mensagens").delete().lt("criado_em", new Date(Date.now() - 2 * 86400000).toISOString());
-    const fim = Date.now() + 25000;
+    const fim = Date.now() + 50000;
     while (Date.now() < fim) {
       const { data: novos } = await db.from("ig_mensagens").select("id").in("company_id", ids).eq("status", "novo").order("id").limit(20);
       if (novos && novos.length) {
         const { data: pegos } = await db.from("ig_mensagens").update({ status: "pego" }).in("id", novos.map((n: any) => n.id)).eq("status", "novo").select("id, company_id, sid, tipo, texto, mid, criado_em");
         if (pegos && pegos.length) return json({ mensagens: pegos.sort((a: any, b: any) => a.id - b.id) });
       }
-      await new Promise((r) => setTimeout(r, 700));
+      await new Promise((r) => setTimeout(r, 3000));
     }
     return json({ mensagens: [] });
   }
@@ -420,14 +420,14 @@ Deno.serve(async (req) => {
     { const fin = ids.filter((x) => Date.now() - (ultimoFin.get(x) || 0) > 60000); fin.forEach((x) => ultimoFin.set(x, Date.now()));
       if (fin.length) await db.rpc("ag_avisar_comandas_abertas", { p_ids: fin }).then((r: any) => r.error && console.error("comanda aberta: " + r.error.message)); }
     if (Math.random() < 0.05) { await db.from("wa_saida").delete().lt("criado_em", new Date(Date.now() - 7 * 86400000).toISOString()); await db.from("ag_codigos").delete().lt("criado_em", new Date(Date.now() - 86400000).toISOString()); }
-    const fim = Date.now() + 25000;
+    const fim = Date.now() + 50000;
     while (Date.now() < fim) {
       const { data: novos } = await db.from("wa_saida").select("id").in("company_id", ids).eq("status", "novo").gte("criado_em", new Date(Date.now() - 15 * 60000).toISOString()).order("id").limit(10);
       if (novos && novos.length) {
         const { data: pegos } = await db.from("wa_saida").update({ status: "pego" }).in("id", novos.map((n: any) => n.id)).eq("status", "novo").select("id, company_id, fone, texto");
         if (pegos && pegos.length) return json({ mensagens: pegos.sort((a: any, b: any) => a.id - b.id) });
       }
-      await new Promise((r) => setTimeout(r, 600));
+      await new Promise((r) => setTimeout(r, 3000));
     }
     return json({ mensagens: [] });
   }
@@ -437,7 +437,7 @@ Deno.serve(async (req) => {
     await db.from("integrations").update({ tt_seen_at: new Date().toISOString() }).in("company_id", ids);
     // Limpeza: pedidos com mais de 1 hora (normalmente já apagados quando o tablet lê a resposta).
     if (Math.random() < 0.05) await db.from("totem_pedidos").delete().lt("criado_em", new Date(Date.now() - 3600000).toISOString());
-    const fim = Date.now() + 25000;
+    const fim = Date.now() + 50000;
     while (Date.now() < fim) {
       const { data: novos } = await db.from("totem_pedidos").select("id").in("company_id", ids).eq("status", "novo")
         .gte("criado_em", new Date(Date.now() - 25000).toISOString()).order("id").limit(10);
@@ -446,7 +446,7 @@ Deno.serve(async (req) => {
           .in("id", novos.map((n) => n.id)).eq("status", "novo").select("id, company_id, acao, dados");
         if (pegos && pegos.length) return json({ pedidos: pegos });
       }
-      await new Promise((r) => setTimeout(r, 600));
+      await new Promise((r) => setTimeout(r, 3000));
     }
     return json({ pedidos: [] });
   }

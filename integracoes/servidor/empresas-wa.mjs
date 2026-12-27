@@ -98,7 +98,7 @@ export function iniciarEmpresasWa({ dir, log, api, baileys, pino }) {
     await sock.sendMessage(r.jid, { text: texto });
   }
 
-  // Lista do app a cada 5 s: novos pedidos de QR, pedidos de desconectar e as sessões a manter.
+  // Lista do app a cada 15 s: novos pedidos de QR, pedidos de desconectar e as sessões a manter.
   async function lista() {
     for (;;) {
       try {
@@ -116,7 +116,7 @@ export function iniciarEmpresasWa({ dir, log, api, baileys, pino }) {
         // Empresa que não está mais na lista (desligou pelo app): fecha a sessão.
         for (const [cid, s] of S) if (!vistos.has(cid)) { s.geracao++; try { s.sock && s.sock.end(undefined); } catch { /* */ } S.delete(cid); }
       } catch (err) { log("WhatsApp das empresas: " + err.message); await espera(15000); }
-      await espera(5000);
+      await espera(15000);
     }
   }
 

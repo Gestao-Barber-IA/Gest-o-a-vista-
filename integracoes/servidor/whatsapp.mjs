@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.86";
+const VERSAO = "16.87";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -1433,10 +1433,10 @@ function unidadesProprias(empresas) {
     } catch (err) { log(`WhatsApp próprio da ${nome || e.company_id}: ${err.message}`); filhos.set(e.company_id, { exitCode: 1, em: Date.now() }); }
   }
 }
-// Conectar o número dos clientes pelo app: confere a cada 5 s se alguém tocou em "Conectar pelo QR code" na tela da Sofia.
+// Conectar o número dos clientes pelo app: confere a cada 15 s se alguém tocou em "Conectar pelo QR code" na tela da Sofia.
 async function qrLaco() {
   for (;;) {
-    await espera(5000);
+    await espera(15000);
     try {
       const { pedidos = [] } = await api("GET", null, "?acao=cl_qr_lista");
       const meus = pedidos.filter((p) => empresasConhecidas.includes(p.company_id) && !proprias.has(p.company_id));
