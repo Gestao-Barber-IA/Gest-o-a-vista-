@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.83";
+const VERSAO = "16.84";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -740,7 +740,24 @@ async function auditarComissoes(e) {
     if (cmds.length % 25 === 0 && cmds.length) anda(`${cmds.length} de ${alvos.length} comanda(s) lidas…`);
     await espera(1800);
   }
-  await api("POST", { company_id: e.company_id, acao: "auditoria_res", para: e.copia.para, lista: { ini, fim, minimo, caixas: caixas.length, comandas_periodo: porCmd.size, lidas: cmds.length, erros: erros.slice(0, 20), cmds, movs, abertas } });
+  // Lista pedida: o histórico de agendamentos traz o nome e o celular do cliente que a comanda não traz (até 6 consultas).
+  const clientes = [];
+  if (soLista) {
+    const quer = new Set(alvos), ags = new Set(cmds.flatMap((c) => (c.ag || []).map((x) => String(x[0])))), achou = new Set();
+    for (const st of ["", "1", "2", "3", "4", "5"]) {
+      if (cmds.every((c) => achou.has(String(c.cod)))) break;
+      try {
+        const l = ((await ler(`/v1/appointments/history?start_date=${ini}&end_date=${fim}${st ? "&status_type=" + st : ""}`)).data) || [];
+        for (const a of l) {
+          const cod = String(a.invoice_code || ""), ag = String(a.appointment_code || a.scheduling_code || "");
+          if (!quer.has(cod) && !ags.has(ag)) continue;
+          if (quer.has(cod)) achou.add(cod);
+          clientes.push({ cod, ag, nome: String(a.client_name || "").trim().slice(0, 80), fone: String(a.client_phone || "").replace(/\D/g, "").slice(-13), st: String(a.scheduling_status || ""), ini: String(a.scheduling_start || "") });
+        }
+      } catch (err) { if (/saldo/i.test(err.message)) throw err; erros.push("historico " + st + ": " + String(err.message).slice(0, 120)); }
+    }
+  }
+  await api("POST", { company_id: e.company_id, acao: "auditoria_res", para: e.copia.para, lista: { ini, fim, minimo, caixas: caixas.length, comandas_periodo: porCmd.size, lidas: cmds.length, erros: erros.slice(0, 20), cmds, movs, abertas, clientes } });
   log(`${e.nome}: auditoria de comissões: ${caixas.length} caixa(s), ${cmds.length} comanda(s) lidas.`);
 }
 async function copiarUnidade(e) {
