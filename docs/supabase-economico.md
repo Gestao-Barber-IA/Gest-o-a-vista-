@@ -12,6 +12,15 @@ e funciona igual em qualquer plano (grátis ou Pro).
 | 2 | Servidor do WhatsApp: pedidos de QR code e lista do WhatsApp das empresas | a cada 5 s | a cada 15 s | #595 (servidor 16.87) |
 | 3 | App: mudança feita em outro aparelho | baixava todos os dados da empresa | aplica só a linha alterada (lançamentos, POP, planos, comandas, bônus) | #596 |
 | 4 | App: agenda aberta | baixava o dia inteiro a cada 30 s | pergunta a versão do dia (RPC `ag_dia_versao`) a cada 30 s e baixa só quando muda | #596 |
+| 5 | App: agenda na hora | — | aviso de tempo real de `ag_agendamentos`/`ag_bloqueios`: a agenda aberta confere a versão em ~1 s | #597 |
+
+## O que NÃO pode ser cortado
+
+- **Agenda na hora.** Horário marcado (recepção, agenda online, Sofia) tem que aparecer em segundos nos outros aparelhos,
+  senão a recepção pode pôr outro cliente no mesmo lugar. Os avisos de tempo real da agenda (item 5) e a conferência
+  de 30 s ficam sempre ligados. Além disso, o banco recusa dois horários sobrepostos do mesmo profissional
+  (trava `ag_sem_conflito`), exceto o encaixe feito de propósito.
+- Códigos e confirmações da agenda online (até ~3 s), lembretes e mensagens da Sofia/Luna.
 
 ## Antes de voltar para o plano gratuito
 
