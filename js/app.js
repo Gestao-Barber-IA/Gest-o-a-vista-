@@ -6932,7 +6932,7 @@ Content-Type: application/json</pre>
   // Na hora: horário marcado, remarcado ou cancelado em outro aparelho (ou pela agenda online/Sofia) avisa pelo tempo real
   // e a agenda aberta confere a versão do dia em ~1 s, sem esperar os 30 s.
   let agRtT = 0;
-  Cloud.onAgenda = () => { clearTimeout(agRtT); agRtT = setTimeout(agVerTick, 1000); };
+  Cloud.onAgenda = () => { clearTimeout(agRtT); agRtT = setTimeout(agVerTick, 300); };
   // Desfazer: depois de arrastar, esticar, trocar de profissional, cancelar ou mudar o status, um botão aparece por 8 segundos.
   let agDesfT = 0;
   function agDesfazer(txt, fn) {

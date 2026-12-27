@@ -12,7 +12,7 @@ e funciona igual em qualquer plano (grátis ou Pro).
 | 2 | Servidor do WhatsApp: pedidos de QR code e lista do WhatsApp das empresas | a cada 5 s | a cada 15 s | #595 (servidor 16.87) |
 | 3 | App: mudança feita em outro aparelho | baixava todos os dados da empresa | aplica só a linha alterada (lançamentos, POP, planos, comandas, bônus) | #596 |
 | 4 | App: agenda aberta | baixava o dia inteiro a cada 30 s | pergunta a versão do dia (RPC `ag_dia_versao`) a cada 30 s e baixa só quando muda | #596 |
-| 5 | App: agenda na hora | — | aviso de tempo real de `ag_agendamentos`/`ag_bloqueios`: a agenda aberta confere a versão em ~1 s | #597 |
+| 5 | App: agenda na hora | — | gatilho `ag_aviso_agenda` manda o aviso "agenda" no canal da empresa a cada horário/bloqueio alterado; a agenda aberta confere a versão em ~1 s | #597, #598 |
 
 ## O que NÃO pode ser cortado
 
