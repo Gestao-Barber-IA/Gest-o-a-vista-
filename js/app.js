@@ -1836,7 +1836,7 @@
     for (const p of pr) { const q = Number(p.qtd) || 1, sem = Number(c.prodPctBy[p.id]) === 0, pct = c.prodPctBy[p.id] > 0 ? Number(c.prodPctBy[p.id]) : sem ? 0 : Number(c.prodPct) || 0, base = (Number(p.preco) || 0) * q * f;
       its.push({ t: 'pr', nome: (q > 1 ? q + 'x ' : '') + p.nome, q, preco: (Number(p.preco) || 0) * q, base, pct, v: pct > 0 ? base * pct / 100 : sem ? 0 : q * (Number(c.prod) || 0), fixo: !(pct > 0) && !sem && c.prod > 0 }); }
     const r2 = v => Math.round(v * 100) / 100, comSv = r2(its.filter(i => i.t === 'sv').reduce((t, i) => t + i.v, 0)), comPr = r2(its.filter(i => i.t === 'pr').reduce((t, i) => t + i.v, 0));
-    return { its, comSv, comPr, gorj, total: r2(comSv + comPr + gorj), prodQ: pr.reduce((t, p) => t + (Number(p.qtd) || 1), 0), fDesc, taxa: r2(taxa), valor };
+    return { its, comSv, comPr, gorj, total: r2(comSv + comPr + gorj), prodQ: pr.reduce((t, p) => t + (Number(c.prodPctBy[p.id]) === 0 ? 0 : Number(p.qtd) || 1), 0) /* meta de produtos: só revenda, sem consumo (bebidas, doces) */, fDesc, taxa: r2(taxa), valor };
   }
   // Comandas do mês (cache por mês e profissional). Sem nuvem (demonstração), usa a agenda salva no aparelho.
   function cmLoad(ym, bid) {
