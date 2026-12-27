@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.82";
+const VERSAO = "16.83";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -709,7 +709,8 @@ async function auditarComissoes(e) {
   const ler = async (c) => { for (let k = 0; ; k++) { try { return await ab.ler(c); } catch (err) { if (k < 3 && /429|limite/i.test(err.message)) { await espera(65000); continue; } throw err; } } };
   const R = (v) => (v === null || v === undefined || v === "" ? null : Number(String(v).replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")));
   const ini = e.copia.ini, fim = e.copia.fim, minimo = Number(e.copia.minimo) || 100, teto = Math.min(Number(e.copia.teto) || 300, 400);
-  const caixas = (await ler(`/v1/establishment/cash/history?start_date=${ini}&end_date=${fim}`)).data || [];
+  const soLista = Array.isArray(e.copia.ler) && e.copia.ler.length > 0; // lista pedida: não relê os caixas
+  const caixas = soLista ? [] : (await ler(`/v1/establishment/cash/history?start_date=${ini}&end_date=${fim}`)).data || [];
   await espera(1500);
   const porCmd = new Map(), erros = [], movs = [];
   for (const cx of caixas) {
@@ -722,15 +723,16 @@ async function auditarComissoes(e) {
   }
   // Comandas ainda abertas no período (1 consulta): número, data, cliente, profissional e valor.
   let abertas = [];
-  try { abertas = (((await ler(`/v1/invoice?start_date=${ini}T00:00:00Z&end_date=${fim}T23:59:59Z`)).data) || []).map((x) => ({ cod: String(x.invoice_code || ""), dia: String(x.invoice_date || ""),
+  if (!soLista) try { abertas = (((await ler(`/v1/invoice?start_date=${ini}T00:00:00Z&end_date=${fim}T23:59:59Z`)).data) || []).map((x) => ({ cod: String(x.invoice_code || ""), dia: String(x.invoice_date || ""),
     cli: String(x.person_name || "").trim().slice(0, 80), prof: String(x.invoice_professional || "").trim().slice(0, 60), valor: R(x.invoice_value), obs: String(x.invoice_observation || "").slice(0, 120), criada: String(x.invoice_insert_date || "") })); }
   catch (err) { if (/saldo/i.test(err.message)) throw err; erros.push("abertas: " + String(err.message).slice(0, 120)); }
   anda(`${caixas.length} caixa(s) lidos, ${porCmd.size} comanda(s) no período, ${abertas.length} aberta(s); abrindo as de valor alto…`);
-  const alvos = [...porCmd].filter(([, v]) => v >= minimo).map(([k]) => k).slice(0, teto), cmds = [];
+  // Lista pedida (copia_ler): só essas comandas; senão, as do caixa com valor >= mínimo.
+  const alvos = (Array.isArray(e.copia.ler) && e.copia.ler.length ? e.copia.ler.map(String) : [...porCmd].filter(([, v]) => v >= minimo).map(([k]) => k)).slice(0, teto), cmds = [];
   for (const c of alvos) {
     try {
       const inv = ((await ler(`/v1/invoice/${encodeURIComponent(c)}`)).data) || {};
-      cmds.push({ cod: c, dia: String(inv.invoice_date || ""), st: String(inv.invoice_status || ""), cli: String(inv.person_name || inv.client_name || "").trim().slice(0, 80), pessoa: inv.person_code || null, fone: String(inv.person_phone || inv.client_phone || "").replace(/\D/g, "").slice(-11), total: R(inv.invoice_value), pago: R(inv.invoice_payed_value),
+      cmds.push({ cod: c, dia: String(inv.invoice_date || ""), st: String(inv.invoice_status || ""), cli: String(inv.person_name || inv.client_name || "").trim().slice(0, 80), pessoa: inv.person_code || null, cel: String(inv.person_cellphone || inv.person_phone || "").replace(/\D/g, "").slice(-13), ag: (inv.items || []).map((it) => [it.scheduling_code || null, it.scheduling_start || null, it.scheduling_end || null]).filter((x) => x[0]), fone: String(inv.person_phone || inv.client_phone || "").replace(/\D/g, "").slice(-11), total: R(inv.invoice_value), pago: R(inv.invoice_payed_value),
         itens: (inv.items || []).map((it) => ({ prof: String(it.employee_name || "").trim(), nome: String(it.service_descripton || it.service_description || it.product_description || "").trim().slice(0, 80), assin: it.subscription_code || undefined, prod: !!it.product_code && !it.service_code,
           valor: R(it.item_value), qtd: R(it.item_quantity), com: R(it.item_commission), pct: R(it.item_current_commission), pctu: R(it.item_commission_percentage), plano: Number(it.has_subscription) === 1 || undefined,
           gorjeta: Number(it.product_is_tip) === 1 || undefined, reg: String(it.registration_date || "") })) });
