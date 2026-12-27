@@ -4888,3 +4888,4 @@ details.cmd-vend-s[open] > summary { margin-bottom: 8px; }
 .pg-pagos li { color: var(--muted); }
 .pg-pagar-l { display: flex; gap: 6px; flex-wrap: wrap; } .pg-pagar-l .input { flex: 1 1 110px; min-width: 0; }
 .pg-fora { display: flex; flex-wrap: wrap; gap: 6px 14px; border: 0; padding: 0; margin: 8px 0; }
+.pg-pro { margin: 10px 12px; } .pg-pro .pg-h b { display: flex; align-items: center; gap: 6px; }
