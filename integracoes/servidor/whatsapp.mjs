@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.81";
+const VERSAO = "16.82";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -720,7 +720,12 @@ async function auditarComissoes(e) {
       porCmd.set(k, (porCmd.get(k) || 0) + v); } } catch (err) { if (/saldo/i.test(err.message)) throw err; erros.push(String(err.message).slice(0, 120)); }
     await espera(1200);
   }
-  anda(`${caixas.length} caixa(s) lidos, ${porCmd.size} comanda(s) no período; abrindo as de valor alto…`);
+  // Comandas ainda abertas no período (1 consulta): número, data, cliente, profissional e valor.
+  let abertas = [];
+  try { abertas = (((await ler(`/v1/invoice?start_date=${ini}T00:00:00Z&end_date=${fim}T23:59:59Z`)).data) || []).map((x) => ({ cod: String(x.invoice_code || ""), dia: String(x.invoice_date || ""),
+    cli: String(x.person_name || "").trim().slice(0, 80), prof: String(x.invoice_professional || "").trim().slice(0, 60), valor: R(x.invoice_value), obs: String(x.invoice_observation || "").slice(0, 120), criada: String(x.invoice_insert_date || "") })); }
+  catch (err) { if (/saldo/i.test(err.message)) throw err; erros.push("abertas: " + String(err.message).slice(0, 120)); }
+  anda(`${caixas.length} caixa(s) lidos, ${porCmd.size} comanda(s) no período, ${abertas.length} aberta(s); abrindo as de valor alto…`);
   const alvos = [...porCmd].filter(([, v]) => v >= minimo).map(([k]) => k).slice(0, teto), cmds = [];
   for (const c of alvos) {
     try {
@@ -733,7 +738,7 @@ async function auditarComissoes(e) {
     if (cmds.length % 25 === 0 && cmds.length) anda(`${cmds.length} de ${alvos.length} comanda(s) lidas…`);
     await espera(1800);
   }
-  await api("POST", { company_id: e.company_id, acao: "auditoria_res", para: e.copia.para, lista: { ini, fim, minimo, caixas: caixas.length, comandas_periodo: porCmd.size, lidas: cmds.length, erros: erros.slice(0, 20), cmds, movs } });
+  await api("POST", { company_id: e.company_id, acao: "auditoria_res", para: e.copia.para, lista: { ini, fim, minimo, caixas: caixas.length, comandas_periodo: porCmd.size, lidas: cmds.length, erros: erros.slice(0, 20), cmds, movs, abertas } });
   log(`${e.nome}: auditoria de comissões: ${caixas.length} caixa(s), ${cmds.length} comanda(s) lidas.`);
 }
 async function copiarUnidade(e) {
