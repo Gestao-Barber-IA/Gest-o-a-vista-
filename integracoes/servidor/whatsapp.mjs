@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.75";
+const VERSAO = "16.76";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -698,8 +698,39 @@ async function copiarAssinantes(e) {
   await api("POST", { company_id: e.company_id, acao: "copia_assinantes", para: e.copia.para, lista });
   log(`${e.nome}: ${lista.filter((x) => !x.erro).length} assinante(s) lidos da AppBarber.`);
 }
+// Auditoria de comissões (a pedido do dono, só leitura): caixas do período -> movimentações -> comandas de valor alto
+// (planos e produtos caros), com os itens, o profissional, o valor e a comissão de cada um. ~1 crédito por caixa e por comanda.
+async function auditarComissoes(e) {
+  const ab = SOFIA && SOFIA.ferramentasAppBarber ? SOFIA.ferramentasAppBarber({ cfg: e.appbarber, creditos: (n, z) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: "auditoria", creditos: n, ...(z ? { sem_saldo: true } : {}) }).catch(() => {}) }) : null;
+  if (!ab || !ab.ler) throw new Error("Sofia não carregada");
+  const R = (v) => (v === null || v === undefined || v === "" ? null : Number(String(v).replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")));
+  const ini = e.copia.ini, fim = e.copia.fim, minimo = Number(e.copia.minimo) || 100, teto = Math.min(Number(e.copia.teto) || 300, 400);
+  const caixas = (await ab.ler(`/v1/establishment/cash/history?start_date=${ini}&end_date=${fim}`)).data || [];
+  await espera(1500);
+  const porCmd = new Map(), erros = [];
+  for (const cx of caixas) {
+    try { for (const m of ((await ab.ler(`/v1/establishment/cash/transactions?cash_code=${encodeURIComponent(cx.cash_code)}`)).data || [])) {
+      if (!m.invoice_code) continue; const k = String(m.invoice_code), v = R(m.cash_transaction_value) || 0;
+      porCmd.set(k, (porCmd.get(k) || 0) + v); } } catch (err) { if (/saldo/i.test(err.message)) throw err; erros.push(String(err.message).slice(0, 120)); }
+    await espera(1200);
+  }
+  const alvos = [...porCmd].filter(([, v]) => v >= minimo).map(([k]) => k).slice(0, teto), cmds = [];
+  for (const c of alvos) {
+    try {
+      const inv = ((await ab.ler(`/v1/invoice/${encodeURIComponent(c)}`)).data) || {};
+      cmds.push({ cod: c, dia: String(inv.invoice_date || ""), st: String(inv.invoice_status || ""), cli: String(inv.client_name || "").trim().slice(0, 80), fone: String(inv.client_phone || "").replace(/\D/g, "").slice(-11), total: R(inv.total_value),
+        itens: (inv.items || []).map((it) => ({ prof: String(it.employee_name || "").trim(), nome: String(it.product_description || it.service_description || it.item_description || "").trim().slice(0, 80), prod: !!it.product_code && !it.service_code,
+          valor: R(it.item_value), qtd: R(it.item_quantity), com: R(it.item_commission), pct: R(it.item_current_commission), pctu: R(it.item_commission_percentage), plano: Number(it.has_subscription) === 1 || undefined,
+          gorjeta: Number(it.product_is_tip) === 1 || undefined, reg: String(it.registration_date || "") })) });
+    } catch (err) { if (/saldo/i.test(err.message)) throw err; erros.push(String(err.message).slice(0, 120)); }
+    await espera(1200);
+  }
+  await api("POST", { company_id: e.company_id, acao: "auditoria_res", para: e.copia.para, lista: { ini, fim, minimo, caixas: caixas.length, comandas_periodo: porCmd.size, lidas: cmds.length, erros: erros.slice(0, 20), cmds } });
+  log(`${e.nome}: auditoria de comissões: ${caixas.length} caixa(s), ${cmds.length} comanda(s) lidas.`);
+}
 async function copiarUnidade(e) {
   if (e.copia.modo === "comissoes") return copiarComissoes(e);
+  if (e.copia.modo === "auditoria") return auditarComissoes(e);
   if (e.copia.modo === "precos") return copiarPrecos(e);
   if (e.copia.modo === "bloqueios") return copiarBloqueios(e);
   if (e.copia.modo === "agenda") return copiarAgenda(e);
