@@ -4069,6 +4069,8 @@ body:has(.cmd-foot) .fab, body:has(.ag-hor) .fab, body:has(.nb-wrap) .fab { disp
 .cmd-pacote > div { flex: 1; min-width: 140px; display: flex; flex-direction: column; }
 .cmd-pac-n { color: var(--money); }
 .cmd-pac-n b { color: var(--money); font-weight: 700; }
+.cmd-pac-com { display: block; color: var(--muted, #aaa); font-size: .82em; margin-top: 2px; }
+.cmd-pac-com b { color: var(--money); }
 .pac-regras { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 6px 0; }
 .pac-regras > summary { cursor: pointer; }
 .pac-regras textarea { margin-bottom: 8px; font-size: .9rem; }
