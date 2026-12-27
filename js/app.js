@@ -9509,6 +9509,7 @@ Content-Type: application/json</pre>
     if (d.caixa_antigo) it.push(['alert', 'O caixa de um dia anterior ainda está aberto: feche antes de começar o dia', 'hoje']);
     if ((d.aguardando || []).length) it.push(['wallet', `${d.aguardando.length} comanda${d.aguardando.length === 1 ? '' : 's'} aguardando pagamento`, 'hoje']);
     if (d.caixa_sem_abrir) it.push(['wallet', 'Caixa ainda não foi aberto hoje', 'hoje']);
+    if ((d.suspeitos || []).length) it.push(['alert', `${d.suspeitos.length} ${d.suspeitos.length === 1 ? 'horário parece' : 'horários parecem'} bloqueio de agenda disfarçado`, 'alertas']);
     if ((d.comandas || []).length) it.push(['clock', `${d.comandas.length} ${d.comandas.length === 1 ? 'comanda passou' : 'comandas passaram'} do horário sem finalizar nem marcar falta`, 'alertas']);
     if ((d.estoque || []).length) it.push(['gift', `${d.estoque.length} produto${d.estoque.length === 1 ? '' : 's'} acabando no estoque`, 'estoque']);
     if (!it.length) return '<div id="cx-barra" hidden></div>';
@@ -9682,6 +9683,9 @@ Content-Type: application/json</pre>
       <h3 class="ag-sub">Comandas esquecidas (${cmd.length})</h3>
       <p class="section-note">Horários que terminaram há mais de 30 minutos (último mês) e não foram finalizados nem marcados como falta, mais as comandas que ficaram abertas na AppBarber. Toque para abrir na agenda.</p>
       <ul class="ag-cmdl">${cmd.map(x => `<li><button type="button" class="link-btn" data-action="agIr" data-id="${esc(x.id)}" data-d="${iso(new Date(x.inicio))}" data-go="agenda"><b>${esc(x.cliente_nome || 'Cliente')}</b></button><small class="muted">${new Date(x.inicio).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${nome(x.barber_id)} · ${AG_ST[x.status] || x.status}${x.ab ? ' · aberta na AppBarber' : ''}</small></li>`).join('') || '<li class="muted">Nenhuma. Tudo finalizado.</li>'}</ul>
+      ${(d.suspeitos || []).length ? `<h3 class="ag-sub">Parece bloqueio de agenda (${d.suspeitos.length})</h3>
+      <p class="section-note">Horários que o próprio profissional marcou e que têm cara de bloqueio feito sem pedir aprovação. Confira com ele: se não for cliente de verdade, cancele.</p>
+      <ul class="ag-cmdl">${d.suspeitos.map(x => `<li><button type="button" class="link-btn" data-action="agIr" data-id="${esc(x.id)}" data-d="${iso(new Date(x.inicio))}" data-go="agenda"><b>${esc(x.cliente_nome || 'Sem cliente')}</b></button><small class="muted">${new Date(x.inicio).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${nome(x.barber_id)} · marcado por ${esc(x.quem || '')} em ${new Date(x.marcado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${esc((x.motivos || []).join(', '))}</small></li>`).join('')}</ul>` : ''}
       <h3 class="ag-sub">Estoque acabando (${est.length})</h3>
       <ul class="ag-cmdl">${est.map(x => `<li><span><b>${esc(x.nome)}</b> <small class="muted">mínimo ${cxQtd(x.min)}</small></span><b class="num ${Number(x.estoque) <= 0 ? 'cx-neg' : ''}">${cxQtd(x.estoque)}</b><button type="button" class="btn btn-sm" data-action="estAbrir" data-id="${esc(x.id)}" data-m="entrada" data-go="1">${icon('plus')} Entrada</button></li>`).join('') || '<li class="muted">Nenhum produto abaixo do mínimo.</li>'}</ul></section>`;
   }
@@ -9884,6 +9888,7 @@ Content-Type: application/json</pre>
     const s = c.sinal || {};
     return `<form class="form" data-form="agProtSalvar" novalidate>
       <label class="check"><input type="checkbox" name="espera" ${c.espera_auto ? 'checked' : ''}><span><b>Avisar a lista de espera quando abrir vaga</b><small>Quando um horário é cancelado (com mais de 30 min de antecedência), a Sofia manda no WhatsApp para até 3 pessoas da lista de espera daquele dia e período, com o link para marcar. Quem marcar primeiro fica com o horário.</small></span></label>
+      <label class="check"><input type="checkbox" name="bloq" ${c.alerta_bloqueio ? 'checked' : ''}><span><b>Alertar horário que parece bloqueio disfarçado</b><small>Mostra em Alertas (só para o dono e gestores) os horários que o próprio profissional marcou sem cliente, com nome genérico ("cliente", "bloqueio", "x"…), telefone incompleto ou de alguém da equipe, ou com um cliente que ele cadastrou na hora e que não tem outro horário. Do último mês até os próximos 30 dias.</small></span></label>
       <label class="check"><input type="checkbox" name="sinal" ${s.on ? 'checked' : ''}><span><b>Pagamento antecipado no Pix para quem falta sem avisar</b><small>Comanda marcada como Ausente conta como falta. Com o número de faltas abaixo, o cliente só garante o próximo horário pagando antes: a Sofia (ou a atendente da unidade) explica com delicadeza no WhatsApp, manda a chave Pix e marca quando chegar o comprovante, avisando a recepção para conferir. A recepção marca "Sinal recebido" no botão direito e o valor é descontado na comanda. Se ele faltar de novo, o valor fica com a casa.</small></span></label>
       <div class="grid-2"><label class="field"><span>A partir de quantas faltas</span><input class="input num" type="number" name="faltas" min="1" max="10" value="${Number(s.faltas) || 2}"></label>
         <label class="field"><span>Quanto pagar antes</span><select class="input" name="modo"><option value="total" ${s.modo !== 'fixo' ? 'selected' : ''}>Valor total do serviço</option><option value="fixo" ${s.modo === 'fixo' ? 'selected' : ''}>Um valor fixo (sinal)</option></select></label></div>
@@ -15131,7 +15136,7 @@ Content-Type: application/json</pre>
       if (sinal.on && sinal.modo === 'fixo' && !(sinal.valor > 0)) return setMsg(f, 'Digite o valor do sinal.');
       if (sinal.on && !sinal.pix) return setMsg(f, 'Digite a chave Pix para o cliente pagar o sinal.');
       setMsg(f, 'Salvando…', true);
-      const row = { espera_auto: !!E.espera.checked, sinal };
+      const row = { espera_auto: !!E.espera.checked, sinal, alerta_bloqueio: !!(E.bloq && E.bloq.checked) };
       AG().cfgSave(row).then(r => { ui.ag.cfg = { ...ui.ag.cfg, ...(r || row) }; toast('Proteção da agenda salva.'); render(); }).catch(err => setMsg(f, Cloud.message ? Cloud.message(err) : String(err)));
     },
     agCupNovo(f) {
