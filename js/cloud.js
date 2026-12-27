@@ -359,6 +359,15 @@
     lancar: async p => RPC('vale_lancar', { p }),
     excluir: async id => RPC('vale_excluir', { p_id: id }),
   };
+  // Pagamento quinzenal: lançamentos (parcelamento, consumo, desconto, bônus) e pagamentos registrados por quinzena.
+  Cloud.pg = {
+    lanc: async () => RES(await c.from('pg_lanc').select('*').eq('company_id', Cloud.companyId).order('data')) || [],
+    pagtos: async (ini, fim) => RES(await c.from('pg_pagtos').select('*').eq('company_id', Cloud.companyId).gte('dia', ini).lte('dia', fim)) || [],
+    lancSalvar: async p => RPC('pg_lanc_salvar', { p }),
+    lancExcluir: async id => RPC('pg_lanc_excluir', { p_id: id }),
+    pagar: async p => RPC('pg_pagar', { p }),
+    desfazer: async id => RPC('pg_desfazer', { p_id: id }),
+  };
   // Cadastros: clientes (lista paginada com só o final do telefone) e pacotes de sessões.
   Cloud.cad = {
     clientes: async (q, off) => (await RPC('cad_clientes', { p_q: q || '', p_off: off || 0 })) || { total: 0, itens: [] },
