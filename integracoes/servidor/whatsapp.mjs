@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.78";
+const VERSAO = "16.79";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -701,7 +701,7 @@ async function copiarAssinantes(e) {
 // Auditoria de comissões (a pedido do dono, só leitura): caixas do período -> movimentações -> comandas de valor alto
 // (planos e produtos caros), com os itens, o profissional, o valor e a comissão de cada um. ~1 crédito por caixa e por comanda.
 async function auditarComissoes(e) {
-  const ab = SOFIA && SOFIA.ferramentasAppBarber ? SOFIA.ferramentasAppBarber({ cfg: e.appbarber, creditos: (n, z) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: "auditoria", creditos: n, ...(z ? { sem_saldo: true } : {}) }).catch(() => {}) }) : null;
+  const ab = SOFIA && SOFIA.ferramentasAppBarber ? SOFIA.ferramentasAppBarber({ cfg: e.copia.cfg || e.appbarber, creditos: (n, z) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: "auditoria", creditos: n, ...(z ? { sem_saldo: true } : {}) }).catch(() => {}) }) : null;
   if (!ab || !ab.ler) throw new Error("Sofia não carregada");
   const anda = (m) => api("POST", { company_id: e.company_id, acao: "copia_erro", para: e.copia.para, erro: `andamento da auditoria (${new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo" })}): ${m}` }).catch(() => {});
   anda("começou; lendo os caixas do período…"); log(`${e.nome}: auditoria de comissões começou.`);
