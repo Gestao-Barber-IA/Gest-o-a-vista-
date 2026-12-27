@@ -6845,7 +6845,7 @@ Content-Type: application/json</pre>
       <div class="ag-tip-l">${esc(nomes.join(' · ') || 'Sem serviço')}</div>
       <div class="ag-tip-l muted">${agHm(s)} – ${agHm(e)} · ${e - s} min${b.name ? ' · ' + esc(b.name) : ''}</div>
       <div class="ag-tip-st"><span class="ag-tip-chip ag-st-${esc(x.status)}">${esc(AG_ST[x.status] || x.status)}</span>${agAtrasado(x) ? `<span class="ag-tip-atr">⏰ atrasado ${agAtrasoMin(x)} min</span>` : ''}${x.atraso_avisado_em ? `<span class="ag-tip-esp">📲 atraso avisado às ${new Date(x.atraso_avisado_em).toTimeString().slice(0, 5)}</span>` : ''}${espera != null ? `<span class="ag-tip-esp">⏱️ esperando há ${espera < 60 ? espera + ' min' : Math.floor(espera / 60) + ' h ' + (espera % 60) + ' min'}</span>` : ''}</div>
-      ${din ? `<div class="ag-tip-v"><span class="ag-tip-ag">${money2(ag)} · Agendamento</span>${x.status === 'finalizado' ? `<span class="ag-tip-cmd">${money2(cmd)} · Pago${formas.length ? ' no ' + esc(formas.join(' + ')) : ''}</span>` : Math.abs(cmd - ag) > 0.005 ? `<span class="ag-tip-cmd">${money2(cmd)} · Comanda</span>` : ''}</div>` : ''}
+      ${din ? `<div class="ag-tip-v"><span class="ag-tip-ag">${money2(ag)} · Agendamento</span>${x.status === 'finalizado' ? `<span class="ag-tip-cmd">${money2(cmd)} · ${!(cmd > 0) && sv.some(v => v.pacote) ? 'Pago no plano' : 'Pago' + (formas.length ? ' no ' + esc(formas.join(' + ')) : '')}</span>${agPlanoVendTxt(x) ? `<span class="ag-tip-cmd">${esc(agPlanoVendTxt(x))}</span>` : ''}` : Math.abs(cmd - ag) > 0.005 ? `<span class="ag-tip-cmd">${money2(cmd)} · Comanda</span>` : ''}</div>` : ''}
       <div class="ag-tip-l muted">📍 ${esc(AG_ORIGEM[x.origem] || x.origem || 'Recepção / equipe')}</div>
       ${tags.length ? `<div class="ag-tip-tags">${tags.map(t => `<span>${t}</span>`).join('')}</div>` : ''}
       ${x.obs ? `<div class="ag-tip-obs">📝 ${esc(String(x.obs).slice(0, 180))}</div>` : ''}
@@ -9206,7 +9206,7 @@ Content-Type: application/json</pre>
     const opts = id => `<option value="">Selecione um serviço</option>${gsv.length > 1 ? gsv.map(([c, l]) => `<optgroup label="${esc(c || 'Outros')}">${l.map(s => op1(s, id)).join('')}</optgroup>`).join('') : servs.map(s => op1(s, id)).join('')}`;
     const recor = novo && e.aba === 'rec', qtd = Math.max(2, Math.min(12, Number(e.qtd) || 4)), rep = [1, 2, 3, 4].includes(Number(e.rep)) ? Number(e.rep) : 1;
     return `<section class="section card ag-form"><h2 class="section-title">${icon(novo ? 'plus' : 'edit')} ${recor ? 'Agendamento recorrente' : novo ? 'Novo agendamento' : 'Horário de ' + esc(e.cliente_nome || 'cliente')}</h2>
-      ${!novo ? `<p class="section-note"><span class="chip ag-chip-${esc(e.status)}">${AG_ST[e.status] || e.status}</span> ${AG_OR[e.origem] ? 'Marcado por: ' + AG_OR[e.origem] : ''}${e.status === 'finalizado' && agPagTxt(e.pagamento, e.valor) ? ` · <b>Pago: ${money2(Number(e.valor) || 0)} · ${esc(agPagTxt(e.pagamento, e.valor))}</b>` : ''}${fone4 ? ` · WhatsApp final ${esc(fone4)}` : ''}</p>
+      ${!novo ? `<p class="section-note"><span class="chip ag-chip-${esc(e.status)}">${AG_ST[e.status] || e.status}</span> ${AG_OR[e.origem] ? 'Marcado por: ' + AG_OR[e.origem] : ''}${e.status === 'finalizado' && agPagTxt(e.pagamento, e.valor) ? ` · <b>Pago: ${money2(Number(e.valor) || 0)} · ${!(Number(e.valor) > 0) && (e.servicos || []).some(v => v.pacote) ? 'no plano' : esc(agPagTxt(e.pagamento, e.valor))}</b>` : ''}${agPlanoVendTxt(e) ? ` · <b>${esc(agPlanoVendTxt(e))}</b>` : ''}${fone4 ? ` · WhatsApp final ${esc(fone4)}` : ''}</p>
       ${lock ? `<p class="section-note">${icon('lock')} Comanda finalizada. ${agP('cm_reabrir') ? 'Para corrigir, reabra pelo botão direito no horário (Reabrir comanda).' : 'Só o dono (ou quem tem a permissão Reabrir comanda) pode reabrir.'}</p>` : `<div class="btn-row ag-sts">${['confirmado', 'chegou', 'finalizado', 'faltou'].filter(s => s !== 'faltou' || agP('falta')).filter(s => s !== 'finalizado' || agP('cm_lancar') || agP('cm_finalizar')).map(s => `<button type="button" class="btn btn-sm ${e.status === s ? 'btn-primary' : ''}" data-action="agStatus" data-s="${s}">${s === 'finalizado' && !agFin(e) ? 'Comanda' : AG_ST[s]}</button>`).join('')}
         ${agP('cancelar') ? `<button type="button" class="btn btn-sm ${ui.confirm === 'agc' ? 'btn-danger' : ''}" data-action="agStatus" data-s="${e.status === 'cancelado' ? 'agendado' : 'cancelado'}">${e.status === 'cancelado' ? 'Reativar' : ui.confirm === 'agc' ? 'Confirmar cancelamento' : 'Cancelar horário'}</button>` : ''}</div>`}` : ''}
       ${!novo ? agVendasDoHorario(e) : ''}
@@ -9259,7 +9259,7 @@ Content-Type: application/json</pre>
       <div class="ag-hls">${lin('Serviço', esc((e.servicos || []).map(x => x.nome).join(' + ') || '—'))}${lin('Profissional', esc(b.name))}
         ${lin('Dia e hora', `${fromIso(iso(new Date(e.inicio))).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })} · ${agHm(s)}–${agHm(f)} <small class="muted">(${Math.max(0, f - s)} min)</small>`)}
         ${lin('Valor', `<span class="ag-hval">${money2(Number(e.valor) || 0)}</span>`)}
-        ${e.status === 'finalizado' && agPagTxt(e.pagamento, e.valor) ? lin('Pago', esc(agPagTxt(e.pagamento, e.valor))) : ''}
+        ${e.status === 'finalizado' && agPagTxt(e.pagamento, e.valor) ? lin('Pago', !(Number(e.valor) > 0) && (e.servicos || []).some(v => v.pacote) ? 'No plano mensal' : esc(agPagTxt(e.pagamento, e.valor))) : ''}${agPlanoVendTxt(e) ? lin('Plano vendido', esc(agPlanoVendTxt(e))) : ''}
         ${fone4 ? lin('Celular', agP('fone') && e.cliente_fone ? esc(e.cliente_fone) : 'final ' + esc(fone4)) : ''}
         ${e.obs ? lin('Observação', esc(e.obs)) : ''}</div>
       ${lock ? `<p class="section-note">${icon('lock')} Comanda finalizada. ${agP('cm_reabrir') ? 'Para corrigir, reabra pelo botão direito no horário (Reabrir comanda).' : 'Só o dono (ou quem tem a permissão Reabrir comanda) pode reabrir.'}</p>` : ''}
@@ -10854,6 +10854,10 @@ Content-Type: application/json</pre>
     if (!ds.includes(dw)) { d0.setDate(d0.getDate() + 7 * (prazo / 7 - 1)); return iso(d0); } // fechou fora dos dias de sessão: mesmo dia da semana na última semana
     seg.setDate(d0.getDate() - (dw - 1));
     seg.setDate(seg.getDate() + 7 * (prazo / 7 - 1) + (mx - 1)); return iso(seg);
+  }
+  // Plano mensal vendido nesta comanda (ag_vis.planos_vendidos): "Plano Essencial: R$ 144,00 no Pix em 27/12".
+  function agPlanoVendTxt(x) {
+    return ((x && x.planos_vendidos) || []).map(v => `Plano ${v.nome}: ${money2(Number(v.preco) || 0)}${v.forma ? ' no ' + (AG_FORMAS[v.forma] || v.forma) : ''}${v.em ? ' em ' + new Date(v.em).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : ''}`).join(' · ');
   }
   function agComanda(e) {
     const a = ui.ag, c = a.cmd, pacs = agCmdPacSync(c, e), t = agCmdTotal(c, e), g = agR2(c.gorjeta), gc = agR2(c.gorjetaCasa), cobrar = agR2(t.total + g + gc);
