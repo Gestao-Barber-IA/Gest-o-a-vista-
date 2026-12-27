@@ -10851,9 +10851,15 @@ Content-Type: application/json</pre>
     const preco = agP('cm_preco'), tira = x => agP('cm_remover') || !!x.novo, fin = agFin(e), espera = agP('cm_finalizar') && !fin, lanca = agP('cm_lancar');
     const bn = (barberById(e.barber_id) || {}).name || '', partes = agCmdPartes(c, t.total), din = partes.findIndex(x => x.forma === 'dinheiro');
     const troco = din >= 0 && Number(c.recebido) > 0 ? agR2(Number(c.recebido) - partes[din].valor) : null;
-    const pacN = id => { const v = pacs.find(x => x.id === id); if (!v) return ''; const n = Number(v.sessao_n) || v.usadas, r = v.sessoes - Math.max(v.usadas, n);
-      return `${esc(v.nome)}</small><small class="cmd-pac-n"><b>Sessão ${n}/${v.sessoes}</b> · ${r ? `restam ${r}` : 'última sessão do plano'}`; };
-    const it = (nome, sub, i, tp, x) => x.pacote ? `<li class="cmd-it cmd-pac"><div class="cmd-it-l"><b>${esc(nome)}</b><small class="muted">${sub} · ${icon('diamond')} pago no plano ${pacN(x.pacote)}</small></div>
+    // Várias sessões do mesmo plano na comanda: cada item tem o seu número (1/4, 2/4…); o "restam" é depois desta comanda.
+    const pacN = (id, x) => { const v = pacs.find(y => y.id === id); if (!v) return ''; const l = (c.sv || []).filter(s => s.pacote === id), k = Math.max(0, l.indexOf(x)), q = Math.max(1, l.length);
+      const fim = Number(v.sessao_n) > 0 ? Math.max(Number(v.usadas) || 0, Number(v.sessao_n) + q - 1) : Number(v.usadas) || 0, n = Math.max(1, fim - q + 1 + k), r = v.sessoes - fim;
+      return `${esc(v.nome)}</small><small class="cmd-pac-n"><b>Sessão ${n}/${v.sessoes}</b> · ${r > 0 ? `restam ${r}` : 'última sessão do plano'}`; };
+    // Comissão da sessão do plano: valor da sessão (preço do plano ÷ sessões) × % do serviço ou do profissional (igual à tela de comissões).
+    const pacCom = x => { const cc = comCfg(), bid = x.barber_id || e.barber_id, pc = cc.svcPct[x.id] > 0 ? Number(cc.svcPct[x.id]) : Number(cc.pctBy[bid] > 0 ? cc.pctBy[bid] : cc.pct) || 0, vs = Number(x.pac_valor) || 0;
+      if (!(pc > 0) || !(vs > 0)) return ''; const nb = ((barberById(bid) || {}).name || '').split(' ')[0];
+      return `<small class="cmd-pac-com">Comissão${nb ? ' ' + esc(nb) : ''}: <b class="num">${money2(agR2(vs * pc / 100))}</b> (sessão ${money2(vs)} × ${String(pc).replace('.', ',')}%)</small>`; };
+    const it = (nome, sub, i, tp, x) => x.pacote ? `<li class="cmd-it cmd-pac"><div class="cmd-it-l"><b>${esc(nome)}</b><small class="muted">${sub} · ${icon('diamond')} pago no plano ${pacN(x.pacote, x)}</small>${pacCom(x)}</div>
       <span class="cmd-pac-v num">R$ 0,00</span>${(pacs.find(v => v.id === x.pacote) || {}).uso_id ? `<button type="button" class="link-btn" data-action="pacCmdTirar" data-id="${esc(x.pacote)}">Desfazer</button>` : '<span class="cmd-sp"></span>'}</li>`
       : `<li class="cmd-it"><div class="cmd-it-l"><b>${esc(nome)}</b><small class="muted">${sub}</small></div>
       ${tp === 'pr' ? `<label class="ag-mini"><span>qtd</span><input class="input num" type="number" name="prq_${i}" min="${tira(x) ? 1 : x.qtd0 || 1}" max="99" value="${x.qtd}"></label>` : ''}
