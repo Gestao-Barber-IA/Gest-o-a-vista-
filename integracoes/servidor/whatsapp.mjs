@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.80";
+const VERSAO = "16.81";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -711,9 +711,11 @@ async function auditarComissoes(e) {
   const ini = e.copia.ini, fim = e.copia.fim, minimo = Number(e.copia.minimo) || 100, teto = Math.min(Number(e.copia.teto) || 300, 400);
   const caixas = (await ler(`/v1/establishment/cash/history?start_date=${ini}&end_date=${fim}`)).data || [];
   await espera(1500);
-  const porCmd = new Map(), erros = [];
+  const porCmd = new Map(), erros = [], movs = [];
   for (const cx of caixas) {
     try { for (const m of ((await ler(`/v1/establishment/cash/transactions?cash_code=${encodeURIComponent(cx.cash_code)}`)).data || [])) {
+      if (movs.length < 6000) movs.push({ cx: cx.cash_code, dia: String(m.cash_transaction_register_date || ""), desc: String(m.cash_transaction_description || "").slice(0, 120), rec: String(m.revenue_description || "").slice(0, 80), desp: String(m.expense_description || "").slice(0, 80),
+        v: R(m.cash_transaction_value), tipo: m.cash_transaction_type, pg: String(m.payment_type_description || "").slice(0, 30), cmd: m.invoice_code || null, prof: Number(m.expense_to_professional) || 0 });
       if (!m.invoice_code) continue; const k = String(m.invoice_code), v = R(m.cash_transaction_value) || 0;
       porCmd.set(k, (porCmd.get(k) || 0) + v); } } catch (err) { if (/saldo/i.test(err.message)) throw err; erros.push(String(err.message).slice(0, 120)); }
     await espera(1200);
@@ -731,7 +733,7 @@ async function auditarComissoes(e) {
     if (cmds.length % 25 === 0 && cmds.length) anda(`${cmds.length} de ${alvos.length} comanda(s) lidas…`);
     await espera(1800);
   }
-  await api("POST", { company_id: e.company_id, acao: "auditoria_res", para: e.copia.para, lista: { ini, fim, minimo, caixas: caixas.length, comandas_periodo: porCmd.size, lidas: cmds.length, erros: erros.slice(0, 20), cmds } });
+  await api("POST", { company_id: e.company_id, acao: "auditoria_res", para: e.copia.para, lista: { ini, fim, minimo, caixas: caixas.length, comandas_periodo: porCmd.size, lidas: cmds.length, erros: erros.slice(0, 20), cmds, movs } });
   log(`${e.nome}: auditoria de comissões: ${caixas.length} caixa(s), ${cmds.length} comanda(s) lidas.`);
 }
 async function copiarUnidade(e) {
