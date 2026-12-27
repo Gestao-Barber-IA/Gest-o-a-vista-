@@ -798,6 +798,7 @@
       { r: 'rotina', t: 'Checklist Líder e Recepção', i: 'clock', rt: 1 },
       { r: 'pops', t: 'POPs · Guia do Sucesso', i: 'book' },
       { r: 'comissoes', t: 'Comissões e prêmios', i: 'gift', g: 1 },
+      { r: 'pagamentos', t: 'Pagamento quinzenal', i: 'wallet', g: 1 },
       { r: 'sonhos', t: 'Sonhos', i: 'rocket' },
       { r: 'game', t: 'Lendas da Navalha', i: 'sword' },
       { r: 'organograma', t: 'Organograma', i: 'org', g: 1 },
@@ -1771,7 +1772,8 @@
   const COM_DEF = { pct: 0, pctBy: {}, plano: 0, prod: 0, pos: { 1: 0, 2: 0, 3: 0 }, mvp: 0, dest: 0, meta: 0, pen: 10, folgaMin: 13500, svcPct: {}, prodPct: 0, prodPctBy: {}, desc: 'proporcional', taxa: { deb: 0, cred: 0 } };
   const comCfg = () => { const c = state.comCfg || {}; return { ...COM_DEF, ...c, pctBy: { ...(c.pctBy || {}) }, pos: { ...COM_DEF.pos, ...(c.pos || {}) }, svcPct: { ...(c.svcPct || {}) }, prodPctBy: { ...(c.prodPctBy || {}) }, taxa: { ...COM_DEF.taxa, ...(c.taxa || {}) } }; };
   const comOn = () => { const c = comCfg(); return c.pct > 0 || c.prodPct > 0 || Object.values(c.svcPct).some(v => v > 0) || Object.values(c.pctBy).some(v => v > 0) || c.plano > 0 || c.prod > 0 || c.mvp > 0 || c.dest > 0 || c.meta > 0 || Object.values(c.pos).some(v => v > 0); };
-  function comFor(ym, bid) {
+  // rg = { ini, fim } (pagamento quinzenal): só comandas e faturamento importado desses dias, sem os prêmios do mês.
+  function comFor(ym, bid, rg) {
     const c = comCfg(), R = monthR(ym), row = R.rows.find(r => r.barber.id === bid);
     if (!row || !hasData(row)) return null;
     const s = row.sums, pct = Number(c.pctBy[bid] > 0 ? c.pctBy[bid] : c.pct) || 0;
@@ -1779,17 +1781,17 @@
     // Mês com comandas da agenda própria na unidade (mês da virada ou depois): cálculo por comanda e, nos dias que
     // vieram da AppBarber, pelo faturamento importado com as mesmas regras. Meses antigos seguem como eram.
     const dMes = ui.cm && ui.cm[ym + '|'], mesCmd = !!(dMes && dMes.oficial && (dMes.comandas || []).length) || !!(cmd && cmd.n);
-    const porCmd = !!(cmd && cmd.n) || (mesCmd && !!cmd);
+    const porCmd = !!rg || !!(cmd && cmd.n) || (mesCmd && !!cmd);
     // Mês da virada (parte na AppBarber, parte na agenda própria): os dias com faturamento importado da AppBarber
     // entram pelo faturamento (% do profissional nos serviços, % de produto nos produtos) e os demais pelas comandas.
     // Num dia com os dois, vale o importado (as comandas daquele dia já estão nele), menos as comandas que ficaram abertas
     // na AppBarber e foram trazidas para finalizar aqui (ab_id 'aberta:…'): essas foram tiradas do importado e somam.
-    const imp = mesCmd ? (state.entries || []).filter(e => e.barberId === bid && e.date.slice(0, 7) === ym && e.source && e.source !== 'agenda' && e.source !== 'manual' && Number(e.fat) > 0) : [];
+    const imp = mesCmd || rg ? (state.entries || []).filter(e => e.barberId === bid && e.date.slice(0, 7) === ym && (!rg || (e.date >= rg.ini && e.date <= rg.fim)) && e.source !== 'agenda' && (rg && !mesCmd ? true : e.source && e.source !== 'manual') && Number(e.fat) > 0) : [];
     const diasImp = new Set(imp.map(e => e.date)), cmdDia = x => iso(new Date(x.inicio));
-    const cmdL = porCmd ? cmd.l.filter(v => !diasImp.has(cmdDia(v.x)) || /^aberta:/.test(String(v.x.ab || ''))) : [], r2c = v => Math.round(v * 100) / 100;
+    const cmdL = porCmd && cmd ? cmd.l.filter(v => (!rg || (cmdDia(v.x) >= rg.ini && cmdDia(v.x) <= rg.fim)) && (!diasImp.has(cmdDia(v.x)) || /^aberta:/.test(String(v.x.ab || '')))) : [], r2c = v => Math.round(v * 100) / 100;
     const impFat = imp.reduce((a, e) => a + Number(e.fat), 0), impProd = imp.reduce((a, e) => a + (Number(e.prodV) || 0), 0);
     const comImpPr = c.prodPct > 0 ? impProd * c.prodPct / 100 : imp.reduce((a, e) => a + (Number(e.prod) || 0), 0) * c.prod;
-    if (porCmd && imp.length) { cmd.impFat = r2c(impFat); cmd.impDias = diasImp.size; }
+    if (porCmd && cmd && imp.length) { cmd.impFat = r2c(impFat); cmd.impDias = diasImp.size; }
     if (porCmd && imp.length && !ui.cmCat) { ui.cmCat = { carregando: true }; Promise.all([AG().servicos().catch(() => []), AG().prods().catch(() => [])]).then(([sv, pr]) => { ui.cmCat = { sv: sv || [], pr: pr || [] }; render(); }); }
     // Serviços importados: o % de cada serviço (pelo nome, sem a numeração da AppBarber); sem detalhe, o % do profissional.
     const nSv = n => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^[\d.\s]+/, '').replace(/&/g, 'e').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -1802,16 +1804,17 @@
     const bonus = [];
     const gorjC = porCmd ? r2c(cmdL.reduce((a, v) => a + v.r.gorj, 0)) : 0;
     if (gorjC > 0) bonus.push(['Gorjetas', gorjC]);
-    if (R.N >= 1 && row.pos <= 3 && c.pos[row.pos] > 0) bonus.push([`${row.pos}º lugar`, Number(c.pos[row.pos])]);
-    if (R.title.barberId === bid && R.title.type === 'mvp' && c.mvp > 0) bonus.push(['MVP do mês', Number(c.mvp)]);
-    if (R.title.barberId === bid && R.title.type === 'destaque' && c.dest > 0) bonus.push(['Destaque do mês', Number(c.dest)]);
+    if (!rg && R.N >= 1 && row.pos <= 3 && c.pos[row.pos] > 0) bonus.push([`${row.pos}º lugar`, Number(c.pos[row.pos])]);
+    if (!rg && R.title.barberId === bid && R.title.type === 'mvp' && c.mvp > 0) bonus.push(['MVP do mês', Number(c.mvp)]);
+    if (!rg && R.title.barberId === bid && R.title.type === 'destaque' && c.dest > 0) bonus.push(['Destaque do mês', Number(c.dest)]);
     const gFat = GB.goalFor(state, bid, 'fat');
-    if (c.meta > 0 && gFat > 0 && (s.fat || 0) >= gFat) bonus.push(['Meta de faturamento', Number(c.meta)]);
+    if (!rg && c.meta > 0 && gFat > 0 && (s.fat || 0) >= gFat) bonus.push(['Meta de faturamento', Number(c.meta)]);
     // Folga remunerada: maior taxa de ocupação do mês, com faturamento acima do mínimo. Vale a média diária de ganho dele no mês.
     const days = workDays(ym, bid), earn = base + vPl + vPr, folga = folgaWinner(ym);
-    if (folga && folga.barber.id === bid && earn > 0) bonus.push(['Folga remunerada (1 dia)', earn / days]);
+    if (!rg && folga && folga.barber.id === bid && earn > 0) bonus.push(['Folga remunerada (1 dia)', earn / days]);
     // Penalidades (Fiscalização): a comissão cai nos 3 dias (quinta, sexta e sábado) seguintes ao registro.
     for (const p of penaltiesFor(bid, ym)) {
+      if (rg && !p.dates.some(d => d >= rg.ini && d <= rg.fim)) continue;
       const dayFat = p.dates.reduce((a, d) => a + dayFatOf(bid, d, ym, s.fat || 0, days), 0), pts = Math.min(pct, Number(c.pen) || 0);
       if (pts > 0 && dayFat > 0) bonus.push([`Penalidade ${p.label}`, -(dayFat * pts / 100)]);
     }
@@ -4358,6 +4361,124 @@ ${rows.length ? '' : emptyBarbers()}
           <b class="num neg">−${money2(Number(v.valor))}</b><button class="icon-btn ${ui.confirm === 'vl' + v.id ? 'btn-danger' : ''}" data-action="valeDel" data-id="${esc(v.id)}" aria-label="${ui.confirm === 'vl' + v.id ? 'Confirmar: excluir vale' : 'Excluir vale'}">${ui.confirm === 'vl' + v.id ? icon('check') : icon('trash')}</button></li>`; }).join('')}</ul>
         <p class="vl-tot">Total de vales no mês: <b class="num">${money2(tot)}</b></p>` : '<p class="muted">Nenhum vale neste mês.</p>'}
     </section>`;
+  }
+  // ---- Pagamento quinzenal: um sábado sim, um não. Comissão da quinzena + bônus − vales, parcelas, consumo; no 1º pagamento
+  // depois de fechar o mês, os prêmios do mês, o café coletivo e os insumos (se não bateu a meta de produtos). ----
+  const PG_DEF = { ancora: '2026-12-12', fecha: 'sexta', cafe: 20, insumos: 0, meta: 20, fora: [] };
+  const pgCfg = () => ({ ...PG_DEF, ...((state.comCfg || {}).pg || {}) });
+  const pgAdd = (d, n) => { const x = fromIso(d); x.setDate(x.getDate() + n); return iso(x); };
+  const pgDif = (a, b) => Math.round((fromIso(a) - fromIso(b)) / 864e5);
+  const pgIni = (dia, g = pgCfg()) => g.fecha === 'sabado' ? pgAdd(dia, -13) : pgAdd(dia, -14);
+  const pgFim = (dia, g = pgCfg()) => g.fecha === 'sabado' ? dia : pgAdd(dia, -1);
+  // Sábado de pagamento da quinzena que contém a data.
+  const pgDiaDe = (d, g = pgCfg()) => pgAdd(g.ancora, 14 * Math.floor(pgDif(d, pgIni(g.ancora, g)) / 14));
+  // Primeiro sábado de pagamento depois de uma data.
+  const pgApos = (d, g = pgCfg()) => pgAdd(g.ancora, 14 * Math.max(Math.floor(pgDif(d, g.ancora) / 14) + 1, -9999));
+  // Meses acertados neste pagamento (prêmios do mês, café, insumos): os que fecharam desde o pagamento anterior.
+  const pgMeses = dia => { const l = []; for (const ym of [addMonths(dia.slice(0, 7), -1), dia.slice(0, 7)]) if (pgApos(monthRange(ym).end) === dia) l.push(ym); return l; };
+  const pgYms = (ini, fim) => { const l = []; for (let m = ini.slice(0, 7); m <= fim.slice(0, 7); m = addMonths(m, 1)) l.push(m); return l; };
+  const PG = () => (Cloud.enabled ? Cloud.pg : {
+    lanc: async () => state.pgLanc || [], pagtos: async (a, b) => (state.pgPagtos || []).filter(x => x.dia >= a && x.dia <= b),
+    lancSalvar: async p => { state.pgLanc = [...(state.pgLanc || []), { ...p, id: uid('pl_'), parcelas: p.tipo === 'parcelamento' ? Number(p.parcelas) || 1 : 1 }]; save(); },
+    lancExcluir: async id => { state.pgLanc = (state.pgLanc || []).filter(x => x.id !== id); save(); },
+    pagar: async p => { const l = state.pgPagtos = state.pgPagtos || []; let r = l.find(x => x.barber_id === p.barber_id && x.dia === p.dia);
+      if (!r) { r = { id: uid('pp_'), barber_id: p.barber_id, dia: p.dia, ini: p.ini, fim: p.fim, pagos: [], pago: 0, itens: [], total: 0, fechado: false }; l.push(r); }
+      if (p.valor > 0) { r.pagos.push({ valor: p.valor, em: p.em || todayIso(), obs: p.obs || '' }); r.pago += p.valor; }
+      if (p.itens) r.itens = p.itens; if (p.total != null) r.total = p.total; if (p.fechar != null) r.fechado = !!p.fechar; save(); return r; },
+    desfazer: async id => { const r = (state.pgPagtos || []).find(x => x.id === id); if (!r) return; if (r.fechado) r.fechado = false; else if (r.pagos.length) r.pago -= Number(r.pagos.pop().valor) || 0; save(); },
+  });
+  function pgLoad(dia) {
+    const k = dia; if (ui.pg && ui.pg.k === k) return ui.pg;
+    ui.pg = { k, carregando: true, lanc: [], pagtos: [] };
+    Promise.all([PG().lanc(), PG().pagtos(pgAdd(dia, -400), pgAdd(dia, 400))]).then(([lanc, pagtos]) => { if (ui.pg && ui.pg.k === k) { ui.pg = { k, lanc: lanc || [], pagtos: pagtos || [] }; render(); } })
+      .catch(() => { ui.pg = { k, erro: true, lanc: [], pagtos: [] }; render(); });
+    return ui.pg;
+  }
+  const pgDm = d => String(d).slice(8, 10) + '/' + String(d).slice(5, 7);
+  // Extrato de um profissional num sábado de pagamento: [rótulo, valor, nota].
+  function pgExtrato(dia, bid, P) {
+    const g = pgCfg(), ini = pgIni(dia, g), fim = pgFim(dia, g), its = [], vem = (l, v, n) => its.push([l, Math.round((Number(v) || 0) * 100) / 100, n || '']);
+    for (const ym of pgYms(ini, fim)) {
+      const r0 = monthRange(ym), a = ini > r0.start ? ini : r0.start, b = fim < r0.end ? fim : r0.end, r = comFor(ym, bid, { ini: a, fim: b });
+      if (!r) continue; const per = pgYms(ini, fim).length > 1 ? ` (${pgDm(a)} a ${pgDm(b)})` : '';
+      if (r.base) vem('Comissão de serviços' + per, r.base); if (r.vPr) vem('Comissão de produtos' + per, r.vPr);
+      for (const [l, v] of r.bonus) if (v) vem(l + per, v);
+    }
+    for (const ym of pgMeses(dia)) {
+      const r = comFor(ym, bid), mes = monthRange(ym).label.split(' de ')[0];
+      if (r) { for (const [l, v] of r.bonus) if (v && !/^Gorjetas|^Penalidade/.test(l)) vem(`${l} (${mes})`, v); if (r.vPl) vem(`Planos vendidos (${mes})`, r.vPl); }
+      if (g.cafe > 0) vem(`Café coletivo (${mes})`, -g.cafe);
+      const prod = r ? r.prod : 0; if (g.meta > 0 && prod < g.meta) vem(`Insumos: gola, lâmina e gel (${mes})`, -(Number(g.insumos) || 0), `vendeu ${prod} de ${g.meta} produtos${g.insumos > 0 ? '' : ' · defina o valor dos insumos'}`);
+    }
+    for (const v of bonusAll()) if (v.barberId === bid && !bnOutro(v) && Number(v.valor) > 0 && v.date >= ini && v.date <= fim) vem('Bônus' + (v.item || v.motivo ? ': ' + (v.item || v.motivo) : ''), v.valor, pgDm(v.date));
+    for (const ym of pgYms(ini, fim)) for (const v of valesDe(ym, bid)) if (v.data >= ini && v.data <= fim) vem('Vale' + (v.motivo ? ': ' + v.motivo : ''), -Number(v.valor), pgDm(v.data));
+    for (const x of P.lanc || []) { if (x.barber_id !== bid) continue;
+      if (x.tipo === 'parcelamento') { const k = Math.round(pgDif(dia, pgDiaDe(x.data, g)) / 14) + 1, n = Number(x.parcelas) || 1;
+        if (k >= 1 && k <= n) { const pc = Math.round(Number(x.valor) / n * 100) / 100, v = k === n ? Number(x.valor) - pc * (n - 1) : pc; vem(`Parcela ${k}/${n}: ${x.descricao || 'parcelamento'}`, -v, `total ${money2(Number(x.valor))}`); } }
+      else if (pgDiaDe(x.data, g) === dia) vem((x.tipo === 'bonus' ? 'Bônus' : x.tipo === 'consumo' ? 'Consumo na barbearia' : 'Desconto') + (x.descricao ? ': ' + x.descricao : ''), x.tipo === 'bonus' ? Number(x.valor) : -Number(x.valor), pgDm(x.data));
+    }
+    const total = Math.round(its.reduce((t, i) => t + i[1], 0) * 100) / 100;
+    return { ini, fim, its, total };
+  }
+  function pagePagamentos() {
+    const u = currentUser(); if (!isGestor(u)) return '<section class="section card"><p class="muted">Só a gestão vê o pagamento quinzenal.</p></section>';
+    const g = pgCfg(), hoje = todayIso(), atual = pgDif(hoje, g.ancora) % 14 === 0 ? hoje : pgAdd(pgApos(hoje), -14), dias = [];
+    for (let k = -6; k <= 2; k++) dias.push(pgAdd(atual, 14 * k));
+    const dia = dias.includes(ui.pgDia) ? ui.pgDia : atual, ini = pgIni(dia, g), fim = pgFim(dia, g), P = pgLoad(dia);
+    if (!ui.discData) fbLoad('discData', DISC.list);
+    for (const ym of new Set([...pgYms(ini, fim), ...pgMeses(dia)])) { cmLoad(ym); valesLoad(ym); }
+    eqDocsLoad();
+    const fora = new Set(g.fora || []), equipe = state.barbers.filter(b => b.active !== false && !isRecep(b.id));
+    const lista = equipe.filter(b => !fora.has(b.id)).map(b => { const e = pgExtrato(dia, b.id, P), r = (P.pagtos || []).find(x => x.barber_id === b.id && x.dia === dia);
+      const pago = r ? Number(r.pago) || 0 : 0; return { b, e, r, pago, falta: Math.round((e.total - pago) * 100) / 100 }; }).filter(x => x.e.its.length || x.pago);
+    const T = k => lista.reduce((t, x) => t + (k === 'tot' ? Math.max(0, x.e.total) : k === 'pago' ? x.pago : Math.max(0, x.falta)), 0);
+    const meses = pgMeses(dia).map(m => monthRange(m).label.split(' de ')[0]);
+    const lin = ([l, v, n]) => `<li class="${v < 0 ? 'neg' : v > 0 ? 'pos' : ''}"><span>${esc(l)}${n ? `<small class="muted">${esc(n)}</small>` : ''}</span><b class="num">${v < 0 ? '−' + money2(-v) : money2(v)}</b></li>`;
+    const card = ({ b, e, r, pago, falta }) => { const d = ui.eqDocs && ui.eqDocs.m && ui.eqDocs.m[b.id], ok = e.its.length && falta <= 0.005, aberto = ui.pgLanc === b.id;
+      return `<article class="pg-card${ok ? ' pg-ok' : ''}"><header class="pg-h">${avatar(b, 36)}<b>${esc(b.name)}</b>${ok ? '<span class="chip chip-ok">Pago</span>' : ''}
+          ${d && d.pix_chave ? `<button type="button" class="link-btn" data-action="pixCopiar" data-b="${esc(b.id)}">${icon('copy')} Copiar Pix</button>` : ''}</header>
+        <ul class="pg-its">${e.its.map(lin).join('') || '<li class="muted">Nada na quinzena.</li>'}</ul>
+        <p class="pg-tot"><span>Total da quinzena</span><b class="num">${money2(e.total)}</b></p>
+        ${r && (r.pagos || []).length ? `<ul class="pg-pagos">${r.pagos.map(p => `<li><span>Pago em ${pgDm(p.em)}${p.obs ? ' · ' + esc(p.obs) : ''}</span><b class="num">−${money2(Number(p.valor))}</b></li>`).join('')}</ul>` : ''}
+        <p class="pg-falta"><span>${falta < -0.005 ? 'Pago a mais' : 'Falta pagar'}</span><b class="num">${money2(Math.abs(falta))}</b></p>
+        <form class="form pg-pagar" data-form="pgPagar" data-b="${esc(b.id)}" novalidate><div class="pg-pagar-l">
+          <input class="input num" type="number" name="valor" min="0.01" step="0.01" inputmode="decimal" value="${falta > 0 ? falta.toFixed(2) : ''}" aria-label="Valor pago">
+          <input class="input" name="obs" maxlength="120" placeholder="Obs. (ex.: Pix)" aria-label="Observação">
+          <button class="btn btn-primary btn-sm" type="submit">${icon('check')} Registrar pagamento</button>
+          ${r && (r.pagos || []).length ? `<button class="btn btn-sm" type="button" data-action="pgDesfazer" data-id="${esc(r.id)}">Desfazer último</button>` : ''}</div><p class="form-msg" data-msg></p></form>
+        <button type="button" class="link-btn" data-action="pgLancAbrir" data-b="${esc(b.id)}">${icon(aberto ? 'x' : 'plus')} ${aberto ? 'Fechar' : 'Lançar desconto, parcelamento ou bônus'}</button>
+        ${aberto ? pgLancForm(b, dia, P) : ''}
+      </article>`; };
+    return `<section class="section card">
+      <div class="com-head"><h2 class="section-title">${icon('wallet')} Pagamento quinzenal</h2>
+        <select class="input input-sm" data-change="pgDia" aria-label="Sábado do pagamento">${dias.map(d => `<option value="${d}" ${d === dia ? 'selected' : ''}>Sábado ${dateBR(d)}${d === atual ? ' (atual)' : ''}</option>`).join('')}</select></div>
+      <p class="section-note">Quinzena de <b>${dateBR(ini)}</b> a <b>${dateBR(fim)}</b>. Comissão das comandas e do faturamento importado desses dias, gorjetas, bônus, menos vales, parcelas e consumo.${meses.length ? ` Este pagamento também acerta <b>${esc(meses.join(' e '))}</b>: prêmios do mês, café coletivo e insumos de quem não bateu ${g.meta} produtos.` : ''}</p>
+      ${P.carregando ? '<p class="muted">Carregando…</p>' : ''}
+      <div class="pg-resumo"><span>Total da equipe<b class="num">${money2(T('tot'))}</b></span><span>Já pago<b class="num">${money2(T('pago'))}</b></span><span>Falta pagar<b class="num">${money2(T('falta'))}</b></span></div>
+    </section>
+    <div class="pg-grid">${lista.map(card).join('') || '<section class="section card"><p class="muted">Nada nesta quinzena.</p></section>'}</div>
+    <section class="section card"><details${ui.pgCfgOpen ? ' open' : ''}><summary class="section-title">${icon('gear')} Regras do pagamento</summary>
+      <form class="form" data-form="pgCfg" novalidate><div class="grid-2">
+        <label class="field"><span>Um sábado de pagamento (referência)</span><input class="input" type="date" name="ancora" value="${esc(g.ancora)}"></label>
+        <label class="field"><span>A quinzena fecha</span><select class="input" name="fecha"><option value="sexta" ${g.fecha !== 'sabado' ? 'selected' : ''}>Na sexta antes do pagamento (sábado a sexta)</option><option value="sabado" ${g.fecha === 'sabado' ? 'selected' : ''}>No próprio sábado do pagamento (domingo a sábado)</option></select></label>
+        <label class="field"><span>Café coletivo por mês (R$)</span><input class="input num" type="number" min="0" step="0.01" name="cafe" value="${g.cafe || ''}"></label>
+        <label class="field"><span>Insumos por mês se não bater a meta (R$): gola, lâmina, gel</span><input class="input num" type="number" min="0" step="0.01" name="insumos" value="${g.insumos || ''}" placeholder="Ex.: 30"></label>
+        <label class="field"><span>Meta mínima de produtos no mês</span><input class="input num" type="number" min="0" step="1" name="meta" value="${g.meta || ''}"></label>
+      </div>
+      <fieldset class="pg-fora"><legend>Fora do pagamento quinzenal</legend>${equipe.map(b => `<label class="check"><input type="checkbox" name="fora" value="${esc(b.id)}" ${fora.has(b.id) ? 'checked' : ''}><span>${esc(b.name)}</span></label>`).join('')}</fieldset>
+      <p class="form-msg" data-msg></p><div><button class="btn btn-primary btn-sm" type="submit">${icon('check')} Salvar regras</button></div></form></details></section>`;
+  }
+  function pgLancForm(b, dia, P) {
+    const l = (P.lanc || []).filter(x => x.barber_id === b.id).slice().reverse();
+    return `<form class="form pg-lanc" data-form="pgLanc" data-b="${esc(b.id)}" novalidate><div class="grid-2">
+        <label class="field"><span>Tipo</span><select class="input" name="tipo"><option value="consumo">Consumo na barbearia (ficou devendo)</option><option value="parcelamento">Parcelamento</option><option value="desconto">Outro desconto</option><option value="bonus">Bônus avulso</option></select></label>
+        <label class="field"><span>Descrição</span><input class="input" name="descricao" maxlength="120" placeholder="Ex.: pomada, máquina nova"></label>
+        <label class="field"><span>Valor (R$) · no parcelamento, o total</span><input class="input num" type="number" name="valor" min="0.01" step="0.01" inputmode="decimal"></label>
+        <label class="field"><span>Parcelas (só parcelamento)</span><input class="input num" type="number" name="parcelas" min="1" max="48" step="1" value="1"></label>
+        <label class="field"><span>Data (no parcelamento, a quinzena da 1ª parcela)</span><input class="input" type="date" name="data" value="${pgFim(dia)}"></label>
+      </div><p class="form-msg" data-msg></p><div><button class="btn btn-primary btn-sm" type="submit">${icon('plus')} Lançar</button></div></form>
+      ${l.length ? `<ul class="pg-lanc-l">${l.map(x => `<li><span>${esc({ consumo: 'Consumo', parcelamento: 'Parcelamento', desconto: 'Desconto', bonus: 'Bônus' }[x.tipo] || x.tipo)}${x.descricao ? ': ' + esc(x.descricao) : ''}<small class="muted">${pgDm(x.data)}${x.tipo === 'parcelamento' ? ` · ${x.parcelas}x de ${money2(Number(x.valor) / x.parcelas)}` : ''}</small></span>
+        <b class="num ${x.tipo === 'bonus' ? '' : 'neg'}">${x.tipo === 'bonus' ? '' : '−'}${money2(Number(x.valor))}</b><button type="button" class="icon-btn ${ui.confirm === 'pl' + x.id ? 'btn-danger' : ''}" data-action="pgLancDel" data-id="${esc(x.id)}" aria-label="${ui.confirm === 'pl' + x.id ? 'Confirmar: excluir' : 'Excluir'}">${icon('trash')}</button></li>`).join('')}</ul>` : ''}`;
   }
   // ---- Painéis da Equipe: folgas e férias, saída da equipe ----
   const EQ_FOLGA = ['Férias', 'Folga', 'Atestado', 'Outro'];
@@ -11597,6 +11718,7 @@ Content-Type: application/json</pre>
     bonus: { t: 'Bônus', r: pageBonus },
     contratos: { t: 'Contratos', r: pageContratos },
     comissoes: { t: 'Comissões e prêmios', r: pageComissoes, g: 1 },
+    pagamentos: { t: 'Pagamento quinzenal', r: pagePagamentos, g: 1 },
     sonhos: { t: 'Sonhos', r: pageSonhos },
     game: { t: 'Lendas da Navalha', r: pageGame },
     sugestoes: { t: 'Sugestões de melhorias', r: pageSugestoes, g: 1 },
@@ -12855,6 +12977,10 @@ Content-Type: application/json</pre>
       const id = el.dataset.id; if (ui.confirm !== 'vl' + id) { ui.confirm = 'vl' + id; render(); return; }
       ui.confirm = null; VALES().excluir(id).then(() => { toast('Vale excluído.'); ui.vales = null; if (ui.cx) ui.cx.dados = null; render(); }).catch(e => toast(agErro(e)));
     },
+    pgLancAbrir(el) { ui.pgLanc = ui.pgLanc === el.dataset.b ? null : el.dataset.b; render(); },
+    pgLancDel(el) { const id = el.dataset.id; if (ui.confirm !== 'pl' + id) { ui.confirm = 'pl' + id; render(); return; }
+      ui.confirm = null; PG().lancExcluir(id).then(() => { toast('Lançamento excluído.'); ui.pg = null; render(); }).catch(e => toast(agErro(e))); },
+    pgDesfazer(el) { PG().desfazer(el.dataset.id).then(() => { toast('Último pagamento desfeito.'); ui.pg = null; render(); }).catch(e => toast(agErro(e))); },
     pixCopiar(el) { const d = ui.eqDocs && ui.eqDocs.m[el.dataset.b]; if (d && d.pix_chave) copyText(d.pix_chave, null, `Chave Pix copiada (${(PIX_T.find(t => t[0] === d.pix_tipo) || ['', 'Pix'])[1]}).`); },
     nbEditar(el) { if (!isGestor(currentUser()) || !barberById(el.dataset.id)) return; nbAbrir(el.dataset.id); render(); window.scrollTo(0, 0); },
     nbVoltar() { if (!ui.nb) return; if (ui.nb.passo === 'dados') { ui.nb = null; render(); } else { if (ui.nb.passo === 'horarios') nbLerHor(); if (ui.nb.passo === 'docs') nbLerDocs(); nbIr(-1); } },
@@ -14533,6 +14659,30 @@ Content-Type: application/json</pre>
       try { await PAC().usar(id, bid || null, null); } catch (e) { return setMsg(f, agErro(e)); }
       ui.pac.usar = null; toast('Sessão usada.'); if (ui.ag) ui.ag.pacCli = {}; pacCarregar();
     },
+    pgCfg(f) {
+      const E = f.elements, n = k => { const v = Number(String(E[k].value || '').replace(',', '.')); return Number.isFinite(v) && v > 0 ? Math.round(v * 100) / 100 : 0; };
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(E.ancora.value) || fromIso(E.ancora.value).getDay() !== 6) return setMsg(f, 'A data de referência precisa ser um sábado de pagamento.');
+      const fora = [...f.querySelectorAll('[name="fora"]:checked')].map(x => x.value);
+      state.comCfg = { ...(state.comCfg || {}), pg: { ancora: E.ancora.value, fecha: E.fecha.value === 'sabado' ? 'sabado' : 'sexta', cafe: n('cafe'), insumos: n('insumos'), meta: Math.round(n('meta')), fora } };
+      ui.pgCfgOpen = true; save(); toast('Regras do pagamento salvas.'); render();
+    },
+    pgLanc(f) {
+      const E = f.elements, bid = f.dataset.b, v = Number(String(E.valor.value).replace(',', '.')), tipo = E.tipo.value, data = E.data.value, parc = Math.round(Number(E.parcelas.value) || 1);
+      if (!(v > 0) || v > 100000) return setMsg(f, 'Digite o valor.');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return setMsg(f, 'Escolha a data.');
+      if (tipo === 'parcelamento' && (parc < 2 || parc > 48)) return setMsg(f, 'No parcelamento, de 2 a 48 parcelas.');
+      setMsg(f, 'Lançando…', true);
+      PG().lancSalvar({ barber_id: bid, tipo, descricao: E.descricao.value.trim(), valor: Math.round(v * 100) / 100, parcelas: parc, data })
+        .then(() => { toast('Lançado.'); ui.pg = null; render(); }).catch(e => setMsg(f, agErro(e)));
+    },
+    pgPagar(f) {
+      const E = f.elements, bid = f.dataset.b, v = Number(String(E.valor.value).replace(',', '.')), dia = ui.pg && ui.pg.k;
+      if (!dia) return; if (!(v > 0) || v > 100000) return setMsg(f, 'Digite o valor pago.');
+      const e = pgExtrato(dia, bid, ui.pg), r = (ui.pg.pagtos || []).find(x => x.barber_id === bid && x.dia === dia), falta = e.total - (r ? Number(r.pago) || 0 : 0) - v;
+      setMsg(f, 'Registrando…', true);
+      PG().pagar({ barber_id: bid, dia, ini: e.ini, fim: e.fim, valor: Math.round(v * 100) / 100, obs: E.obs.value.trim(), em: todayIso(), itens: e.its, total: e.total, fechar: falta <= 0.005 })
+        .then(() => { toast(`Pagamento de ${money2(v)} registrado para ${nbPn((barberById(bid) || {}).name)}.`); ui.pg = null; render(); }).catch(e2 => setMsg(f, agErro(e2)));
+    },
     valeLancar(f) {
       const u = currentUser(); if (!isGestor(u) && !cxOk(u)) return;
       const E = f.elements, bid = E.b.value, v = Number(String(E.valor.value).replace(',', '.')), data = E.data.value, forma = E.forma.value;
@@ -15573,6 +15723,7 @@ Content-Type: application/json</pre>
       if (h) h.textContent = sug === 'reincidencia' ? `${(barberById(b) || {}).name || 'O profissional'} já teve "${DISC_KIND[k][0]}" nos últimos 30 dias: sugerimos Reincidência.` : 'Primeira vez nos últimos 30 dias: sugerimos Ocorrência.';
     },
     comYm(el) { ui.comYm = el.value; render(); },
+    pgDia(el) { ui.pgDia = el.value; render(); },
     barberUnit(el) { const b = barberById(el.dataset.id); if (!b) return; b.unit = el.value || null; rkCache = {}; save(); toast(el.value ? `${b.name} agora é da unidade ${el.value}.` : `${b.name} ficou sem unidade.`); },
     async csvImport(el) {
       const f = el.files && el.files[0]; if (!f) return;
