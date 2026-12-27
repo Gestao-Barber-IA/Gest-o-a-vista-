@@ -10845,12 +10845,14 @@ Content-Type: application/json</pre>
       <div class="btn-row"><button type="button" class="btn btn-sm" data-action="pacCmdPlano" data-id="">Trocar plano</button><button type="button" class="btn btn-sm btn-primary" data-action="pacCmdVender">${icon('check')} Vender plano (${money2(Number(m.preco) || 0)})</button></div></div>`;
   }
   // Validade do plano (igual a public.pac_validade): prazo em semanas e dias de sessão definidos terminam no último dia de sessão
-  // da última semana, contando a semana da contratação como a 1ª (depois do último dia de sessão da semana, conta da seguinte).
+  // da última semana, contando a semana da contratação como a 1ª (fechou fora dos dias de sessão: o mesmo dia da semana na última).
   function pacValidade(ini, prazo, dias) {
     prazo = Number(prazo) || 0; if (!(prazo > 0)) return null;
     const d0 = new Date(ini.getFullYear(), ini.getMonth(), ini.getDate()), ds = (Array.isArray(dias) ? dias : []).map(Number).filter(x => x >= 0 && x <= 6).map(x => x || 7);
     if (!ds.length || prazo % 7) { d0.setDate(d0.getDate() + prazo); return iso(d0); }
-    const mx = Math.max(...ds), dw = d0.getDay() || 7, seg = new Date(d0); seg.setDate(d0.getDate() - (dw - 1) + (dw > mx ? 7 : 0));
+    const mx = Math.max(...ds), dw = d0.getDay() || 7, seg = new Date(d0);
+    if (!ds.includes(dw)) { d0.setDate(d0.getDate() + 7 * (prazo / 7 - 1)); return iso(d0); } // fechou fora dos dias de sessão: mesmo dia da semana na última semana
+    seg.setDate(d0.getDate() - (dw - 1));
     seg.setDate(seg.getDate() + 7 * (prazo / 7 - 1) + (mx - 1)); return iso(seg);
   }
   function agComanda(e) {

@@ -1,6 +1,6 @@
 -- Validade do plano mensal: prazo em semanas inteiras (28 dias = 4 semanas) e dias de sessão definidos (ex.: segunda a quinta)
--- terminam no último dia de sessão da última semana, contando a semana da contratação como a 1ª (fechou depois do último dia
--- de sessão da semana: conta da semana seguinte). Ex.: segunda 21/12 ou quinta 24/12 -> quinta 14/01. Sem dias definidos: data + prazo.
+-- terminam no último dia de sessão da última semana, contando a semana da contratação como a 1ª. Ex.: segunda 21/12 ou quinta 24/12
+-- -> quinta 14/01. Fechou fora dos dias de sessão (exceção): o mesmo dia da semana na última semana. Sem dias definidos: data + prazo.
 create or replace function public.pac_validade(p_ini date, p_prazo int, p_dias jsonb) returns date language plpgsql immutable set search_path to 'public' as $f$
 declare ds int[]; mx int; dw int; seg date;
 begin
@@ -8,7 +8,8 @@ begin
   select array_agg(case when x::int = 0 then 7 else x::int end) into ds from jsonb_array_elements_text(case when jsonb_typeof(p_dias) = 'array' then p_dias else '[]'::jsonb end) x where x ~ '^[0-6]$';
   if coalesce(array_length(ds, 1), 0) = 0 or p_prazo % 7 <> 0 then return p_ini + p_prazo; end if;
   select max(v) into mx from unnest(ds) v; dw := extract(isodow from p_ini)::int; seg := p_ini - (dw - 1);
-  if dw > mx then seg := seg + 7; end if;
+  -- Fechou fora dos dias de sessão (exceção, ex.: sábado): 4 semanas do próprio dia (sábado 19/12 -> sábado 09/01).
+  if not (dw = any(ds)) then return p_ini + 7 * (p_prazo / 7 - 1); end if;
   return seg + 7 * (p_prazo / 7 - 1) + (mx - 1);
 end $f$;
 
