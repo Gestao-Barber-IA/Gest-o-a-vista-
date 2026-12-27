@@ -8908,7 +8908,7 @@ Content-Type: application/json</pre>
     </section>`;
   }
   // Ícones no cartão do horário (legenda no Painel): plano, cupom de desconto, marcado pelo web app ou pela atendente IA.
-  const AG_ICO = [['pac', '🗓️', 'Plano mensal', 'Sessão de um plano mensal vendido'], ['cup', '🏷️', 'Cupom de desconto aplicado', 'Desconto ativo na comanda'], ['app', '📱', 'Marcado pelo web app', 'O próprio cliente marcou pelo link'], ['ia', '🤖', 'Marcado pela atendente IA', 'Marcado pelo WhatsApp'], ['pri', '🏆', 'Primeira vez', 'Primeiro agendamento do cliente na casa (troféu dourado no cartão)'], ['sin', '💲', 'Sinal pendente', 'Cliente com faltas: pedir o sinal no Pix'], ['sinok', '💵', 'Sinal pago', 'Sinal recebido: é descontado na comanda'],
+  const AG_ICO = [['pac', '💎', 'Cliente com plano mensal', 'Cliente com plano mensal ativo (ou sessão de plano)'], ['cup', '🏷️', 'Cupom de desconto aplicado', 'Desconto ativo na comanda'], ['app', '📱', 'Marcado pelo web app', 'O próprio cliente marcou pelo link'], ['ia', '🤖', 'Marcado pela atendente IA', 'Marcado pelo WhatsApp'], ['pri', '🏆', 'Primeira vez', 'Primeiro agendamento do cliente na casa (troféu dourado no cartão)'], ['sin', '💲', 'Sinal pendente', 'Cliente com faltas: pedir o sinal no Pix'], ['sinok', '💵', 'Sinal pago', 'Sinal recebido: é descontado na comanda'],
     ['aniv', '🎂', 'Aniversariante', 'Cliente faz aniversário no dia do horário'], ['nc', '🤫', 'Cliente não deseja conversar', 'Prefere ficar em silêncio no atendimento']];
   // Cor do cartão: "Sem preferência" (escuro) e "Sem cadastro" (roxo) valem enquanto o horário está só agendado.
   const agTipo = x => (x.status !== 'agendado' || x.encaixe ? '' : x.sem_pref ? ' ag-sempref' : !x.cliente_id ? ' ag-semcad' : '');
@@ -8931,7 +8931,7 @@ Content-Type: application/json</pre>
   const AG_TROFEU = '<span class="ag-1a" title="Primeira vez do cliente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v2h3v2.5A4.5 4.5 0 0 1 16.2 12 5.5 5.5 0 0 1 13 14.8V17h3v2H8v-2h3v-2.2A5.5 5.5 0 0 1 7.8 12 4.5 4.5 0 0 1 4 7.5V5h3V3Zm-1 4v.5a2.5 2.5 0 0 0 1.3 2.2A7 7 0 0 1 7 8V7H6Zm11 0v1a7 7 0 0 1-.3 1.7A2.5 2.5 0 0 0 18 7.5V7h-1ZM7 20h10v1.5H7V20Z"/></svg><span class="sr-only">Primeira vez</span></span>';
   function agIcones(x) {
     // Pela chave (não pela posição na lista), para a legenda poder mudar de ordem sem trocar os ícones.
-    const l = [x.pacote_venda_id && 'pac', Number(x.desconto) > 0 && 'cup', x.origem === 'app' && 'app', x.origem === 'atendente' && 'ia', x.cliente_aniv && 'aniv', x.cliente_nc && 'nc', Number(x.sinal_valor) > 0 && !x.sinal_pago && x.status !== 'finalizado' && 'sin', Number(x.sinal_valor) > 0 && x.sinal_pago && 'sinok']
+    const l = [(x.pacote_venda_id || x.cliente_plano) && 'pac', Number(x.desconto) > 0 && 'cup', x.origem === 'app' && 'app', x.origem === 'atendente' && 'ia', x.cliente_aniv && 'aniv', x.cliente_nc && 'nc', Number(x.sinal_valor) > 0 && !x.sinal_pago && x.status !== 'finalizado' && 'sin', Number(x.sinal_valor) > 0 && x.sinal_pago && 'sinok']
       .filter(Boolean).map(k => AG_ICO.find(v => v[0] === k)).filter(Boolean);
     const tg = (x.cliente_tags || []).slice(0, 3).map(t => `<i class="ag-tag ag-tag-${esc(agTagCls(t))}" title="${esc(t)}">${esc(agTagIco(t))}</i>`).join('');
     return l.length || tg ? ` <span class="ag-ico">${l.map(i => `<i title="${esc(i[2])}">${i[1]}</i>`).join('')}${tg}</span>` : '';
@@ -10858,10 +10858,11 @@ Content-Type: application/json</pre>
   // Plano mensal vendido nesta comanda (ag_vis.planos_vendidos): "Plano Essencial: R$ 144,00 no Pix em 27/12".
   // Bloco do plano no cartão do horário: "💎 Plano Essencial · sessões 1 e 2 de 4 · restam 2" e, se vendido nesta comanda, o pagamento.
   function agTipPlano(x) {
-    const ss = (x && x.plano_sessoes) || [], vv = (x && x.planos_vendidos) || []; if (!ss.length && !vv.length) return '';
+    const ss = (x && x.plano_sessoes) || [], vv = (x && x.planos_vendidos) || [], cp = x && x.cliente_plano;
+    if (!ss.length && !vv.length) return cp ? `<div class="ag-tip-plano"><span class="ag-tip-pl">💎 <b>Cliente com plano ${esc(cp.nome)}</b> · ${Number(cp.usadas)}/${Number(cp.total)} sessões feitas${cp.validade ? ' · válido até ' + fromIso(cp.validade).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : ''}</span></div>` : '';
     const nums = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1] : String(l[0]);
     const ls = ss.map(s => { const n = (s.nums || []).map(Number), r = Math.max(0, Number(s.total) - Number(s.usadas));
-      return `<span class="ag-tip-pl">💎 <b>Plano ${esc(s.nome)}</b> · ${n.length > 1 ? 'sessões' : 'sessão'} ${nums(n)} de ${Number(s.total)} · ${r ? `restam ${r}` : 'plano concluído'}</span>`; });
+      return `<span class="ag-tip-pl">💎 <b>Plano ${esc(s.nome)}</b> · ${n.length > 1 ? 'sessões' : 'sessão'} ${Math.max(...n)}/${Number(s.total)} · ${r ? `restam ${r}` : 'plano concluído'}</span>`; });
     const pv = vv.map(v => `<span class="ag-tip-plv">Plano pago: <b>${money2(Number(v.preco) || 0)}</b>${v.forma ? ' no ' + esc(AG_FORMAS[v.forma] || v.forma) : ''}${v.em ? ' em ' + new Date(v.em).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : ''}</span>`);
     return `<div class="ag-tip-plano">${[...ls, ...pv].join('')}</div>`;
   }
