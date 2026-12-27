@@ -4364,7 +4364,7 @@ ${rows.length ? '' : emptyBarbers()}
   }
   // ---- Pagamento quinzenal: um sábado sim, um não. Comissão da quinzena + bônus − vales, parcelas, consumo; no 1º pagamento
   // depois de fechar o mês, os prêmios do mês, o café coletivo e os insumos (se não bateu a meta de produtos). ----
-  const PG_DEF = { ancora: '2026-12-12', fecha: 'sexta', cafe: 20, insumos: 0, meta: 20, fora: [] };
+  const PG_DEF = { ancora: '2026-12-12', fecha: 'sexta', cafe: 20, insumos: 0, meta: 20, fora: [], semInsumos: [] };
   const pgCfg = () => ({ ...PG_DEF, ...((state.comCfg || {}).pg || {}) });
   const pgAdd = (d, n) => { const x = fromIso(d); x.setDate(x.getDate() + n); return iso(x); };
   const pgDif = (a, b) => Math.round((fromIso(a) - fromIso(b)) / 864e5);
@@ -4408,7 +4408,7 @@ ${rows.length ? '' : emptyBarbers()}
       const r = comFor(ym, bid), mes = monthRange(ym).label.split(' de ')[0];
       if (r) { for (const [l, v] of r.bonus) if (v && !/^Gorjetas|^Penalidade/.test(l)) vem(`${l} (${mes})`, v); if (r.vPl) vem(`Planos vendidos (${mes})`, r.vPl); }
       if (g.cafe > 0) vem(`Café coletivo (${mes})`, -g.cafe);
-      const prod = r ? r.prod : 0; if (g.meta > 0 && prod < g.meta) vem(`Insumos: gola, lâmina e gel (${mes})`, -(Number(g.insumos) || 0), `vendeu ${prod} de ${g.meta} produtos${g.insumos > 0 ? '' : ' · defina o valor dos insumos'}`);
+      const prod = r ? r.prod : 0; if (g.meta > 0 && prod < g.meta && !(g.semInsumos || []).includes(bid)) vem(`Insumos: gola, lâmina e gel (${mes})`, -(Number(g.insumos) || 0), `vendeu ${prod} de ${g.meta} produtos${g.insumos > 0 ? '' : ' · defina o valor dos insumos'}`);
     }
     for (const v of bonusAll()) if (v.barberId === bid && !bnOutro(v) && Number(v.valor) > 0 && v.date >= ini && v.date <= fim) vem('Bônus' + (v.item || v.motivo ? ': ' + (v.item || v.motivo) : ''), v.valor, pgDm(v.date));
     for (const ym of pgYms(ini, fim)) for (const v of valesDe(ym, bid)) if (v.data >= ini && v.data <= fim) vem('Vale' + (v.motivo ? ': ' + v.motivo : ''), -Number(v.valor), pgDm(v.data));
@@ -4466,6 +4466,7 @@ ${rows.length ? '' : emptyBarbers()}
         <label class="field"><span>Meta mínima de produtos no mês</span><input class="input num" type="number" min="0" step="1" name="meta" value="${g.meta || ''}"></label>
       </div>
       <fieldset class="pg-fora"><legend>Fora do pagamento quinzenal</legend>${equipe.map(b => `<label class="check"><input type="checkbox" name="fora" value="${esc(b.id)}" ${fora.has(b.id) ? 'checked' : ''}><span>${esc(b.name)}</span></label>`).join('')}</fieldset>
+      <fieldset class="pg-fora"><legend>Compram os próprios insumos (sem desconto de insumos)</legend>${equipe.map(b => `<label class="check"><input type="checkbox" name="semIns" value="${esc(b.id)}" ${(g.semInsumos || []).includes(b.id) ? 'checked' : ''}><span>${esc(b.name)}</span></label>`).join('')}</fieldset>
       <p class="form-msg" data-msg></p><div><button class="btn btn-primary btn-sm" type="submit">${icon('check')} Salvar regras</button></div></form></details></section>`;
   }
   function pgLancForm(b, dia, P) {
@@ -14680,7 +14681,7 @@ Content-Type: application/json</pre>
       const E = f.elements, n = k => { const v = Number(String(E[k].value || '').replace(',', '.')); return Number.isFinite(v) && v > 0 ? Math.round(v * 100) / 100 : 0; };
       if (!/^\d{4}-\d{2}-\d{2}$/.test(E.ancora.value) || fromIso(E.ancora.value).getDay() !== 6) return setMsg(f, 'A data de referência precisa ser um sábado de pagamento.');
       const fora = [...f.querySelectorAll('[name="fora"]:checked')].map(x => x.value);
-      state.comCfg = { ...(state.comCfg || {}), pg: { ancora: E.ancora.value, fecha: E.fecha.value === 'sabado' ? 'sabado' : 'sexta', cafe: n('cafe'), insumos: n('insumos'), meta: Math.round(n('meta')), fora } };
+      state.comCfg = { ...(state.comCfg || {}), pg: { ancora: E.ancora.value, fecha: E.fecha.value === 'sabado' ? 'sabado' : 'sexta', cafe: n('cafe'), insumos: n('insumos'), meta: Math.round(n('meta')), fora, semInsumos: [...f.querySelectorAll('[name="semIns"]:checked')].map(x => x.value) } };
       ui.pgCfgOpen = true; save(); toast('Regras do pagamento salvas.'); render();
     },
     pgLanc(f) {
