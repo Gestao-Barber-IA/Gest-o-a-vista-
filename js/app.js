@@ -4364,12 +4364,12 @@ ${rows.length ? '' : emptyBarbers()}
   }
   // ---- Pagamento quinzenal: um sábado sim, um não. Comissão da quinzena + bônus − vales, parcelas, consumo; no 1º pagamento
   // depois de fechar o mês, os prêmios do mês, o café coletivo e os insumos (se não bateu a meta de produtos). ----
-  const PG_DEF = { ancora: '2026-12-12', fecha: 'sexta', cafe: 20, insumos: 0, meta: 20, fora: [], semInsumos: [] };
+  const PG_DEF = { ancora: '2026-12-12', fecha: 'sabado', cafe: 20, insumos: 0, meta: 20, fora: [], semInsumos: [] };
   const pgCfg = () => ({ ...PG_DEF, ...((state.comCfg || {}).pg || {}) });
   const pgAdd = (d, n) => { const x = fromIso(d); x.setDate(x.getDate() + n); return iso(x); };
   const pgDif = (a, b) => Math.round((fromIso(a) - fromIso(b)) / 864e5);
-  const pgIni = (dia, g = pgCfg()) => g.fecha === 'sabado' ? pgAdd(dia, -13) : pgAdd(dia, -14);
-  const pgFim = (dia, g = pgCfg()) => g.fecha === 'sabado' ? dia : pgAdd(dia, -1);
+  const pgIni = (dia, g = pgCfg()) => g.fecha !== 'sexta' ? pgAdd(dia, -13) : pgAdd(dia, -14);
+  const pgFim = (dia, g = pgCfg()) => g.fecha !== 'sexta' ? dia : pgAdd(dia, -1);
   // Sábado de pagamento da quinzena que contém a data.
   const pgDiaDe = (d, g = pgCfg()) => pgAdd(g.ancora, 14 * Math.floor(pgDif(d, pgIni(g.ancora, g)) / 14));
   // Primeiro sábado de pagamento depois de uma data.
@@ -4460,7 +4460,7 @@ ${rows.length ? '' : emptyBarbers()}
     <section class="section card"><details${ui.pgCfgOpen ? ' open' : ''}><summary class="section-title">${icon('gear')} Regras do pagamento</summary>
       <form class="form" data-form="pgCfg" novalidate><div class="grid-2">
         <label class="field"><span>Um sábado de pagamento (referência)</span><input class="input" type="date" name="ancora" value="${esc(g.ancora)}"></label>
-        <label class="field"><span>A quinzena fecha</span><select class="input" name="fecha"><option value="sexta" ${g.fecha !== 'sabado' ? 'selected' : ''}>Na sexta antes do pagamento (sábado a sexta)</option><option value="sabado" ${g.fecha === 'sabado' ? 'selected' : ''}>No próprio sábado do pagamento (domingo a sábado)</option></select></label>
+        <label class="field"><span>A quinzena fecha</span><select class="input" name="fecha"><option value="sabado" ${g.fecha !== 'sexta' ? 'selected' : ''}>No próprio sábado do pagamento (domingo a sábado)</option><option value="sexta" ${g.fecha === 'sexta' ? 'selected' : ''}>Na sexta antes do pagamento (sábado a sexta)</option></select></label>
         <label class="field"><span>Café coletivo por mês (R$)</span><input class="input num" type="number" min="0" step="0.01" name="cafe" value="${g.cafe || ''}"></label>
         <label class="field"><span>Insumos por mês se não bater a meta (R$): gola, lâmina, gel</span><input class="input num" type="number" min="0" step="0.01" name="insumos" value="${g.insumos || ''}" placeholder="Ex.: 30"></label>
         <label class="field"><span>Meta mínima de produtos no mês</span><input class="input num" type="number" min="0" step="1" name="meta" value="${g.meta || ''}"></label>
@@ -14681,7 +14681,7 @@ Content-Type: application/json</pre>
       const E = f.elements, n = k => { const v = Number(String(E[k].value || '').replace(',', '.')); return Number.isFinite(v) && v > 0 ? Math.round(v * 100) / 100 : 0; };
       if (!/^\d{4}-\d{2}-\d{2}$/.test(E.ancora.value) || fromIso(E.ancora.value).getDay() !== 6) return setMsg(f, 'A data de referência precisa ser um sábado de pagamento.');
       const fora = [...f.querySelectorAll('[name="fora"]:checked')].map(x => x.value);
-      state.comCfg = { ...(state.comCfg || {}), pg: { ancora: E.ancora.value, fecha: E.fecha.value === 'sabado' ? 'sabado' : 'sexta', cafe: n('cafe'), insumos: n('insumos'), meta: Math.round(n('meta')), fora, semInsumos: [...f.querySelectorAll('[name="semIns"]:checked')].map(x => x.value) } };
+      state.comCfg = { ...(state.comCfg || {}), pg: { ancora: E.ancora.value, fecha: E.fecha.value === 'sexta' ? 'sexta' : 'sabado', cafe: n('cafe'), insumos: n('insumos'), meta: Math.round(n('meta')), fora, semInsumos: [...f.querySelectorAll('[name="semIns"]:checked')].map(x => x.value) } };
       ui.pgCfgOpen = true; save(); toast('Regras do pagamento salvas.'); render();
     },
     pgLanc(f) {
