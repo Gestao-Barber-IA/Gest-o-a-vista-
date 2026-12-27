@@ -8831,12 +8831,29 @@ Content-Type: application/json</pre>
       ${c.carregando ? '<p class="muted pro-pad">Carregando…</p>' : c.erro ? `<p class="form-msg err pro-pad">${esc(c.erro)}</p>` : !l.length ? '<p class="muted pro-pad">Nenhuma comanda no período.</p>'
         : grupo('Comandas abertas', abertas) + grupo('Comandas fechadas', fechadas) + grupo('Ausentes', faltas)}`;
   }
+  // Extrato do pagamento quinzenal para o próprio profissional (só leitura): o mesmo cálculo que a gestão vê.
+  function agProPg() {
+    const bid = agProMeu(); if (!bid || !comOn()) return '';
+    const g = pgCfg(), hoje = todayIso(), atual = pgDif(hoje, g.ancora) % 14 === 0 ? hoje : pgAdd(pgApos(hoje), -14), dias = [pgAdd(atual, -28), pgAdd(atual, -14), atual, pgAdd(atual, 14)];
+    const dia = dias.includes(ui.pgDiaPro) ? ui.pgDiaPro : atual, P = pgLoad(dia);
+    for (const ym of new Set([...pgYms(pgIni(dia, g), pgFim(dia, g)), ...pgMeses(dia)])) { cmLoad(ym, bid); valesLoad(ym); }
+    const e = pgExtrato(dia, bid, P), r = (P.pagtos || []).find(x => x.barber_id === bid && x.dia === dia), pago = r ? Number(r.pago) || 0 : 0, falta = Math.round((e.total - pago) * 100) / 100;
+    const lin = ([l, v, n]) => `<li class="${v < 0 ? 'neg' : v > 0 ? 'pos' : ''}"><span>${esc(l)}${n ? `<small class="muted">${esc(n)}</small>` : ''}</span><b class="num">${v < 0 ? '−' + money2(-v) : money2(v)}</b></li>`;
+    return `<section class="pg-card pg-pro${e.its.length && falta <= 0.005 ? ' pg-ok' : ''}"><header class="pg-h"><b>${icon('wallet')} Pagamento quinzenal</b>
+        <select class="input input-sm" data-change="pgDiaPro" aria-label="Sábado do pagamento">${dias.map(d => `<option value="${d}" ${d === dia ? 'selected' : ''}>Sábado ${pgDm(d)}${d === atual ? ' (atual)' : ''}</option>`).join('')}</select></header>
+      <small class="muted">Quinzena de ${pgDm(e.ini)} a ${pgDm(e.fim)}. Só entram as comandas finalizadas.</small>
+      ${P.carregando ? '<p class="muted">Carregando…</p>' : `<ul class="pg-its">${e.its.map(lin).join('') || '<li class="muted">Nada nesta quinzena ainda.</li>'}</ul>
+      <p class="pg-tot"><span>Total da quinzena</span><b class="num">${money2(e.total)}</b></p>
+      ${r && (r.pagos || []).length ? `<ul class="pg-pagos">${r.pagos.map(x => `<li><span>Recebido em ${pgDm(x.em)}${x.obs ? ' · ' + esc(x.obs) : ''}</span><b class="num">−${money2(Number(x.valor))}</b></li>`).join('')}</ul>` : ''}
+      <p class="pg-falta"><span>${e.its.length && falta <= 0.005 ? 'Quinzena paga' : 'A receber'}</span><b class="num">${money2(Math.max(0, falta))}</b></p>`}
+    </section>`;
+  }
   function agProComissoes() {
     const a = ui.ag, hoje = iso(new Date()), m0 = hoje.slice(0, 8) + '01', c = a.proCom = a.proCom || { ini: m0, fim: hoje, modo: 'sint' };
     if (!c.dados && !c.carregando) { c.carregando = true;
       (Cloud.enabled ? Cloud.cm.comandas(c.ini, c.fim, agProMeu()) : Promise.resolve({ comandas: ((state.agLocal || {}).ags || []).filter(x => x.status === 'finalizado' && x.barber_id === agProMeu() && iso(new Date(x.inicio)) >= c.ini && iso(new Date(x.inicio)) <= c.fim) }))
         .then(d => { c.dados = d || {}; c.carregando = false; render(); }).catch(e => { c.dados = { erro: /periodo_longo/.test(String(e && e.message)) ? 'Escolha um período de até 3 meses.' : String(e && e.message || e) }; c.carregando = false; render(); }); }
-    const top = `<header class="pro-h1"><h1>Comissões</h1></header>${agProPer('com', c.ini, c.fim, 'proComBuscar')}
+    const top = `<header class="pro-h1"><h1>Comissões</h1></header>${agProPg()}${agProPer('com', c.ini, c.fim, 'proComBuscar')}
       <div class="seg pro-seg" role="group" aria-label="Modo"><button type="button" class="${c.modo !== 'anal' ? 'on' : ''}" data-action="proComModo" data-m="sint">Sintético</button><button type="button" class="${c.modo === 'anal' ? 'on' : ''}" data-action="proComModo" data-m="anal">Analítico</button></div>`;
     if (c.carregando) return top + '<p class="muted pro-pad">Carregando…</p>';
     if (c.dados && c.dados.erro) return top + `<p class="form-msg err pro-pad">${esc(c.dados.erro)}</p>`;
@@ -15724,6 +15741,7 @@ Content-Type: application/json</pre>
     },
     comYm(el) { ui.comYm = el.value; render(); },
     pgDia(el) { ui.pgDia = el.value; render(); },
+    pgDiaPro(el) { ui.pgDiaPro = el.value; render(); },
     barberUnit(el) { const b = barberById(el.dataset.id); if (!b) return; b.unit = el.value || null; rkCache = {}; save(); toast(el.value ? `${b.name} agora é da unidade ${el.value}.` : `${b.name} ficou sem unidade.`); },
     async csvImport(el) {
       const f = el.files && el.files[0]; if (!f) return;
