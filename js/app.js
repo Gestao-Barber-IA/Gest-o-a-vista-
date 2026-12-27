@@ -6917,7 +6917,7 @@ Content-Type: application/json</pre>
   // Atraso: a cada minuto, acende a borda dos horários atrasados. Atualização automática: a cada 30 s recarrega o dia
   // (quando ninguém está marcando, arrastando ou com uma janela aberta), para ver o que outra pessoa mudou.
   setInterval(() => { const n = Date.now(); for (const el of document.querySelectorAll('.ag-ev[data-t0]')) { const t0 = Number(el.dataset.t0), t1 = Number(el.dataset.t1); el.classList.toggle('ag-atraso', n - t0 >= 10 * 6e4 && n < t1 + 30 * 6e4); } }, 60000);
-  setInterval(() => {
+  const agVerTick = () => {
     const a = ui.ag; if (!a || !Cloud.enabled || document.hidden || !/^#agenda/.test(location.hash) || a.tab !== 'dia' || a.edit || a.bloq || a.cmd || a.espForm) return;
     if (document.querySelector('.ag-cm, .ag-arrastando, .ag-esticando, .ag-modal, .ag-tip') || (document.activeElement && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName))) return;
     // Pergunta só a "versão" do dia (32 letras) e baixa a agenda inteira apenas quando algo mudou: economiza a cota do Supabase.
@@ -6927,7 +6927,12 @@ Content-Type: application/json</pre>
       const mudou = a.verDia !== dia || a.ver !== v; a.ver = v; a.verDia = dia;
       if (mudou) { a.diaCarregado = null; agCarregar('auto'); }
     }).catch(() => {});
-  }, 30000);
+  };
+  setInterval(agVerTick, 30000);
+  // Na hora: horário marcado, remarcado ou cancelado em outro aparelho (ou pela agenda online/Sofia) avisa pelo tempo real
+  // e a agenda aberta confere a versão do dia em ~1 s, sem esperar os 30 s.
+  let agRtT = 0;
+  Cloud.onAgenda = () => { clearTimeout(agRtT); agRtT = setTimeout(agVerTick, 1000); };
   // Desfazer: depois de arrastar, esticar, trocar de profissional, cancelar ou mudar o status, um botão aparece por 8 segundos.
   let agDesfT = 0;
   function agDesfazer(txt, fn) {
