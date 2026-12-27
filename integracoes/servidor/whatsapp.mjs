@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.85";
+const VERSAO = "16.86";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -741,7 +741,7 @@ async function auditarComissoes(e) {
     await espera(1800);
   }
   // Lista pedida: o histórico de agendamentos traz o nome e o celular do cliente que a comanda não traz (até 6 consultas).
-  const clientes = [];
+  const clientes = [], agenda = [], viu = new Set();
   if (soLista) {
     const quer = new Set(alvos), ags = new Set(cmds.flatMap((c) => (c.ag || []).map((x) => String(x[0])))), achou = new Set();
     for (const st of ["", "1", "2", "3", "4", "5"]) {
@@ -750,6 +750,8 @@ async function auditarComissoes(e) {
         const l = ((await ler(`/v1/appointments/history?start_date=${ini}&end_date=${fim}${st ? "&status_type=" + st : ""}`)).data) || [];
         for (const a of l) {
           const cod = String(a.invoice_code || ""), ag = String(a.appointment_code || a.scheduling_code || "");
+          // Agenda inteira do período (compacta): acha comandas que não passaram pelo caixa (sessão de plano sem valor, comanda pendente).
+          if (agenda.length < 4000 && !viu.has(ag + "|" + cod)) { viu.add(ag + "|" + cod); agenda.push({ cod, ag, prof: String(a.employee_name || "").trim().slice(0, 60), cli: String(a.client_name || "").trim().slice(0, 60), st: String(a.scheduling_status || ""), ini: String(a.scheduling_start || ""), svc: String(a.service_description || "").slice(0, 60), v: String(a.service_value || ""), pg: String(a.invoice_payment_type || "").slice(0, 30), assin: a.subscription_association || a.bundle_association || null }); }
           if (!quer.has(cod) && !ags.has(ag)) continue;
           if (quer.has(cod)) achou.add(cod);
           clientes.push({ cod, ag, nome: String(a.client_name || "").trim().slice(0, 80), fone: String(a.client_phone || "").replace(/\D/g, "").slice(-13), st: String(a.scheduling_status || ""), ini: String(a.scheduling_start || ""), obs: String(a.scheduling_observation || "").slice(0, 200), quem: String(a.scheduling_registration_user || "").slice(0, 60), em: String(a.scheduling_registration_date || ""), svc: String(a.service_description || "").slice(0, 80) });
@@ -757,7 +759,7 @@ async function auditarComissoes(e) {
       } catch (err) { if (/saldo/i.test(err.message)) throw err; erros.push("historico " + st + ": " + String(err.message).slice(0, 120)); }
     }
   }
-  await api("POST", { company_id: e.company_id, acao: "auditoria_res", para: e.copia.para, lista: { ini, fim, minimo, caixas: caixas.length, comandas_periodo: porCmd.size, lidas: cmds.length, erros: erros.slice(0, 20), cmds, movs, abertas, clientes } });
+  await api("POST", { company_id: e.company_id, acao: "auditoria_res", para: e.copia.para, lista: { ini, fim, minimo, caixas: caixas.length, comandas_periodo: porCmd.size, lidas: cmds.length, erros: erros.slice(0, 20), cmds, movs, abertas, clientes, agenda } });
   log(`${e.nome}: auditoria de comissões: ${caixas.length} caixa(s), ${cmds.length} comanda(s) lidas.`);
 }
 async function copiarUnidade(e) {
