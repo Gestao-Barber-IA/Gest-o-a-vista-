@@ -688,8 +688,9 @@
     channel = c.channel('company-' + cid);
     for (const t of ['entries', 'monthly', 'barbers', 'profiles', 'pop_records', 'plan_sales', 'comanda_records', 'bonus_records']) channel.on('postgres_changes', { event: '*', schema: 'public', table: t, filter: 'company_id=eq.' + cid }, p => remote(p, t));
     channel.on('postgres_changes', { event: '*', schema: 'public', table: 'companies', filter: 'id=eq.' + cid }, remote);
-    // Agenda: só avisa que algo mudou (a agenda aberta confere a versão do dia e recarrega se precisar).
-    for (const t of ['ag_agendamentos', 'ag_bloqueios', 'ag_bloq_pedidos']) channel.on('postgres_changes', { event: '*', schema: 'public', table: t, filter: 'company_id=eq.' + cid }, () => { if (Cloud.onAgenda) Cloud.onAgenda(); });
+    // Agenda: o banco manda um aviso curto "agenda" neste canal a cada horário/bloqueio que muda (gatilho ag_aviso_agenda);
+    // a agenda aberta confere a versão do dia e recarrega se precisar.
+    channel.on('broadcast', { event: 'agenda' }, () => { if (Cloud.onAgenda) Cloud.onAgenda(); });
     // Revelação do pódio ao vivo: o gestor avisa cada passo e os celulares da equipe acompanham.
     channel.on('broadcast', { event: 'reveal' }, ({ payload }) => { if (Cloud.onReveal) Cloud.onReveal(payload); });
     channel.subscribe();
