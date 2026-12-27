@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.76";
+const VERSAO = "16.77";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -703,6 +703,8 @@ async function copiarAssinantes(e) {
 async function auditarComissoes(e) {
   const ab = SOFIA && SOFIA.ferramentasAppBarber ? SOFIA.ferramentasAppBarber({ cfg: e.appbarber, creditos: (n, z) => api("POST", { company_id: e.company_id, acao: "ab_uso", fonte: "auditoria", creditos: n, ...(z ? { sem_saldo: true } : {}) }).catch(() => {}) }) : null;
   if (!ab || !ab.ler) throw new Error("Sofia não carregada");
+  const anda = (m) => api("POST", { company_id: e.company_id, acao: "copia_erro", para: e.copia.para, erro: `andamento da auditoria (${new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo" })}): ${m}` }).catch(() => {});
+  anda("começou; lendo os caixas do período…"); log(`${e.nome}: auditoria de comissões começou.`);
   const R = (v) => (v === null || v === undefined || v === "" ? null : Number(String(v).replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")));
   const ini = e.copia.ini, fim = e.copia.fim, minimo = Number(e.copia.minimo) || 100, teto = Math.min(Number(e.copia.teto) || 300, 400);
   const caixas = (await ab.ler(`/v1/establishment/cash/history?start_date=${ini}&end_date=${fim}`)).data || [];
@@ -714,6 +716,7 @@ async function auditarComissoes(e) {
       porCmd.set(k, (porCmd.get(k) || 0) + v); } } catch (err) { if (/saldo/i.test(err.message)) throw err; erros.push(String(err.message).slice(0, 120)); }
     await espera(1200);
   }
+  anda(`${caixas.length} caixa(s) lidos, ${porCmd.size} comanda(s) no período; abrindo as de valor alto…`);
   const alvos = [...porCmd].filter(([, v]) => v >= minimo).map(([k]) => k).slice(0, teto), cmds = [];
   for (const c of alvos) {
     try {
@@ -723,6 +726,7 @@ async function auditarComissoes(e) {
           valor: R(it.item_value), qtd: R(it.item_quantity), com: R(it.item_commission), pct: R(it.item_current_commission), pctu: R(it.item_commission_percentage), plano: Number(it.has_subscription) === 1 || undefined,
           gorjeta: Number(it.product_is_tip) === 1 || undefined, reg: String(it.registration_date || "") })) });
     } catch (err) { if (/saldo/i.test(err.message)) throw err; erros.push(String(err.message).slice(0, 120)); }
+    if (cmds.length % 25 === 0 && cmds.length) anda(`${cmds.length} de ${alvos.length} comanda(s) lidas…`);
     await espera(1200);
   }
   await api("POST", { company_id: e.company_id, acao: "auditoria_res", para: e.copia.para, lista: { ini, fim, minimo, caixas: caixas.length, comandas_periodo: porCmd.size, lidas: cmds.length, erros: erros.slice(0, 20), cmds } });
