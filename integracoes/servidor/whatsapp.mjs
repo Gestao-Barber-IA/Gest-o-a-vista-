@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.79";
+const VERSAO = "16.80";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -705,13 +705,15 @@ async function auditarComissoes(e) {
   if (!ab || !ab.ler) throw new Error("Sofia não carregada");
   const anda = (m) => api("POST", { company_id: e.company_id, acao: "copia_erro", para: e.copia.para, erro: `andamento da auditoria (${new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo" })}): ${m}` }).catch(() => {});
   anda("começou; lendo os caixas do período…"); log(`${e.nome}: auditoria de comissões começou.`);
+  // A AppBarber aceita 40 consultas por minuto por IP: espera e tenta de novo quando passa do limite.
+  const ler = async (c) => { for (let k = 0; ; k++) { try { return await ab.ler(c); } catch (err) { if (k < 3 && /429|limite/i.test(err.message)) { await espera(65000); continue; } throw err; } } };
   const R = (v) => (v === null || v === undefined || v === "" ? null : Number(String(v).replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")));
   const ini = e.copia.ini, fim = e.copia.fim, minimo = Number(e.copia.minimo) || 100, teto = Math.min(Number(e.copia.teto) || 300, 400);
-  const caixas = (await ab.ler(`/v1/establishment/cash/history?start_date=${ini}&end_date=${fim}`)).data || [];
+  const caixas = (await ler(`/v1/establishment/cash/history?start_date=${ini}&end_date=${fim}`)).data || [];
   await espera(1500);
   const porCmd = new Map(), erros = [];
   for (const cx of caixas) {
-    try { for (const m of ((await ab.ler(`/v1/establishment/cash/transactions?cash_code=${encodeURIComponent(cx.cash_code)}`)).data || [])) {
+    try { for (const m of ((await ler(`/v1/establishment/cash/transactions?cash_code=${encodeURIComponent(cx.cash_code)}`)).data || [])) {
       if (!m.invoice_code) continue; const k = String(m.invoice_code), v = R(m.cash_transaction_value) || 0;
       porCmd.set(k, (porCmd.get(k) || 0) + v); } } catch (err) { if (/saldo/i.test(err.message)) throw err; erros.push(String(err.message).slice(0, 120)); }
     await espera(1200);
@@ -720,14 +722,14 @@ async function auditarComissoes(e) {
   const alvos = [...porCmd].filter(([, v]) => v >= minimo).map(([k]) => k).slice(0, teto), cmds = [];
   for (const c of alvos) {
     try {
-      const inv = ((await ab.ler(`/v1/invoice/${encodeURIComponent(c)}`)).data) || {};
-      cmds.push({ cod: c, dia: String(inv.invoice_date || ""), st: String(inv.invoice_status || ""), cli: String(inv.client_name || "").trim().slice(0, 80), fone: String(inv.client_phone || "").replace(/\D/g, "").slice(-11), total: R(inv.total_value),
-        itens: (inv.items || []).map((it) => ({ prof: String(it.employee_name || "").trim(), nome: String(it.product_description || it.service_description || it.item_description || "").trim().slice(0, 80), prod: !!it.product_code && !it.service_code,
+      const inv = ((await ler(`/v1/invoice/${encodeURIComponent(c)}`)).data) || {};
+      cmds.push({ cod: c, dia: String(inv.invoice_date || ""), st: String(inv.invoice_status || ""), cli: String(inv.person_name || inv.client_name || "").trim().slice(0, 80), pessoa: inv.person_code || null, fone: String(inv.person_phone || inv.client_phone || "").replace(/\D/g, "").slice(-11), total: R(inv.invoice_value), pago: R(inv.invoice_payed_value),
+        itens: (inv.items || []).map((it) => ({ prof: String(it.employee_name || "").trim(), nome: String(it.service_descripton || it.service_description || it.product_description || "").trim().slice(0, 80), assin: it.subscription_code || undefined, prod: !!it.product_code && !it.service_code,
           valor: R(it.item_value), qtd: R(it.item_quantity), com: R(it.item_commission), pct: R(it.item_current_commission), pctu: R(it.item_commission_percentage), plano: Number(it.has_subscription) === 1 || undefined,
           gorjeta: Number(it.product_is_tip) === 1 || undefined, reg: String(it.registration_date || "") })) });
     } catch (err) { if (/saldo/i.test(err.message)) throw err; erros.push(String(err.message).slice(0, 120)); }
     if (cmds.length % 25 === 0 && cmds.length) anda(`${cmds.length} de ${alvos.length} comanda(s) lidas…`);
-    await espera(1200);
+    await espera(1800);
   }
   await api("POST", { company_id: e.company_id, acao: "auditoria_res", para: e.copia.para, lista: { ini, fim, minimo, caixas: caixas.length, comandas_periodo: porCmd.size, lidas: cmds.length, erros: erros.slice(0, 20), cmds } });
   log(`${e.nome}: auditoria de comissões: ${caixas.length} caixa(s), ${cmds.length} comanda(s) lidas.`);
