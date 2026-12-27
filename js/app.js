@@ -10543,7 +10543,7 @@ Content-Type: application/json</pre>
   }
   // Regras do plano (cada empresa define as suas) e mensagens no WhatsApp da empresa.
   const PAC_MSG = {
-    venda: 'Olá, {nome}! 🎉 Seu plano mensal *{pacote}* na {empresa} está confirmado.\n\n📅 *Seus horários:*\n{horarios}\n\n{regras}\nQualquer dúvida, é só responder esta mensagem. 💈',
+    venda: 'Olá, {nome}! 🎉 Seu plano mensal *{pacote}* na {empresa} está confirmado.\n\n✅ Sessões feitas: *{sessao} de {total}*\n🔁 Restam: *{restam}*{validade}\n\n📅 *Seus horários:*\n{horarios}\n\n{regras}\nQualquer dúvida, é só responder esta mensagem. 💈',
     sessao: 'Olá, {nome}! ✂️ Obrigado pela visita hoje na {empresa}.\n\n🗓️ *Seu plano mensal {pacote}*\n✅ Sessão de hoje: *{sessao} de {total}*\n🔁 Restam: *{restam}*{validade}\n\n{proximos}Se precisar remarcar, é só responder esta mensagem. Até lá! 💈',
     fim: 'Olá, {nome}! ✂️ Obrigado pela visita hoje na {empresa}.\n\n🎉 Hoje foi a *última sessão* do seu plano mensal *{pacote}* ({total} de {total}).\nQuer renovar e já deixar os próximos horários garantidos? Responda esta mensagem ou fale com a recepção. 💈',
   };
@@ -10583,7 +10583,7 @@ Content-Type: application/json</pre>
           <label class="field"><span>Regras escritas (vão na mensagem de boas-vindas)</span><textarea class="input" name="r_texto" rows="3" maxlength="1000" placeholder="Ex.: Em caso de falta, avise com 1 dia de antecedência.">${esc(r.texto || '')}</textarea></label>
           <h4 class="ag-sub">Mensagens no WhatsApp da empresa</h4>
           <p class="section-note">Saem sozinhas pelo número do servidor do WhatsApp dos clientes. Use: {nome} {empresa} {pacote} {sessao} {total} {restam} {validade} {horarios} {proximos} {regras} {link}</p>
-          <label class="check"><input type="checkbox" name="r_mv_on" ${r.msg_venda_on !== false ? 'checked' : ''}><span><b>Na contratação</b><small>Confirma o plano, os horários marcados e as regras.</small></span></label>
+          <label class="check"><input type="checkbox" name="r_mv_on" ${r.msg_venda_on !== false ? 'checked' : ''}><span><b>Na contratação</b><small>Confirma o plano, as sessões feitas e as que restam, a validade, os horários marcados e as regras. Vendido dentro de uma comanda, sai quando a comanda é fechada.</small></span></label>
           <textarea class="input" name="r_mv" rows="6" maxlength="1500">${esc(r.msg_venda || PAC_MSG.venda)}</textarea>
           <label class="check"><input type="checkbox" name="r_ms_on" ${r.msg_sessao_on !== false ? 'checked' : ''}><span><b>Depois de cada sessão</b><small>Quando a comanda é finalizada: a sessão de hoje, quantas restam e os próximos horários.</small></span></label>
           <textarea class="input" name="r_ms" rows="7" maxlength="1500">${esc(r.msg_sessao || PAC_MSG.sessao)}</textarea>
@@ -13535,7 +13535,7 @@ Content-Type: application/json</pre>
       agCmdLer(); const a = ui.ag, e = a.edit, c = a.cmd; if (!e || !c.pl) return;
       const m = (Array.isArray(a.pacMods) ? a.pacMods : []).find(x => x.id === c.pl.id); if (!m) return;
       const forma = c.pl.forma || 'pix', cob = c.sv.find(x => pacCobre(m, x)); el.disabled = true;
-      PAC().vender({ pacote_id: m.id, cliente_id: e.cliente_id, barber_id: e.barber_id || null, forma })
+      PAC().vender({ pacote_id: m.id, cliente_id: e.cliente_id, barber_id: e.barber_id || null, forma, agendamento_id: e.id || null })
         .then(async r => { let s1 = false; if (cob && r && r.id) { try { await PAC().usar(r.id, e.barber_id || null, e.id); s1 = true; } catch (err) { toast(agErro(err)); } }
           c.pl = null; c.add = null; a.pacCli = {}; if (ui.pac) ui.pac.ok = false;
           toast(`Plano ${m.nome} vendido: ${money2(Number(m.preco) || 0)} no ${AG_FORMAS[forma] || forma}, lançado no caixa.${s1 ? ' Sessão 1 usada hoje.' : ''}`, 4500, 'check'); render(); })
