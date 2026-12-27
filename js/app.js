@@ -10030,7 +10030,7 @@ Content-Type: application/json</pre>
       cancelar: async vid => { const v = L().vendas.find(x => x.id === vid); if (v) { v.status = 'cancelado'; save(); } },
       cliente: async (cid, ag) => { const A = ag ? ((state.agLocal || {}).ags || []).find(x => x.id === ag) : null;
         return L().vendas.filter(v => v.cliente_id === cid && v.status === 'ativo').map(v => { const u = ag ? L().usos.find(x => x.venda_id === v.id && x.agendamento_id === ag) : null, an = !!A && A.pacote_venda_id === v.id;
-          return { ...v, valor_sessao: Math.round((Number(v.preco) || 0) / v.sessoes * 100) / 100, uso_id: u ? u.id : null, agendado_neste: an, usado_neste: !!u || an, usos_neste: ag ? L().usos.filter(x => x.venda_id === v.id && x.agendamento_id === ag).length : 0, sessao_n: u ? L().usos.filter(x => x.venda_id === v.id && x.em <= u.em).length : an ? A.pacote_sessao : null }; })
+          return { ...v, valor_sessao: v.regras && v.regras.sem_comissao ? 0 : Math.round((Number(v.preco) || 0) / v.sessoes * 100) / 100, uso_id: u ? u.id : null, agendado_neste: an, usado_neste: !!u || an, usos_neste: ag ? L().usos.filter(x => x.venda_id === v.id && x.agendamento_id === ag).length : 0, sessao_n: u ? L().usos.filter(x => x.venda_id === v.id && x.em <= u.em).length : an ? A.pacote_sessao : null }; })
           .filter(v => v.usado_neste || (v.usadas < v.sessoes && (!v.validade || v.validade >= todayIso()))); },
     };
   })());
@@ -10720,7 +10720,7 @@ Content-Type: application/json</pre>
     for (const v of usados) { const n = Math.max(Number(v.usos_neste) || 0, v.agendado_neste ? 1 : 0, 1);
       for (let k = c.sv.filter(s => s.pacote === v.id).length; k < n; k++) {
         const s = c.sv.find(x => pacCobre(v, x)) || (v.agendado_neste && k === 0 ? c.sv.find(x => !x.pacote) : null); if (!s) break;
-        s.preco0 = s.preco; s.preco_tab = s.preco; s.preco = 0; s.pacote = v.id; s.pac_valor = Number(v.valor_sessao) || 0; } }
+        s.preco0 = s.preco; s.preco_tab = s.preco; s.preco = 0; s.pacote = v.id; s.pac_valor = Number(v.valor_sessao) || 0; if (v.regras && v.regras.sem_comissao) s.pac_sem_com = true; else delete s.pac_sem_com; } }
     const d = Math.max(0, ...l.map(v => Number(pacR(v).desc_produtos) || 0));
     for (const p of c.pr) {
       const cat = Number(((ui.ag.prods || []).find(x => x.id === p.id) || {}).preco);
@@ -10890,6 +10890,7 @@ Content-Type: application/json</pre>
       return `${esc(v.nome)}</small><small class="cmd-pac-n"><b>Sessão ${n}/${v.sessoes}</b> · ${r > 0 ? `restam ${r}` : 'última sessão do plano'}`; };
     // Comissão da sessão do plano: valor da sessão (preço do plano ÷ sessões) × % do serviço ou do profissional (igual à tela de comissões).
     const pacCom = x => { const cc = comCfg(), bid = x.barber_id || e.barber_id, pc = cc.svcPct[x.id] > 0 ? Number(cc.svcPct[x.id]) : Number(cc.pctBy[bid] > 0 ? cc.pctBy[bid] : cc.pct) || 0, vs = Number(x.pac_valor) || 0;
+      if (x.pacote && !(vs > 0) && x.pac_sem_com) return '<small class="cmd-pac-com">Sem comissão nesta sessão (já paga ao profissional na venda do plano)</small>';
       if (!(pc > 0) || !(vs > 0)) return ''; const nb = ((barberById(bid) || {}).name || '').split(' ')[0];
       return `<small class="cmd-pac-com">Comissão${nb ? ' ' + esc(nb) : ''}: <b class="num">${money2(agR2(vs * pc / 100))}</b> (sessão ${money2(vs)} × ${String(pc).replace('.', ',')}%)</small>`; };
     const it = (nome, sub, i, tp, x) => x.pacote ? `<li class="cmd-it cmd-pac"><div class="cmd-it-l"><b>${esc(nome)}</b><small class="muted">${sub} · ${icon('diamond')} pago no plano ${pacN(x.pacote, x)}</small>${pacCom(x)}</div>
