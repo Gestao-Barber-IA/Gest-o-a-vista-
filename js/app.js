@@ -6848,7 +6848,7 @@ Content-Type: application/json</pre>
       ${agTipPlano(x)}${din && !(agTipPlano(x) && !(cmd > 0)) ? `<div class="ag-tip-v"><span class="ag-tip-ag">${money2(ag)} · Agendamento</span>${x.status === 'finalizado' ? `<span class="ag-tip-cmd">${money2(cmd)} · Pago${formas.length ? ' no ' + esc(formas.join(' + ')) : ''}</span>` : Math.abs(cmd - ag) > 0.005 ? `<span class="ag-tip-cmd">${money2(cmd)} · Comanda</span>` : ''}</div>` : ''}
       <div class="ag-tip-l muted">📍 ${esc(AG_ORIGEM[x.origem] || x.origem || 'Recepção / equipe')}</div>
       ${tags.length ? `<div class="ag-tip-tags">${tags.map(t => `<span>${t}</span>`).join('')}</div>` : ''}
-      ${x.obs ? `<div class="ag-tip-obs">📝 ${esc(String(x.obs).slice(0, 180))}</div>` : ''}
+      ${agObsVis(x) ? `<div class="ag-tip-obs">📝 ${esc(agObsVis(x).slice(0, 180))}</div>` : ''}
       ${agTipHist(x)}
       <div class="ag-tip-f muted">Clique para abrir · botão direito = ações rápidas</div>`;
   }
@@ -9261,7 +9261,7 @@ Content-Type: application/json</pre>
         ${lin('Valor', `<span class="ag-hval">${money2(Number(e.valor) || 0)}</span>`)}
         ${e.status === 'finalizado' && agPagTxt(e.pagamento, e.valor) ? lin('Pago', !(Number(e.valor) > 0) && (e.servicos || []).some(v => v.pacote) ? 'No plano mensal' : esc(agPagTxt(e.pagamento, e.valor))) : ''}${agPlanoVendTxt(e) ? lin('Plano vendido', esc(agPlanoVendTxt(e))) : ''}
         ${fone4 ? lin('Celular', agP('fone') && e.cliente_fone ? esc(e.cliente_fone) : 'final ' + esc(fone4)) : ''}
-        ${e.obs ? lin('Observação', esc(e.obs)) : ''}</div>
+        ${agObsVis(e) ? lin('Observação', esc(agObsVis(e))) : ''}</div>
       ${lock ? `<p class="section-note">${icon('lock')} Comanda finalizada. ${agP('cm_reabrir') ? 'Para corrigir, reabra pelo botão direito no horário (Reabrir comanda).' : 'Só o dono (ou quem tem a permissão Reabrir comanda) pode reabrir.'}</p>` : ''}
       ${aberto ? `<div class="ag-hbs">${prim.map(([st, t, ic, cl]) => `<button type="button" class="btn ${cl} ag-hb" data-action="agStatus" data-s="${st}">${icon(ic)} ${t}</button>`).join('')}${cmdBtn}</div>` : ''}
       <div class="ag-hbs2">${wa ? `<a class="btn btn-sm ag-wa" href="${esc(wa)}" target="_blank" rel="noopener">${icon('chat')} Lembrete no WhatsApp</a>` : ''}
@@ -10857,6 +10857,11 @@ Content-Type: application/json</pre>
   }
   // Plano mensal vendido nesta comanda (ag_vis.planos_vendidos): "Plano Essencial: R$ 144,00 no Pix em 27/12".
   // Bloco do plano no cartão do horário: "💎 Plano Essencial · sessões 1 e 2 de 4 · restam 2" e, se vendido nesta comanda, o pagamento.
+  // Observação visível: a nota "Comanda N aberta na AppBarber · trazida para finalizar…" some depois que a comanda é finalizada (o texto fica guardado).
+  function agObsVis(x) {
+    const o = String((x && x.obs) || '');
+    return x && x.status === 'finalizado' ? o.replace(/^Comanda \d+ aberta na AppBarber[^·]*· trazida para finalizar após conferir com o profissional(\s*·\s*)?/, '').trim() : o;
+  }
   function agTipPlano(x) {
     const ss = (x && x.plano_sessoes) || [], vv = (x && x.planos_vendidos) || [], cp = x && x.cliente_plano;
     if (!ss.length && !vv.length) return cp ? `<div class="ag-tip-plano"><span class="ag-tip-pl">💎 <b>Cliente com plano ${esc(cp.nome)}</b> · ${Number(cp.usadas)}/${Number(cp.total)} sessões feitas${cp.validade ? ' · válido até ' + fromIso(cp.validade).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : ''}</span></div>` : '';
