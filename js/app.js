@@ -1782,10 +1782,11 @@
     const porCmd = !!(cmd && cmd.n) || (mesCmd && !!cmd);
     // Mês da virada (parte na AppBarber, parte na agenda própria): os dias com faturamento importado da AppBarber
     // entram pelo faturamento (% do profissional nos serviços, % de produto nos produtos) e os demais pelas comandas.
-    // Num dia com os dois, vale o importado (as comandas daquele dia já estão nele).
+    // Num dia com os dois, vale o importado (as comandas daquele dia já estão nele), menos as comandas que ficaram abertas
+    // na AppBarber e foram trazidas para finalizar aqui (ab_id 'aberta:…'): essas foram tiradas do importado e somam.
     const imp = mesCmd ? (state.entries || []).filter(e => e.barberId === bid && e.date.slice(0, 7) === ym && e.source && e.source !== 'agenda' && e.source !== 'manual' && Number(e.fat) > 0) : [];
     const diasImp = new Set(imp.map(e => e.date)), cmdDia = x => iso(new Date(x.inicio));
-    const cmdL = porCmd ? cmd.l.filter(v => !diasImp.has(cmdDia(v.x))) : [], r2c = v => Math.round(v * 100) / 100;
+    const cmdL = porCmd ? cmd.l.filter(v => !diasImp.has(cmdDia(v.x)) || /^aberta:/.test(String(v.x.ab || ''))) : [], r2c = v => Math.round(v * 100) / 100;
     const impFat = imp.reduce((a, e) => a + Number(e.fat), 0), impProd = imp.reduce((a, e) => a + (Number(e.prodV) || 0), 0);
     const comImpPr = c.prodPct > 0 ? impProd * c.prodPct / 100 : imp.reduce((a, e) => a + (Number(e.prod) || 0), 0) * c.prod;
     if (porCmd && imp.length) { cmd.impFat = r2c(impFat); cmd.impDias = diasImp.size; }
