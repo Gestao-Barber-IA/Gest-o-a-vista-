@@ -6832,7 +6832,7 @@ Content-Type: application/json</pre>
     if (agPrimeira(x)) tags.push('🏆 Primeira vez na casa');
     for (const t of x.cliente_tags || []) tags.push(`${agTagIco(t)} ${esc(t)}`);
     if (Number(x.sinal_valor) > 0) tags.push(x.sinal_pago ? `💵 Sinal pago ${money2(Number(x.sinal_valor))}` : `💲 Sinal pendente ${money2(Number(x.sinal_valor))}`);
-    if (x.pacote_venda_id || sv.some(v => v.pacote)) tags.push(`🗓️ Plano mensal${x.pacote_sessao ? ` · sessão ${x.pacote_sessao}` : ''}`);
+    if ((x.pacote_venda_id || sv.some(v => v.pacote)) && !(x.plano_sessoes || []).length) tags.push(`🗓️ Plano mensal${x.pacote_sessao ? ` · sessão ${x.pacote_sessao}` : ''}`);
     if (x.encaixe) tags.push('↔️ Encaixe');
     if (x.sem_pref) tags.push('🎲 Sem preferência');
     if (!x.cliente_id) tags.push('👤 Sem cadastro');
@@ -6845,7 +6845,7 @@ Content-Type: application/json</pre>
       <div class="ag-tip-l">${esc(nomes.join(' · ') || 'Sem serviço')}</div>
       <div class="ag-tip-l muted">${agHm(s)} – ${agHm(e)} · ${e - s} min${b.name ? ' · ' + esc(b.name) : ''}</div>
       <div class="ag-tip-st"><span class="ag-tip-chip ag-st-${esc(x.status)}">${esc(AG_ST[x.status] || x.status)}</span>${agAtrasado(x) ? `<span class="ag-tip-atr">⏰ atrasado ${agAtrasoMin(x)} min</span>` : ''}${x.atraso_avisado_em ? `<span class="ag-tip-esp">📲 atraso avisado às ${new Date(x.atraso_avisado_em).toTimeString().slice(0, 5)}</span>` : ''}${espera != null ? `<span class="ag-tip-esp">⏱️ esperando há ${espera < 60 ? espera + ' min' : Math.floor(espera / 60) + ' h ' + (espera % 60) + ' min'}</span>` : ''}</div>
-      ${din ? `<div class="ag-tip-v"><span class="ag-tip-ag">${money2(ag)} · Agendamento</span>${x.status === 'finalizado' ? `<span class="ag-tip-cmd">${money2(cmd)} · ${!(cmd > 0) && sv.some(v => v.pacote) ? 'Pago no plano' : 'Pago' + (formas.length ? ' no ' + esc(formas.join(' + ')) : '')}</span>${agPlanoVendTxt(x) ? `<span class="ag-tip-cmd">${esc(agPlanoVendTxt(x))}</span>` : ''}` : Math.abs(cmd - ag) > 0.005 ? `<span class="ag-tip-cmd">${money2(cmd)} · Comanda</span>` : ''}</div>` : ''}
+      ${agTipPlano(x)}${din && !(agTipPlano(x) && !(cmd > 0)) ? `<div class="ag-tip-v"><span class="ag-tip-ag">${money2(ag)} · Agendamento</span>${x.status === 'finalizado' ? `<span class="ag-tip-cmd">${money2(cmd)} · Pago${formas.length ? ' no ' + esc(formas.join(' + ')) : ''}</span>` : Math.abs(cmd - ag) > 0.005 ? `<span class="ag-tip-cmd">${money2(cmd)} · Comanda</span>` : ''}</div>` : ''}
       <div class="ag-tip-l muted">📍 ${esc(AG_ORIGEM[x.origem] || x.origem || 'Recepção / equipe')}</div>
       ${tags.length ? `<div class="ag-tip-tags">${tags.map(t => `<span>${t}</span>`).join('')}</div>` : ''}
       ${x.obs ? `<div class="ag-tip-obs">📝 ${esc(String(x.obs).slice(0, 180))}</div>` : ''}
@@ -10856,6 +10856,15 @@ Content-Type: application/json</pre>
     seg.setDate(seg.getDate() + 7 * (prazo / 7 - 1) + (mx - 1)); return iso(seg);
   }
   // Plano mensal vendido nesta comanda (ag_vis.planos_vendidos): "Plano Essencial: R$ 144,00 no Pix em 27/12".
+  // Bloco do plano no cartão do horário: "💎 Plano Essencial · sessões 1 e 2 de 4 · restam 2" e, se vendido nesta comanda, o pagamento.
+  function agTipPlano(x) {
+    const ss = (x && x.plano_sessoes) || [], vv = (x && x.planos_vendidos) || []; if (!ss.length && !vv.length) return '';
+    const nums = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1] : String(l[0]);
+    const ls = ss.map(s => { const n = (s.nums || []).map(Number), r = Math.max(0, Number(s.total) - Number(s.usadas));
+      return `<span class="ag-tip-pl">💎 <b>Plano ${esc(s.nome)}</b> · ${n.length > 1 ? 'sessões' : 'sessão'} ${nums(n)} de ${Number(s.total)} · ${r ? `restam ${r}` : 'plano concluído'}</span>`; });
+    const pv = vv.map(v => `<span class="ag-tip-plv">Plano pago: <b>${money2(Number(v.preco) || 0)}</b>${v.forma ? ' no ' + esc(AG_FORMAS[v.forma] || v.forma) : ''}${v.em ? ' em ' + new Date(v.em).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : ''}</span>`);
+    return `<div class="ag-tip-plano">${[...ls, ...pv].join('')}</div>`;
+  }
   function agPlanoVendTxt(x) {
     return ((x && x.planos_vendidos) || []).map(v => `Plano ${v.nome}: ${money2(Number(v.preco) || 0)}${v.forma ? ' no ' + (AG_FORMAS[v.forma] || v.forma) : ''}${v.em ? ' em ' + new Date(v.em).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : ''}`).join(' · ');
   }
