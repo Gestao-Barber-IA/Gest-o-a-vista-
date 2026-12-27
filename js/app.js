@@ -10007,7 +10007,7 @@ Content-Type: application/json</pre>
       vendas: async () => L().vendas.slice().sort((x, y) => (x.vendido_em < y.vendido_em ? 1 : -1)),
       usos: async vid => L().usos.filter(u => u.venda_id === vid).sort((x, y) => (x.em < y.em ? 1 : -1)),
       vender: async p => { const m = L().modelos.find(x => x.id === p.pacote_id), c = ((state.agLocal || {}).clientes || []).find(x => x.id === p.cliente_id); if (!m || !c) throw new Error('Escolha o cliente e o plano.');
-        const val = m.validade_dias > 0 ? iso(new Date(Date.now() + m.validade_dias * 864e5)) : null, r = m.regras || {};
+        const r = m.regras || {}, val = pacValidade(new Date(), m.validade_dias, r.dias);
         let sv = (m.servicos || []).slice(), preco = Number(m.preco) || 0, rot = (r.roteiro || []).slice();
         for (const i of p.trocas || []) { const t = (r.trocas || [])[i]; if (!t) continue; sv = sv.map(x => x === t.de ? t.para : x); rot = rot.map(x => x === t.de ? t.para : x); if (!sv.includes(t.para)) sv.push(t.para); preco += Number(t.acrescimo) || 0; }
         const sdo = k => (state.agLocal.servicos || []).find(x => x.id === ((p.agenda && (p.agenda.servicos || [])[k] && sv.includes(p.agenda.servicos[k])) ? p.agenda.servicos[k] : rot[k]));
@@ -10559,7 +10559,7 @@ Content-Type: application/json</pre>
         <label class="field"><span>Nome do plano *</span><input class="input" name="nome" maxlength="60" value="${esc(m.nome || '')}" placeholder="Ex.: Premium"></label>
         <label class="field"><span>Sessões *</span><input class="input num" type="number" name="sessoes" min="1" max="100" value="${m.sessoes || ''}" placeholder="Ex.: 4"></label>
         <label class="field"><span>Preço (R$)</span><input class="input num" type="number" name="preco" min="0" step="0.01" value="${m.preco ?? ''}" placeholder="Ex.: 160"></label>
-        <label class="field"><span>Prazo para usar (dias)</span><input class="input num" type="number" name="validade" min="0" max="730" value="${m.validade_dias ?? 28}"><small class="muted">Conta da contratação. 28 = 4 semanas. 0 = não vence.</small></label></div>
+        <label class="field"><span>Prazo para usar (dias)</span><input class="input num" type="number" name="validade" min="0" max="730" value="${m.validade_dias ?? 28}"><small class="muted">Conta da contratação; com dias de sessão definidos, vai até o último deles na última semana (ex.: 28 dias, segunda a quinta: quinta da 4ª semana). 28 = 4 semanas. 0 = não vence.</small></label></div>
         ${servs.length ? `<fieldset class="field"><legend>Serviços que a sessão cobre (nenhum marcado = qualquer serviço)</legend><div class="ag-servs">${servs.map(s => `<label class="check ag-serv"><input type="checkbox" name="sv" value="${esc(s.id)}" ${(m.servicos || []).includes(s.id) ? 'checked' : ''}><span>${esc(s.nome)}</span></label>`).join('')}</div></fieldset>` : ''}
         <details class="pac-regras" ${m.id ? '' : 'open'}><summary><b>Regras do plano</b> <small class="muted">agenda, faltas, trocas, benefícios e mensagens</small></summary>
           <h4 class="ag-sub">Profissional e horário fixos</h4>
@@ -10644,7 +10644,7 @@ Content-Type: application/json</pre>
     if (V) {
       const m = ativos.find(x => x.id === V.pid), r = pacR(m), trs = Array.isArray(r.trocas) ? r.trocas : [], ag = m && (V.agendar ?? !!r.agendar);
       const preco = m ? (Number(m.preco) || 0) + trs.reduce((t, x, i) => t + ((V.trocas || []).includes(i) ? Number(x.acrescimo) || 0 : 0), 0) : 0;
-      const dias = Array.isArray(r.dias) ? r.dias.map(Number) : [], val = m && Number(m.validade_dias) > 0 ? (() => { const d = new Date(); d.setDate(d.getDate() + Number(m.validade_dias)); return iso(d); })() : null;
+      const dias = Array.isArray(r.dias) ? r.dias.map(Number) : [], val = m ? pacValidade(new Date(), m.validade_dias, r.dias) : null;
       const rot = (Array.isArray(r.roteiro) ? r.roteiro : []).map(id => { for (const i of V.trocas || []) { const t = trs[i]; if (t && t.de === id) return t.para; } return id; });
       const cobre = m ? [...new Set((m.servicos || []).map(id => { for (const i of V.trocas || []) { const t = trs[i]; if (t && t.de === id) return t.para; } return id; }))] : [];
       const svId = k => (V.svs || [])[k] || rot[k] || cobre[0], svDe = k => sN(svId(k));
@@ -10843,6 +10843,15 @@ Content-Type: application/json</pre>
       <small class="muted">${m.sessoes} sessões${Number(m.validade_dias) ? ` para usar em ${m.validade_dias} dias` : ''}. ${cob ? `O ${esc(cob.nome)} de hoje conta como a 1ª sessão (fica a R$ 0).` : 'Nenhum serviço desta comanda é coberto pelo plano: as sessões ficam para as próximas visitas.'}</small>
       <div class="seg ag-formas" role="group" aria-label="Forma de pagamento do plano">${Object.entries(AG_FORMAS).filter(([k]) => ['pix', 'dinheiro', 'debito', 'credito'].includes(k)).map(([k, n]) => `<button type="button" class="${f === k ? 'on' : ''}" data-action="pacCmdPlForma" data-f="${k}" aria-pressed="${f === k}">${n}</button>`).join('')}</div>
       <div class="btn-row"><button type="button" class="btn btn-sm" data-action="pacCmdPlano" data-id="">Trocar plano</button><button type="button" class="btn btn-sm btn-primary" data-action="pacCmdVender">${icon('check')} Vender plano (${money2(Number(m.preco) || 0)})</button></div></div>`;
+  }
+  // Validade do plano (igual a public.pac_validade): prazo em semanas e dias de sessão definidos terminam no último dia de sessão
+  // da última semana, contando a semana da contratação como a 1ª (depois do último dia de sessão da semana, conta da seguinte).
+  function pacValidade(ini, prazo, dias) {
+    prazo = Number(prazo) || 0; if (!(prazo > 0)) return null;
+    const d0 = new Date(ini.getFullYear(), ini.getMonth(), ini.getDate()), ds = (Array.isArray(dias) ? dias : []).map(Number).filter(x => x >= 0 && x <= 6).map(x => x || 7);
+    if (!ds.length || prazo % 7) { d0.setDate(d0.getDate() + prazo); return iso(d0); }
+    const mx = Math.max(...ds), dw = d0.getDay() || 7, seg = new Date(d0); seg.setDate(d0.getDate() - (dw - 1) + (dw > mx ? 7 : 0));
+    seg.setDate(seg.getDate() + 7 * (prazo / 7 - 1) + (mx - 1)); return iso(seg);
   }
   function agComanda(e) {
     const a = ui.ag, c = a.cmd, pacs = agCmdPacSync(c, e), t = agCmdTotal(c, e), g = agR2(c.gorjeta), gc = agR2(c.gorjetaCasa), cobrar = agR2(t.total + g + gc);
