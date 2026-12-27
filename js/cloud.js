@@ -279,6 +279,7 @@
     // Agendamentos, bloqueios e clientes passam pelas funções do banco, que conferem os Parâmetros de cada profissional
     // (o que pode ver e fazer) e escondem o telefone de quem não pode ver.
     dia: async (ini, fim) => { const r = await RPC('ag_dia', { p_ini: ini, p_fim: fim }); return { ags: r.ags || [], bloqs: r.bloqs || [], pedidos: r.pedidos || [] }; },
+    diaVersao: (ini, fim) => RPC('ag_dia_versao', { p_ini: ini, p_fim: fim }),
     agSave: async row => RPC('ag_salvar', { p: row }),
     vendaProduto: async p => RPC('ag_venda_produto', { p }),
     horaExtra: async (bid, dia, faixas) => RPC('ag_hora_extra', { p_bid: bid, p_dia: dia, p_faixas: faixas }),
@@ -494,43 +495,8 @@
   }
 
   // Carrega a barbearia inteira do usuário logado.
-  Cloud.load = async function () {
-    if (!Cloud.user) return { status: 'sem-login' };
-    const { data: prof, error } = await c.from('profiles').select('*').eq('id', Cloud.user.id).maybeSingle();
-    if (error) throw error;
-    if (!prof) return { status: 'sem-perfil' };
-    Cloud.profile = prof; Cloud.companyId = prof.company_id;
-    if (prof.status !== 'ativo') return { status: prof.status };
-    const cid = prof.company_id, gestor = prof.role === 'gestor';
-    const q = (p) => p.then(r => { if (r.error) throw r.error; return r.data; });
-    // Situação da assinatura: bloqueada mostra só a tela de pagamento.
-    const [billing, plans] = await Promise.all([
-      q(c.rpc('company_access')),
-      q(c.from('plans').select('*').eq('active', true).order('sort')),
-    ]);
-    Cloud.billing = billing; Cloud.plans = plans;
-    // Unidades (empresas) em que este login tem acesso: com mais de uma, o app mostra a troca de unidade.
-    Cloud.empresas = await c.rpc('minhas_empresas').then(r => (r.error || !Array.isArray(r.data) ? [] : r.data), () => []);
-    if (billing && billing.access === 'blocked') {
-      const co = await q(c.from('companies').select('name, email, phone, logo').eq('id', cid).single());
-      Cloud.last = null;
-      if (billing.approved === false) return { status: 'aprovacao', company: co, role: prof.role }; // cadastro aguardando o dono do SaaS
-      return { status: 'bloqueado', billing, plans, company: co, role: prof.role };
-    }
-    const [co, profs, barbers, entries, monthly, invites, key, pop, sales, cmds, bonus, terms] = await Promise.all([
-      q(c.from('companies').select('*').eq('id', cid).single()),
-      q(c.from('profiles').select('*').eq('company_id', cid)),
-      q(c.from('barbers').select('*').eq('company_id', cid).order('created_at')),
-      fetchAll('entries', cid),
-      fetchAll('monthly', cid),
-      gestor ? q(c.from('invites').select('*').eq('company_id', cid)) : Promise.resolve([]),
-      gestor ? q(c.from('api_keys').select('key').eq('company_id', cid).maybeSingle()) : Promise.resolve(null),
-      fetchAll('pop_records', cid).catch(() => []),
-      fetchAll('plan_sales', cid).catch(() => []),
-      fetchAll('comanda_records', cid).catch(() => []),
-      fetchAll('bonus_records', cid).catch(() => []),
-      fetchAll('term_accepts', cid).catch(() => []),
-    ]);
+  // Monta o estado do app a partir das linhas do banco (guardadas em Cloud.raw para as atualizações parciais).
+  function buildState({ co, profs, barbers, entries, monthly, invites, key, pop, sales, cmds, bonus, terms, billing, plans }) {
     const st = co.settings || {};
     const state = {
       version: 2, demo: false, cloud: true,
@@ -586,6 +552,48 @@
       apiKey: key ? key.key : '',
       billing, plans,
     };
+    return state;
+  }
+
+  Cloud.load = async function () {
+    if (!Cloud.user) return { status: 'sem-login' };
+    const { data: prof, error } = await c.from('profiles').select('*').eq('id', Cloud.user.id).maybeSingle();
+    if (error) throw error;
+    if (!prof) return { status: 'sem-perfil' };
+    Cloud.profile = prof; Cloud.companyId = prof.company_id;
+    if (prof.status !== 'ativo') return { status: prof.status };
+    const cid = prof.company_id, gestor = prof.role === 'gestor';
+    const q = (p) => p.then(r => { if (r.error) throw r.error; return r.data; });
+    // Situação da assinatura: bloqueada mostra só a tela de pagamento.
+    const [billing, plans] = await Promise.all([
+      q(c.rpc('company_access')),
+      q(c.from('plans').select('*').eq('active', true).order('sort')),
+    ]);
+    Cloud.billing = billing; Cloud.plans = plans;
+    // Unidades (empresas) em que este login tem acesso: com mais de uma, o app mostra a troca de unidade.
+    Cloud.empresas = await c.rpc('minhas_empresas').then(r => (r.error || !Array.isArray(r.data) ? [] : r.data), () => []);
+    if (billing && billing.access === 'blocked') {
+      const co = await q(c.from('companies').select('name, email, phone, logo').eq('id', cid).single());
+      Cloud.last = null;
+      if (billing.approved === false) return { status: 'aprovacao', company: co, role: prof.role }; // cadastro aguardando o dono do SaaS
+      return { status: 'bloqueado', billing, plans, company: co, role: prof.role };
+    }
+    const [co, profs, barbers, entries, monthly, invites, key, pop, sales, cmds, bonus, terms] = await Promise.all([
+      q(c.from('companies').select('*').eq('id', cid).single()),
+      q(c.from('profiles').select('*').eq('company_id', cid)),
+      q(c.from('barbers').select('*').eq('company_id', cid).order('created_at')),
+      fetchAll('entries', cid),
+      fetchAll('monthly', cid),
+      gestor ? q(c.from('invites').select('*').eq('company_id', cid)) : Promise.resolve([]),
+      gestor ? q(c.from('api_keys').select('key').eq('company_id', cid).maybeSingle()) : Promise.resolve(null),
+      fetchAll('pop_records', cid).catch(() => []),
+      fetchAll('plan_sales', cid).catch(() => []),
+      fetchAll('comanda_records', cid).catch(() => []),
+      fetchAll('bonus_records', cid).catch(() => []),
+      fetchAll('term_accepts', cid).catch(() => []),
+    ]);
+    Cloud.raw = { cid, co, profs, barbers, entries, monthly, invites, key, pop, sales, cmds, bonus, terms, billing, plans };
+    const state = buildState(Cloud.raw);
     Cloud.last = snapshot(state, cid);
     return { status: 'ativo', state };
   };
@@ -678,7 +686,7 @@
     Cloud.unsubscribe();
     const cid = Cloud.companyId;
     channel = c.channel('company-' + cid);
-    for (const t of ['entries', 'monthly', 'barbers', 'profiles', 'pop_records', 'plan_sales', 'comanda_records', 'bonus_records']) channel.on('postgres_changes', { event: '*', schema: 'public', table: t, filter: 'company_id=eq.' + cid }, remote);
+    for (const t of ['entries', 'monthly', 'barbers', 'profiles', 'pop_records', 'plan_sales', 'comanda_records', 'bonus_records']) channel.on('postgres_changes', { event: '*', schema: 'public', table: t, filter: 'company_id=eq.' + cid }, p => remote(p, t));
     channel.on('postgres_changes', { event: '*', schema: 'public', table: 'companies', filter: 'id=eq.' + cid }, remote);
     // Revelação do pódio ao vivo: o gestor avisa cada passo e os celulares da equipe acompanham.
     channel.on('broadcast', { event: 'reveal' }, ({ payload }) => { if (Cloud.onReveal) Cloud.onReveal(payload); });
@@ -686,17 +694,38 @@
   };
   Cloud.sendReveal = payload => { if (channel) channel.send({ type: 'broadcast', event: 'reveal', payload }).catch(() => {}); };
   Cloud.unsubscribe = () => { if (channel) { c.removeChannel(channel); channel = null; } };
-  function remote() {
+  // Mudança vinda de outro aparelho. Nas tabelas de lançamentos (entries, monthly, POP, planos, comandas, bônus) o
+  // aviso já traz a linha: aplica só ela, sem baixar tudo de novo (economiza a cota de saída do Supabase).
+  // Empresa, perfis e profissionais (ou aviso sem a linha) recarregam tudo, como antes.
+  const RT_ROWS = { entries: 'entries', monthly: 'monthly', pop_records: 'pop', plan_sales: 'sales', comanda_records: 'cmds', bonus_records: 'bonus' };
+  const rtKey = (t, r) => (t === 'monthly' ? r && r.barber_id && r.month && r.barber_id + '|' + r.month : r && r.id);
+  let rtPend = [], rtFull = false;
+  function remote(p, table) {
+    const k = RT_ROWS[table], row = p && (p.eventType === 'DELETE' ? p.old : p.new);
+    if (k && Cloud.raw && rtKey(table, row)) rtPend.push({ k, table, ev: p.eventType, row }); else rtFull = true;
     clearTimeout(rtTimer);
-    rtTimer = setTimeout(async () => {
-      if (Cloud.busy()) { remote(); return; }
-      const before = Cloud.last, beforeBilling = JSON.stringify(Cloud.billing);
-      try {
-        const r = await Cloud.load();
-        if (r.status !== 'ativo') { if (Cloud.onAuth) Cloud.onAuth('PROFILE_CHANGED'); return; }
-        if (sameSnap(before, Cloud.last) && beforeBilling === JSON.stringify(Cloud.billing)) return; // eco do que este aparelho salvou
-        if (Cloud.onRemote) Cloud.onRemote(r.state);
-      } catch (e) { /* tenta de novo na próxima mudança */ }
-    }, 700);
+    rtTimer = setTimeout(rtFlush, 700);
+  }
+  async function rtFlush() {
+    if (Cloud.busy()) { clearTimeout(rtTimer); rtTimer = setTimeout(rtFlush, 700); return; }
+    const before = Cloud.last, beforeBilling = JSON.stringify(Cloud.billing);
+    const pend = rtPend, full = rtFull || !Cloud.raw || Cloud.raw.cid !== Cloud.companyId; rtPend = []; rtFull = false;
+    try {
+      let r;
+      if (full) r = await Cloud.load();
+      else {
+        for (const x of pend) {
+          const list = Cloud.raw[x.k], id = rtKey(x.table, x.row), i = list.findIndex(v => rtKey(x.table, v) === id);
+          if (x.ev === 'DELETE') { if (i >= 0) list.splice(i, 1); }
+          else if (x.row.company_id === Cloud.raw.cid) { if (i >= 0) list[i] = x.row; else list.push(x.row); }
+        }
+        const state = buildState(Cloud.raw);
+        Cloud.last = snapshot(state, Cloud.raw.cid);
+        r = { status: 'ativo', state };
+      }
+      if (r.status !== 'ativo') { if (Cloud.onAuth) Cloud.onAuth('PROFILE_CHANGED'); return; }
+      if (sameSnap(before, Cloud.last) && beforeBilling === JSON.stringify(Cloud.billing)) return; // eco do que este aparelho salvou
+      if (Cloud.onRemote) Cloud.onRemote(r.state);
+    } catch (e) { /* tenta de novo na próxima mudança */ }
   }
 })();
