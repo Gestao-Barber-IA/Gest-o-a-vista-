@@ -4379,7 +4379,8 @@ ${rows.length ? '' : emptyBarbers()}
   const pgYms = (ini, fim) => { const l = []; for (let m = ini.slice(0, 7); m <= fim.slice(0, 7); m = addMonths(m, 1)) l.push(m); return l; };
   const PG = () => (Cloud.enabled ? Cloud.pg : {
     lanc: async () => state.pgLanc || [], pagtos: async (a, b) => (state.pgPagtos || []).filter(x => x.dia >= a && x.dia <= b),
-    lancSalvar: async p => { state.pgLanc = [...(state.pgLanc || []), { ...p, id: uid('pl_'), parcelas: p.tipo === 'parcelamento' ? Number(p.parcelas) || 1 : 1 }]; save(); },
+    lancSalvar: async p => { const x = { ...p, id: p.id || uid('pl_'), parcelas: p.tipo === 'parcelamento' ? Number(p.parcelas) || 1 : 1 };
+      state.pgLanc = p.id && (state.pgLanc || []).some(y => y.id === p.id) ? state.pgLanc.map(y => (y.id === p.id ? { ...y, ...x } : y)) : [...(state.pgLanc || []), x]; save(); },
     lancExcluir: async id => { state.pgLanc = (state.pgLanc || []).filter(x => x.id !== id); save(); },
     pagar: async p => { const l = state.pgPagtos = state.pgPagtos || []; let r = l.find(x => x.barber_id === p.barber_id && x.dia === p.dia);
       if (!r) { r = { id: uid('pp_'), barber_id: p.barber_id, dia: p.dia, ini: p.ini, fim: p.fim, pagos: [], pago: 0, itens: [], total: 0, fechado: false }; l.push(r); }
@@ -4471,15 +4472,17 @@ ${rows.length ? '' : emptyBarbers()}
   }
   function pgLancForm(b, dia, P) {
     const l = (P.lanc || []).filter(x => x.barber_id === b.id).slice().reverse();
-    return `<form class="form pg-lanc" data-form="pgLanc" data-b="${esc(b.id)}" novalidate><div class="grid-2">
-        <label class="field"><span>Tipo</span><select class="input" name="tipo"><option value="consumo">Consumo na barbearia (ficou devendo)</option><option value="parcelamento">Parcelamento</option><option value="desconto">Outro desconto</option><option value="bonus">Bônus avulso</option></select></label>
-        <label class="field"><span>Descrição</span><input class="input" name="descricao" maxlength="120" placeholder="Ex.: pomada, máquina nova"></label>
-        <label class="field"><span>Valor (R$) · no parcelamento, o total</span><input class="input num" type="number" name="valor" min="0.01" step="0.01" inputmode="decimal"></label>
-        <label class="field"><span>Parcelas (só parcelamento)</span><input class="input num" type="number" name="parcelas" min="1" max="48" step="1" value="1"></label>
-        <label class="field"><span>Data (no parcelamento, a quinzena da 1ª parcela)</span><input class="input" type="date" name="data" value="${pgFim(dia)}"></label>
-      </div><p class="form-msg" data-msg></p><div><button class="btn btn-primary btn-sm" type="submit">${icon('plus')} Lançar</button></div></form>
+    // Editar: o mesmo formulário, preenchido com o lançamento escolhido.
+    const ed = ui.pgEdit ? l.find(x => x.id === ui.pgEdit) : null, tp = ed ? ed.tipo : 'consumo', op = (v, n) => `<option value="${v}"${tp === v ? ' selected' : ''}>${n}</option>`;
+    return `<form class="form pg-lanc" data-form="pgLanc" data-b="${esc(b.id)}"${ed ? ` data-id="${esc(ed.id)}"` : ''} novalidate>${ed ? `<p class="muted"><b>Editando o lançamento</b> · altere e salve.</p>` : ''}<div class="grid-2">
+        <label class="field"><span>Tipo</span><select class="input" name="tipo">${op('consumo', 'Consumo na barbearia (ficou devendo)')}${op('parcelamento', 'Parcelamento')}${op('desconto', 'Outro desconto')}${op('bonus', 'Bônus avulso')}</select></label>
+        <label class="field"><span>Descrição</span><input class="input" name="descricao" maxlength="120" placeholder="Ex.: pomada, máquina nova" value="${ed ? esc(ed.descricao || '') : ''}"></label>
+        <label class="field"><span>Valor (R$) · no parcelamento, o total</span><input class="input num" type="number" name="valor" min="0.01" step="0.01" inputmode="decimal" value="${ed ? esc(String(Number(ed.valor))) : ''}"></label>
+        <label class="field"><span>Parcelas (só parcelamento)</span><input class="input num" type="number" name="parcelas" min="1" max="48" step="1" value="${ed ? Number(ed.parcelas) || 1 : 1}"></label>
+        <label class="field"><span>Data (no parcelamento, a quinzena da 1ª parcela)</span><input class="input" type="date" name="data" value="${ed ? esc(ed.data) : pgFim(dia)}"></label>
+      </div><p class="form-msg" data-msg></p><div class="row">${ed ? `<button class="btn btn-primary btn-sm" type="submit">${icon('check')} Salvar alteração</button><button type="button" class="btn btn-sm" data-action="pgLancEdit" data-id="">Cancelar</button>` : `<button class="btn btn-primary btn-sm" type="submit">${icon('plus')} Lançar</button>`}</div></form>
       ${l.length ? `<ul class="pg-lanc-l">${l.map(x => `<li><span>${esc({ consumo: 'Consumo', parcelamento: 'Parcelamento', desconto: 'Desconto', bonus: 'Bônus' }[x.tipo] || x.tipo)}${x.descricao ? ': ' + esc(x.descricao) : ''}<small class="muted">${pgDm(x.data)}${x.tipo === 'parcelamento' ? ` · ${x.parcelas}x de ${money2(Number(x.valor) / x.parcelas)}` : ''}</small></span>
-        <b class="num ${x.tipo === 'bonus' ? '' : 'neg'}">${x.tipo === 'bonus' ? '' : '−'}${money2(Number(x.valor))}</b><button type="button" class="icon-btn ${ui.confirm === 'pl' + x.id ? 'btn-danger' : ''}" data-action="pgLancDel" data-id="${esc(x.id)}" aria-label="${ui.confirm === 'pl' + x.id ? 'Confirmar: excluir' : 'Excluir'}">${icon('trash')}</button></li>`).join('')}</ul>` : ''}`;
+        <b class="num ${x.tipo === 'bonus' ? '' : 'neg'}">${x.tipo === 'bonus' ? '' : '−'}${money2(Number(x.valor))}</b><button type="button" class="icon-btn${ui.pgEdit === x.id ? ' btn-primary' : ''}" data-action="pgLancEdit" data-id="${esc(x.id)}" aria-label="Editar">${icon('edit')}</button><button type="button" class="icon-btn ${ui.confirm === 'pl' + x.id ? 'btn-danger' : ''}" data-action="pgLancDel" data-id="${esc(x.id)}" aria-label="${ui.confirm === 'pl' + x.id ? 'Confirmar: excluir' : 'Excluir'}">${icon('trash')}</button></li>`).join('')}</ul>` : ''}`;
   }
   // ---- Painéis da Equipe: folgas e férias, saída da equipe ----
   const EQ_FOLGA = ['Férias', 'Folga', 'Atestado', 'Outro'];
@@ -12996,6 +12999,7 @@ Content-Type: application/json</pre>
       ui.confirm = null; VALES().excluir(id).then(() => { toast('Vale excluído.'); ui.vales = null; if (ui.cx) ui.cx.dados = null; render(); }).catch(e => toast(agErro(e)));
     },
     pgLancAbrir(el) { ui.pgLanc = ui.pgLanc === el.dataset.b ? null : el.dataset.b; render(); },
+    pgLancEdit(el) { const id = el.dataset.id || null; ui.pgEdit = ui.pgEdit === id ? null : id; ui.confirm = null; render(); },
     pgLancDel(el) { const id = el.dataset.id; if (ui.confirm !== 'pl' + id) { ui.confirm = 'pl' + id; render(); return; }
       ui.confirm = null; PG().lancExcluir(id).then(() => { toast('Lançamento excluído.'); ui.pg = null; render(); }).catch(e => toast(agErro(e))); },
     pgDesfazer(el) { PG().desfazer(el.dataset.id).then(() => { toast('Último pagamento desfeito.'); ui.pg = null; render(); }).catch(e => toast(agErro(e))); },
@@ -14690,8 +14694,9 @@ Content-Type: application/json</pre>
       if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return setMsg(f, 'Escolha a data.');
       if (tipo === 'parcelamento' && (parc < 2 || parc > 48)) return setMsg(f, 'No parcelamento, de 2 a 48 parcelas.');
       setMsg(f, 'Lançando…', true);
-      PG().lancSalvar({ barber_id: bid, tipo, descricao: E.descricao.value.trim(), valor: Math.round(v * 100) / 100, parcelas: parc, data })
-        .then(() => { toast('Lançado.'); ui.pg = null; render(); }).catch(e => setMsg(f, agErro(e)));
+      const id = f.dataset.id || undefined;
+      PG().lancSalvar({ ...(id ? { id } : {}), barber_id: bid, tipo, descricao: E.descricao.value.trim(), valor: Math.round(v * 100) / 100, parcelas: parc, data })
+        .then(() => { toast(id ? 'Lançamento alterado.' : 'Lançado.'); ui.pgEdit = null; ui.pg = null; render(); }).catch(e => setMsg(f, agErro(e)));
     },
     pgPagar(f) {
       const E = f.elements, bid = f.dataset.b, v = Number(String(E.valor.value).replace(',', '.')), dia = ui.pg && ui.pg.k;
