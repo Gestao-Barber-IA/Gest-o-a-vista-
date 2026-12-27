@@ -1776,10 +1776,31 @@
     if (!row || !hasData(row)) return null;
     const s = row.sums, pct = Number(c.pctBy[bid] > 0 ? c.pctBy[bid] : c.pct) || 0;
     const cmd = ui.cm && ui.cm[ym + '|'] && ui.cm[ym + '|'].oficial ? cmSoma(ym, bid, ui.cm[ym + '|']) : ui.cm && ui.cm[ym + '|' + bid] && ui.cm[ym + '|' + bid].oficial ? cmSoma(ym, bid, ui.cm[ym + '|' + bid]) : null;
-    const porCmd = !!(cmd && cmd.n);
-    const base = porCmd ? cmd.comSv : (s.fat || 0) * pct / 100, vPl = (s.planos || 0) * c.plano, vPr = porCmd ? cmd.comPr : (s.prod || 0) * c.prod;
+    // Mês com comandas da agenda própria na unidade (mês da virada ou depois): cálculo por comanda e, nos dias que
+    // vieram da AppBarber, pelo faturamento importado com as mesmas regras. Meses antigos seguem como eram.
+    const dMes = ui.cm && ui.cm[ym + '|'], mesCmd = !!(dMes && dMes.oficial && (dMes.comandas || []).length) || !!(cmd && cmd.n);
+    const porCmd = !!(cmd && cmd.n) || (mesCmd && !!cmd);
+    // Mês da virada (parte na AppBarber, parte na agenda própria): os dias com faturamento importado da AppBarber
+    // entram pelo faturamento (% do profissional nos serviços, % de produto nos produtos) e os demais pelas comandas.
+    // Num dia com os dois, vale o importado (as comandas daquele dia já estão nele).
+    const imp = mesCmd ? (state.entries || []).filter(e => e.barberId === bid && e.date.slice(0, 7) === ym && e.source && e.source !== 'agenda' && e.source !== 'manual' && Number(e.fat) > 0) : [];
+    const diasImp = new Set(imp.map(e => e.date)), cmdDia = x => iso(new Date(x.inicio));
+    const cmdL = porCmd ? cmd.l.filter(v => !diasImp.has(cmdDia(v.x))) : [], r2c = v => Math.round(v * 100) / 100;
+    const impFat = imp.reduce((a, e) => a + Number(e.fat), 0), impProd = imp.reduce((a, e) => a + (Number(e.prodV) || 0), 0);
+    const comImpPr = c.prodPct > 0 ? impProd * c.prodPct / 100 : imp.reduce((a, e) => a + (Number(e.prod) || 0), 0) * c.prod;
+    if (porCmd && imp.length) { cmd.impFat = r2c(impFat); cmd.impDias = diasImp.size; }
+    if (porCmd && imp.length && !ui.cmCat) { ui.cmCat = { carregando: true }; Promise.all([AG().servicos().catch(() => []), AG().prods().catch(() => [])]).then(([sv, pr]) => { ui.cmCat = { sv: sv || [], pr: pr || [] }; render(); }); }
+    // Serviços importados: o % de cada serviço (pelo nome, sem a numeração da AppBarber); sem detalhe, o % do profissional.
+    const nSv = n => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^[\d.\s]+/, '').replace(/&/g, 'e').replace(/[^a-z0-9]+/g, ' ').trim();
+    const pNome = new Map(((ui.cmCat || {}).sv || []).filter(x => c.svcPct[x.id] > 0).map(x => [nSv(x.nome), Number(c.svcPct[x.id])]));
+    const comImpSv = imp.reduce((a, e) => { const sv = e.svc && typeof e.svc === 'object' ? Object.entries(e.svc).filter(([, v]) => Array.isArray(v)) : [], soma = sv.reduce((t, [, v]) => t + (Number(v[1]) || 0), 0);
+      const servV = Number(e.fat) - (c.prodPct > 0 ? Number(e.prodV) || 0 : 0);
+      return a + (soma > 0 ? sv.reduce((t, [n, v]) => t + (Number(v[1]) || 0) * (pNome.get(nSv(n)) || pct), 0) / 100 * (servV / soma) : servV * pct / 100); }, 0);
+    const base = porCmd ? r2c(cmdL.reduce((a, v) => a + v.r.comSv, 0) + comImpSv) : (s.fat || 0) * pct / 100, vPl = (s.planos || 0) * c.plano,
+      vPr = porCmd ? r2c(cmdL.reduce((a, v) => a + v.r.comPr, 0) + comImpPr) : (s.prod || 0) * c.prod;
     const bonus = [];
-    if (porCmd && cmd.gorj > 0) bonus.push(['Gorjetas', cmd.gorj]);
+    const gorjC = porCmd ? r2c(cmdL.reduce((a, v) => a + v.r.gorj, 0)) : 0;
+    if (gorjC > 0) bonus.push(['Gorjetas', gorjC]);
     if (R.N >= 1 && row.pos <= 3 && c.pos[row.pos] > 0) bonus.push([`${row.pos}º lugar`, Number(c.pos[row.pos])]);
     if (R.title.barberId === bid && R.title.type === 'mvp' && c.mvp > 0) bonus.push(['MVP do mês', Number(c.mvp)]);
     if (R.title.barberId === bid && R.title.type === 'destaque' && c.dest > 0) bonus.push(['Destaque do mês', Number(c.dest)]);
@@ -1794,7 +1815,7 @@
       if (pts > 0 && dayFat > 0) bonus.push([`Penalidade ${p.label}`, -(dayFat * pts / 100)]);
     }
     const bTot = bonus.reduce((a, [, v]) => a + v, 0);
-    return { row, fat: s.fat || 0, pct, base, planos: s.planos || 0, vPl, prod: porCmd ? cmd.prodQ : s.prod || 0, vPr, bonus, bTot, total: Math.max(0, base + vPl + vPr + bTot), days, porCmd, cmd };
+    return { row, fat: s.fat || 0, pct, base, planos: s.planos || 0, vPl, prod: porCmd ? cmdL.reduce((a, v) => a + v.r.prodQ, 0) + imp.reduce((a, e) => a + (Number(e.prod) || 0), 0) : s.prod || 0, vPr, bonus, bTot, total: Math.max(0, base + vPl + vPr + bTot), days, porCmd, cmd };
   }
   // ---------- Comissão pelas comandas ----------
   // Uma comanda: cada serviço e produto com a base (depois do desconto e da taxa do cartão), o % e o valor da comissão.
@@ -3523,7 +3544,7 @@
       return '';
     }
     if (!c.l) return '';
-    const bs = state.barbers.filter(b => b.active !== false && b.ranking !== false);
+    const bs = state.barbers.filter(b => b.active !== false && b.ranking !== false && !/^recep/i.test(String(b.role || '')));
     const rows = bs.map(b => ({ b, x: c.l.find(r => r.link === b.id) || { clientes: 0, qtd: 0, feitos: 0 } })).sort((p, q) => q.x.clientes - p.x.clientes || q.x.feitos - p.x.feitos || String(p.b.name).localeCompare(q.b.name));
     const max = Math.max(1, ...rows.map(r => r.x.clientes)), md = ['🥇', '🥈', '🥉'];
     const algum = rows.some(r => r.x.clientes);
@@ -3619,7 +3640,7 @@
     const line = (l, v, cls = '') => `<li class="${cls}"><span>${l}</span><b class="num">${v < 0 ? '−' + money2(-v) : money2(v)}</b></li>`;
     const items = [];
     if (c) {
-      if (c.base > 0) items.push(line(c.porCmd ? `Comissão dos serviços (${c.cmd.n} comanda${c.cmd.n === 1 ? '' : 's'})` : `Comissão (${nf1.format(c.pct)}% de ${money0(c.fat)})`, c.base));
+      if (c.base > 0) items.push(line(c.porCmd ? `Comissão dos serviços (${c.cmd.n} comanda${c.cmd.n === 1 ? '' : 's'}${c.cmd.impFat ? ` + ${money0(c.cmd.impFat)} da AppBarber em ${c.cmd.impDias} dia${c.cmd.impDias === 1 ? '' : 's'}` : ''})` : `Comissão (${nf1.format(c.pct)}% de ${money0(c.fat)})`, c.base));
       if (c.vPl > 0) items.push(line(`Planos vendidos (${nf0.format(c.planos)})`, c.vPl));
       if (c.vPr > 0) items.push(line(c.porCmd ? `Comissão dos produtos (${nf0.format(c.prod)})` : `Produtos vendidos (${nf0.format(c.prod)})`, c.vPr));
       c.bonus.forEach(([l, v]) => items.push(line(esc(l), v, v < 0 ? 'neg' : 'pos')));
@@ -7474,7 +7495,7 @@ Content-Type: application/json</pre>
   function canReview(bid) { const u = currentUser(); if (!u) return false; if (isGestor(u)) return true; return u.barberId !== bid && (areaIds(u, ['gestor']).has(bid) || myExtras().review); }
   const popPendingCount = (bid, ym) => (state.pop || []).filter(r => r.barberId === bid && r.day.startsWith(ym) && r.day.length === 10).reduce((a, r) => a + popPendingOf(bid, r.day), 0);
   // Quem não participa do ranking (ex.: o dono) não entra no checklist, a não ser para ele mesmo, no login de profissional.
-  const popPeople = () => state.barbers.filter(b => b.active !== false && (b.ranking !== false || (!isGestor(currentUser()) && (currentUser() || {}).barberId === b.id)) && (canEditB(b.id) || canReview(b.id) || (currentUser() || {}).barberId === b.id || (!isGestor(currentUser()) && accessOf((currentUser() || {}).barberId) === 'lider' && popCfg().items.some(popGest))));
+  const popPeople = () => state.barbers.filter(b => b.active !== false && ((b.ranking !== false && !/^recep/i.test(String(b.role || ''))) || (!isGestor(currentUser()) && (currentUser() || {}).barberId === b.id)) && (canEditB(b.id) || canReview(b.id) || (currentUser() || {}).barberId === b.id || (!isGestor(currentUser()) && accessOf((currentUser() || {}).barberId) === 'lider' && popCfg().items.some(popGest))));
   const canPopEdit = bid => canEditB(bid) || (currentUser() || {}).barberId === bid;
 
   // Folga pela jornada: domingo (e os dias em que a empresa fecha), o dia sem horário na agenda própria
