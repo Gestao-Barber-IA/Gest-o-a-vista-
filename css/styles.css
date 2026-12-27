@@ -4869,3 +4869,5 @@ details.cmd-vend-s[open] > summary { margin-bottom: 8px; }
 .ag-dia-ult { font-style: normal; filter: hue-rotate(155deg) saturate(6) brightness(.85) contrast(1.2); }
 .ag-tip-plano-ult { background: rgba(255, 70, 70, .12); border-color: rgba(255, 90, 90, .45); }
 .ag-tip-ult { color: #ff8a8a; }
+/* Plano Premium: 💎 dourado. */
+.ag-dia-gold { font-style: normal; filter: sepia(1) saturate(6) hue-rotate(-12deg) brightness(1.05); }
