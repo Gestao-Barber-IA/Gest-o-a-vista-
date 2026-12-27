@@ -6920,7 +6920,13 @@ Content-Type: application/json</pre>
   setInterval(() => {
     const a = ui.ag; if (!a || !Cloud.enabled || document.hidden || !/^#agenda/.test(location.hash) || a.tab !== 'dia' || a.edit || a.bloq || a.cmd || a.espForm) return;
     if (document.querySelector('.ag-cm, .ag-arrastando, .ag-esticando, .ag-modal, .ag-tip') || (document.activeElement && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName))) return;
-    a.diaCarregado = null; agCarregar('auto');
+    // Pergunta só a "versão" do dia (32 letras) e baixa a agenda inteira apenas quando algo mudou: economiza a cota do Supabase.
+    const dia = a.dia, f = AG().diaVersao; if (!f) { a.diaCarregado = null; agCarregar('auto'); return; }
+    f(agAt(dia, 0), agAt(dia, 24 * 60 - 1)).then(v => {
+      if (ui.ag !== a || a.dia !== dia) return;
+      const mudou = a.verDia !== dia || a.ver !== v; a.ver = v; a.verDia = dia;
+      if (mudou) { a.diaCarregado = null; agCarregar('auto'); }
+    }).catch(() => {});
   }, 30000);
   // Desfazer: depois de arrastar, esticar, trocar de profissional, cancelar ou mudar o status, um botão aparece por 8 segundos.
   let agDesfT = 0;
