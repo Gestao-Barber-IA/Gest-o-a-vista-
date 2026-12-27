@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.84";
+const VERSAO = "16.85";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -752,7 +752,7 @@ async function auditarComissoes(e) {
           const cod = String(a.invoice_code || ""), ag = String(a.appointment_code || a.scheduling_code || "");
           if (!quer.has(cod) && !ags.has(ag)) continue;
           if (quer.has(cod)) achou.add(cod);
-          clientes.push({ cod, ag, nome: String(a.client_name || "").trim().slice(0, 80), fone: String(a.client_phone || "").replace(/\D/g, "").slice(-13), st: String(a.scheduling_status || ""), ini: String(a.scheduling_start || "") });
+          clientes.push({ cod, ag, nome: String(a.client_name || "").trim().slice(0, 80), fone: String(a.client_phone || "").replace(/\D/g, "").slice(-13), st: String(a.scheduling_status || ""), ini: String(a.scheduling_start || ""), obs: String(a.scheduling_observation || "").slice(0, 200), quem: String(a.scheduling_registration_user || "").slice(0, 60), em: String(a.scheduling_registration_date || ""), svc: String(a.service_description || "").slice(0, 80) });
         }
       } catch (err) { if (/saldo/i.test(err.message)) throw err; erros.push("historico " + st + ": " + String(err.message).slice(0, 120)); }
     }
