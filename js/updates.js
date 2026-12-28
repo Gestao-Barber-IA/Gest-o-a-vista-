@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-28-pro-layout-pc', date: '2026-12-28', title: 'Tela do profissional no computador', items: [
+    ['correcao', 'No computador, a agenda do profissional usava o cabeçalho da recepção, que cobria os dias da semana e o botão Hora extra ao rolar. Agora fica igual ao celular.'],
+  ] },
   { id: '2026-12-28-pro-barra-alinhada', date: '2026-12-28', title: 'Tela do profissional no computador', items: [
     ['correcao', 'No computador com o menu lateral (por exemplo, o dono em "Ver como profissional"), a barra de baixo (Comissões, Comandas, Agenda, Clientes, Menu) e o botão + ficavam deslocados para a esquerda. Agora ficam alinhados com a tela do profissional.'],
   ] },
