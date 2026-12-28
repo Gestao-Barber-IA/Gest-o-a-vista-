@@ -70,7 +70,7 @@
     { key: 'ocup', label: 'Taxa de ocupação', weight: 10, fmt: 'pct',
       calc: s => s.n.hDisp && s.hDisp > 0 ? (s.hOcup / s.hDisp) * 100 : null },
     { key: 'ticket', label: 'Ticket médio', weight: 10, fmt: 'money2',
-      calc: s => s.n.fat && s.cli > 0 ? s.fat / s.cli : null },
+      calc: s => { const d = s.cli + (s.tkD || 0); return s.n.fat && d > 0 ? s.fat / d : null; } },
     { key: 'serv', label: 'Serviços realizados', weight: 9, fmt: 'int',
       calc: s => MODES.serv === 'valor' ? (s.n.servV ? s.servV : null) : (s.n.serv ? s.serv : null) },
     { key: 'cli', label: 'Clientes atendidos', weight: 6, fmt: 'int',
@@ -175,6 +175,8 @@
     { key: 'check', label: 'Pontos Checklist Agenda Cheia', step: '1', daily: 'check' },
     { key: 'planos', label: 'Planos mensais vendidos', step: '1', daily: 'planos' },
     { key: 'comanda', label: 'Maior comanda do mês (R$)', step: '0.01', daily: 'comanda' },
+    // Histórico importado (painéis antigos): ticket médio como estava no relatório do mês. Não aparece no formulário.
+    { key: 'tkM', label: 'Ticket médio do relatório (R$)', step: '0.01', hist: true },
   ];
 
   const monthKey = d => d.slice(0, 7);
@@ -287,6 +289,8 @@
       const rec = recs[ym];
       if (!rec) continue;
       for (const k of ['fat', 'cli', 'serv', 'prod', 'check', 'planos', 'comanda', 'servV', 'prodV', 'extra', 'extraV', ...customKeys()]) if (isNum(rec[k]) && !(k === 'check' && popMonths.has(ym))) add(k, rec[k]);
+      // Ticket do relatório (histórico): ajusta a base do ticket para o mês dar o mesmo valor do painel antigo.
+      if (isNum(rec.tkM) && Number(rec.tkM) > 0 && isNum(rec.fat)) s.tkD = (s.tkD || 0) + Number(rec.fat) / Number(rec.tkM) - (isNum(rec.cli) ? Number(rec.cli) : (dailyCli[ym] || 0));
       if (isNum(rec.fidPct)) {
         const cli = isNum(rec.cli) ? Number(rec.cli) : (dailyCli[ym] || 0);
         if (cli > 0) add('ret', (Number(rec.fidPct) / 100) * cli);
@@ -521,7 +525,9 @@
    */
   function computeRanking(state, range) {
     applyCustom(state);
-    const barbers = state.barbers.filter(b => b.active !== false && b.ranking !== false && !/^recep/i.test(String(b.role || ''))); // ranking: false = fora do ranking (ex.: o dono); recepção nunca concorre
+    // Histórico importado (painéis antigos, com o ticket do relatório): quem saiu da equipe continua no ranking daquele mês.
+    const comDado = id => (state.monthly || []).some(m => m.barberId === id && isNum(m.tkM) && m.month >= range.start.slice(0, 7) && m.month <= range.end.slice(0, 7));
+    const barbers = state.barbers.filter(b => (b.active !== false || comDado(b.id)) && b.ranking !== false && !/^recep/i.test(String(b.role || ''))); // ranking: false = fora do ranking (ex.: o dono); recepção nunca concorre
     const weights = state.weights || {};
     const all = barbers.map(b => ({ barber: b, sums: aggregate(state, b.id, range), values: {}, ranks: {}, scores: {}, leads: [], overall: 0, days: workedDays(state, b.id, range) }));
     const maxDays = Math.max(0, ...all.map(r => r.days || 0));
