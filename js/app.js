@@ -8956,12 +8956,31 @@ Content-Type: application/json</pre>
       .concat(r.gorj ? [`<div class="pro-it"><div class="pro-it-h"><b>Gorjeta</b><small>${new Date(x.inicio).toLocaleDateString('pt-BR')}</small></div><dl><dt>Cliente</dt><dd>${esc(x.cliente_nome || 'Cliente')}</dd><dt>Valor</dt><dd class="pro-ok">${money2(r.gorj)}</dd></dl></div>`] : []));
     return top + (itens.length ? itens.join('') : '<p class="muted pro-pad">Nenhuma comanda finalizada no período.</p>') + resumo;
   }
+  // Clientes de plano do profissional: ativos (com sessões e dentro da validade) e, ao tocar, os que não renovaram.
+  function agProPlanosCard(bid) {
+    if (!bid) return ''; const a = ui.ag, P = a.proPlanos = a.proPlanos || {};
+    if (P.bid !== bid || Date.now() - (P.t || 0) > 300000) { if (P.bid !== bid) P.l = null; P.bid = bid; P.t = Date.now(); PAC().vendas().then(l => { if (P.bid === bid) { P.l = (l || []).filter(v => v.barber_id === bid); render(); } }).catch(() => { if (P.bid === bid) { P.l = []; render(); } }); }
+    if (!P.l) return `<section class="section card pro-planos"><h2 class="section-title">${icon('diamond')} Meus clientes de plano</h2><p class="muted">Carregando…</p></section>`;
+    const hoje = iso(new Date()), ativo = v => v.status !== 'cancelado' && v.status !== 'inativo' && (Number(v.usadas) || 0) < (Number(v.sessoes) || 0) && (!v.validade || v.validade >= hoje);
+    const cid = v => v.cliente_id || v.cliente_nome, at = P.l.filter(ativo).sort((x, y) => String(x.validade || '').localeCompare(String(y.validade || '')));
+    const comAt = new Set(at.map(cid)), ult = new Map();
+    for (const v of P.l) if (!ativo(v) && !comAt.has(cid(v))) { const o = ult.get(cid(v)); if (!o || String(v.vendido_em) > String(o.vendido_em)) ult.set(cid(v), v); }
+    const ina = [...ult.values()].sort((x, y) => String(y.validade || y.vendido_em).localeCompare(String(x.validade || x.vendido_em)));
+    const dBr = d => d ? fromIso(String(d).slice(0, 10)).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '';
+    const li = (v, on) => { const u = Number(v.usadas) || 0, t = Number(v.sessoes) || 0, r = Math.max(0, t - u), venc = on && v.validade && (fromIso(v.validade) - fromIso(hoje)) / 86400000 <= 5;
+      return `<li class="${on ? '' : 'ina'}"><span class="pro-cli-av">${esc(String(v.cliente_nome || '?')[0].toUpperCase())}</span><div><b>${esc(v.cliente_nome || 'Cliente')}</b><small>${esc(v.nome || 'Plano')}${on ? ` · ${u} de ${t} usadas · <b>${r} ${r === 1 ? 'restante' : 'restantes'}</b>` : ` · usou ${u} de ${t}`}</small>
+        <small class="${venc ? 'pro-pl-venc' : 'muted'}">${on ? (v.validade ? `${venc ? '⏳ ' : ''}Vale até ${dBr(v.validade)}` : '') : `Acabou ${u >= t ? 'as sessões' : 'a validade'}${v.validade ? ' em ' + dBr(v.validade) : ''} · não renovou`}</small></div></li>`; };
+    return `<section class="section card pro-planos"><h2 class="section-title">${icon('diamond')} Meus clientes de plano</h2>
+      <p class="pro-pl-n"><b>${at.length}</b> cliente${at.length === 1 ? '' : 's'} com plano ativo</p>
+      ${at.length ? `<ul class="pro-pl">${at.map(v => li(v, true)).join('')}</ul>` : '<p class="muted">Nenhum cliente com plano ativo com você agora.</p>'}
+      ${ina.length ? `<button type="button" class="link-btn" data-action="proPlanosIna">${P.ina ? 'Esconder' : 'Ver'} clientes com plano inativo (${ina.length})</button>${P.ina ? `<p class="muted pro-pl-dica">Já fizeram plano com você e não renovaram: bom momento para oferecer de novo.</p><ul class="pro-pl">${ina.map(v => li(v, false)).join('')}</ul>` : ''}` : ''}</section>`;
+  }
   function agProClientes() {
     const a = ui.ag, c = a.proCli = a.proCli || { q: '' };
     const lista = c.res ? (c.res.length ? c.res.map(x => `<button type="button" class="pro-cli${c.sel && c.sel.id === x.id ? ' on' : ''}" data-action="proCliVer" data-id="${esc(x.id)}"><span class="pro-cli-av">${esc(String(x.nome || '?')[0].toUpperCase())}</span><span><b>${esc([x.nome, x.sobrenome].filter(Boolean).join(' '))}</b><small>${x.fone4 || x.fone ? 'final ' + esc(String(x.fone4 || x.fone).slice(-4)) : ''}</small></span>${icon('right')}</button>`).join('') : '<p class="muted pro-pad">Nenhum cliente encontrado.</p>') : '<p class="muted pro-pad">Digite o nome ou o final do telefone.</p>';
     const hist = c.sel ? `<section class="pro-hist"><h3 class="pro-sub">${esc(c.sel.nome)}</h3>${c.hist ? c.hist.length ? c.hist.slice(0, 20).map(h => `<div class="pro-h"><b>${new Date(h.inicio).toLocaleDateString('pt-BR')} ${agHm(agMinOf(h.inicio))}</b><span>${esc((h.servicos || []).map(v => v.nome || v).join(' + '))}</span><small>${esc((barberById(h.barber_id) || {}).name || '')} · ${AG_ST[h.status] || h.status || ''}</small></div>`).join('') : '<p class="muted">Sem histórico na agenda.</p>' : '<p class="muted">Carregando…</p>'}
       <button type="button" class="btn btn-primary pro-buscar" data-action="proCliMarcar">${icon('plus')} Marcar horário</button></section>` : '';
-    return `<header class="pro-h1"><h1>Clientes</h1></header>${agMeuLinkCard(agProMeu())}<label class="pro-filtro">${icon('search')}<input class="input" type="search" data-pro-cli value="${esc(c.q)}" placeholder="Buscar cliente" autocomplete="off"></label>${hist}<div class="pro-clis">${lista}</div>`;
+    return `<header class="pro-h1"><h1>Clientes</h1></header>${agMeuLinkCard(agProMeu())}${agProPlanosCard(agProMeu())}<label class="pro-filtro">${icon('search')}<input class="input" type="search" data-pro-cli value="${esc(c.q)}" placeholder="Buscar cliente" autocomplete="off"></label>${hist}<div class="pro-clis">${lista}</div>`;
   }
   function pageVerPro() {
     const bs = state.barbers.filter(b => b.active !== false);
@@ -13924,6 +13943,7 @@ Content-Type: application/json</pre>
     agPessoa(el) { ui.ag.pessoa = el.dataset.b || null; const x = el.closest('.ag-pessoas'), sl = x ? x.scrollLeft : 0; render(); // a fileira fica onde estava (não volta para o começo)
       document.querySelectorAll('.ag-pessoas').forEach(r => { r.style.scrollSnapType = 'none'; r.scrollLeft = sl; requestAnimationFrame(() => { r.style.scrollSnapType = ''; }); }); },
     agCmdSair() { ui.ag.cmd = null; render(); },
+    proPlanosIna() { const P = ui.ag.proPlanos; if (P) { P.ina = !P.ina; render(); } },
     agCmdJunto(el) { agCmdLer(); const c = ui.ag.cmd, id = el.dataset.id, l = c.junto || []; c.junto = l.includes(id) ? l.filter(x => x !== id) : [...l, id]; render(); },
     agCmdJuntoTodas() { agCmdLer(); const c = ui.ag.cmd, e = ui.ag.edit; c.junto = agCmdOutras(e).filter(x => !(x.sinal_pago && Number(x.sinal_valor) > 0)).map(x => x.id); render(); },
     agAbrirCx(el) { const a = ui.ag, x = (a.ags || []).find(v => v.id === el.dataset.id); if (!x) return; a.tab = 'dia'; a.edit = agEditDe(x); a.cmd = null; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); },

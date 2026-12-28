@@ -4974,3 +4974,12 @@ html[data-theme="light"] .hx-gold, html[data-theme="light"] .hx-chip.on small { 
 .cmd-outras li { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 8px; background: rgba(255, 255, 255, .03); }
 .cmd-outras li.on { background: rgba(212, 175, 55, .14); }
 .cmd-outras li small { display: block; }
+
+/* Meus clientes de plano (app do profissional). */
+.pro-planos .pro-pl { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; }
+.pro-planos .pro-pl li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: rgba(212, 175, 55, .07); border: 1px solid rgba(212, 175, 55, .25); }
+.pro-planos .pro-pl li.ina { background: rgba(255, 255, 255, .03); border-color: var(--line); opacity: .85; }
+.pro-planos .pro-pl li small { display: block; }
+.pro-planos .pro-pl-n { margin: 4px 0; }
+.pro-planos .pro-pl-venc { color: #f59e0b; }
+.pro-planos .pro-pl-dica { margin: 6px 0 0; font-size: 13px; }
