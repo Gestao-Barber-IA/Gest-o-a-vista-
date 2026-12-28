@@ -4555,14 +4555,17 @@ ${rows.length ? '' : emptyBarbers()}
         <button class="btn btn-sm btn-danger" data-action="reject" data-id="${esc(u.id)}">Recusar</button></div></li>`; }).join('')}
       </ul></section>` : '';
 
-    const rows = state.barbers.map(b => {
-      const u = state.users.find(x => x.barberId === b.id && x.status !== 'recusado');
+    // Cadastro antigo de quem mudou de unidade (o login está no cadastro da outra unidade): vai para o fim da lista.
+    const trOf = b => b.active === false && (state.transf || {})[b.id];
+    const rows = [...state.barbers].sort((x, y) => (trOf(x) ? 1 : 0) - (trOf(y) ? 1 : 0)).map(b => {
+      const u = state.users.find(x => x.barberId === b.id && x.status !== 'recusado'), tr = trOf(b);
       const inv = state.invites.find(i => i.barberId === b.id && !i.used);
       let status;
       if (u && u.status === 'ativo') status = '<span class="chip chip-ok">com acesso</span>';
       else if (u && u.status === 'pendente') status = '<span class="chip chip-warn">aguardando aprovação</span>';
       else if (u && u.status === 'desligado') status = '<span class="chip chip-soft">acesso encerrado</span>';
       else if (inv) status = '<span class="chip chip-soft">convite enviado</span>';
+      else if (tr) status = `<span class="chip chip-soft">${icon('building')} mudou para ${esc(tr.unidade || 'outra unidade')}</span>`;
       else status = '<span class="chip chip-soft">sem acesso</span>';
       const showInvite = ui.invite === b.id && inv;
       const link = inv ? inviteLink(inv.code) : '';
@@ -4570,7 +4573,7 @@ ${rows.length ? '' : emptyBarbers()}
       const falta = nbFalta(b), sai = b.active === false && (state.saidas || {})[b.id], painel = ui.eqP && ui.eqP.bid === b.id ? ui.eqP.tipo : '';
       return `<li class="list-row" style="${b.active === false ? 'opacity:.6' : ''}">
         ${avatar(b, 48)}
-        <div class="grow"><b>${esc(b.name)}</b>${b.apelido ? ` <span class="muted">(${esc(b.apelido)})</span>` : ''}${status} ${b.active === false ? `<span class="chip chip-soft">${sai ? `saiu em ${dBR(sai.data)} · ${esc(sai.motivo)}` : 'inativo'}</span>` : ''}${falta.length ? ' <span class="chip chip-warn">cadastro incompleto</span>' : ''}${u ? `<div class="muted" style="font-size:.88rem">${esc(u.email)}</div>` : ''}
+        <div class="grow"><b>${esc(b.name)}</b>${b.apelido ? ` <span class="muted">(${esc(b.apelido)})</span>` : ''}${status} ${b.active === false ? `<span class="chip chip-soft">${tr ? `cadastro antigo · histórico até ${dBR(tr.data)}` : sai ? `saiu em ${dBR(sai.data)} · ${esc(sai.motivo)}` : 'inativo'}</span>` : ''}${falta.length ? ' <span class="chip chip-warn">cadastro incompleto</span>' : ''}${u ? `<div class="muted" style="font-size:.88rem">${esc(u.email)}</div>` : ''}
           ${falta.length ? `<div class="eq-falta">${icon('alert')}<span>Falta: <b>${falta.join(', ')}</b></span><button class="btn btn-sm btn-primary" data-action="nbCompletar" data-id="${esc(b.id)}">Completar cadastro</button></div>` : ''}
           <div class="acc-edit">
             <label class="field"><span>Nome</span><input class="input" name="name" value="${esc(b.name)}" maxlength="60" data-change="barberName" data-id="${esc(b.id)}" aria-label="Nome de ${esc(b.name)}"></label>
@@ -4584,7 +4587,7 @@ ${rows.length ? '' : emptyBarbers()}
         <div class="btn-row">
           <button class="btn btn-sm" data-action="nbEditar" data-id="${esc(b.id)}">${icon('edit')} Editar em passos</button>
           ${b.active !== false ? `<button class="btn btn-sm ${painel === 'folgas' ? 'btn-primary' : ''}" data-action="eqPainel" data-t="folgas" data-id="${esc(b.id)}">${icon('clock')} Folgas e férias</button>` : ''}
-          ${!u ? `<button class="btn btn-sm btn-primary" data-action="invite" data-id="${esc(b.id)}">${icon('link')} ${inv ? 'Ver convite' : 'Convidar'}</button>` : ''}
+          ${!u && !tr ? `<button class="btn btn-sm btn-primary" data-action="invite" data-id="${esc(b.id)}">${icon('link')} ${inv ? 'Ver convite' : 'Convidar'}</button>` : ''}
           ${u && u.status === 'ativo' ? `<button class="btn btn-sm" data-action="resetPass" data-id="${esc(u.id)}">${icon('lock')} ${Cloud.enabled ? 'Enviar redefinição de senha' : 'Nova senha'}</button>` : ''}
           <label class="btn btn-sm" style="cursor:pointer">${icon('camera')} Foto<input type="file" accept="image/*" hidden data-change="barberPhoto" data-id="${esc(b.id)}"></label>
           ${b.active === false ? `<button class="btn btn-sm" data-action="toggleBarber" data-id="${esc(b.id)}">${icon('undo')} Reativar</button>` : `<button class="btn btn-sm ${painel === 'saida' ? 'btn-danger' : ''}" data-action="eqPainel" data-t="saida" data-id="${esc(b.id)}">${icon('logout')} Saída da equipe</button>`}
