@@ -90,6 +90,11 @@
     // Serviços extras: tudo o que não é serviço tradicional (o dono marca os tradicionais). Começa desligado.
     { key: 'extra', label: 'Serviços extras', weight: 8, fmt: 'int',
       calc: s => MODES.extra === 'valor' ? (s.n.extraV ? s.extraV : null) : (s.n.extra ? s.extra : null) },
+    // Automáticos do sistema (agenda e planos). `desde`: antes desse mês aparecem no pódio, mas não pontuam.
+    { key: 'planosRen', label: 'Renovação de planos', weight: 8, fmt: 'int', desde: '2027-01',
+      calc: s => s.n.planosRen ? s.planosRen : null },
+    { key: 'linkCli', label: 'Clientes pelo link próprio', weight: 8, fmt: 'int', desde: '2027-01',
+      calc: s => s.n.linkCli ? s.linkCli : null },
   ];
 
   // Indicadores de destaque que NÃO entram na pontuação, no MVP nem no Destaque.
@@ -121,6 +126,9 @@
     { key: 'raV', label: 'Clientes antigos que voltaram em até 45 dias', api: 'retorno_antigos_voltaram', step: '1', auto: true },
     { key: 'fnB', label: 'Clientes novos atendidos (base da fidelização)', api: 'retorno_novos_base', step: '1', auto: true },
     { key: 'fnV', label: 'Clientes novos que voltaram em até 45 dias', api: 'retorno_novos_voltaram', step: '1', auto: true },
+    // Calculados pelo sistema (planos registrados e agendamentos pelo link de cada profissional).
+    { key: 'planosRen', label: 'Planos mensais renovados', api: 'planos_renovados', step: '1', auto: true },
+    { key: 'linkCli', label: 'Clientes que agendaram pelo link próprio', api: 'clientes_link', step: '1', auto: true },
   ];
 
   // ---------- períodos ----------
@@ -487,7 +495,7 @@
     return set.size ? set.size : monthOnly ? null : 0;
   }
   // Indicadores de total do período (somam dia a dia): para quem entrou no meio do período, a nota é proporcional aos dias.
-  const TOTAIS = new Set(['fat', 'check', 'serv', 'cli', 'planos', 'prod', 'extra']);
+  const TOTAIS = new Set(['fat', 'check', 'serv', 'cli', 'planos', 'prod', 'extra', 'planosRen', 'linkCli']);
   // Nota do indicador: % do que o líder fez (líder = 100). Sem resultado = 0.
   const indScore = (v, max) => (max > 0 ? Math.max(0, Math.min(100, (v / max) * 100)) : 0);
 
@@ -544,9 +552,11 @@
 
     const active = [], inactive = [];
     const hidden = [...(state.hidden || []), ...RETIRED];
+    const antes = ind => ind.desde && range && range.start && String(range.start).slice(0, 7) < ind.desde; // ainda não pontua
     for (const ind of INDICATORS) {
       const w = weights[ind.key] ?? ind.weight;
       if (hidden.includes(ind.key)) { inactive.push({ ...ind, weight: w, reason: 'oculto' }); continue; }
+      if (antes(ind)) continue; // entra nos destaques que não pontuam (abaixo)
       const vals = rows.map(r => ind.calc(r.sums));
       const total = TOTAIS.has(ind.key), pj = (r, v) => (total && v !== null && v !== undefined && r.proj > 1 ? v * r.proj : v);
       if (w <= 0) { inactive.push({ ...ind, weight: w, reason: 'peso zero' }); continue; }
@@ -578,11 +588,11 @@
 
     // Destaques que não pontuam (ex.: maior comanda do mês).
     const bonus = [];
-    for (const ind of BONUS_INDS) {
+    for (const ind of [...BONUS_INDS, ...INDICATORS.filter(antes)]) {
       if (hidden.includes(ind.key)) continue;
       const vals = rows.map(r => ind.calc(r.sums));
       for (const r of entering) r.values[ind.key] = ind.calc(r.sums);
-      if (vals.every(v => v === null)) continue;
+      if (vals.every(v => v === null) && !ind.desde) continue;
       const max = Math.max(...vals.map(v => v ?? 0));
       const leaders = [];
       rows.forEach((r, i) => { r.values[ind.key] = vals[i]; if (vals[i] !== null && vals[i] === max && max > 0) leaders.push(r.barber.id); });
