@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-28-transf', date: '2026-12-28', title: 'Profissionais: cadastro antigo de quem mudou de unidade', items: [
+    ['melhoria', 'Os cadastros antigos de Nova América de Nicolas, Izaquias, Larissa e Felype mostram "mudou para Dois Córregos" no lugar de "sem acesso", ficam no fim da lista e não têm mais o botão Convidar. O login deles está no cadastro de Dois Córregos; o cadastro antigo só guarda o histórico de Nova América.'],
+  ] },
   { id: '2026-12-28-ag-alinha', date: '2026-12-28', title: 'Agenda: horários alinhados com a régua de horas', items: [
     ['correcao', 'Na agenda do celular, os horários dos profissionais apareciam cerca de meia hora abaixo da régua de horas (ex.: o das 09:00 na altura das 09:40). Agora cada horário fica na linha certa.'],
   ] },
