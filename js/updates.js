@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-28-hora-extra-folga', date: '2026-12-28', title: 'Hora extra no dia de folga e no domingo', items: [
+    ['novo', 'O profissional pode abrir a própria agenda no dia de folga pelo botão Hora extra. No domingo, só entre 09:00 e 14:00. Dias fechados pela gestão (feriado ou folga dada pela recepção) continuam fechados.'],
+    ['melhoria', 'O aviso de hora extra no WhatsApp vai para o dono, os gestores e a recepção que têm telefone no cadastro, além dos números já configurados.'],
+  ] },
   { id: '2026-12-28-hora-extra-so-aumenta', date: '2026-12-28', title: 'Hora extra só aumenta o expediente', items: [
     ['correcao', 'Na tela de Hora extra não dá mais para diminuir o expediente (chegar mais tarde ou sair mais cedo). Para isso, é preciso pedir um bloqueio de horário, que passa pela aprovação do dono ou da gerência. Os campos de entrada e saída voltam sozinhos para o horário normal se alguém tentar diminuir.'],
   ] },
