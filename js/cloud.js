@@ -315,6 +315,7 @@
     // Clientes: busca por nome (todas as palavras) ou pelos números do telefone (quem não vê telefone: só pelo final).
     clientesBuscar: async q => (await RPC('ag_clientes_buscar', { p_q: String(q || '') })) || [],
     clienteNovo: async row => RPC('ag_cliente_novo', { p_nome: row.nome, p_sobrenome: row.sobrenome || '', p_fone: row.fone }),
+    clienteCompletar: async (id, sobrenome, fone) => RPC('ag_cliente_completar', { p_cliente: id, p_sobrenome: sobrenome || '', p_fone: fone || '' }),
     historico: async (cid, agId) => (await RPC('ag_historico', { p_cliente: cid || null, p_ag: agId || null })) || [],
     // Resumo do cliente no sistema anterior (ex.: importado do Gendo).
     antes: async cid => { try { return await RPC('ag_cli_antes', { p_cliente: cid }); } catch { return null; } },

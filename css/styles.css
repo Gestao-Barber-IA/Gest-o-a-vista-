@@ -4963,3 +4963,7 @@ html[data-theme="light"] .hx-gold, html[data-theme="light"] .hx-chip.on small { 
 .hx-aviso { color: #f59e0b; }
 .hx-bloq { display: flex; gap: 12px; align-items: center; margin: 16px 0; padding: 14px; border-radius: 14px; background: var(--surface-2, rgba(255,255,255,.04)); }
 .hx-bloq p { margin: 0; }
+
+/* Completar o cadastro na hora de marcar (sobrenome / WhatsApp que faltam). */
+.ag-completar { margin-top: 8px; padding: 10px 12px; border: 1px solid rgba(245, 158, 11, .55); background: rgba(245, 158, 11, .08); border-radius: var(--radius-sm); display: grid; gap: 8px; }
+.ag-completar p { margin: 0; font-size: 13px; }
