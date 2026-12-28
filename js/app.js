@@ -8812,6 +8812,8 @@ Content-Type: application/json</pre>
         <label class="pro-mes-l"><b>${esc(mes)}</b><input type="date" value="${dia}" data-ag-dia aria-label="Escolher o dia"></label>
         <button type="button" class="pro-seta" data-action="agDia" data-d="7" aria-label="Próxima semana">${icon('right')}</button></div>
       <div class="pro-sem">${dias.map(x => { const k = iso(x); return `<button type="button" class="pro-d${k === dia ? ' on' : ''}${k === hoje ? ' hoje' : ''}" data-action="agDiaSet" data-d="${k}" aria-pressed="${k === dia}"><small>${AG_DIAS[x.getDay()].slice(0, 3)}</small><b>${x.getDate()}</b></button>`; }).join('')}</div>
+      ${(() => { const b = meuId && barberById(meuId); if (!b) return ''; const mt = agMetaDia(meuId, dia), rl = agReal([meuId], dia), pc = mt > 0 ? Math.round(rl / mt * 100) : 0;
+        return `<div class="pro-eu">${avatar(b, 44)}<div class="pro-eu-i"><b>${esc(b.name)}</b>${mt > 0 ? `<small class="num">${money0(rl)} / ${money0(mt)} · ${pc}% da meta do dia</small>${agBarra(rl, mt)}` : ''}</div></div>`; })()}
       ${dia !== hoje || hx ? `<div class="pro-acoes">${dia !== hoje ? `<button type="button" class="pro-hoje" data-action="agDia" data-d="0">Voltar para hoje</button>` : '<span></span>'}${hx}</div>` : ''}</header>`;
   }
   function agProBar(tab) {

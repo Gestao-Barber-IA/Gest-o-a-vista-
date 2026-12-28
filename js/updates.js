@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-28-pro-foto-meta', date: '2026-12-28', title: 'Agenda do profissional: foto e meta do dia', items: [
+    ['melhoria', 'No topo da agenda do profissional aparecem a foto, o nome e a barra de progresso da meta de faturamento do dia (quanto já fez / meta e a %).'],
+  ] },
   { id: '2026-12-28-agenda-dia-inteiro', date: '2026-12-28', title: 'Agenda mostra o dia inteiro', items: [
     ['correcao', 'Em dia de folga ou com pouca coisa marcada, a agenda mostrava só a faixa do horário marcado e o resto ficava preto. Agora mostra sempre pelo menos o horário de funcionamento da barbearia, e no dia sem expediente aparece "Sem expediente neste dia".'],
   ] },
