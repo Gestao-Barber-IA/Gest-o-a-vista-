@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-28-ver-todos', date: '2026-12-28', title: 'Liberar a agenda de todos para o profissional', items: [
+    ['novo', 'Em Profissionais, cada cadastro tem a opção "Ver a agenda de todos". Marcada, o profissional vê no app as fotos de toda a equipe da unidade no topo da agenda e troca para a agenda de qualquer um (útil quando a unidade está sem o computador da recepção).'],
+    ['melhoria', 'É a mesma permissão "Ver a agenda dos outros profissionais" dos Parâmetros: mudar em um lugar muda no outro. Marcar horário na agenda do colega continua dependendo da permissão "Marcar na agenda de outro profissional".'],
+  ] },
   { id: '2026-12-28-transf', date: '2026-12-28', title: 'Profissionais: cadastro antigo de quem mudou de unidade', items: [
     ['melhoria', 'Os cadastros antigos de Nova América de Nicolas, Izaquias, Larissa e Felype mostram "mudou para Dois Córregos" no lugar de "sem acesso", ficam no fim da lista e não têm mais o botão Convidar. O login deles está no cadastro de Dois Córregos; o cadastro antigo só guarda o histórico de Nova América.'],
   ] },

@@ -4557,6 +4557,8 @@ ${rows.length ? '' : emptyBarbers()}
 
     // Cadastro antigo de quem mudou de unidade (o login está no cadastro da outra unidade): vai para o fim da lista.
     const trOf = b => b.active === false && (state.transf || {})[b.id];
+    if (Cloud.enabled && isGestor(currentUser())) parCarregar(); // para a opção "Ver a agenda de todos"
+    const verTodosDe = parVerTodos;
     const rows = [...state.barbers].sort((x, y) => (trOf(x) ? 1 : 0) - (trOf(y) ? 1 : 0)).map(b => {
       const u = state.users.find(x => x.barberId === b.id && x.status !== 'recusado'), tr = trOf(b);
       const inv = state.invites.find(i => i.barberId === b.id && !i.used);
@@ -4581,7 +4583,8 @@ ${rows.length ? '' : emptyBarbers()}
             <label class="field"><span>Nascimento</span><input class="input" type="date" value="${esc((state.births || {})[b.id] || '')}" data-change="barberBirth" data-id="${esc(b.id)}" aria-label="Data de nascimento de ${esc(b.name)}"></label>
             <label class="field"><span>Início na equipe</span><input class="input" type="date" value="${esc((state.starts || {})[b.id] || '')}" data-change="barberStart" data-id="${esc(b.id)}" aria-label="Data de início de ${esc(b.name)} na equipe"></label>
             ${unitsList().length ? `<label class="field"><span>Unidade</span><select class="input" data-change="barberUnit" data-id="${esc(b.id)}"><option value="">Sem unidade</option>${unitsList().map(u => `<option ${b.unit === u ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select></label>` : ''}
-            <label class="check"><input type="checkbox" ${b.ranking !== false ? 'checked' : ''} data-change="barberRanking" data-id="${esc(b.id)}"><span><b>Participa do ranking</b><small>Desmarque para quem não disputa (ex.: o dono): some do ranking da unidade e do ranking geral.</small></span></label>
+            <label class="check"><input type="checkbox" ${b.ranking !== false ? 'checked' : ''} data-change="barberRanking" data-id="${esc(b.id)}"><span><b>Participa do ranking</b><small>Desmarque para quem não disputa (ex.: o dono): some do ranking da unidade e do ranking geral.</small></span></label>${b.active !== false && verTodosDe(b.id) !== null ? `
+            <label class="check"><input type="checkbox" ${verTodosDe(b.id) ? 'checked' : ''} data-change="barberVerTodos" data-id="${esc(b.id)}"><span><b>Ver a agenda de todos</b><small>No app, vê e troca para a agenda de todos os profissionais da unidade (não só a própria).</small></span></label>` : ''}
             <label class="field"><span>Nível de acesso</span><select class="input" data-change="barberAccess" data-id="${esc(b.id)}">${ACCESS.map(([k, l]) => `<option value="${k}" ${accessOf(b.id) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
           </div>${accessOf(b.id) === 'lider' ? leaderExtrasBox(b) : ''}</div>
         <div class="btn-row">
@@ -9045,7 +9048,9 @@ Content-Type: application/json</pre>
     const todos = agProfs(a.profs).filter(x => agP('ver_todos') || x.b.id === meuId), verDinheiro = agP('caixa');
     // No celular (ou quando escolhido), uma pessoa por vez: as fotos ficam no topo para trocar.
     const pro = agProOn(user);
-    if (pro) a.pessoa = meuId;
+    const prev = pro && ui.proVer && isGestor(user); if (prev) parCarregar(); // "Ver como": mostra o que aquele profissional pode
+    const proTodos = pro && todos.length > 1 && (prev ? parVerTodos(ui.proVer) === true : agP('ver_todos'));
+    if (pro) a.pessoa = proTodos && a.proPessoa && todos.some(x => x.b.id === a.proPessoa) ? a.proPessoa : meuId;
     if (a.pessoa === undefined) a.pessoa = window.innerWidth < 760 && todos.length > 1 ? ((todos.find(x => x.b.id === meuId) || todos[0]).b.id) : null;
     if (a.pessoa && !todos.some(x => x.b.id === a.pessoa)) a.pessoa = null;
     const filtro = agFiltro(), profs = a.pessoa ? todos.filter(x => x.b.id === a.pessoa) : filtro ? todos.filter(x => filtro.includes(x.b.id)) : todos;
@@ -9153,8 +9158,9 @@ Content-Type: application/json</pre>
       <div class="ag-grade" role="region" aria-label="Agenda do dia" tabindex="0" style="--ag-f:${F}"><div class="ag-horas"><div class="ag-canto"><button type="button" class="ag-canto-b${a.painel ? ' on' : ''}" data-action="agPainel">Painel</button></div><div class="ag-horas-b" style="${grade}">${horas.join('')}</div></div>${cols}</div>
       ${canc.length ? `<details class="ag-canc"><summary>Cancelados do dia (${canc.length})</summary><ul>${canc.map(x => `<li><button type="button" class="link-btn" data-action="agAbrir" data-id="${esc(x.id)}">${agHm(agMinOf(x.inicio))} ${esc(x.cliente_nome)} · ${esc((barberById(x.barber_id) || {}).name || '')}</button>${x.obs ? ` <small class="muted">${esc(x.obs)}</small>` : ''}</li>`).join('')}</ul></details>` : ''}
     </section>`;
-    if (pro) return nav + `<section class="ag-wrap ag-pro-wrap"><div class="ag-grade" role="region" aria-label="Minha agenda do dia" tabindex="0" style="--ag-f:${F}"><div class="ag-horas" style="${grade}">${horas.join('')}</div>${cols}</div></section>
-      ${agPodeEm(meuId) ? `<button type="button" class="pro-fab" data-action="agNovo" data-b="${esc(meuId)}" aria-label="Novo horário">${icon('plus')}</button>` : ''}`;
+    const quem = proTodos ? `<div class="ag-pro-quem" role="tablist" aria-label="Agenda de qual profissional">${todos.map(({ b }) => `<button type="button" role="tab" class="${b.id === a.pessoa ? 'on' : ''}" aria-selected="${b.id === a.pessoa}" data-action="agProPessoa" data-b="${esc(b.id)}">${avatar(b, 34)}<small>${esc(b.id === meuId ? 'Eu' : (b.apelido || String(b.name || '').split(' ')[0]))}</small></button>`).join('')}</div>` : '';
+    if (pro) return nav + quem + `<section class="ag-wrap ag-pro-wrap"><div class="ag-grade" role="region" aria-label="Minha agenda do dia" tabindex="0" style="--ag-f:${F}"><div class="ag-horas" style="${grade}">${horas.join('')}</div>${cols}</div></section>
+      ${agPodeEm(a.pessoa || meuId) ? `<button type="button" class="pro-fab" data-action="agNovo" data-b="${esc(a.pessoa || meuId)}" aria-label="Novo horário">${icon('plus')}</button>` : ''}`;
     return nav + form + `<section class="section card ag-wrap">
       <div class="ag-resumo-l"><p class="ag-resumo"><b>${tot.length}</b> horário${tot.length === 1 ? '' : 's'}${verDinheiro || todos.length === 1 ? ` · <b>${money0(tot.reduce((s, x) => s + (Number(x.valor) || 0), 0))}</b>` : ''} marcados${canc.length ? ` · ${canc.length} cancelado${canc.length === 1 ? '' : 's'}` : ''}</p>
       <div class="ag-zoom" role="group" aria-label="Tamanho da agenda"><button type="button" class="icon-btn" data-action="agZoom" data-z="-1" aria-label="Diminuir a agenda" ${Z <= AG_ZOOM[0] ? 'disabled' : ''}>−</button><button type="button" class="ag-zoom-v" data-action="agZoom" data-z="0" title="Voltar ao tamanho normal">${Math.round(Z * 100)}%</button><button type="button" class="icon-btn" data-action="agZoom" data-z="1" aria-label="Aumentar a agenda" ${Z >= AG_ZOOM[AG_ZOOM.length - 1] ? 'disabled' : ''}>+</button></div></div>
@@ -9968,6 +9974,12 @@ Content-Type: application/json</pre>
     'Editar serviços, preços, duração, produtos e cupons (só o dono, em Agenda › Configurar)', 'Bloquear horário que já tem cliente marcado (remarque ou cancele o cliente antes)',
     'Ver o caixa do dia e o faturamento da barbearia (só a recepção, o nível Gestor e o dono)', 'Cadastrar ou editar outros profissionais'];
   const parTipo = bid => (isRecep(bid) ? 'recepcao' : accessOf(bid) === 'gestor' ? 'gestor' : accessOf(bid) === 'lider' ? 'lider' : 'barbeiro');
+  // "Ver a agenda dos outros" de um profissional (perfil + ajuste dele). null enquanto os Parâmetros não carregaram.
+  function parVerTodos(bid) {
+    const P = ui.par || {}; if (!P.presets) return null;
+    const r = (P.lista || []).find(x => x.barber_id === bid) || {}, base = P.presets[r.perfil || parTipo(bid)] || {};
+    return r.p && r.p.ver_todos !== undefined ? !!r.p.ver_todos : !!base.ver_todos;
+  }
   function parCarregar(force) {
     if (!Cloud.enabled || (ui.par && !force)) return;
     ui.par = { ...(ui.par || {}), carregando: true };
@@ -13962,6 +13974,7 @@ Content-Type: application/json</pre>
     },
     agCmdParteDel(el) { agCmdLer(); const c = ui.ag.cmd; c.partes.splice(Number(el.dataset.i), 1); if (!c.partes.length) c.partes = [{ forma: '', valor: 0, parcelas: 1 }]; render(); },
     agEditar() { agLerForm(); const e = ui.ag.edit; if (!e) return; e.editar = !e.editar; ui.confirm = null; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
+    agProPessoa(el) { if (ui.ag) { ui.ag.proPessoa = el.dataset.b; render(); } },
     agZoom(el) { const d = Number(el.dataset.z), i = AG_ZOOM.indexOf(agZoom()), z = d ? AG_ZOOM[Math.max(0, Math.min(AG_ZOOM.length - 1, i + d))] : 1;
       // Mantém na tela o mesmo trecho do dia que a pessoa estava vendo.
       // No computador a grade rola por dentro (cabeçalho fixo): o meio de referência é o da grade.
@@ -16022,6 +16035,14 @@ Content-Type: application/json</pre>
       try { await Cloud.admin.leadUpdate(l.id, { status: el.value }); toast('Situação atualizada.'); render(); } catch (e) { l.status = prev; toast(Cloud.message(e)); render(); }
     },
     popsCap(el) { if (!isGestor(currentUser())) return; const p = popsById(el.dataset.id); if (!p || !p.steps[Number(el.dataset.i)]) return; p.steps[Number(el.dataset.i)].cap = el.value.trim().slice(0, 140); p.at = Date.now(); save(); toast('Legenda salva.'); },
+    barberVerTodos(el) {
+      const P = ui.par || {}, bid = el.dataset.id, b = barberById(bid); if (!P.presets || !b) return;
+      const r = (P.lista || []).find(x => x.barber_id === bid) || {}, perfil = r.perfil || '', base = P.presets[perfil || parTipo(bid)] || {}, p = { ...(r.p || {}) };
+      if (el.checked === !!base.ver_todos) delete p.ver_todos; else p.ver_todos = el.checked;
+      el.disabled = true;
+      Cloud.perm.salvar({ barber_id: bid, perfil, p }).then(() => { toast(el.checked ? `${b.name} agora vê a agenda de todos.` : `${b.name} vê só a própria agenda.`); parCarregar(true); })
+        .catch(e => { el.checked = !el.checked; el.disabled = false; toast(Cloud.message(e)); });
+    },
     barberRanking(el) {
       const b = barberById(el.dataset.id); if (!b) return;
       if (el.checked) delete b.ranking; else b.ranking = false; rkCache = {}; save(); toast(el.checked ? `${b.name} volta a participar do ranking.` : `${b.name} saiu do ranking.`); render();

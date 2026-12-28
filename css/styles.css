@@ -5004,3 +5004,11 @@ html[data-theme="light"] .hx-gold, html[data-theme="light"] .hx-chip.on small { 
 .dc-st.ok { color: #22c55e; }
 .dc-ass-v { display: grid; gap: 6px; margin-top: 8px; }
 .dc-ass-v img { max-width: 260px; background: #fff; border-radius: 8px; }
+
+/* App do profissional com "Ver a agenda de todos": fotos para trocar de agenda */
+.ag-pro-quem { display: flex; gap: 8px; overflow-x: auto; padding: 6px 2px 10px; scrollbar-width: none; }
+.ag-pro-quem button { flex: none; display: grid; justify-items: center; gap: 3px; background: none; border: 0; color: var(--muted); font: inherit; cursor: pointer; padding: 2px; border-radius: 12px; opacity: .7; }
+.ag-pro-quem button .avatar { box-shadow: 0 0 0 2px transparent; }
+.ag-pro-quem button.on { opacity: 1; color: var(--fg); }
+.ag-pro-quem button.on .avatar { box-shadow: 0 0 0 2px var(--accent); }
+.ag-pro-quem small { font-size: 11px; max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
