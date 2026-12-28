@@ -2,6 +2,12 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-28-disc-ciente', date: '2026-12-28', title: 'Advertência, último aviso e penalidade: o profissional assina que está ciente', items: [
+    ['novo', 'Quando o profissional recebe advertência, último aviso (reincidência) ou penalidade na Fiscalização, o app dele abre uma tela com o registro e só libera depois que ele marca que está ciente, escreve o nome e assina com o dedo.'],
+    ['novo', 'O último aviso aparece em vermelho, com destaque, avisando que o próximo registro é penalidade (comissão menor na quinta, sexta e sábado seguintes).'],
+    ['novo', 'Na Fiscalização, cada registro mostra "Aguardando assinatura" ou "Ciente" com a data, e o registro aberto mostra a assinatura. Em "Ver como profissional" a gestão vê a prévia, sem salvar.'],
+    ['correcao', 'O pagamento quinzenal no app do profissional agora desconta a penalidade de verdade (antes ele não tinha acesso aos próprios registros).'],
+  ] },
   { id: '2026-12-29-pro-penalidade', date: '2026-12-29', title: 'Pagamento no celular do profissional mostra a penalidade', items: [
     ['correcao', 'No app do profissional, o pagamento quinzenal não mostrava a penalidade da Fiscalização (só aparecia na tela da gestão), e o profissional via um valor "A receber" que já estava certo no pagamento. Agora os dois mostram a mesma conta.'],
   ] },

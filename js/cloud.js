@@ -211,10 +211,17 @@
   };
   // Fiscalização (controle disciplinar): só gestor e líderes.
   Cloud.disc = {
-    list: async () => RES(await c.from('discipline').select('*').eq('company_id', Cloud.companyId).order('day', { ascending: false }).order('created_at', { ascending: false }).limit(2000)) || [],
+    list: async () => {
+      const l = RES(await c.from('discipline').select('*').eq('company_id', Cloud.companyId).order('day', { ascending: false }).order('created_at', { ascending: false }).limit(2000)) || [];
+      // O profissional não lê a Fiscalização, mas lê os próprios registros (a penalidade entra no pagamento dele).
+      const m = await RPC('disc_meus', {}).catch(() => []) || [], ids = new Set(l.map(x => x.id));
+      return l.concat(m.filter(x => !ids.has(x.id)));
+    },
     add: async row => RES(await c.from('discipline').insert(row).select().single()),
     upd: async (id, patch) => RES(await c.from('discipline').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id)),
     del: async id => RES(await c.from('discipline').delete().eq('id', id)),
+    pendentes: async () => (await RPC('disc_pendentes', {})) || [],
+    ciente: async (id, assinatura, nome) => RPC('disc_ciente', { p_id: id, p_assinatura: assinatura, p_nome: nome }),
     // Horário de chegada › Chegou atrasado: o servidor calcula a gravidade do mês e grava o registro.
     late: async (barber, day, author, tipo) => { const { data, error } = await c.rpc('registrar_atraso', { p_barber: barber, p_day: day, p_author: author || '', p_tipo: tipo || 'atraso' }); if (error) throw error; return data; },
     unlate: async id => { const { data, error } = await c.rpc('desfazer_atraso', { p_id: id }); if (error) throw error; return data; },
