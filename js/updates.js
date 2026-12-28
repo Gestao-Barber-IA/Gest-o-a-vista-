@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-28-produtos-no-horario', date: '2026-12-28', title: 'Produtos comprados aparecem no horário', items: [
+    ['melhoria', 'Ao abrir um horário na agenda, aparece a linha Produtos com o que o cliente comprou (ex.: 2x Pomada + Shampoo), logo abaixo dos serviços. O histórico do cliente também mostra os produtos de cada atendimento.'],
+  ] },
   { id: '2026-12-28-plano-sem-comissao', date: '2026-12-28', title: 'Sessão de plano já pago não soma comissão', items: [
     ['correcao', 'As sessões de planos vendidos até 12/12 (comissão já paga na venda, na AppBarber) estavam somando comissão no pagamento quinzenal. Agora entram com R$ 0, como já aparecia na comanda.'],
   ] },

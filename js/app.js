@@ -8636,6 +8636,8 @@ Content-Type: application/json</pre>
   // Erros do banco em palavras simples.
   // WhatsApp válido: celular brasileiro com DDD (11 números, o 3º é 9), sem números repetidos de mentira.
   const agWhatsOk = f => { let d = String(f || '').replace(/\D/g, ''); if (d.length > 11 && d.startsWith('55')) d = d.slice(2); return /^[1-9][1-9]9\d{8}$/.test(d) && !/^(\d)\1{7}$/.test(d.slice(-8)) && !['12345678', '87654321'].includes(d.slice(-8)) ? d : ''; };
+  // Produtos comprados no atendimento: "2x Pomada + Shampoo".
+  const agProdTxt = l => (l || []).map(p => ((Number(p.qtd) || 1) > 1 ? (Number(p.qtd) || 1) + 'x ' : '') + (p.nome || 'Produto')).join(' + ');
   function agErro(err) {
     const m = String((err && (err.message || err.code)) || err || '');
     if (/ag_sem_conflito|exclusion|conflict/i.test(m)) return 'Esse profissional já tem cliente nesse horário. Escolha outro horário.';
@@ -9402,7 +9404,7 @@ Content-Type: application/json</pre>
     for (const x of h) { if (!agAtivo(x) || new Date(x.inicio).getTime() > agora) continue; const k = iso(new Date(x.inicio)); if (visto.has(k)) continue; visto.add(k); vis.push(x); }
     const ed = (ui.ag.edit || {}).id, prox = h.filter(x => x.id !== ed && agAtivo(x) && new Date(x.inicio).getTime() > agora).sort((a, b) => (a.inicio < b.inicio ? -1 : 1))[0];
     const faltas = h.filter(x => x.status === 'faltou').length;
-    const linha = x => `<li><b>${new Date(x.inicio).toLocaleDateString('pt-BR')}</b> · ${esc((x.servicos || []).map(s => s.nome).join(' + ') || 'Atendimento')} · ${esc(((barberById(x.barber_id) || {}).name || '').split(' ')[0])}</li>`;
+    const linha = x => `<li><b>${new Date(x.inicio).toLocaleDateString('pt-BR')}</b> · ${esc((x.servicos || []).map(s => s.nome).join(' + ') || 'Atendimento')}${(x.produtos || []).length ? ' · ' + esc(agProdTxt(x.produtos)) : ''} · ${esc(((barberById(x.barber_id) || {}).name || '').split(' ')[0])}</li>`;
     let freq = 'poucas visitas para calcular';
     if (vis.length >= 3) { const v = vis.slice(0, 10), gaps = []; for (let i = 0; i < v.length - 1; i++) gaps.push((new Date(v[i].inicio) - new Date(v[i + 1].inicio)) / 86400000); freq = `volta a cada ~${Math.max(1, Math.round(gaps.reduce((t, g) => t + g, 0) / gaps.length))} dias`; }
     const so = !agP('cl_historico');
@@ -9484,7 +9486,7 @@ Content-Type: application/json</pre>
     return `<section class="section card ag-hor">
       <div class="ag-hor-top"><span class="ag-cli-ini" aria-hidden="true">${esc(String(e.cliente_nome || '?').split(/\s+/).slice(0, 2).map(x => x[0] || '').join('').toUpperCase())}</span>
         <div><h2>${esc(e.cliente_nome || 'Cliente')}</h2><p><span class="chip ag-chip-${esc(e.status)}">${AG_ST[e.status] || e.status}</span>${AG_OR[e.origem] ? ` <small class="muted">marcado por ${esc(AG_OR[e.origem])}</small>` : ''}${e.sem_pref ? ' <span class="chip ag-chip-sp">Sem preferência</span>' : ''}${!e.cliente_id ? ' <span class="chip ag-chip-sc">Sem cadastro</span>' : ''}${e.cliente_aniv ? ' <span class="chip">🎂 Aniversário</span>' : ''}${e.cliente_nc ? ' <span class="chip">🤫 Não deseja conversar</span>' : ''}</p></div></div>
-      <div class="ag-hls">${lin('Serviço', esc((e.servicos || []).map(x => x.nome).join(' + ') || '—'))}${lin('Profissional', esc(b.name))}
+      <div class="ag-hls">${lin('Serviço', esc((e.servicos || []).map(x => x.nome).join(' + ') || '—'))}${(e.produtos || []).length ? lin('Produtos', esc(agProdTxt(e.produtos))) : ''}${lin('Profissional', esc(b.name))}
         ${lin('Dia e hora', `${fromIso(iso(new Date(e.inicio))).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })} · ${agHm(s)}–${agHm(f)} <small class="muted">(${Math.max(0, f - s)} min)</small>`)}
         ${lin('Valor', `<span class="ag-hval">${money2(Number(e.valor) || 0)}</span>`)}
         ${e.status === 'finalizado' && agPagTxt(e.pagamento, e.valor) ? lin('Pago', !(Number(e.valor) > 0) && (e.servicos || []).some(v => v.pacote) ? 'No plano mensal' : esc(agPagTxt(e.pagamento, e.valor))) : ''}${agPlanoVendTxt(e) ? lin('Plano vendido', esc(agPlanoVendTxt(e))) : ''}
