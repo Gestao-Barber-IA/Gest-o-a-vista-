@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-28-hora-extra-so-aumenta', date: '2026-12-28', title: 'Hora extra só aumenta o expediente', items: [
+    ['correcao', 'Na tela de Hora extra não dá mais para diminuir o expediente (chegar mais tarde ou sair mais cedo). Para isso, é preciso pedir um bloqueio de horário, que passa pela aprovação do dono ou da gerência. Os campos de entrada e saída voltam sozinhos para o horário normal se alguém tentar diminuir.'],
+  ] },
   { id: '2026-12-28-hora-extra-nova', date: '2026-12-28', title: 'Hora extra nova, em um toque', items: [
     ['melhoria', 'O botão Hora extra abre uma tela nova: botões prontos para começar mais cedo (−30 min, −1h, −1h30, −2h) e sair mais tarde (+30 min até +2h), campos de entrada e saída para qualquer horário, uma linha do tempo mostrando o expediente normal (azul) e a hora extra (dourado) e o total de horas a mais. Um toque em "Abrir hora extra" e pronto.'],
   ] },
