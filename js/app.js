@@ -8970,7 +8970,8 @@ Content-Type: application/json</pre>
     if (Cloud.enabled && meuId && a.gorjDia !== hoje) { a.gorjDia = hoje; AG().minhasGorjetas?.().then(g => { a.gorj = g; render(); }).catch(() => {}); }
     const gorj = meuId && a.gorj && (Number(a.gorj.mes) > 0) ? `<p class="ag-gorj">💰 Suas gorjetas: hoje <b>${money2(Number(a.gorj.hoje) || 0)}</b> · no mês <b>${money2(Number(a.gorj.mes) || 0)}</b></p>` : '';
     // Computador (recepção): tudo numa barra só em cima da grade; calendário, ações e consulta rápida no Painel lateral.
-    const rec = !cel && window.innerWidth >= 1100;
+    // Tela do profissional (inclusive o dono em "Ver como" no computador) usa sempre o layout do celular.
+    const rec = !cel && window.innerWidth >= 1100 && !pro;
     if (a.painel === undefined) a.painel = DB.pref.get('agPainel', '') === '1';
     const longa = (t => t[0].toUpperCase() + t.slice(1))(d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }));
     const Zb = agZoom();
