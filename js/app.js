@@ -148,7 +148,9 @@
     ticket: ['Ticket médio', 'Faturamento ÷ clientes atendidos. Mostra quanto cada cliente gasta, em média, com o barbeiro.'],
     serv: ['Serviços realizados', 'Quantidade de serviços feitos no período (corte, barba, sobrancelha…). Um cliente pode fazer mais de um serviço.'],
     cli: ['Clientes atendidos', 'Quantidade de clientes atendidos pelo barbeiro no período.'],
-    planos: ['Planos mensais', 'Quantidade de planos mensais (assinaturas) vendidos pelo barbeiro no período.'],
+    planos: ['Planos mensais', 'Quantidade de planos mensais vendidos pelo profissional para clientes que fecham plano pela primeira vez. Renovação não conta aqui (tem indicador próprio). A partir de janeiro/2027 entra sozinho, quando o plano é registrado no sistema.'],
+    planosRen: ['Renovação de planos', 'Quantos clientes que já tiveram plano fecharam um plano de novo com o profissional no período. Entra sozinho quando o plano é registrado no sistema. Pontua a partir de janeiro/2027.'],
+    linkCli: ['Clientes pelo link próprio', 'Quantos clientes agendaram pelo link de agendamento do próprio profissional (contado no dia em que o horário foi marcado; cancelados não contam). Pontua a partir de janeiro/2027.'],
     fid: ['Taxa de fidelização', 'Clientes que voltaram ÷ clientes atendidos no período.'],
     retAnt: ['Retenção de clientes antigos', 'Dos clientes que já frequentavam a barbearia (vieram nos 180 dias anteriores), quantos % voltaram com o mesmo profissional em até 45 dias. Assinantes de plano ficam fora (voltam por contrato). Entra no mês em que o prazo de 45 dias fecha. Precisa de pelo menos 10 clientes no período. Vem da integração.'],
     fidNov: ['Fidelização de clientes novos', 'Dos clientes na primeira visita (não vieram nos 180 dias anteriores), quantos % voltaram com o mesmo profissional em até 45 dias ou fecharam um plano mensal. Mostra quem transforma cliente novo em cliente fixo. Precisa de pelo menos 5 clientes novos no período. Vem da integração.'],
@@ -1211,11 +1213,12 @@
       </div>`;
     }).join('')}${(R.bonus || []).map(ind => {
       const leaders = ind.leaders.map(barberById).filter(Boolean);
+      if (!leaders.length && ind.desde) return `<div class="card card-glow hl hl-bonus"><div class="hl-head">${icon('trophy')}<span>${esc(ind.label)} · pontua a partir de ${esc(ymLabel(ind.desde))}</span>${tip(ind.key)}</div><div class="hl-who muted">Ainda sem registros neste período.</div></div>`;
       if (!leaders.length) return '';
       return `<div class="card card-glow hl hl-bonus">
-        <div class="hl-head">${icon('trophy')}<span>${esc(ind.label)} · não pontua</span>${tip(ind.key)}</div>
+        <div class="hl-head">${icon('trophy')}<span>${esc(ind.label)} · ${ind.desde ? 'pontua a partir de ' + esc(ymLabel(ind.desde)) : 'não pontua'}</span>${tip(ind.key)}</div>
         <div class="hl-who"><span class="avatar-stack">${leaders.slice(0, 3).map(b => avatar(b, 44)).join('')}</span><span>${leaders.map(b => esc(b.name)).join(' + ')}</span></div>
-        <div class="hl-val num">${money2(ind.max)}</div>
+        <div class="hl-val num">${ind.fmt === 'money2' ? money2(ind.max) : fmt(ind, ind.max)}</div>
       </div>`;
     }).join('')}</div>`;
   }

@@ -2,6 +2,12 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-29-indicadores-planos-link', date: '2026-12-29', title: 'Novos indicadores: renovação de planos e clientes pelo link', items: [
+    ['novo', 'Planos mensais: a partir de janeiro, o plano registrado no sistema entra sozinho no indicador do profissional, só quando é o primeiro plano do cliente.'],
+    ['novo', 'Novo indicador Renovação de planos: conta os clientes que já tiveram plano e fecharam de novo.'],
+    ['novo', 'Novo indicador Clientes pelo link próprio: quantos clientes agendaram pelo link de cada profissional.'],
+    ['melhoria', 'Os dois indicadores novos já aparecem no pódio, mas só pontuam a partir de janeiro de 2027.'],
+  ] },
   { id: '2026-12-29-pro-clientes-plano', date: '2026-12-29', title: 'Clientes de plano no app do profissional', items: [
     ['novo', 'Na aba Clientes do app do profissional aparece o quadro Meus clientes de plano: quem tem plano ativo com ele, qual o plano, quantas sessões já usou, quantas restam e até quando vale (avisa quando faltam 5 dias ou menos). O botão Ver clientes com plano inativo mostra quem já fez plano com ele e não renovou, para oferecer de novo.'],
   ] },
