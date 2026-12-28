@@ -8923,6 +8923,7 @@ Content-Type: application/json</pre>
   // Extrato do pagamento quinzenal para o próprio profissional (só leitura): o mesmo cálculo que a gestão vê.
   function agProPg() {
     const bid = agProMeu(); if (!bid || !comOn()) return '';
+    if (!ui.discData) fbLoad('discData', DISC.list); // penalidades da Fiscalização entram no cálculo (igual ao cartão da gestão)
     const g = pgCfg(), hoje = todayIso(), atual = pgDif(hoje, g.ancora) % 14 === 0 ? hoje : pgAdd(pgApos(hoje), -14), dias = [pgAdd(atual, -28), pgAdd(atual, -14), atual, pgAdd(atual, 14)];
     const dia = dias.includes(ui.pgDiaPro) ? ui.pgDiaPro : atual, P = pgLoad(dia);
     for (const ym of new Set([...pgYms(pgIni(dia, g), pgFim(dia, g)), ...pgMeses(dia)])) { cmLoad(ym, bid); valesLoad(ym); }
