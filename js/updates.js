@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-28-hora-extra-nova', date: '2026-12-28', title: 'Hora extra nova, em um toque', items: [
+    ['melhoria', 'O botão Hora extra abre uma tela nova: botões prontos para começar mais cedo (−30 min, −1h, −1h30, −2h) e sair mais tarde (+30 min até +2h), campos de entrada e saída para qualquer horário, uma linha do tempo mostrando o expediente normal (azul) e a hora extra (dourado) e o total de horas a mais. Um toque em "Abrir hora extra" e pronto.'],
+  ] },
   { id: '2026-12-28-pro-foto-meta', date: '2026-12-28', title: 'Agenda do profissional: foto e meta do dia', items: [
     ['melhoria', 'No topo da agenda do profissional aparecem a foto, o nome e a barra de progresso da meta de faturamento do dia (quanto já fez / meta e a %).'],
   ] },
