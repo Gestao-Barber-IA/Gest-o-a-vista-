@@ -4707,6 +4707,14 @@ body.ag-pro .pro-ver + .pro-top, body.ag-pro .pro-ver ~ * .pro-top { top: calc(4
   body.ag-pro-bar .pro-bar { max-width: 480px; margin: 0 auto; }
   body.ag-pro .pro-fab { right: calc(50% - 240px + 18px); }
 }
+/* Com o menu lateral do computador (ex.: dono em "Ver como profissional"), a barra de baixo e o botão + acompanham
+   a coluna do celular, que fica centralizada no espaço à direita do menu. */
+@media (min-width: 1100px) {
+  body.has-nav.ag-pro { --pro-off: var(--side); }
+  body.has-nav.nav-off.ag-pro { --pro-off: 72px; }
+  body.has-nav.ag-pro-bar .pro-bar { left: var(--pro-off, 0px); }
+  body.has-nav.ag-pro .pro-fab { right: calc(50% - var(--pro-off, 0px) / 2 - 222px); }
+}
 .ag-links-p { margin-top: 12px; } .ag-links-p summary { cursor: pointer; font-weight: 600; display: flex; align-items: center; gap: 6px; }
 .ag-links-pl { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 6px; }
 .ag-links-pl li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
