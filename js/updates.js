@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-29-pro-penalidade', date: '2026-12-29', title: 'Pagamento no celular do profissional mostra a penalidade', items: [
+    ['correcao', 'No app do profissional, o pagamento quinzenal não mostrava a penalidade da Fiscalização (só aparecia na tela da gestão), e o profissional via um valor "A receber" que já estava certo no pagamento. Agora os dois mostram a mesma conta.'],
+  ] },
   { id: '2026-12-29-indicadores-planos-link', date: '2026-12-29', title: 'Novos indicadores: renovação de planos e clientes pelo link', items: [
     ['novo', 'Planos mensais: a partir de janeiro, o plano registrado no sistema entra sozinho no indicador do profissional, só quando é o primeiro plano do cliente.'],
     ['novo', 'Novo indicador Renovação de planos: conta os clientes que já tiveram plano e fecharam de novo.'],
