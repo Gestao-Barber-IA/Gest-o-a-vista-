@@ -8634,6 +8634,8 @@ Content-Type: application/json</pre>
   const agPodeBloq = bid => (bid && bid === agMeu() ? agP('bl_proprio') : agP('bl_outros'));
   const agConflito = err => /ag_sem_conflito|exclusion|conflict/i.test(String((err && (err.message || err.code)) || err || ''));
   // Erros do banco em palavras simples.
+  // WhatsApp válido: celular brasileiro com DDD (11 números, o 3º é 9), sem números repetidos de mentira.
+  const agWhatsOk = f => { let d = String(f || '').replace(/\D/g, ''); if (d.length > 11 && d.startsWith('55')) d = d.slice(2); return /^[1-9][1-9]9\d{8}$/.test(d) && !/^(\d)\1{7}$/.test(d.slice(-8)) && !['12345678', '87654321'].includes(d.slice(-8)) ? d : ''; };
   function agErro(err) {
     const m = String((err && (err.message || err.code)) || err || '');
     if (/ag_sem_conflito|exclusion|conflict/i.test(m)) return 'Esse profissional já tem cliente nesse horário. Escolha outro horário.';
@@ -8642,6 +8644,11 @@ Content-Type: application/json</pre>
     if (/cliente_nao_encontrado/.test(m)) { unGuardaCk(); return 'Esse cliente não é desta unidade. O login pode ter sido trocado de unidade em outro aparelho: atualize a página e procure o cliente de novo.'; }
     if (/hx_so_estender/.test(m)) return 'Você só pode começar mais cedo ou sair mais tarde nesse dia (sem mudar o almoço). Para outras mudanças, fale com a recepção.';
     if (/hx_folga/.test(m)) return 'Esse dia é a sua folga. Para trabalhar nele, fale com a recepção.';
+    if (/cliente_obrigatorio/.test(m)) return 'Escolha um cliente cadastrado (nome, sobrenome e WhatsApp) ou cadastre um cliente novo. Horário sem cadastro não pode ser marcado.';
+    if (/cliente_incompleto/.test(m)) return 'O cadastro deste cliente está incompleto. Complete o que falta logo abaixo do nome e salve de novo.';
+    if (/whats_invalido|fone_invalido/.test(m)) return 'Digite um WhatsApp válido: celular com DDD, 11 números (ex.: 14 99123-4567).';
+    if (/whats_em_uso/.test(m)) return 'Esse WhatsApp já é de outro cliente. Busque o cliente pelo telefone.';
+    if (/nome_sobrenome/.test(m)) return 'Digite o nome e o sobrenome do cliente.';
     if (/hx_domingo/.test(m)) return 'No domingo a agenda pode ser aberta só entre 09:00 e 14:00.';
     if (/hx_fechado/.test(m)) return 'A gestão fechou a agenda nesse dia (feriado ou folga). Para abrir, fale com a recepção.';
     if (/hx_passado/.test(m)) return 'Esse dia já passou.';
@@ -8725,6 +8732,7 @@ Content-Type: application/json</pre>
       bloqSave: row => { L().bloqs.push({ ...row, id: id() }); return ok(); },
       bloqAjustar: (bid, ini, fim) => { const x = L().bloqs.find(v => v.id === bid); if (x) { x.inicio = ini; x.fim = fim; } return ok(); }, bloqDel: bid => { L().bloqs = L().bloqs.filter(x => x.id !== bid); return ok(); },
       clientesBuscar: q => { const ws = agSemAc(q).split(/\s+/).filter(Boolean), dg = agFone(q); return Promise.resolve(L().clientes.filter(c => (dg.length >= 3 && c.fone.includes(dg)) || (ws.length && ws.every(w => agSemAc(c.nome + ' ' + c.sobrenome).includes(w)))).slice(0, 8)); },
+      clienteCompletar: (cid, sobrenome, fone) => { const c = L().clientes.find(x => x.id === cid); if (!c) return Promise.reject(new Error('cliente_nao_encontrado')); if (!String(c.sobrenome || '').trim() && sobrenome) c.sobrenome = sobrenome; if (fone) c.fone = fone; return Promise.resolve(c); },
       clienteNovo: row => { const l = L().clientes, ja = l.find(c => c.fone === row.fone); if (ja) return Promise.resolve(ja); const c = { ...row, id: id(), email: '', criado_em: new Date().toISOString() }; l.push(c); return ok(c); },
       avaliacoes: () => Promise.resolve(L().avs || []), avOcultar: (id, v) => { const x = (L().avs || []).find(a => a.id === id); if (x) x.oculto = v; return ok(); },
       antes: cid => Promise.resolve((L().clientes.find(c => c.id === cid) || {}).historico || null),
@@ -9415,9 +9423,10 @@ Content-Type: application/json</pre>
     // Comanda fechada: só o dono reabre ou cancela. Remarcar, marcar falta e cancelar dependem dos Parâmetros.
     const lock = !novo && e.status === 'finalizado' && !agDono(), remarca = novo || agP('remarcar');
     let cli;
-    if (e.cli) cli = `<div class="ag-cli-sel"><div><b>${esc(e.cli.nome)}</b>${cf4 ? ` <small class="muted">· final ${esc(cf4)}</small>` : ''}<p class="ag-ok">Cliente selecionado.</p></div><button type="button" class="btn btn-sm" data-action="agCliTrocar">Trocar</button></div>${agFicha(e.cli)}`;
-    else if (e.novoCli) cli = `<div class="grid-2"><label class="field"><span>Nome *</span><input class="input" name="nome" maxlength="40" value="${esc(e.nome || '')}" autocomplete="off"></label><label class="field"><span>Sobrenome${novo ? ' *' : ''}</span><input class="input" name="sobrenome" maxlength="60" value="${esc(e.sobrenome || '')}" autocomplete="off"></label></div>
-      ${novo || agP('fone') ? `<label class="field"><span>Celular / WhatsApp (com DDD)${novo ? ' *' : ''}</span><input class="input" name="fone" inputmode="tel" maxlength="20" value="${esc(agP('fone') ? e.fone || '' : '')}" placeholder="(11) 91234-5678"><small class="muted">${agP('cl_cadastrar') ? 'Com o celular, o cliente fica cadastrado (o mesmo cadastro do web app).' : 'O celular fica no horário, para o lembrete chegar ao cliente.'}</small></label>` : ''}
+    if (e.cli) cli = `<div class="ag-cli-sel"><div><b>${esc(e.cli.nome)}</b>${cf4 ? ` <small class="muted">· final ${esc(cf4)}</small>` : ''}<p class="ag-ok">Cliente selecionado.</p></div><button type="button" class="btn btn-sm" data-action="agCliTrocar">Trocar</button></div>${e.completar ? `<div class="ag-completar"><p><b>Complete o cadastro para marcar:</b> todo horário precisa de nome, sobrenome e WhatsApp válido.</p>
+      ${e.completar.sob ? '<label class="field"><span>Sobrenome *</span><input class="input" name="c_sobrenome" maxlength="60" autocomplete="off"></label>' : ''}${e.completar.fone ? '<label class="field"><span>WhatsApp com DDD *</span><input class="input" name="c_fone" inputmode="tel" maxlength="20" placeholder="(14) 99123-4567"></label>' : ''}</div>` : ''}${agFicha(e.cli)}`;
+    else if (e.novoCli) cli = `<div class="grid-2"><label class="field"><span>Nome *</span><input class="input" name="nome" maxlength="40" value="${esc(e.nome || '')}" autocomplete="off"></label><label class="field"><span>Sobrenome *</span><input class="input" name="sobrenome" maxlength="60" value="${esc(e.sobrenome || '')}" autocomplete="off"></label></div>
+      ${novo || agP('fone') ? `<label class="field"><span>Celular / WhatsApp (com DDD) *</span><input class="input" name="fone" inputmode="tel" maxlength="20" value="${esc(agP('fone') ? e.fone || '' : '')}" placeholder="(11) 91234-5678"><small class="muted">Obrigatório: celular com WhatsApp. O cliente fica cadastrado (o mesmo cadastro do web app).</small></label>` : ''}
       <button type="button" class="link-btn" data-action="agCliBuscar">Buscar cliente já cadastrado</button>`;
     else cli = `<label class="field"><span>Cliente</span><input class="input" type="search" data-ag-cli-q placeholder="Buscar por nome ou telefone" autocomplete="off" value="${esc(e.q || '')}"></label><div id="ag-cli-res" class="ag-res" aria-live="polite"></div>
       <button type="button" class="btn btn-sm ag-cli-novo" data-action="agCliNovo">${icon('plus')} ${agP('cl_cadastrar') ? 'Cadastrar novo cliente' : 'Cliente novo'}</button>`;
@@ -13697,10 +13706,13 @@ Content-Type: application/json</pre>
     agIr(el) { if (el.dataset.go && location.hash !== '#agenda') location.hash = '#agenda'; const a = ui.ag = ui.ag || { dia: iso(new Date()), tab: 'dia' }; a.tab = 'dia'; a.bloq = null; a.edit = null; a.cmd = null; a.dia = el.dataset.d; a.abrirId = el.dataset.id; a.abrirCmd = !!el.dataset.cmd; a.diaCarregado = null; a.buscaQ = ''; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
     agCliNovo() { agLerForm(); const e = ui.ag.edit, q = String(e.q || '').trim(), dg = agFone(q); e.novoCli = true; e.cli = null; if (dg.length >= 8) e.fone = dg; else if (q) { const [n, ...r] = q.split(/\s+/); e.nome = n; e.sobrenome = r.join(' '); } render(); document.querySelector('.ag-form [name="nome"]')?.focus(); },
     agCliBuscar() { agLerForm(); const e = ui.ag.edit; e.novoCli = false; e.cli = null; render(); document.querySelector('.ag-form [data-ag-cli-q]')?.focus(); },
-    agCliTrocar() { agLerForm(); const e = ui.ag.edit; e.cli = null; e.novoCli = false; e.q = ''; render(); document.querySelector('.ag-form [data-ag-cli-q]')?.focus(); },
+    agCliTrocar() { agLerForm(); const e = ui.ag.edit; e.cli = null; e.completar = null; e.novoCli = false; e.q = ''; render(); document.querySelector('.ag-form [data-ag-cli-q]')?.focus(); },
     agCliSel(el) {
       agLerForm(); const a = ui.ag, c = (a.cliRes || []).find(x => x.id === el.dataset.id); if (!c) return;
-      a.edit.cli = { id: c.id, nome: (c.nome + ' ' + (c.sobrenome || '')).trim(), fone: c.fone || '', fone4: c.fone4 || String(c.fone || '').slice(-4) }; a.edit.novoCli = false; agHist(a.edit.cli); render();
+      a.edit.cli = { id: c.id, nome: (c.nome + ' ' + (c.sobrenome || '')).trim(), fone: c.fone || '', fone4: c.fone4 || String(c.fone || '').slice(-4) }; a.edit.novoCli = false;
+      // Cadastro incompleto: já pede o que falta (sobrenome, WhatsApp válido) antes de marcar.
+      const falta = { sob: !String(c.sobrenome || '').trim(), fone: !!c.fone && !agWhatsOk(c.fone) || (!c.fone && !c.fone4) };
+      a.edit.completar = !a.edit.id && (falta.sob || falta.fone) ? falta : null; agHist(a.edit.cli); render();
     },
     agSvPick(b) { agLerForm(); const e = ui.ag.edit, l = [...(e.sv && e.sv.length ? e.sv : [''])], i = l.indexOf(''); if (i >= 0) l[i] = b.dataset.id; else l.push(b.dataset.id); e.sv = l; e.dur = 0; render(); document.querySelector('.ag-form [data-ag-sv-q]')?.focus(); },
     agSvAdd() { agLerForm(); const e = ui.ag.edit; e.sv = [...(e.sv && e.sv.length ? e.sv : ['']), '']; e.dur = 0; render(); const l = document.querySelectorAll('.ag-form select[name="sv"]'); l[l.length - 1]?.focus(); },
@@ -15260,19 +15272,25 @@ Content-Type: application/json</pre>
       // Cliente: selecionado na busca, ou novo (com WhatsApp vira cadastro; sem WhatsApp fica só o nome no horário).
       let cliente_id = null, cliente_nome = '', cliente_fone = '';
       if (e.cli) { cliente_id = e.cli.id; cliente_nome = e.cli.nome; cliente_fone = e.cli.fone || '';
-        // Horário novo: o cadastro precisa ter celular (para o lembrete e a confirmação chegarem ao cliente).
-        if (!e.id && !e.cli.fone && !e.cli.fone4) return setMsg(f, 'Este cliente está sem celular no cadastro. Toque em "Trocar", depois em cliente novo, e informe nome, sobrenome e celular.');
+        // Cadastro incompleto (sem sobrenome ou sem WhatsApp válido): completa aqui antes de marcar.
+        if (e.completar) {
+          const sob = String(E.c_sobrenome ? E.c_sobrenome.value : '').trim(), fz = E.c_fone ? agWhatsOk(E.c_fone.value) : '';
+          if (e.completar.sob && !sob) return setMsg(f, 'Digite o sobrenome do cliente.');
+          if (e.completar.fone && !fz) return setMsg(f, 'Digite um WhatsApp válido: celular com DDD, 11 números (ex.: 14 99123-4567).');
+          try { const c = await AG().clienteCompletar(e.cli.id, sob, fz); e.completar = null; if (c && c.nome) { cliente_nome = (c.nome + ' ' + (c.sobrenome || '')).trim(); e.cli.nome = cliente_nome; } if (fz) { e.cli.fone4 = fz.slice(-4); } }
+          catch (err) { return setMsg(f, agErro(err)); }
+        }
       }
       else if (e.novoCli) {
         const nome = String(e.nome || '').trim().slice(0, 40), sobrenome = String(e.sobrenome || '').trim().slice(0, 60), fone = agFone(e.fone);
         // Horário novo: nome, sobrenome e celular são obrigatórios (ao editar um horário antigo, segue como antes).
-        if (!nome || (!e.id && !sobrenome)) return setMsg(f, 'Digite o nome e o sobrenome do cliente.');
-        if (!e.id && !fone) return setMsg(f, 'Digite o celular do cliente com DDD.');
-        if (fone && fone.length !== 10 && fone.length !== 11) return setMsg(f, 'Confira o celular com DDD (10 ou 11 números).');
-        cliente_nome = (nome + ' ' + sobrenome).trim(); cliente_fone = fone;
-        if (fone && agP('cl_cadastrar')) {
-          if (!sobrenome) return setMsg(f, 'Para cadastrar o cliente, digite também o sobrenome.');
-          try { const c = await AG().clienteNovo({ nome, sobrenome, fone }); cliente_id = c && c.id; if (c && c.nome) cliente_nome = (c.nome + ' ' + (c.sobrenome || '')).trim(); }
+        // Todo horário novo precisa de cliente cadastrado: nome, sobrenome e WhatsApp válido (sem "Sem cadastro").
+        if (!nome || !sobrenome) return setMsg(f, 'Digite o nome e o sobrenome do cliente.');
+        if (!agWhatsOk(fone)) return setMsg(f, 'Digite um WhatsApp válido: celular com DDD, 11 números (ex.: 14 99123-4567).');
+        if (!agP('cl_cadastrar') && !agDono()) return setMsg(f, 'Cadastrar cliente novo não está liberado para você. Peça à recepção para cadastrar o cliente.');
+        cliente_nome = (nome + ' ' + sobrenome).trim(); cliente_fone = agWhatsOk(fone);
+        {
+          try { const c = await AG().clienteNovo({ nome, sobrenome, fone: agWhatsOk(fone) }); cliente_id = c && c.id; if (c && c.nome) cliente_nome = (c.nome + ' ' + (c.sobrenome || '')).trim(); }
           catch (err) { return setMsg(f, agErro(err)); }
         }
       } else return setMsg(f, 'Busque e selecione o cliente, ou toque em "Cadastrar novo cliente".');
@@ -15318,7 +15336,10 @@ Content-Type: application/json</pre>
       ui.confirm = null; setMsg(f, 'Salvando…', true);
       AG().agSave(row).then(() => { if (e.espId) { AG().esperaFim(e.espId, 'agendado').catch(() => {}); a.espera = null; }
         toast(row.encaixe ? 'Encaixe marcado: dois horários ao mesmo tempo.' : e.id ? 'Horário atualizado.' : 'Horário marcado.'); if (cliente_id && a.hist) delete a.hist[cliente_id]; a.edit = null; a.dia = dia; a.diaCarregado = null; agCarregar('dia'); render(); })
-        .catch(err => { if (agConflito(err)) { if (!agPodeEnc()) return setMsg(f, 'Já tem cliente com esse profissional nesse horário. Escolha outro horário.'); ui.confirm = ks; return setMsg(f, 'Já tem cliente com esse profissional nesse horário. Para encaixar e deixar os dois ao mesmo tempo, toque em Marcar de novo.'); } setMsg(f, agErro(err)); });
+        .catch(err => { if (agConflito(err)) { if (!agPodeEnc()) return setMsg(f, 'Já tem cliente com esse profissional nesse horário. Escolha outro horário.'); ui.confirm = ks; return setMsg(f, 'Já tem cliente com esse profissional nesse horário. Para encaixar e deixar os dois ao mesmo tempo, toque em Marcar de novo.'); }
+          // Cadastro incompleto: mostra os campos que faltam (sobrenome e/ou WhatsApp) logo abaixo do cliente.
+          const mm = String((err && err.message) || ''); if (/cliente_incompleto/.test(mm) && e.cli) { e.completar = { sob: /sobrenome/.test(mm), fone: /whatsapp/.test(mm) }; render(); const f2 = document.querySelector('.ag-form'); if (f2) setMsg(f2, agErro(err)); return; }
+          setMsg(f, agErro(err)); });
     },
     agEsperaSalvar(f) {
       const E = f.elements, nome = String(E.nome.value || '').trim().replace(/\s+/g, ' ');

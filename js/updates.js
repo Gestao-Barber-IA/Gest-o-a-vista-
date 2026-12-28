@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-28-cliente-obrigatorio', date: '2026-12-28', title: 'Todo horário com cliente cadastrado', items: [
+    ['novo', 'Para marcar um horário na agenda, o cliente precisa ter nome, sobrenome e um WhatsApp válido (celular com DDD). Não dá mais para marcar "Sem cadastro", nem usar um horário falso como bloqueio. Para fechar a agenda, use o pedido de bloqueio, que passa pelo dono ou pela gerência.'],
+    ['melhoria', 'Se o cliente escolhido estiver com o cadastro incompleto, a tela já pede o sobrenome ou o WhatsApp que falta, e o cadastro fica corrigido.'],
+  ] },
   { id: '2026-12-28-hora-extra-folga', date: '2026-12-28', title: 'Hora extra no dia de folga e no domingo', items: [
     ['novo', 'O profissional pode abrir a própria agenda no dia de folga pelo botão Hora extra. No domingo, só entre 09:00 e 14:00. Dias fechados pela gestão (feriado ou folga dada pela recepção) continuam fechados.'],
     ['melhoria', 'O aviso de hora extra no WhatsApp vai para o dono, os gestores e a recepção que têm telefone no cadastro, além dos números já configurados.'],
