@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-28-ag-alinha', date: '2026-12-28', title: 'Agenda: horários alinhados com a régua de horas', items: [
+    ['correcao', 'Na agenda do celular, os horários dos profissionais apareciam cerca de meia hora abaixo da régua de horas (ex.: o das 09:00 na altura das 09:40). Agora cada horário fica na linha certa.'],
+  ] },
   { id: '2026-12-28-historico', date: '2026-12-28', title: 'Histórico de indicadores de fevereiro a setembro de 2026', items: [
     ['novo', 'Os painéis mensais de fevereiro, abril, maio, junho, julho, agosto e setembro de 2026 foram trazidos para o sistema: faturamento, clientes, serviços, ticket médio, taxa de ocupação e produtos de cada profissional. Aparecem em Relatórios mensais, no pódio de cada mês e no perfil do profissional, para comparar nas reuniões individuais.'],
     ['melhoria', 'Nos meses do histórico, quem saiu da equipe continua aparecendo no ranking dos meses em que trabalhou.'],
