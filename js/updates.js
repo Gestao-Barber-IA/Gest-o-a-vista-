@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-28-agenda-almoco-hora-extra', date: '2026-12-28', title: 'Agenda do profissional: almoço e hora extra', items: [
+    ['melhoria', 'O horário de almoço aparece na agenda com cor própria (amarelo) e a palavra "Almoço" no meio, também no modo Noite.'],
+    ['correcao', 'No celular do profissional, o botão Hora extra (relógio) voltou: fica no topo, ao lado de "Voltar para hoje". Com ele o profissional abre a agenda antes ou depois do expediente só naquele dia; o dono e a gerência recebem o aviso.'],
+  ] },
   { id: '2026-12-23-fechamento-cego', date: '2026-12-23', title: 'Fechamento cego do caixa', items: [
     ['novo', 'Ao fechar o caixa, quem fecha digita o dinheiro contado sem ver o valor esperado. Se não bater, o sistema pede para contar de novo; se ainda assim não bater, o caixa só fecha com o motivo da diferença.'],
     ['novo', 'Ao fechar, o resumo do caixa (comandas, dinheiro, Pix, cartões, saídas, gaveta, diferença, motivo e troco) vai no WhatsApp do dono e da gerência.'],

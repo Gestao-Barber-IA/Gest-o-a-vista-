@@ -3293,7 +3293,11 @@ html[data-theme="light"] .res-page { --cf-ok: #1f9d55; --cf-rem: #2a78d6; --cf-c
 .ag-colh b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ag-colh small { font-size: 11px; color: var(--muted); }
 .ag-body { position: relative; background-image: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px var(--ag-hora, 84px)), repeating-linear-gradient(to bottom, color-mix(in srgb, var(--line) 45%, transparent) 0 1px, transparent 1px var(--ag-row, 28px)); }
-.ag-fora { position: absolute; left: 0; right: 0; background: repeating-linear-gradient(45deg, transparent 0 6px, color-mix(in srgb, var(--fg) 6%, transparent) 6px 12px); pointer-events: none; }
+.ag-fora { position: absolute; left: 0; right: 0; background: repeating-linear-gradient(45deg, transparent 0 6px, color-mix(in srgb, var(--fg) 10%, transparent) 6px 12px); pointer-events: none; }
+/* Almoço (espaço entre as faixas do dia): cor própria e a palavra no meio, visível no modo claro e no Noite. */
+.ag-fora.ag-alm { z-index: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; background: repeating-linear-gradient(45deg, rgba(217, 160, 40, .22) 0 8px, rgba(217, 160, 40, .12) 8px 16px); border-top: 2px solid rgba(217, 160, 40, .75); border-bottom: 2px solid rgba(217, 160, 40, .75); }
+.ag-fora.ag-alm span { font-size: calc(13px * var(--ag-f, 1)); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #f0c04a; background: var(--surface); padding: 2px 10px; border-radius: 999px; border: 1px solid rgba(217, 160, 40, .6); white-space: nowrap; }
+html[data-theme="light"] .ag-fora.ag-alm span { color: #a86f00; }
 .ag-slot { position: absolute; left: 0; right: 0; border: 0; background: transparent; cursor: pointer; padding: 0; }
 .ag-slot:hover, .ag-slot:focus-visible { background: color-mix(in srgb, var(--accent) 14%, transparent); outline: none; }
 .ag-bl { position: absolute; left: 2px; right: 2px; border-radius: 6px; background: color-mix(in srgb, var(--muted) 22%, var(--surface-2)); border: 1px dashed var(--muted); padding: 2px 6px; font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; gap: 4px; overflow: hidden; z-index: 1; }
@@ -4628,6 +4632,11 @@ body.ag-pro-bar .main { padding-bottom: 96px; }
 .pro-d.on b { background: #0f2340; color: #fff; }
 :root[data-theme="dark"] .pro-d.on b { background: #e5edf8; color: #0f2340; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pro-d.on b { background: #e5edf8; color: #0f2340; } }
+.pro-acoes { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.pro-acoes .pro-hoje { margin: 0; }
+.pro-hx { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font-weight: 600; font-size: 13px; cursor: pointer; }
+.pro-hx .ico { width: 16px; height: 16px; }
+.pro-hx.on { border-color: #d9a028; color: #d9a028; }
 .pro-hoje { display: block; margin: 6px auto 0; border: 0; background: none; color: #2563eb; font-weight: 600; font-size: 13px; cursor: pointer; }
 .ag-pro-wrap { padding: 0; margin: 0; }
 .ag-pro-wrap .ag-grade { border: 0; border-radius: 0; max-height: none; overflow: visible; }
