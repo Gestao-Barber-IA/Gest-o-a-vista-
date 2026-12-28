@@ -1831,7 +1831,7 @@
     const fTaxa = valor + gorj > 0 ? Math.max(0, 1 - taxa / (valor + gorj)) : 1, f = fDesc * fTaxa;
     const pProf = Number(c.pctBy[x.barber_id] > 0 ? c.pctBy[x.barber_id] : c.pct) || 0;
     const its = [];
-    for (const s of sv) { const pct = c.svcPct[s.id] > 0 ? Number(c.svcPct[s.id]) : pProf, pac = !!s.pacote, base = pac ? Number(s.pac_valor) || 0 : (Number(s.preco) || 0) * f;
+    for (const s of sv) { const pct = c.svcPct[s.id] > 0 ? Number(c.svcPct[s.id]) : pProf, pac = !!s.pacote, base = pac ? (s.pac_sem_com ? 0 : Number(s.pac_valor) || 0) : (Number(s.preco) || 0) * f; // plano vendido até 12/12: sessão sem comissão
       its.push({ t: 'sv', nome: pac ? s.nome + ' (plano)' : s.nome, preco: Number(s.preco) || 0, base, pct, v: base * pct / 100, pac }); }
     for (const p of pr) { const q = Number(p.qtd) || 1, sem = Number(c.prodPctBy[p.id]) === 0, pct = c.prodPctBy[p.id] > 0 ? Number(c.prodPctBy[p.id]) : sem ? 0 : Number(c.prodPct) || 0, base = (Number(p.preco) || 0) * q * f;
       its.push({ t: 'pr', nome: (q > 1 ? q + 'x ' : '') + p.nome, q, preco: (Number(p.preco) || 0) * q, base, pct, v: pct > 0 ? base * pct / 100 : sem ? 0 : q * (Number(c.prod) || 0), fixo: !(pct > 0) && !sem && c.prod > 0 }); }
@@ -11118,7 +11118,7 @@ Content-Type: application/json</pre>
       return `${esc(v.nome)}</small><small class="cmd-pac-n"><b>Sessão ${n}/${v.sessoes}</b> · ${r > 0 ? `restam ${r}` : 'última sessão do plano'}`; };
     // Comissão da sessão do plano: valor da sessão (preço do plano ÷ sessões) × % do serviço ou do profissional (igual à tela de comissões).
     const pacCom = x => { const cc = comCfg(), bid = x.barber_id || e.barber_id, pc = cc.svcPct[x.id] > 0 ? Number(cc.svcPct[x.id]) : Number(cc.pctBy[bid] > 0 ? cc.pctBy[bid] : cc.pct) || 0, vs = Number(x.pac_valor) || 0;
-      if (x.pacote && !(vs > 0) && x.pac_sem_com) return '<small class="cmd-pac-com">Sem comissão nesta sessão (já paga ao profissional na venda do plano)</small>';
+      if (x.pacote && x.pac_sem_com) return '<small class="cmd-pac-com">Sem comissão nesta sessão (já paga ao profissional na venda do plano)</small>';
       if (!(pc > 0) || !(vs > 0)) return ''; const nb = ((barberById(bid) || {}).name || '').split(' ')[0];
       return `<small class="cmd-pac-com">Comissão${nb ? ' ' + esc(nb) : ''}: <b class="num">${money2(agR2(vs * pc / 100))}</b> (sessão ${money2(vs)} × ${String(pc).replace('.', ',')}%)</small>`; };
     const it = (nome, sub, i, tp, x) => x.pacote ? `<li class="cmd-it cmd-pac"><div class="cmd-it-l"><b>${esc(nome)}</b><small class="muted">${sub} · ${icon('diamond')} pago no plano ${pacN(x.pacote, x)}</small>${pacCom(x)}</div>
