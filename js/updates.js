@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-29-pro-clientes-plano', date: '2026-12-29', title: 'Clientes de plano no app do profissional', items: [
+    ['novo', 'Na aba Clientes do app do profissional aparece o quadro Meus clientes de plano: quem tem plano ativo com ele, qual o plano, quantas sessões já usou, quantas restam e até quando vale (avisa quando faltam 5 dias ou menos). O botão Ver clientes com plano inativo mostra quem já fez plano com ele e não renovou, para oferecer de novo.'],
+  ] },
   { id: '2026-12-28-cobrar-junto', date: '2026-12-28', title: 'Cobrar várias comandas do mesmo cliente juntas', items: [
     ['novo', 'Ao abrir a comanda, aparecem as outras comandas do mesmo cliente no dia, mesmo com profissionais diferentes (ex.: luzes com um e corte com outro). Toque em Cobrar junto em uma, duas ou todas, e finalize uma vez só. Cada comanda é finalizada com a sua parte do pagamento, então a comissão de cada profissional fica certa.'],
   ] },
