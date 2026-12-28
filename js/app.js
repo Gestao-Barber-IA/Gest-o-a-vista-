@@ -8803,7 +8803,7 @@ Content-Type: application/json</pre>
   function agProTop(dia, hoje, meuId) {
     // Hora extra: o próprio profissional abre a agenda antes ou depois do expediente só neste dia (o relógio).
     const eu = meuId && agHxPode(meuId, meuId) ? agProfs((ui.ag || {}).profs).find(v => v.b.id === meuId) : null, hxOn = !!(eu && ((eu.p.horarios_dia || {})[dia]));
-    const hx = eu ? `<button type="button" class="pro-hx${hxOn ? ' on' : ''}" data-action="agHoraExtra" data-b="${esc(meuId)}" aria-label="Hora extra só neste dia">${icon('clock')} ${hxOn ? 'Hora extra neste dia' : 'Hora extra'}</button>` : '';
+    const hx = eu ? `<button type="button" class="pro-hx${hxOn ? ' on' : ''}" data-action="agHoraExtra" data-b="${esc(meuId)}" aria-label="Hora extra só neste dia">${icon('clock')}<span class="pro-hx-t">${hxOn ? 'Hora extra neste dia' : 'Hora extra'}</span></button>` : '';
     const d = fromIso(dia), mes = (m => m[0].toUpperCase() + m.slice(1))(d.toLocaleDateString('pt-BR', { month: 'long' })) + ' ' + d.getFullYear();
     const d0 = fromIso(dia); d0.setDate(d0.getDate() - d0.getDay());
     const dias = []; for (let i = 0; i < 7; i++) { const x = new Date(d0); x.setDate(d0.getDate() + i); dias.push(x); }
