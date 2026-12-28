@@ -8800,6 +8800,59 @@ Content-Type: application/json</pre>
     if (!user || window.innerWidth >= 760 || !agMeu()) return false;
     return !isGestor(user) || DB.pref.get('agPro', '') === '1';
   }
+  // Hora extra (só num dia): folha que sobe de baixo, com botões de "começar mais cedo" / "sair mais tarde",
+  // horário livre e uma linha do tempo mostrando o que muda. Base = horário normal do dia (sem a hora extra).
+  const agHxNormal = (p, dia) => { const dow = fromIso(dia).getDay(), h = (p.horarios || {})[dow]; if (Array.isArray(h)) return h; const x = GB.ocupDia(GB.ocupCfgOf(state), dow); return x ? [x] : []; };
+  function agHxRes(h) {
+    if (h.folga) return [];
+    const b = h.base.map(f => [...f]);
+    if (!b.length) return hmMin(h.fim) > hmMin(h.ini) ? [[h.ini, h.fim]] : null;
+    b[0][0] = h.ini; b[b.length - 1][1] = h.fim;
+    return b.every(([x, y]) => hmMin(y) > hmMin(x)) ? b : null;
+  }
+  const agHxDur = m => { const h = Math.floor(m / 60), r = m % 60; return h && r ? `${h}h${String(r).padStart(2, '0')}` : h ? `${h}h` : `${r} min`; };
+  function agHxGrava(h, faixas) {
+    const nome = String((barberById(h.bid) || {}).name || '').split(' ')[0], dia = h.dia;
+    h.salvando = true;
+    Cloud.ag.horaExtra(h.bid, dia, faixas).then(() => { ui.ag.hx = null; toast(faixas === null ? `${nome} voltou ao horário normal em ${dBR(dia)}.` : faixas.length ? `Pronto! ${nome} em ${dBR(dia)}: ${faixas.map(f => f.join('–')).join(', ')}. Só neste dia.` : `${nome} de folga em ${dBR(dia)}.`, 6000, 'check'); agCarregar('base'); render(); })
+      .catch(e => { h.salvando = false; toast(agErro(e), 5000, 'alert'); });
+  }
+  function agHxSheet() {
+    const h = ui.ag && ui.ag.hx; if (!h) return '';
+    const b = barberById(h.bid) || {}, d = fromIso(h.dia), res = agHxRes(h), base = h.base;
+    const nIni = base.length ? hmMin(base[0][0]) : null, nFim = base.length ? hmMin(base[base.length - 1][1]) : null;
+    const mi = hmMin(h.ini), mf = hmMin(h.fim);
+    const extra = h.folga || !res ? 0 : base.length ? Math.max(0, nIni - mi) + Math.max(0, mf - nFim) : mf - mi;
+    const menos = !h.folga && res && base.length ? Math.max(0, mi - nIni) + Math.max(0, nFim - mf) : 0;
+    const chip = (k, alvo, rot) => `<button type="button" class="hx-chip${hmMin(h[k]) === alvo ? ' on' : ''}" data-action="agHxSet" data-k="${k}" data-v="${agHm(alvo)}"><b>${agHm(alvo)}</b><small>${rot}</small></button>`;
+    const cedo = base.length ? [0, 30, 60, 90, 120].filter(x => nIni - x >= 300).map(x => chip('ini', nIni - x, x ? '−' + agHxDur(x) : 'normal')).join('') : '';
+    const tarde = base.length ? [0, 30, 60, 90, 120].filter(x => nFim + x <= 1439).map(x => chip('fim', nFim + x, x ? '+' + agHxDur(x) : 'normal')).join('') : '';
+    // Linha do tempo das 6h à meia-noite: dourado = hora extra, azul = expediente normal.
+    const T0 = 360, T1 = 1440, pc = m => ((Math.min(T1, Math.max(T0, m)) - T0) / (T1 - T0) * 100).toFixed(2);
+    const seg = (x, y, c) => `<i class="${c}" style="left:${pc(x)}%;width:${(pc(y) - pc(x)).toFixed(2)}%"></i>`;
+    const linha = `<div class="hx-tl">${(res || []).map(([x, y]) => seg(hmMin(x), hmMin(y), 'hx-ex')).join('')}${base.map(([x, y]) => seg(Math.max(hmMin(x), res && res.length ? hmMin(res[0][0]) : 0), Math.min(hmMin(y), res && res.length ? hmMin(res[res.length - 1][1]) : 0), 'hx-nm')).join('')}</div>
+      <div class="hx-tl-h">${[6, 9, 12, 15, 18, 21, 24].map(x => `<span style="left:${pc(x * 60)}%">${x}h</span>`).join('')}</div>`;
+    const resumo = h.folga ? `<b>Folga</b> neste dia` : !res ? 'Horário inválido: a saída tem que ser depois da entrada.' : extra ? `<b class="hx-gold">+${agHxDur(extra)}</b> de hora extra · agenda das <b>${res[0][0]}</b> às <b>${res[res.length - 1][1]}</b>` : menos ? `Expediente <b>${agHxDur(menos)}</b> menor neste dia` : 'Igual ao horário normal';
+    const mudou = h.folga || (res && (res.map(f => f.join('-')).join(',') !== base.map(f => f.join('-')).join(',')));
+    const bloq = h.ges ? '' : !base.length ? 'Esse dia é a sua folga. Para trabalhar nele, fale com a recepção: ela abre a agenda para você.' : h.dia < iso(new Date()) ? 'Esse dia já passou.' : '';
+    const podeSalvar = mudou && (h.folga || (res && (h.ges || !menos)));
+    return `<div class="hx-wrap" role="dialog" aria-modal="true" aria-label="Hora extra"><button type="button" class="hx-bg" data-action="agHxFechar" aria-label="Fechar" tabindex="-1"></button>
+      <div class="hx-sheet"><div class="hx-grip"></div>
+        <div class="hx-top">${avatar(b, 40)}<div><b>Hora extra</b><small>${esc(String(b.name || '').split(' ')[0])} · ${AG_DIAS[d.getDay()]}, ${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} · só neste dia</small></div>
+          <button type="button" class="hx-x" data-action="agHxFechar" aria-label="Fechar">${icon('x')}</button></div>
+        ${bloq ? `<div class="hx-bloq">${icon('lock')}<p>${bloq}</p></div><button type="button" class="btn hx-ok" data-action="agHxFechar">Entendi</button></div></div>` : `
+        <p class="hx-normal">${base.length ? `Horário normal: <b>${base.map(f => f.join('–')).join(' · ')}</b>` : '<b>Dia sem expediente.</b> Escolha o horário para abrir a agenda neste dia.'}</p>
+        ${base.length ? `<div class="hx-sec"><span class="hx-lbl">☀️ Começar mais cedo</span><div class="hx-chips">${cedo}</div></div>
+        <div class="hx-sec"><span class="hx-lbl">🌙 Sair mais tarde</span><div class="hx-chips">${tarde}</div></div>` : ''}
+        <div class="hx-sec hx-livre"><label><span>Entrada</span><input class="input" type="time" step="600" name="ini" value="${esc(h.ini)}" data-change="agHxT"></label><span class="hx-ate">até</span><label><span>Saída</span><input class="input" type="time" step="600" name="fim" value="${esc(h.fim)}" data-change="agHxT"></label></div>
+        ${linha}
+        <p class="hx-res">${resumo}</p>
+        <button type="button" class="btn btn-primary hx-ok" data-action="agHxSalvar" ${podeSalvar ? '' : 'disabled'}>${icon('check')} ${h.folga ? 'Marcar folga' : base.length ? 'Abrir hora extra' : 'Abrir agenda neste dia'}</button>
+        ${!h.ges && menos ? '<p class="hx-aviso">Pela hora extra você só pode esticar o expediente. Para sair mais cedo, fale com a recepção.</p>' : ''}
+        <div class="hx-links">${h.temDia ? '<button type="button" class="link-btn" data-action="agHxNormal">Voltar ao horário normal</button>' : ''}${h.ges && base.length ? `<button type="button" class="link-btn" data-action="agHxFolga">${h.folga ? 'Desfazer folga' : 'Folga neste dia'}</button>` : ''}</div>
+        ${h.ges ? '' : '<p class="hx-nota">O dono e a gerência recebem um aviso no WhatsApp.</p>'}
+      </div></div>`}`;
+  }
   function agProTop(dia, hoje, meuId) {
     // Hora extra: o próprio profissional abre a agenda antes ou depois do expediente só neste dia (o relógio).
     const eu = meuId && agHxPode(meuId, meuId) ? agProfs((ui.ag || {}).profs).find(v => v.b.id === meuId) : null, hxOn = !!(eu && ((eu.p.horarios_dia || {})[dia]));
@@ -12831,6 +12884,7 @@ Content-Type: application/json</pre>
       <main class="main" id="main">${route === 'ajuda' ? '' : helpBtn(route, user)}${cxBarra(user, route)}${page.r(user)}</main>
       ${cxMini(user, route)}
       ${helpSheet()}
+      ${route === 'agenda' ? agHxSheet() : ''}
       <button class="fab" data-action="openDrawer" aria-label="Abrir menu">${icon('menu')}</button>
       ${drawer(user, route)}
       ${popover(user)}
@@ -13787,18 +13841,17 @@ Content-Type: application/json</pre>
       setTimeout(() => (document.querySelector('.cx-mini .cx-form [autofocus]') || document.querySelector('.cx-mini .cx-abrir input'))?.focus(), 0); },
     agHoraExtra(b) {
       const a = ui.ag, bid = b.dataset.b, dia = a.dia, x = agProfs(a.profs).find(v => v.b.id === bid); if (!x) return;
-      const atual = agFaixasDia(x.p, dia).map(([u, v]) => `${u}-${v}`).join(', '), temDia = !!((x.p.horarios_dia || {})[dia]);
-      const ges = agHxGestao();
-      const r = window.prompt(ges ? `Horário de ${x.b.name} só em ${dBR(dia)} (os outros dias não mudam).\nEx.: 08:00-12:00, 13:00-21:00${temDia ? '\nDeixe em branco para voltar ao horário normal.' : ''}\nPara folga neste dia, escreva: folga`
-        : `Hora extra só em ${dBR(dia)}: comece mais cedo e/ou saia mais tarde (o almoço e os outros dias não mudam).\nEx.: mude ${atual || '09:00-20:00'} para começar 08:00 ou sair 21:00.${temDia ? '\nDeixe em branco para voltar ao horário normal.' : ''}\nO dono e a gerência recebem um aviso no WhatsApp.`, atual);
-      if (r === null) return;
-      const txt = r.trim(); let faixas;
-      if (!txt) { if (!temDia) return; faixas = null; }
-      else if (/^folga$/i.test(txt)) { if (!ges) return toast('Folga no dia é com a recepção.', 5000, 'alert'); faixas = []; }
-      else { faixas = agFaixasDe(txt); if (!faixas.length || faixas.some(f => !f)) return toast('Não entendi o horário. Use assim: 08:00-12:00, 13:00-21:00', 5000, 'alert'); faixas.sort((p, q) => (p[0] < q[0] ? -1 : 1)); }
-      Cloud.ag.horaExtra(bid, dia, faixas).then(() => { toast(faixas === null ? `${x.b.name.split(' ')[0]} voltou ao horário normal em ${dBR(dia)}.` : faixas.length ? `${x.b.name.split(' ')[0]} em ${dBR(dia)}: ${faixas.map(f => f.join('-')).join(', ')}. Só neste dia.` : `${x.b.name.split(' ')[0]} de folga em ${dBR(dia)}.`, 6000, 'check'); agCarregar('base'); })
-        .catch(e => toast(agErro(e), 5000, 'alert'));
+      const base = agHxNormal(x.p, dia), hd = (x.p.horarios_dia || {})[dia], atual = Array.isArray(hd) ? hd : base;
+      const od = GB.ocupDia(GB.ocupCfgOf(state), fromIso(dia).getDay()) || ['09:00', '20:00'];
+      a.hx = { bid, dia, base, temDia: Array.isArray(hd), ges: agHxGestao(), folga: Array.isArray(hd) && !hd.length,
+        ini: atual.length ? atual[0][0] : base.length ? base[0][0] : od[0], fim: atual.length ? atual[atual.length - 1][1] : base.length ? base[base.length - 1][1] : od[1] };
+      render();
     },
+    agHxFechar() { ui.ag.hx = null; render(); },
+    agHxSet(b) { const h = ui.ag.hx; if (!h) return; h[b.dataset.k] = b.dataset.v; h.folga = false; render(); },
+    agHxFolga() { const h = ui.ag.hx; if (!h) return; h.folga = !h.folga; render(); },
+    agHxNormal() { const h = ui.ag.hx; if (!h) return; agHxGrava(h, null); },
+    agHxSalvar() { const h = ui.ag.hx; if (!h) return; const r = agHxRes(h); if (!r) return toast('A saída tem que ser depois da entrada.', 4000, 'alert'); agHxGrava(h, r); },
     vdCat(b) { vdLer(); ui.vd.cat = b.dataset.c; render(); },
     vdPick(b) { vdLer(); ui.vd.itens[b.dataset.id] = (ui.vd.itens[b.dataset.id] || 0) + 1; render(); document.querySelector('.vd-form [data-vd-pq]')?.focus(); },
     vdAdd() { vdLer(); const s = document.querySelector('.vd-form [name="vd_prod"]'); if (!s || !s.value) return; ui.vd.itens[s.value] = (ui.vd.itens[s.value] || 0) + 1; render(); },
@@ -15716,6 +15769,7 @@ Content-Type: application/json</pre>
   };
 
   const CHANGES = {
+    agHxT(el) { const h = ui.ag && ui.ag.hx; if (!h || !/^\d\d:\d\d$/.test(el.value)) return; h[el.name] = el.value; h.folga = false; render(); },
     vdPct() { vdLer(); render(); }, // desconto da venda sem horário: recalcula o total
     rnProf(el) { ui.rnBid = el.value; ui.rnEd = null; ui.confirm = null; render(); },
     rnMes(el) { ui.rnYm = el.value; ui.rnEd = null; ui.confirm = null; render(); },
