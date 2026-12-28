@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-28-cobrar-junto', date: '2026-12-28', title: 'Cobrar várias comandas do mesmo cliente juntas', items: [
+    ['novo', 'Ao abrir a comanda, aparecem as outras comandas do mesmo cliente no dia, mesmo com profissionais diferentes (ex.: luzes com um e corte com outro). Toque em Cobrar junto em uma, duas ou todas, e finalize uma vez só. Cada comanda é finalizada com a sua parte do pagamento, então a comissão de cada profissional fica certa.'],
+  ] },
   { id: '2026-12-28-produtos-no-horario', date: '2026-12-28', title: 'Produtos comprados aparecem no horário', items: [
     ['melhoria', 'Ao abrir um horário na agenda, aparece a linha Produtos com o que o cliente comprou (ex.: 2x Pomada + Shampoo), logo abaixo dos serviços. O histórico do cliente também mostra os produtos de cada atendimento.'],
   ] },

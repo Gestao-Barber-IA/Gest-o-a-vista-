@@ -4967,3 +4967,10 @@ html[data-theme="light"] .hx-gold, html[data-theme="light"] .hx-chip.on small { 
 /* Completar o cadastro na hora de marcar (sobrenome / WhatsApp que faltam). */
 .ag-completar { margin-top: 8px; padding: 10px 12px; border: 1px solid rgba(245, 158, 11, .55); background: rgba(245, 158, 11, .08); border-radius: var(--radius-sm); display: grid; gap: 8px; }
 .ag-completar p { margin: 0; font-size: 13px; }
+
+/* Outras comandas do mesmo cliente no dia (cobrar junto). */
+.cmd-outras { margin: 4px 0 10px; padding: 10px 12px; border: 1px dashed rgba(212, 175, 55, .55); border-radius: var(--radius-sm); background: rgba(212, 175, 55, .06); display: grid; gap: 6px; }
+.cmd-outras ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.cmd-outras li { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 8px; background: rgba(255, 255, 255, .03); }
+.cmd-outras li.on { background: rgba(212, 175, 55, .14); }
+.cmd-outras li small { display: block; }

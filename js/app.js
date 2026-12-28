@@ -11107,8 +11107,26 @@ Content-Type: application/json</pre>
   function agPlanoVendTxt(x) {
     return ((x && x.planos_vendidos) || []).map(v => `Plano ${v.nome}: ${money2(Number(v.preco) || 0)}${v.forma ? ' no ' + (AG_FORMAS[v.forma] || v.forma) : ''}${v.em ? ' em ' + new Date(v.em).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : ''}`).join(' · ');
   }
+  // Outras comandas abertas do mesmo cliente no mesmo dia (qualquer profissional): podem ser cobradas juntas.
+  function agCmdOutras(e) {
+    const a = ui.ag, dia = e.inicio ? iso(new Date(e.inicio)) : e.dia, f4 = x => String(x.cliente_fone || '').replace(/\D/g, '').slice(-8);
+    if (!dia || a.agsDia !== dia) return [];
+    return (a.ags || []).filter(x => x.id !== e.id && ['agendado', 'confirmado', 'chegou'].includes(x.status) && iso(new Date(x.inicio)) === dia
+      && (e.cliente_id ? x.cliente_id === e.cliente_id : f4(e).length === 8 && f4(x) === f4(e))).sort((x, y) => new Date(x.inicio) - new Date(y.inicio));
+  }
+  const agCmdJuntoSoma = (c, e) => agR2(agCmdOutras(e).filter(x => (c.junto || []).includes(x.id) && !(x.sinal_pago && Number(x.sinal_valor) > 0)).reduce((t, x) => t + (Number(x.valor) || 0), 0));
+  function agCmdOutrasCard(c, e, fin) {
+    const l = agCmdOutras(e); if (!l.length) return '';
+    const hm = x => new Date(x.inicio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }), sel = c.junto || [];
+    return `<div class="cmd-outras"><b class="cmd-sec">${icon('users')} Outras comandas de ${esc(String(e.cliente_nome || 'este cliente').split(' ')[0])} hoje</b>
+      <ul>${l.map(x => { const sin = x.sinal_pago && Number(x.sinal_valor) > 0, on = sel.includes(x.id) && !sin, its = [(x.servicos || []).map(v => v.nome).join(' + '), agProdTxt(x.produtos)].filter(Boolean).join(' · ');
+        return `<li class="${on ? 'on' : ''}"><div><b>${esc(((barberById(x.barber_id) || {}).name || '').split(' ')[0])} · ${hm(x)}</b><small class="muted">${esc(its || 'Sem itens')} · ${esc(AG_ST[x.status] || x.status)}</small>${sin ? '<small class="muted">Tem sinal pago: finalize essa comanda separada.</small>' : ''}</div>
+        <span class="num">${money2(Number(x.valor) || 0)}</span>${fin && !sin ? `<button type="button" class="btn btn-sm${on ? ' btn-primary' : ''}" data-action="agCmdJunto" data-id="${esc(x.id)}" aria-pressed="${on}">${on ? icon('check') + ' Cobrar junto' : '+ Cobrar junto'}</button>` : '<span class="cmd-sp"></span>'}</li>`; }).join('')}</ul>
+      ${fin ? `<small class="muted">${sel.length ? 'Ao finalizar, as comandas marcadas também são finalizadas, cada uma com a sua parte do pagamento (comissão de cada profissional fica certa).' : 'Marque as que o cliente vai pagar agora. Dá para finalizar uma, duas ou todas.'}</small>` : ''}
+      ${fin && l.filter(x => !(x.sinal_pago && Number(x.sinal_valor) > 0)).length > 1 ? `<button type="button" class="link-btn" data-action="agCmdJuntoTodas">Cobrar todas juntas</button>` : ''}</div>`;
+  }
   function agComanda(e) {
-    const a = ui.ag, c = a.cmd, pacs = agCmdPacSync(c, e), t = agCmdTotal(c, e), g = agR2(c.gorjeta), gc = agR2(c.gorjetaCasa), cobrar = agR2(t.total + g + gc);
+    const a = ui.ag, c = a.cmd, pacs = agCmdPacSync(c, e), t0 = agCmdTotal(c, e), jt = agCmdJuntoSoma(c, e), t = { ...t0, total: agR2(t0.total + jt) }, g = agR2(c.gorjeta), gc = agR2(c.gorjetaCasa), cobrar = agR2(t.total + g + gc);
     const servs = a.servicos.filter(s => s.ativo !== false), prods = (a.prods || []).filter(p => p.ativo !== false && p.venda !== false);
     // Preço: só o dono muda. Tirar item: com permissão, ou o que foi lançado agora (antes de salvar).
     const preco = agP('cm_preco'), tira = x => agP('cm_remover') || !!x.novo, fin = agFin(e), espera = agP('cm_finalizar') && !fin, lanca = agP('cm_lancar');
@@ -11143,6 +11161,7 @@ Content-Type: application/json</pre>
       <div class="cmd-cli"><span class="ag-cli-ini" aria-hidden="true">${esc(String(e.cliente_nome || '?').split(/\s+/).slice(0, 2).map(x => x[0] || '').join('').toUpperCase())}</span>
         <div><small class="muted">Comanda</small><h2>${esc(e.cliente_nome || 'Cliente')}</h2>${e.cli && (a.saldos || {})[e.cli.id] ? `<small>💰 Crédito de cashback: <b>${money2(a.saldos[e.cli.id])}</b></small>` : ''}</div></div>
       ${agVendasCard(e, true)}
+      ${agCmdOutrasCard(c, e, agFin(e))}
       <b class="cmd-sec">Itens</b>
       <ul class="cmd-its">${c.sv.map((x, i) => it(x.nome, esc(bn) + (x.extra ? ' · extra' : ''), i, 'sv', x)).join('')}${c.pr.map((x, i) => it(x.nome, 'produto' + (est((a.prods || []).find(p => p.id === x.id) || {}) ? ' · ' + est((a.prods || []).find(p => p.id === x.id)) : ''), i, 'pr', x)).join('')}
         ${!c.sv.length && !c.pr.length ? '<li class="muted cmd-vazio">Nenhum item. Use + serviço ou + produto.</li>' : ''}
@@ -11170,7 +11189,7 @@ Content-Type: application/json</pre>
         ${fin && !(cobrar > 0) && partes.length === 1 ? `<p class="section-note">${icon('check')} Nada a cobrar: o atendimento já está pago${c.sv.some(x => x.pacote) ? ' no plano' : ''}.</p>`
           : fin ? ordem.map(i => parte(partes[i], i)).join('') + (partes.filter(x => !x.sinal).length === 1 ? `<button type="button" class="cmd-dividir" data-action="agCmdChip" data-k="pg">${icon('plus')} <span><b>Dividir o pagamento</b><small>Ex.: uma parte no Pix e outra no débito, ou dinheiro + crédito</small></span></button>` : '') + (din >= 0 ? `<div class="cmd-row"><span>Recebido em dinheiro</span><label class="ag-mini"><span>R$</span><input class="input num" type="number" name="recebido" min="0" step="0.01" value="${esc(c.recebido)}" placeholder="${partes[din].valor.toFixed(2)}"></label>${troco !== null ? `<b class="ag-troco num">${troco < 0 ? 'Falta ' + money2(-troco) : 'Troco ' + money2(troco)}</b>` : ''}</div>` : '')
           : espera ? `<p class="section-note">${icon('lock')} A recepção está trabalhando agora: lance os itens e envie. A recepção recebe o pagamento. Você só finaliza a <b>sua</b> comanda quando a recepção está de folga, no almoço ou fora do horário da casa (hora extra).</p>` : '<p class="section-note">Lance os itens e envie. A recepção recebe o pagamento e finaliza a comanda.</p>'}
-        <div class="cmd-foot">${g > 0 || gc > 0 ? `<div class="cmd-sep"><div><span>Atendimento (serviços e produtos)</span><b class="num">${money2(t.total)}</b></div>${g > 0 ? `<div class="cmd-sep-g"><span>Gorjeta · 100% para ${esc(bn.split(' ')[0] || 'o profissional')}</span><b class="num">${money2(g)}</b></div>` : ''}${gc > 0 ? `<div class="cmd-sep-g"><span>Gorjeta para a barbearia</span><b class="num">${money2(gc)}</b></div>` : ''}</div>` : ''}<div class="cmd-tot"><span>${g > 0 || gc > 0 ? 'Total a receber do cliente' : 'Valor total'}${t.sub !== t.total ? ` <small class="muted">(subtotal ${money2(t.sub)})</small>` : ''}</span><b class="num">${money2(fin ? cobrar : t.total)}</b></div>
+        <div class="cmd-foot">${g > 0 || gc > 0 ? `<div class="cmd-sep"><div><span>Atendimento (serviços e produtos)</span><b class="num">${money2(t.total)}</b></div>${g > 0 ? `<div class="cmd-sep-g"><span>Gorjeta · 100% para ${esc(bn.split(' ')[0] || 'o profissional')}</span><b class="num">${money2(g)}</b></div>` : ''}${gc > 0 ? `<div class="cmd-sep-g"><span>Gorjeta para a barbearia</span><b class="num">${money2(gc)}</b></div>` : ''}</div>` : ''}<div class="cmd-tot"><span>${g > 0 || gc > 0 ? 'Total a receber do cliente' : 'Valor total'}${t.sub !== t.total ? ` <small class="muted">(subtotal ${money2(t.sub)})</small>` : ''}${jt > 0 ? ` <small class="muted">(com ${money2(jt)} de outra${(c.junto || []).length > 1 ? 's' : ''} comanda${(c.junto || []).length > 1 ? 's' : ''})</small>` : ''}</span><b class="num">${money2(fin ? cobrar : t.total)}</b></div>
         <p class="form-msg" data-msg>${esc(c.msg || '')}</p>
         <button class="btn btn-primary cmd-fin" type="submit">${icon('check')} ${fin ? 'Finalizar' : espera ? 'Enviar para a recepção' : 'Salvar comanda'}</button>
         ${fin ? `<button class="btn cmd-salvar" type="button" data-action="agCmdSalvarSo">${icon('save')} Salvar e finalizar depois</button><small class="muted cmd-salvar-x">Guarda os serviços e produtos lançados; o cliente continua "no local".</small>` : ''}</div>
@@ -13905,6 +13924,8 @@ Content-Type: application/json</pre>
     agPessoa(el) { ui.ag.pessoa = el.dataset.b || null; const x = el.closest('.ag-pessoas'), sl = x ? x.scrollLeft : 0; render(); // a fileira fica onde estava (não volta para o começo)
       document.querySelectorAll('.ag-pessoas').forEach(r => { r.style.scrollSnapType = 'none'; r.scrollLeft = sl; requestAnimationFrame(() => { r.style.scrollSnapType = ''; }); }); },
     agCmdSair() { ui.ag.cmd = null; render(); },
+    agCmdJunto(el) { agCmdLer(); const c = ui.ag.cmd, id = el.dataset.id, l = c.junto || []; c.junto = l.includes(id) ? l.filter(x => x !== id) : [...l, id]; render(); },
+    agCmdJuntoTodas() { agCmdLer(); const c = ui.ag.cmd, e = ui.ag.edit; c.junto = agCmdOutras(e).filter(x => !(x.sinal_pago && Number(x.sinal_valor) > 0)).map(x => x.id); render(); },
     agAbrirCx(el) { const a = ui.ag, x = (a.ags || []).find(v => v.id === el.dataset.id); if (!x) return; a.tab = 'dia'; a.edit = agEditDe(x); a.cmd = null; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
     agImprimir() { window.print(); },
     // ---- Cadastros ----
@@ -15240,14 +15261,21 @@ Content-Type: application/json</pre>
       const a = ui.ag, e = a.edit, c = a.cmd, so = !!a.cmdSoSalvar; a.cmdSoSalvar = false; if (!e || !c) return;
       const fin = agFin(e) && !so, limpa = l => l.map(({ novo, qtd0, preco0, preco_cat, ...x }) => x);
       if (!c.sv.length && !c.pr.length) return setMsg(f, 'A comanda precisa de pelo menos um serviço ou produto.');
-      const t = agCmdTotal(c, e), partes = agCmdPartes(c, t.total);
-      if (fin && !(agR2(t.total + c.gorjeta + agR2(c.gorjetaCasa)) > 0) && partes.length === 1 && !partes[0].forma) partes[0].forma = 'dinheiro'; // nada a cobrar (ex.: tudo pago no plano)
-      const din = partes.find(x => x.forma === 'dinheiro');
+      const t0 = agCmdTotal(c, e), outras = fin ? agCmdOutras(e).filter(x => (c.junto || []).includes(x.id) && !(x.sinal_pago && Number(x.sinal_valor) > 0)) : [];
+      const jt = agR2(outras.reduce((s2, x) => s2 + (Number(x.valor) || 0), 0)), partesAll = agCmdPartes(c, agR2(t0.total + jt)), t = t0;
+      // Cobrar junto: cada comanda marcada leva a sua parte de cada forma de pagamento (proporcional ao valor); o resto fica nesta.
+      const fatia = (pt, v, tot) => { if (!(tot > 0) || !(v > 0)) return []; const ix = pt.map((x, k) => k).filter(k => !pt[k].sinal && pt[k].valor > 0); let r = agR2(v);
+        return ix.map((k, n) => { const val = n === ix.length - 1 ? r : agR2(Math.min(r, pt[k].valor * v / tot)); r = agR2(r - val); return { ...pt[k], valor: val, k }; }).filter(x => x.valor > 0); };
+      const totAll = agR2(partesAll.filter(x => !x.sinal).reduce((s2, x) => s2 + (Number(x.valor) || 0), 0));
+      const fatias = outras.map(x => ({ x, pt: fatia(partesAll, Number(x.valor) || 0, totAll) }));
+      const partes = partesAll.map((x, k) => ({ ...x, valor: agR2(x.valor - fatias.reduce((s2, f2) => s2 + f2.pt.filter(y => y.k === k).reduce((s3, y) => s3 + y.valor, 0), 0)) }));
+      if (fin && !(agR2(t.total + jt + c.gorjeta + agR2(c.gorjetaCasa)) > 0) && partes.length === 1 && !partes[0].forma) partes[0].forma = 'dinheiro'; // nada a cobrar (ex.: tudo pago no plano)
+      const din = (outras.length ? partesAll : partes).find(x => x.forma === 'dinheiro');
       if (fin && partes.length > 1 && !(partes[0].valor > 0) && !partes[0].forma) partes[0].forma = partes[1].forma || 'pix'; // o sinal cobriu tudo
       if (fin && partes.some(x => !x.forma)) return setMsg(f, partes.length > 1 ? 'Escolha a forma de cada pagamento.' : 'Escolha a forma de pagamento.');
-      if (fin && partes.length > 1 && partes.slice(1).some(x => !(x.valor > 0))) return setMsg(f, 'Digite o valor de cada pagamento.');
-      if (fin && partes[0].valor < 0) return setMsg(f, 'Os pagamentos passam do total. Confira os valores.');
-      const pagas = partes.filter((x, i) => i || x.valor > 0 || partes.length === 1);
+      if (fin && partesAll.length > 1 && partesAll.slice(1).some(x => !(x.valor > 0))) return setMsg(f, 'Digite o valor de cada pagamento.');
+      if (fin && (partesAll[0].valor < 0 || partes.some(x => x.valor < 0))) return setMsg(f, 'Os pagamentos passam do total. Confira os valores.');
+      const pagas = (l => l.length ? l : [partes[0]])(partes.filter((x, i) => (i && !outras.length) || x.valor > 0 || partes.length === 1));
       const rec = fin && din && Number(c.recebido) > 0 ? agR2(c.recebido) : 0;
       if (rec && rec < din.valor) return setMsg(f, 'O valor recebido em dinheiro é menor que a parte em dinheiro.');
       const mudouP = !agDono() && agCmdPrecoMudou(c, e), tirou = !agDono() && agCmdTirou(c, e), mudou = mudouP || tirou;
@@ -15264,7 +15292,9 @@ Content-Type: application/json</pre>
         catch (err) { return setMsg(f, agErro(err)); }
       }
       setMsg(f, fin ? 'Fechando…' : 'Salvando…', true);
-      AG().agSave(row).then(async () => { if (fin && ui.cx) ui.cx.em = 0; if (!Cloud.enabled && fin && e.pacote_venda_id) { try { await PAC().usar(e.pacote_venda_id, e.barber_id, e.id); } catch (x) { /* já contada */ } } toast(fin ? `Comanda fechada: ${money2(t.total)} · ${agPagTxt(row.pagamento, t.total)}.` : so ? `Comanda salva (${money2(t.total)}). Finalize no fim do atendimento.` : 'Comanda enviada. A recepção finaliza no pagamento.'); a.cmd = null; a.edit = null; a.vendas = {}; a.gorjDia = null; agCarregar('dia'); cxAlertasCarregar(true); render(); })
+      AG().agSave(row).then(async () => { if (fin && ui.cx) ui.cx.em = 0;
+        if (fin && fatias.length) { const erros = []; for (const { x, pt } of fatias) { const pp = pt.map(({ k, ...y }) => y); try { await AG().agSave({ id: x.id, status: 'finalizado', pagamento: { forma: pp.length > 1 ? 'misto' : (pp[0] || {}).forma || 'dinheiro', partes: pp, gorjeta: 0 } }); } catch (err) { erros.push(((barberById(x.barber_id) || {}).name || '').split(' ')[0] + ': ' + agErro(err)); } }
+          c.junto = []; if (erros.length) toast('Não consegui finalizar junto: ' + erros.join(' · '), 7000, 'alert'); else toast(`${fatias.length + 1} comandas fechadas juntas: ${money2(agR2(t.total + jt))}.`); } if (!Cloud.enabled && fin && e.pacote_venda_id) { try { await PAC().usar(e.pacote_venda_id, e.barber_id, e.id); } catch (x) { /* já contada */ } } toast(fin ? `Comanda fechada: ${money2(t.total)} · ${agPagTxt(row.pagamento, t.total)}.` : so ? `Comanda salva (${money2(t.total)}). Finalize no fim do atendimento.` : 'Comanda enviada. A recepção finaliza no pagamento.'); a.cmd = null; a.edit = null; a.vendas = {}; a.gorjDia = null; agCarregar('dia'); cxAlertasCarregar(true); render(); })
         .catch(err => { if (/caixa_fechado|caixa_de_ontem/.test(String(err && err.message))) { const { status: _s, pagamento: _p, ...semFin } = row; AG().agSave(semFin).catch(() => {}); return setMsg(f, agErro(err)); }
           if (/perm_desconto/.test(String(err && err.message)) && Cloud.enabled) { c.pin = true; c.msg = agErro(err); render(); document.querySelector('.ag-cmd [name="pin"]')?.focus(); return; } setMsg(f, agErro(err)); });
     },
