@@ -4634,6 +4634,12 @@ body.ag-pro-bar .main { padding-bottom: 96px; }
 .pro-d.on b { background: #0f2340; color: #fff; }
 :root[data-theme="dark"] .pro-d.on b { background: #e5edf8; color: #0f2340; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pro-d.on b { background: #e5edf8; color: #0f2340; } }
+.pro-eu { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 8px 4px 2px; border-top: 1px solid var(--line); }
+.pro-eu .avatar, .pro-eu img { flex: none; border-radius: 50%; }
+.pro-eu-i { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.pro-eu-i b { font-size: 15px; }
+.pro-eu-i small { color: var(--muted); font-size: 12.5px; }
+.pro-eu-i .ag-barra { width: 100%; }
 .pro-acoes { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
 .pro-acoes .pro-hoje { margin: 0; }
 .pro-hx { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border-radius: 999px; cursor: pointer; font-weight: 800; font-size: 14px; letter-spacing: .02em;
