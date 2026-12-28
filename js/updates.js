@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-28-termos-cpf', date: '2026-12-28', title: 'Termos: recepção assina com CPF', items: [
+    ['melhoria', 'Quem tem a função Recepcionista assina os Termos e Regras com o CPF (os profissionais parceiros continuam com o CNPJ). Em Contratos aparece o CPF no lugar do CNPJ.'],
+  ] },
   { id: '2026-12-28-ver-todos', date: '2026-12-28', title: 'Liberar a agenda de todos para o profissional', items: [
     ['novo', 'Em Profissionais, cada cadastro tem a opção "Ver a agenda de todos". Marcada, o profissional vê no app as fotos de toda a equipe da unidade no topo da agenda e troca para a agenda de qualquer um (útil quando a unidade está sem o computador da recepção).'],
     ['melhoria', 'É a mesma permissão "Ver a agenda dos outros profissionais" dos Parâmetros: mudar em um lugar muda no outro. Marcar horário na agenda do colega continua dependendo da permissão "Marcar na agenda de outro profissional".'],

@@ -12760,15 +12760,18 @@ Content-Type: application/json</pre>
     return calc(12) === Number(d[12]) && calc(13) === Number(d[13]);
   }
   const cnpjFmt = v => { const d = cnpjDigits(v).slice(0, 14); return d.replace(/^(\d{2})(\d)/, '$1.$2').replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1/$2').replace(/(\d{4})(\d)/, '$1-$2'); };
+  // Recepção é funcionária (não é parceira com CNPJ): assina os termos com o CPF.
+  const termCpf = user => !!(user && user.barberId && isRecep(user.barberId));
   function renderTerms(user, preview) {
     const t = termsCfg(), d = ui.termDraft || (ui.termDraft = { ok: false, name: '', cnpj: '', drawn: false });
+    const cpf = termCpf(user), doc = cpf ? 'CPF' : 'CNPJ';
     root.innerHTML = `${DEMO_ON ? demoBar(user) : ''}<main class="tm-wrap">
       <section class="card tm-card">
-        <div class="tm-head">${companyAvatar(52)}<div><h1>${esc(t.title || 'Termos e regras da ' + (state.company.name || 'barbearia'))}</h1><p class="muted">Leia com atenção. Para continuar usando o sistema, aceite, escreva seu nome completo e o CNPJ e assine.</p></div></div>
+        <div class="tm-head">${companyAvatar(52)}<div><h1>${esc(t.title || 'Termos e regras da ' + (state.company.name || 'barbearia'))}</h1><p class="muted">Leia com atenção. Para continuar usando o sistema, aceite, escreva seu nome completo e o ${doc} e assine.</p></div></div>
         <div class="tm-text" id="tm-text" tabindex="0">${termsHtml(t.text)}</div>
         <label class="check tm-ok"><input type="checkbox" id="tm-ok" ${d.ok ? 'checked' : ''}><span><b>Li e aceito os termos e as regras acima.</b></span></label>
         <label class="field"><span>Nome completo *</span><input class="input" id="tm-name" autocomplete="name" maxlength="80" value="${esc(d.name)}" placeholder="Seu nome e sobrenome"></label>
-        <label class="field"><span>CNPJ *</span><input class="input" id="tm-cnpj" inputmode="numeric" autocomplete="off" maxlength="18" value="${esc(d.cnpj)}" placeholder="00.000.000/0000-00"></label>
+        <label class="field"><span>${doc} *</span><input class="input" id="tm-cnpj" inputmode="numeric" autocomplete="off" maxlength="${cpf ? 14 : 18}" value="${esc(d.cnpj)}" placeholder="${cpf ? '000.000.000-00' : '00.000.000/0000-00'}"></label>
         <div class="field"><span class="tm-flabel">Assinatura * <small class="muted">(use o dedo ou o mouse)</small></span>
           <canvas id="tm-sig" class="tm-sig" width="900" height="300" aria-label="Espaço para assinar"></canvas>
           <button type="button" class="link-btn" data-action="termClear">${icon('undo')} Limpar assinatura</button></div>
@@ -12788,7 +12791,7 @@ Content-Type: application/json</pre>
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     $('#tm-ok').addEventListener('change', e => { d.ok = e.target.checked; });
     $('#tm-name').addEventListener('input', e => { d.name = e.target.value; });
-    $('#tm-cnpj').addEventListener('input', e => { const f = cnpjFmt(e.target.value); if (f !== e.target.value) e.target.value = f; d.cnpj = f; });
+    $('#tm-cnpj').addEventListener('input', e => { const f = (cpf ? cpfFmt : cnpjFmt)(e.target.value); if (f !== e.target.value) e.target.value = f; d.cnpj = f; });
   }
   // ---------- Ciência de advertência / último aviso / penalidade (app do profissional) ----------
   // O app fica travado nesta tela até o profissional assinar cada registro. Vale para registros a partir de 28/12/2026.
@@ -12871,14 +12874,15 @@ Content-Type: application/json</pre>
     if (!user || !t) return;
     if (!d.ok) return say('Marque que leu e aceita os termos.');
     if (name.split(' ').filter(w => w.length > 1).length < 2) return say('Escreva seu nome completo (nome e sobrenome).');
-    if (!cnpjDigits(d.cnpj)) return say('Informe o seu CNPJ.');
-    if (!cnpjOk(d.cnpj)) return say('Esse CNPJ não é válido. Confira os números.');
+    const cpf = termCpf(user);
+    if (cpf ? !String(d.cnpj || '').replace(/\D/g, '') : !cnpjDigits(d.cnpj)) return say(`Informe o seu ${cpf ? 'CPF' : 'CNPJ'}.`);
+    if (cpf ? !cpfOk(d.cnpj) : !cnpjOk(d.cnpj)) return say(`Esse ${cpf ? 'CPF' : 'CNPJ'} não é válido. Confira os números.`);
     if (!d.drawn) return say('Assine no espaço indicado.');
     if (ui.termPreview) { ui.termPreview = false; ui.termDraft = null; toast('Prévia: tudo certo. Na conta do profissional, o sistema seria liberado agora.', 5000); render(); return; }
     const cv = $('#tm-sig'), small = document.createElement('canvas'); small.width = 450; small.height = 150;
     small.getContext('2d').drawImage(cv, 0, 0, 450, 150);
     const sig = small.toDataURL('image/jpeg', 0.7);
-    state.termAccepts = [...termsAll().filter(a => !(a.userId === user.id && a.ver === t.ver)), { id: uid('ta_'), userId: user.id, ver: t.ver, name: name.slice(0, 80), cnpj: cnpjFmt(d.cnpj), sig, at: new Date().toISOString(), title: t.title || '', text: t.text, company: state.company.name || '', companyCnpj: state.company.cnpj || '' }];
+    state.termAccepts = [...termsAll().filter(a => !(a.userId === user.id && a.ver === t.ver)), { id: uid('ta_'), userId: user.id, ver: t.ver, name: name.slice(0, 80), ...(cpf ? { cpf: cpfFmt(d.cnpj) } : { cnpj: cnpjFmt(d.cnpj) }), sig, at: new Date().toISOString(), title: t.title || '', text: t.text, company: state.company.name || '', companyCnpj: state.company.cnpj || '' }];
     ui.termDraft = null; save(); toast('Termos aceitos. Bem-vindo(a)!'); render();
   }
   // ---------- Contratos: o documento assinado de cada profissional ----------
@@ -12889,14 +12893,14 @@ Content-Type: application/json</pre>
     const when = s2 => new Date(s2).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
     const cur = termsCfg(), v = ui.ctView && list.find(a => a.id === ui.ctView);
     if (v) return contractDoc(v, own);
-    const q = normH(ui.ctQ || ''), shown = list.filter(a => !q || normH(`${a.name} ${a.cnpj || ''} ${userName(a.userId)}`).includes(q));
+    const q = normH(ui.ctQ || ''), shown = list.filter(a => !q || normH(`${a.name} ${a.cnpj || ''} ${a.cpf || ''} ${userName(a.userId)}`).includes(q));
     return `<section class="section card"><h2 class="section-title">${icon('file')} Contratos</h2>
         <p class="section-note">${own ? 'Os termos e regras assinados por cada profissional, gestor e líder, com nome completo, CNPJ, data e assinatura. Toque para abrir, imprimir ou salvar em PDF.' : 'Os termos e regras que você assinou. Toque para abrir, imprimir ou salvar em PDF.'}</p>
         ${own && list.length > 4 ? `<input class="input" type="search" placeholder="Buscar por nome ou CNPJ" value="${esc(ui.ctQ || '')}" data-change="ctQ" aria-label="Buscar contrato">` : ''}
       </section>
       ${shown.length ? `<section class="section"><ul class="ct-list">${shown.map(a => `<li><button type="button" class="card ct-item" data-action="ctOpen" data-id="${esc(a.id)}">
           <span class="ct-ic">${icon('file')}</span>
-          <span class="ct-body"><b>${esc(a.name)}</b><small>${a.cnpj ? 'CNPJ ' + esc(a.cnpj) + ' · ' : ''}assinado em ${esc(when(a.at))}${own && userName(a.userId) && userName(a.userId) !== a.name ? ' · ' + esc(userName(a.userId)) : ''}</small>
+          <span class="ct-body"><b>${esc(a.name)}</b><small>${a.cpf ? 'CPF ' + esc(a.cpf) + ' · ' : a.cnpj ? 'CNPJ ' + esc(a.cnpj) + ' · ' : ''}assinado em ${esc(when(a.at))}${own && userName(a.userId) && userName(a.userId) !== a.name ? ' · ' + esc(userName(a.userId)) : ''}</small>
             <small>${esc(a.title || 'Termos e regras')}</small></span>
           ${cur && a.ver === cur.ver ? '<span class="chip chip-ok">Versão atual</span>' : '<span class="chip chip-soft">Versão anterior</span>'}
         </button></li>`).join('')}</ul></section>`
@@ -12917,7 +12921,7 @@ Content-Type: application/json</pre>
           <p class="ct-decl">Declaro que li e aceito os termos e as regras acima.</p>
           <div class="ct-grid">
             <div><small>Nome completo</small><b>${esc(a.name)}</b></div>
-            <div><small>CNPJ</small><b>${esc(a.cnpj || '—')}</b></div>
+            <div><small>${a.cpf ? 'CPF' : 'CNPJ'}</small><b>${esc(a.cpf || a.cnpj || '—')}</b></div>
             <div><small>Data e hora do aceite</small><b>${esc(when)}</b></div>
             ${own && u.email ? `<div><small>Usuário</small><b>${esc(u.email)}</b></div>` : ''}
           </div>
@@ -12944,7 +12948,7 @@ Content-Type: application/json</pre>
         ${cur ? `<button type="button" class="btn ${ui.confirm === 'termsOff' ? 'btn-danger' : ''}" data-action="termsOff">${ui.confirm === 'termsOff' ? 'Confirmar: desligar os termos' : 'Desligar termos'}</button>` : ''}</div>
       </form>
       ${cur ? `<div class="tmc-status"><p><b>Versão publicada em ${esc(when(cur.ver))}</b> · ${done.length} de ${team.length} assinaram.</p>
-        ${done.length ? `<ul class="tmc-list">${done.map(u => { const a = acc.find(x => x.userId === u.id); return `<li><button type="button" class="tmc-sig" data-action="termView" data-id="${esc(a.id)}" aria-label="Ver assinatura de ${esc(u.name)}"><img src="${esc(a.sig)}" alt=""></button><span><b>${esc(a.name)}</b><small>${a.cnpj ? 'CNPJ ' + esc(a.cnpj) + ' · ' : ''}${esc(u.name)} · ${esc(when(a.at))}</small></span><span class="chip chip-ok">Assinado</span></li>`; }).join('')}</ul>` : ''}
+        ${done.length ? `<ul class="tmc-list">${done.map(u => { const a = acc.find(x => x.userId === u.id); return `<li><button type="button" class="tmc-sig" data-action="termView" data-id="${esc(a.id)}" aria-label="Ver assinatura de ${esc(u.name)}"><img src="${esc(a.sig)}" alt=""></button><span><b>${esc(a.name)}</b><small>${a.cpf ? 'CPF ' + esc(a.cpf) + ' · ' : a.cnpj ? 'CNPJ ' + esc(a.cnpj) + ' · ' : ''}${esc(u.name)} · ${esc(when(a.at))}</small></span><span class="chip chip-ok">Assinado</span></li>`; }).join('')}</ul>` : ''}
         ${miss.length ? `<p class="muted">Ainda não assinaram: ${miss.map(u => esc(u.name)).join(', ')}.</p>` : ''}
         <a class="btn btn-sm" href="#contratos">${icon('file')} Ver os contratos assinados</a></div>` : ''}
       ${termViewer()}
@@ -12953,7 +12957,7 @@ Content-Type: application/json</pre>
   function termViewer() {
     const a = ui.termView && termsAll().find(x => x.id === ui.termView); if (!a) return '';
     return `<div class="pop-viewer" role="dialog" aria-modal="true" aria-label="Assinatura"><div class="inst-scrim" data-action="termView" data-id=""></div>
-      <figure><img class="full tmc-full" src="${esc(a.sig)}" alt="Assinatura de ${esc(a.name)}"><figcaption><b>${esc(a.name)}</b>${a.cnpj ? `<span>CNPJ ${esc(a.cnpj)}</span>` : ''}<span>Aceitou em ${esc(new Date(a.at).toLocaleString('pt-BR'))}</span></figcaption>
+      <figure><img class="full tmc-full" src="${esc(a.sig)}" alt="Assinatura de ${esc(a.name)}"><figcaption><b>${esc(a.name)}</b>${a.cpf ? `<span>CPF ${esc(a.cpf)}</span>` : a.cnpj ? `<span>CNPJ ${esc(a.cnpj)}</span>` : ''}<span>Aceitou em ${esc(new Date(a.at).toLocaleString('pt-BR'))}</span></figcaption>
       <div class="btn-row pops-vnav"><button class="btn" data-action="termView" data-id="">${icon('x')} Fechar</button></div></figure></div>`;
   }
   // Redesenhar a tela não pode jogar a comanda (ou o painel da agenda) lá para cima: guarda e devolve a rolagem.
