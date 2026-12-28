@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-28-historico', date: '2026-12-28', title: 'Histórico de indicadores de fevereiro a setembro de 2026', items: [
+    ['novo', 'Os painéis mensais de fevereiro, abril, maio, junho, julho, agosto e setembro de 2026 foram trazidos para o sistema: faturamento, clientes, serviços, ticket médio, taxa de ocupação e produtos de cada profissional. Aparecem em Relatórios mensais, no pódio de cada mês e no perfil do profissional, para comparar nas reuniões individuais.'],
+    ['melhoria', 'Nos meses do histórico, quem saiu da equipe continua aparecendo no ranking dos meses em que trabalhou.'],
+  ] },
   { id: '2026-12-28-disc-ciente', date: '2026-12-28', title: 'Advertência, último aviso e penalidade: o profissional assina que está ciente', items: [
     ['novo', 'Quando o profissional recebe advertência, último aviso (reincidência) ou penalidade na Fiscalização, o app dele abre uma tela com o registro e só libera depois que ele marca que está ciente, escreve o nome e assina com o dedo.'],
     ['novo', 'O último aviso aparece em vermelho, com destaque, avisando que o próximo registro é penalidade (comissão menor na quinta, sexta e sábado seguintes).'],

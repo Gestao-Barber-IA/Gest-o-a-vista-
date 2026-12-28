@@ -2991,9 +2991,9 @@
     const R = monthR(ym);
     const row = R.rows.find(r => r.barber.id === b.id);
     const hidden = hidAll();
-    return GB.MONTH_FIELDS.filter(f => f.key !== 'agend' && !GB.fieldOff(f.key) && !hidden.includes(GB.FIELD_IND[f.key] || f.key)).map(f => {
+    return GB.MONTH_FIELDS.filter(f => f.key !== 'agend' && !f.hist && !GB.fieldOff(f.key) && !hidden.includes(GB.FIELD_IND[f.key] || f.key)).map(f => {
       if (f.calc) {
-        const t = row && row.sums.cli > 0 ? row.sums.fat / row.sums.cli : null;
+        const t = row && row.sums.cli + (row.sums.tkD || 0) > 0 ? row.sums.fat / (row.sums.cli + (row.sums.tkD || 0)) : null;
         return `<div class="field"><span class="tm-flabel"><span class="tm-ft">${esc(f.label)}${tip(FIELD_TIP[f.key])}</span><span class="lock">${icon('chart')} Calculado</span></span>
           <input class="input num" id="m-${f.key}" value="${t == null ? '' : nf2.format(t)}" readonly tabindex="-1" placeholder="Faturamento ÷ clientes"></div>`;
       }
@@ -3206,7 +3206,7 @@
       ['Faturamento', r => money0(r.sums.fat), true],
       ['Clientes', r => nf0.format(r.sums.cli), true],
       ['Serviços', r => nf0.format(r.sums.serv), true],
-      ['Ticket médio', r => r.sums.cli > 0 ? money0(r.sums.fat / r.sums.cli) : '—', vis('ticket')],
+      ['Ticket médio', r => r.sums.cli + (r.sums.tkD || 0) > 0 ? money0(r.sums.fat / (r.sums.cli + (r.sums.tkD || 0))) : '—', vis('ticket')],
       ['Ocupação', r => r.values.ocup != null ? nf1.format(r.values.ocup) + '%' : '—', vis('ocup')],
       ['Produtos', r => nf0.format(r.sums.prod || 0), vis('prod')],
       ['Planos', r => nf0.format(r.sums.planos), vis('planos')],
@@ -3587,7 +3587,7 @@
     document.querySelectorAll('[data-pts]').forEach(el => { const r = R.rows.find(x => x.barber.id === el.dataset.pts); el.textContent = (r ? score(r.overall) : '—') + ' pts'; });
     const row = R.rows.find(r => r.barber.id === ui.teamBarber);
     const pos = $('#tm-pos'); if (pos && row) pos.textContent = `Posição atual: ${ord(row.pos)} · pontuação ${score(row.overall)} / 100. Tudo é salvo automaticamente no mês selecionado.`;
-    const tk = $('#m-ticket'); if (tk && row) tk.value = row.sums.cli > 0 ? nf2.format(row.sums.fat / row.sums.cli) : '';
+    const tk = $('#m-ticket'); if (tk && row) tk.value = row.sums.cli + (row.sums.tkD || 0) > 0 ? nf2.format(row.sums.fat / (row.sums.cli + (row.sums.tkD || 0))) : '';
     const hist = $('#tm-hist'), hb = barberById(ui.teamBarber); if (hist && hb) { const open = hist.querySelector('details')?.open; ui.lanHistOpen = !!open; hist.innerHTML = lanHistory(hb, ym); }
   }
 
@@ -6212,7 +6212,7 @@ Content-Type: application/json</pre>
     [...(state.entries || [])].sort((x, y) => x.date < y.date ? -1 : x.date > y.date ? 1 : 0).forEach(e => {
       const b = barberById(e.barberId); rows.push([e.date, b ? b.name : e.barberId, e.source || 'manual', ...cols.map(f => num(e[f.key]))]);
     });
-    rows.push([]); rows.push(['Fechamento mensal']); const mc = GB.MONTH_FIELDS.filter(f => !f.calc);
+    rows.push([]); rows.push(['Fechamento mensal']); const mc = GB.MONTH_FIELDS.filter(f => !f.calc && !f.hist);
     rows.push(['Mês', 'Profissional', ...mc.map(f => f.label)]);
     [...(state.monthly || [])].sort((x, y) => x.month < y.month ? -1 : 1).forEach(m => { const b = barberById(m.barberId); rows.push([m.month, b ? b.name : m.barberId, ...mc.map(f => num(m[f.key]))]); });
     downloadFile(`lancamentos-${exportSlug()}-${iso(new Date())}.csv`, new Blob(['\ufeff' + rows.map(r => r.map(q).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
@@ -6393,7 +6393,7 @@ Content-Type: application/json</pre>
     t.ticket = t.cli ? t.fat / t.cli : 0;
     // Mês incompleto no sistema (ex.: começou a lançar no meio do mês): não serve de comparação.
     const ini = monthRange(ym).start, primeiro = (state.entries || []).reduce((m, e) => (isNum(e.fat) && (!m || e.date < m) ? e.date : m), null);
-    t.parcial = !primeiro || (new Date(primeiro + 'T12:00:00Z') - new Date(ini + 'T12:00:00Z')) / 86400000 > 3;
+    t.parcial = !(state.monthly || []).some(x => x.month === ym && isNum(x.fat)) && (!primeiro || (new Date(primeiro + 'T12:00:00Z') - new Date(ini + 'T12:00:00Z')) / 86400000 > 3);
     const m = (state.fcNum || {})[ym] || {}, auto = fcAuto(ym);
     // Faturamento conferido no sistema de agenda (ex.: total da AppBarber): substitui a soma dos lançamentos no slide.
     t.fatLanc = t.fat; if (isNum(m.fat) && Number(m.fat) > 0) { t.fat = Number(m.fat); t.ticket = t.cli ? t.fat / t.cli : 0; }
@@ -7410,7 +7410,7 @@ Content-Type: application/json</pre>
   const myExtras = () => { const u = currentUser(); return u && !isGestor(u) ? extrasOf(u.barberId) : { review: false, disc: false, bonus: false, lucro: false, fields: [] }; };
   // Fiscalização: dono, gestor de área ou líder com o acesso extra "Fiscalização".
   const discOk = u => !!u && (isGestor(u) || isAreaMgr(u) || (!isGestor(u) && extrasOf(u.barberId).disc));
-  const EXTRA_FIELDS = () => GB.MONTH_FIELDS.filter(f => !f.calc && !GB.fieldOff(f.key) && !hidAll().includes(GB.FIELD_IND[f.key] || f.key));
+  const EXTRA_FIELDS = () => GB.MONTH_FIELDS.filter(f => !f.calc && !f.hist && !GB.fieldOff(f.key) && !hidAll().includes(GB.FIELD_IND[f.key] || f.key));
   function areaIds(u, roles) {
     const s = new Set();
     if (!u) return s;
