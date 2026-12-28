@@ -2285,7 +2285,7 @@
         <thead><tr><th>Profissional</th><th>Gravidade</th><th>Data da ocorrência</th><th>Tipo de falta</th><th>Relato do líder</th></tr></thead>
         <tbody>${list.map(x => `<tr>
           <td class="disc-name"><span>${icon('file')} ${esc(name(x.barber_id))}</span><button class="disc-open" data-action="discOpen" data-id="${esc(x.id)}">Abrir</button></td>
-          <td>${discTag(DISC_SEV, x.severity, x)}</td>
+          <td>${discTag(DISC_SEV, x.severity, x)}${x.ciente_em ? `<small class="dc-st ok">✍️ Ciente ${esc(whenBR(x.ciente_em))}</small>` : dcVale(x) ? '<small class="dc-st">⏳ Aguardando assinatura</small>' : ''}</td>
           <td class="num">${esc(fmtDayBR(x.day))}</td>
           <td>${discTag(DISC_KIND, x.kind, x)}</td>
           <td class="disc-note" title="${esc(discNote(x))}">${esc(discNote(x))}</td></tr>`).join('')}</tbody></table></div>
@@ -2423,6 +2423,7 @@
           ${x.severity === 'penalidade' ? `<small class="disc-pen">${icon('alert')} Comissão reduzida em ${nf0.format(comCfg().pen || 0)} pontos em ${penaltyDates(x.day).map(d => d.slice(8, 10) + '/' + d.slice(5, 7)).join(', ')} (quinta, sexta e sábado).</small>` : ''}</label>
         <label class="field"><span>Relato do líder</span><textarea class="input" name="note" rows="4" maxlength="2000" placeholder="O que aconteceu, horário, cliente envolvido…">${esc(x.note || '')}</textarea></label>
         ${x.author ? `<small class="muted">Registrado por ${esc(x.author)}${x.created_at ? ' em ' + whenBR(x.created_at) : ''}</small>` : ''}
+        ${x.ciente_em ? `<div class="dc-ass-v"><small>✍️ <b>Ciente:</b> ${esc(x.ciente_nome || '')} em ${esc(whenBR(x.ciente_em))}</small>${x.ciente_assinatura ? `<img src="${esc(x.ciente_assinatura)}" alt="Assinatura do profissional">` : ''}</div>` : dcVale(x) ? '<small class="dc-st">⏳ Aguardando a assinatura do profissional (o app dele fica travado até assinar).</small>' : ''}
         <p class="form-msg" data-msg></p>
         <div class="btn-row"><button class="btn btn-primary" type="submit">${icon('check')} Salvar</button>${m !== 'new' && isGestor(user) ? `<button class="btn btn-sm" type="button" data-action="discDel" data-id="${esc(x.id)}">${icon('trash')} Apagar</button>` : ''}</div>
       </form></div></div>`;
@@ -12774,6 +12775,80 @@ Content-Type: application/json</pre>
     $('#tm-name').addEventListener('input', e => { d.name = e.target.value; });
     $('#tm-cnpj').addEventListener('input', e => { const f = cnpjFmt(e.target.value); if (f !== e.target.value) e.target.value = f; d.cnpj = f; });
   }
+  // ---------- Ciência de advertência / último aviso / penalidade (app do profissional) ----------
+  // O app fica travado nesta tela até o profissional assinar cada registro. Vale para registros a partir de 28/12/2026.
+  const DC_DESDE = '2026-12-28T03:00:00', DC_SEV = ['advertencia', 'reincidencia', 'penalidade'];
+  const dcVale = x => DC_SEV.includes(x.severity) && !x.ciente_em && new Date(x.created_at || 0) >= new Date(DC_DESDE + 'Z');
+  function discPend(user) {
+    if (!user) return [];
+    const ok = l => l.filter(x => !(ui.dcPrevOk || []).includes(x.id)).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+    if (ui.proVer && isGestor(user)) { // Ver como: prévia do que o profissional vê (não trava, não salva)
+      if (!ui.discData) fbLoad('discData', DISC.list);
+      return ok(((ui.discData && ui.discData.list) || []).filter(x => x.barber_id === ui.proVer && dcVale(x)));
+    }
+    if (isGestor(user)) return [];
+    const bid = agMeu(); if (!bid) return [];
+    if (!Cloud.enabled) return ok(discLocal().filter(x => x.barber_id === bid && dcVale(x)));
+    const P = ui.discPend;
+    if (!P || Date.now() - P.t > 180000) { ui.discPend = { t: Date.now(), l: P ? P.l : [] }; Cloud.disc.pendentes().then(l => { ui.discPend = { t: Date.now(), l: l || [] }; render(); }).catch(() => {}); }
+    return ok(ui.discPend.l);
+  }
+  function renderDiscCiente(user, pend) {
+    const x = pend[0], prev = !!(ui.proVer && isGestor(user)), b = barberById(x.barber_id) || {}, pen = Number(comCfg().pen) || 10;
+    const d = ui.dcDraft && ui.dcDraft.id === x.id ? ui.dcDraft : (ui.dcDraft = { id: x.id, ok: false, name: prev ? b.name || '' : (user.name || b.name || ''), drawn: false, img: '' });
+    const dias = penaltyDates(x.day).map(v => v.slice(8, 10) + '/' + v.slice(5, 7)).join(', ');
+    const T = {
+      advertencia: ['⚠️', 'Advertência', 'Você recebeu uma advertência formal. Se a falta se repetir, o próximo registro será o <b>último aviso</b> antes da penalidade.'],
+      reincidencia: ['🚨', 'Último aviso', `<b>ATENÇÃO: este é o seu ÚLTIMO AVISO.</b> Se acontecer de novo, você recebe <b>PENALIDADE</b>: a sua comissão cai <b>${pen} pontos</b> na quinta, sexta e sábado seguintes. Ainda dá tempo de evitar.`],
+      penalidade: ['⛔', 'Penalidade', `Você recebeu uma penalidade. A sua comissão será reduzida em <b>${pen} pontos</b> em <b>${dias}</b> (quinta, sexta e sábado).`],
+    }[x.severity] || ['⚠️', 'Registro', ''];
+    const tipo = (DISC_KIND[x.kind] || [x.kind || ''])[0];
+    root.innerHTML = `${DEMO_ON ? demoBar(user) : ''}<main class="tm-wrap dc-wrap">
+      <section class="card tm-card dc-card dc-${esc(x.severity)}">
+        <div class="dc-top"><span class="dc-ico" aria-hidden="true">${T[0]}</span><div><small class="dc-kick">${prev ? 'Prévia · ' + esc(b.name || '') : 'Fiscalização'}${pend.length > 1 ? ` · ${pend.length} registros para assinar` : ''}</small><h1>${T[1]}</h1></div></div>
+        <p class="dc-aviso">${T[2]}</p>
+        <dl class="dc-dl"><dt>Data</dt><dd>${esc(fmtDayBR(x.day))}</dd><dt>Motivo</dt><dd>${esc(tipo)}</dd>${x.note ? `<dt>O que foi registrado</dt><dd>${esc(discNote(x))}</dd>` : ''}${x.author ? `<dt>Registrado por</dt><dd>${esc(x.author)}</dd>` : ''}</dl>
+        <label class="check tm-ok"><input type="checkbox" id="dc-ok" ${d.ok ? 'checked' : ''}><span><b>Li, estou ciente e recebi ${x.severity === 'reincidencia' ? 'este último aviso' : x.severity === 'penalidade' ? 'esta penalidade' : 'esta advertência'}.</b></span></label>
+        <label class="field"><span>Nome completo *</span><input class="input" id="dc-name" autocomplete="name" maxlength="80" value="${esc(d.name)}"></label>
+        <div class="field"><span class="tm-flabel">Assinatura * <small class="muted">(use o dedo)</small></span>
+          <canvas id="dc-sig" class="tm-sig" width="900" height="300" aria-label="Espaço para assinar"></canvas>
+          <button type="button" class="link-btn" data-action="dcLimpar">${icon('undo')} Limpar assinatura</button></div>
+        <p class="form-msg" id="dc-msg"></p>
+        ${prev ? `<p class="tm-prev">${icon('eye')} Prévia: é assim que o profissional vê. Nada é salvo e o app dele fica travado até assinar.</p>` : ''}
+        <div class="btn-row"><button class="btn btn-primary" data-action="dcAssinar">${icon('check')} Assinar e continuar</button>
+          ${prev ? `<button class="btn" data-action="dcPrevFechar">${icon('x')} Fechar prévia</button>` : `<button class="btn" data-action="logout">${icon('logout')} Sair</button>`}</div>
+      </section></main>`;
+    const cv = $('#dc-sig'), cx = cv.getContext('2d');
+    cx.lineWidth = 5; cx.lineCap = 'round'; cx.lineJoin = 'round'; cx.strokeStyle = '#111';
+    cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+    if (d.img) { const im = new Image(); im.onload = () => cx.drawImage(im, 0, 0, cv.width, cv.height); im.src = d.img; }
+    let down = false, last = null;
+    const pt = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
+    cv.addEventListener('pointerdown', e => { down = true; last = pt(e); cv.setPointerCapture(e.pointerId); e.preventDefault(); });
+    cv.addEventListener('pointermove', e => { if (!down) return; const p2 = pt(e); cx.beginPath(); cx.moveTo(...last); cx.lineTo(...p2); cx.stroke(); last = p2; d.drawn = true; e.preventDefault(); });
+    const up = () => { if (down && d.drawn) d.img = cv.toDataURL('image/png'); down = false; };
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    $('#dc-ok').addEventListener('change', e => { d.ok = e.target.checked; });
+    $('#dc-name').addEventListener('input', e => { d.name = e.target.value; });
+  }
+  async function dcAssinar() {
+    const user = currentUser(), pend = discPend(user), x = pend[0], d = ui.dcDraft || {}, msg = $('#dc-msg'), say = m => { if (msg) msg.textContent = m; };
+    if (!x || d.id !== x.id) return;
+    const name = String(d.name || '').replace(/\s+/g, ' ').trim();
+    if (!d.ok) return say('Marque que leu e está ciente.');
+    if (name.split(' ').filter(w => w.length > 1).length < 2) return say('Escreva seu nome completo (nome e sobrenome).');
+    if (!d.drawn) return say('Assine no espaço indicado.');
+    if (ui.proVer && isGestor(user)) { ui.dcPrevOk = [...(ui.dcPrevOk || []), x.id]; ui.dcDraft = null; toast('Prévia: tudo certo. Na conta do profissional, o registro ficaria assinado.', 5000); render(); return; }
+    const cv = $('#dc-sig'), small = document.createElement('canvas'); small.width = 450; small.height = 150; small.getContext('2d').drawImage(cv, 0, 0, 450, 150);
+    const sig = small.toDataURL('image/jpeg', 0.7);
+    say('Salvando…');
+    try {
+      if (Cloud.enabled) await Cloud.disc.ciente(x.id, sig, name);
+      else await DISC.upd(x.id, { ciente_em: new Date().toISOString(), ciente_assinatura: sig, ciente_nome: name });
+      if (ui.discPend) ui.discPend.l = (ui.discPend.l || []).filter(y => y.id !== x.id);
+      ui.dcDraft = null; toast(pend.length > 1 ? 'Assinado. Falta mais um registro.' : 'Assinado. App liberado.'); render();
+    } catch (e) { say(Cloud.enabled ? Cloud.message(e) : String(e.message || e)); }
+  }
   async function termAccept() {
     const user = currentUser(), t = termsCfg(), d = ui.termDraft || {}, msg = $('#tm-msg');
     const name = String(d.name || '').replace(/\s+/g, ' ').trim();
@@ -12888,6 +12963,7 @@ Content-Type: application/json</pre>
     if (isGestor(user)) setTimeout(popAuto, 1500);
     if (termsNeeded(user)) { applyBrand(DB.demo || state.brand || 'barber'); renderTerms(user); return; }
     if (ui.termPreview && termsCfg()) { applyBrand(DB.demo || state.brand || 'barber'); renderTerms(user, true); return; }
+    { const pend = discPend(user); if (pend.length) { applyBrand(DB.demo || state.brand || 'barber'); renderDiscCiente(user, pend); return; } }
     // Logado: vale a marca da empresa (e fica lembrada para a tela de login).
     applyBrand(DB.demo || state.brand || 'barber');
     if (DB.pref.get('brand', '') !== MARCA) DB.pref.set('brand', MARCA);
@@ -14266,6 +14342,9 @@ Content-Type: application/json</pre>
     },
     ctPrint() { document.body.classList.add('printing-ct'); setTimeout(() => { window.print(); document.body.classList.remove('printing-ct'); }, 60); },
     termPreview(el) { ui.termPreview = el.dataset.v === '1'; ui.termDraft = null; render(); window.scrollTo(0, 0); },
+    dcAssinar() { dcAssinar(); },
+    dcLimpar() { const cv = $('#dc-sig'); if (!cv) return; const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); if (ui.dcDraft) { ui.dcDraft.drawn = false; ui.dcDraft.img = ''; } },
+    dcPrevFechar() { const p = discPend(currentUser()); ui.dcPrevOk = [...(ui.dcPrevOk || []), ...p.map(x => x.id)]; ui.dcDraft = null; render(); },
     termClear() { const cv = $('#tm-sig'); if (!cv) return; const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); if (ui.termDraft) ui.termDraft.drawn = false; },
     termAccept() { termAccept(); },
     termView(el) { ui.termView = el.dataset.id || null; render(); },

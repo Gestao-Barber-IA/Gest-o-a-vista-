@@ -4983,3 +4983,25 @@ html[data-theme="light"] .hx-gold, html[data-theme="light"] .hx-chip.on small { 
 .pro-planos .pro-pl-n { margin: 4px 0; }
 .pro-planos .pro-pl-venc { color: #f59e0b; }
 .pro-planos .pro-pl-dica { margin: 6px 0 0; font-size: 13px; }
+
+/* Ciência de advertência / último aviso / penalidade. */
+.dc-card .dc-top { display: flex; gap: 12px; align-items: center; }
+.dc-card .dc-ico { font-size: 40px; line-height: 1; }
+.dc-card .dc-kick { text-transform: uppercase; letter-spacing: .08em; font-size: 11px; opacity: .8; }
+.dc-card h1 { margin: 2px 0 0; }
+.dc-card .dc-aviso { padding: 12px 14px; border-radius: 12px; margin: 12px 0; line-height: 1.45; }
+.dc-advertencia { border: 2px solid #f59e0b; }
+.dc-advertencia .dc-aviso { background: rgba(245, 158, 11, .14); }
+.dc-reincidencia { border: 3px solid #ef4444; box-shadow: 0 0 0 6px rgba(239, 68, 68, .18), 0 0 40px rgba(239, 68, 68, .35); animation: dcPulse 1.6s ease-in-out infinite; }
+.dc-reincidencia h1 { color: #ef4444; text-transform: uppercase; }
+.dc-reincidencia .dc-aviso { background: rgba(239, 68, 68, .18); border: 1px solid rgba(239, 68, 68, .6); font-size: 1.05em; }
+.dc-penalidade { border: 3px solid #b91c1c; }
+.dc-penalidade .dc-aviso { background: rgba(185, 28, 28, .2); }
+@keyframes dcPulse { 50% { box-shadow: 0 0 0 10px rgba(239, 68, 68, .1), 0 0 60px rgba(239, 68, 68, .5); } }
+@media (prefers-reduced-motion: reduce) { .dc-reincidencia { animation: none; } }
+.dc-dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0 0 12px; }
+.dc-dl dt { opacity: .7; } .dc-dl dd { margin: 0; }
+.dc-st { display: block; font-size: 12px; color: #f59e0b; margin-top: 3px; }
+.dc-st.ok { color: #22c55e; }
+.dc-ass-v { display: grid; gap: 6px; margin-top: 8px; }
+.dc-ass-v img { max-width: 260px; background: #fff; border-radius: 8px; }
