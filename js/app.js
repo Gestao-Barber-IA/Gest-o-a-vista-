@@ -3718,7 +3718,7 @@
   // Moldura da foto: nível do mês atual (só quando o painel do mês já foi carregado).
   function nvMoldura(bid) { if (!bid) return 0; const p = nvPessoa(bid); return p ? Math.min(NV.length, Number(p.nivel) || 0) : 0; }
   let nvSeq = 0;
-  // Brasão (original): cada nível com um formato; metal espelhado (faixa de reflexo), borda chanfrada, asas, coroa e raios
+  // Brasão (original): cada nível com um formato e uma ferramenta de barbeiro (pente, pincel, navalha, máquina, tesoura); metal espelhado (faixa de reflexo), borda chanfrada, asas, coroa e raios
   // conforme sobe. Metais: lingote; Safira, Esmeralda e Rubi: pedra lapidada; diamantes: brilhante com cintilância.
   const NV_FORMA = [
     'M50 8 86 20v28c0 24-16 38-36 46C30 86 14 72 14 48V20z', // Bronze: escudo
@@ -3740,6 +3740,22 @@
     // Moldura: ouro nas pedras e diamantes (exceto o Diamante Azul, em prata); nos metais, o próprio metal.
     const mol = tipo === 'metal' ? [cl, cm, cd] : n === 9 ? ['#ffffff', '#b8c3cf', '#5b6673'] : ['#fff3b0', '#e2b13c', '#7a5408'];
     const esp = (gid, [a, b, c], vert = true) => `<linearGradient id="${gid}" x1="0" y1="0" x2="${vert ? 0 : 1}" y2="1"><stop offset="0" stop-color="${a}"/><stop offset=".28" stop-color="${b}"/><stop offset=".47" stop-color="${c}"/><stop offset=".5" stop-color="${a}"/><stop offset=".53" stop-color="#ffffff"/><stop offset=".72" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient>`;
+
+
+    // Ferramentas de barbeiro (centro dos metais e o par cruzado atrás das pedras e diamantes).
+    const ferr = {
+      pente: `<g><rect x="-20" y="-9" width="40" height="8" rx="2" fill="url(#${id}m)" stroke="${cd}" stroke-width="1.2"/>${Array.from({ length: 10 }, (_, i) => `<rect x="${-19 + i * 4}" y="-1.5" width="2.2" height="${i < 5 ? 13 : 9}" rx="1" fill="url(#${id}m)" stroke="${cd}" stroke-width=".6"/>`).join('')}<path d="M-17-6h10" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-opacity=".9"/></g>`,
+      pincel: `<g><path d="M-9-22C-12-14-11-8-7-4h14c4-4 5-10 2-18C5-26-5-26-9-22z" fill="${cl}" stroke="${cd}" stroke-width="1.1"/><path d="M-4-20c-1 5 0 10 1 14M3-21c1 5 1 10 0 15" stroke="${cm}" stroke-width="1" fill="none"/><rect x="-8" y="-4" width="16" height="5" rx="1.5" fill="url(#${id}a)" stroke="${cd}" stroke-width="1"/><path d="M-6 1h12l-2 19c0 2-8 2-8 0z" fill="url(#${id}m)" stroke="${cd}" stroke-width="1.1"/><path d="M-3 4v13" stroke="#fff" stroke-opacity=".8" stroke-width="1.4" stroke-linecap="round"/></g>`,
+      navalha: `<g transform="rotate(-35)"><path d="M-24-4h26c6 0 9 3 9 6H-24z" fill="url(#${id}t)" stroke="${cd}" stroke-width="1.1"/><path d="M-24-4v6" stroke="${cd}" stroke-width="1.2"/><path d="M11 2c4 0 14 1 16 5l-2 3c-3-2-10-3-15-3z" fill="url(#${id}m)" stroke="${cd}" stroke-width="1.1"/><circle cx="10" cy="2" r="2" fill="${cl}" stroke="${cd}"/><path d="M-20-2h20" stroke="#fff" stroke-opacity=".9" stroke-width="1.1"/></g>`,
+      maquina: `<g><rect x="-11" y="-14" width="22" height="34" rx="9" fill="url(#${id}m)" stroke="${cd}" stroke-width="1.2"/><rect x="-13" y="-20" width="26" height="7" rx="1.5" fill="url(#${id}a)" stroke="${cd}" stroke-width="1"/>${Array.from({ length: 7 }, (_, i) => `<path d="M${-11 + i * 3.6}-20v-4" stroke="${cm}" stroke-width="1.6"/>`).join('')}<rect x="-3" y="-4" width="6" height="10" rx="3" fill="${cd}" opacity=".7"/><path d="M-6-9v20" stroke="#fff" stroke-opacity=".75" stroke-width="1.6" stroke-linecap="round"/></g>`,
+      tesoura: `<g><path d="M-3 2-14-24c-1-2 1-3 2-2L4 0zM3 2 14-24c1-2-1-3-2-2L-4 0z" fill="url(#${id}t)" stroke="${cd}" stroke-width="1"/><circle cx="-9" cy="13" r="7" fill="none" stroke="url(#${id}m)" stroke-width="4"/><circle cx="9" cy="13" r="7" fill="none" stroke="url(#${id}m)" stroke-width="4"/><path d="M-4 4-6 7M4 4 6 7" stroke="${cd}" stroke-width="2.5"/><circle cx="0" cy="0" r="2.2" fill="${cl}" stroke="${cd}"/></g>`,
+    };
+        const NV_FERR = ['pente', 'pincel', 'navalha', 'maquina', 'tesoura'];
+    // Tesoura e navalha compridas, cruzadas atrás do brasão (pontas em cima, cabos embaixo).
+    const par = tipo !== 'metal' ? `<g transform="translate(50 52)">
+      <g transform="rotate(-38)"><path d="M-1.5 0-7-62c0-2 2-2 2.5 0L2.5 0zM1.5 0 7-62c0-2-2-2-2.5 0L-2.5 0z" fill="url(#${id}a)" stroke="${mol[2]}" stroke-width="1"/><path d="M-2 0-6 34M2 0 6 34" stroke="url(#${id}e)" stroke-width="4" stroke-linecap="round"/><circle cx="-8" cy="44" r="9" fill="none" stroke="url(#${id}e)" stroke-width="4.5"/><circle cx="8" cy="44" r="9" fill="none" stroke="url(#${id}e)" stroke-width="4.5"/><circle r="2.6" fill="${mol[0]}" stroke="${mol[2]}"/></g>
+      <g transform="rotate(38)"><path d="M-5-64h8c2 0 3 2 3 4v54H-5z" fill="url(#${id}a)" stroke="${mol[2]}" stroke-width="1"/><path d="M-3-60v52" stroke="#fff" stroke-opacity=".85" stroke-width="1.3"/><circle cx="0" cy="-4" r="3" fill="${mol[0]}" stroke="${mol[2]}"/><path d="M-4-2h8l2 56c0 4-12 4-12 0z" fill="url(#${id}e)" stroke="${mol[2]}" stroke-width="1"/></g></g>` : '';
+    const faixa = n >= 5 ? `<g transform="translate(50 ${n === 7 ? 94 : n === 8 ? 86 : 90})"><path d="M-30-6h60l-4 6 4 6h-60l4-6z" fill="#f4f4f4" stroke="${mol[2]}" stroke-width="1.2"/><clipPath id="${id}p"><path d="M-30-6h60l-4 6 4 6h-60l4-6z"/></clipPath><g clip-path="url(#${id}p)">${Array.from({ length: 12 }, (_, i) => `<path d="M${-34 + i * 6}-8l8 16h3l-8-16z" fill="${i % 2 ? '#1f4fd8' : '#d6122f'}"/>`).join('')}</g><path d="M-30-6h60" stroke="#fff" stroke-opacity=".7"/></g>` : '';
     const asas = n >= 4 ? (() => { const g = n >= 9 ? 1.25 : n >= 7 ? 1.1 : 1, pena = (x, s) => `<g transform="translate(${x} 52) scale(${s * g} ${g})"><path d="M0-22C-14-26-30-20-40-6-30-10-22-10-14-6-28-2-36 6-40 18-30 10-20 8-12 10-20 16-24 24-24 32-16 22-8 16 0 14z" fill="url(#${id}a)" stroke="${mol[2]}" stroke-width="1.2"/><path d="M-6-14C-16-14-24-10-30-4M-6 0C-16 2-24 8-30 14M-6 10C-12 14-16 20-18 26" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1"/></g>`; return pena(14, 1) + pena(86, -1); })() : '';
     const coroa = [5, 8, 10, 11].includes(n) ? `<g transform="translate(50 ${n >= 10 ? 0 : 3})"><path d="M-17 4-20-12-9-3 0-16 9-3 20-12 17 4z" fill="url(#${id}a)" stroke="${mol[2]}" stroke-width="1.3"/><rect x="-17" y="3" width="34" height="5" rx="1.5" fill="url(#${id}a)" stroke="${mol[2]}" stroke-width="1"/><circle cx="0" cy="-16" r="2.4" fill="${cl}"/><circle cx="-20" cy="-12" r="1.8" fill="${cl}"/><circle cx="20" cy="-12" r="1.8" fill="${cl}"/></g>` : '';
     const raios = n >= 9 ? `<g opacity="${n === 11 ? .95 : .7}">${Array.from({ length: n === 11 ? 16 : 12 }, (_, i) => { const a = i * (360 / (n === 11 ? 16 : 12)); return `<path d="M50 50 L${50 + (n === 11 ? 70 : 64) * Math.cos((a - 4) * Math.PI / 180)} ${50 + (n === 11 ? 70 : 64) * Math.sin((a - 4) * Math.PI / 180)} L${50 + (n === 11 ? 70 : 64) * Math.cos((a + 4) * Math.PI / 180)} ${50 + (n === 11 ? 70 : 64) * Math.sin((a + 4) * Math.PI / 180)}z" fill="url(#${id}r)"/>`; }).join('')}</g>` : '';
@@ -3759,11 +3775,11 @@
         <radialGradient id="${id}r" cx=".5" cy=".5" r=".5"><stop offset=".3" stop-color="${n === 11 ? '#ffe680' : cl}" stop-opacity=".95"/><stop offset="1" stop-color="${cm}" stop-opacity="0"/></radialGradient>
         <linearGradient id="${id}h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
         <clipPath id="${id}c"><path d="${f}"/></clipPath></defs>
-      ${raios}${asas}
+      ${raios}${asas}${par}
       <path d="${f}" fill="url(#${id}e)" stroke="${mol[2]}" stroke-width="2"/>
       <path d="${f}" fill="url(#${id}i)" transform="translate(50 50) scale(.8) translate(-50 -50)" stroke="${mol[0]}" stroke-opacity=".9" stroke-width="2"/>
       <g clip-path="url(#${id}c)"><path d="M-10-10H110L-10 46z" fill="url(#${id}h)" opacity=".5"/></g>
-      ${tipo === 'metal' ? lingote : tipo === 'gema' ? gema : diamante}${coroa}</svg>`;
+      ${tipo === 'metal' ? `<g transform="translate(50 ${n === 4 ? 54 : 52}) scale(${n === 3 ? 1.25 : n === 4 ? .95 : 1})">${ferr[NV_FERR[n - 1]]}</g>` : tipo === 'gema' ? gema : diamante}${faixa}${coroa}</svg>`;
   }
   const nvEstrelas = (e, n) => `<span class="nv-stars" aria-label="${e} de 4 estrelas">${[0, 1, 2, 3].map(i => `<i class="${i < e ? 'on' : ''}">★</i>`).join('')}</span>`;
   const NV_MED = { fat: ['Maior faturamento no mês', 'wallet', '#f5c542'], cli: ['Mais clientes atendidos', 'users', '#6fb7ff'], prod: ['Mais produtos vendidos', 'gift', '#13a86b'], planos: ['Mais planos vendidos', 'diamond', '#c46bff'] };
