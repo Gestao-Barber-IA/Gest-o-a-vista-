@@ -9255,8 +9255,8 @@ Content-Type: application/json</pre>
       <dl><dt>Cliente</dt><dd>${esc(x.cliente_nome || 'Cliente')}</dd><dt>Valor item</dt><dd>${money2(i.preco)}</dd><dt>Base</dt><dd>${money2(i.base)}</dd><dt>Comissão</dt><dd><b>${i.fixo ? 'fixo' : nf1.format(i.pct) + '%'}</b></dd><dt>Pagamento</dt><dd>${esc(pg(x))}</dd><dt>Valor</dt><dd class="pro-ok">${money2(i.v)}</dd></dl></div>`)
       .concat(r.gorj ? [`<div class="pro-it"><div class="pro-it-h"><b>Gorjeta</b><small>${new Date(x.inicio).toLocaleDateString('pt-BR')}</small></div><dl><dt>Cliente</dt><dd>${esc(x.cliente_nome || 'Cliente')}</dd><dt>Valor</dt><dd class="pro-ok">${money2(r.gorj)}</dd></dl></div>`] : []));
     const dataBr = d => new Date(d + 'T12:00').toLocaleDateString('pt-BR');
-    const itImp = imp.slice().reverse().map(d => `<div class="pro-it"><div class="pro-it-h"><b>Atendimentos do dia (AppBarber)</b><small>${dataBr(d.date)}</small></div>
-      <dl>${d.itens.map(i => `<dt>${esc(i.nome)}${i.qtd > 1 ? ` (${i.qtd}x)` : ''}</dt><dd>${money2(i.base)} · ${nf1.format(i.pct)}%</dd>`).join('')}
+    const itImp = imp.slice().reverse().map(d => `<div class="pro-it pro-it-ab"><div class="pro-it-h"><b>Atendimentos do dia (AppBarber)</b><small>${dataBr(d.date)}</small></div>
+      <dl>${d.itens.map(i => `<dt>${esc(i.nome)}${i.qtd > 1 ? ` (${i.qtd}x)` : ''} <small class="pro-pct">${nf1.format(i.pct)}%</small></dt><dd>${money2(i.base)}</dd>`).join('')}
       ${d.prodV ? `<dt>Produtos</dt><dd>${money2(d.prodV)}</dd>` : ''}<dt>Faturamento</dt><dd>${money2(d.fat)}</dd><dt>Comissão</dt><dd class="pro-ok">${money2(r2(d.sv + d.pr))}</dd></dl></div>`);
     const todos = itens.concat(itImp);
     return top + (todos.length ? todos.join('') : '<p class="muted pro-pad">Nenhuma comanda finalizada no período.</p>') + resumo;
