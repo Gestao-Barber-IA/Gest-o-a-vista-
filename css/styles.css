@@ -5111,3 +5111,6 @@ html[data-theme="light"] .hx-gold, html[data-theme="light"] .hx-chip.on small { 
 .how-sum-r .ico { width: 18px; height: 18px; transition: transform .2s; }
 .how-card[open] .how-sum-r .ico { transform: rotate(180deg); }
 .how-card[open] > .how-sum { margin-bottom: 10px; }
+.pro-pct { margin-left: 4px; padding: 1px 6px; border-radius: 999px; background: rgba(255, 255, 255, .08); font-size: .78em; font-weight: 600; white-space: nowrap; opacity: .85; }
+.pro-it-ab dl { grid-template-columns: minmax(0, 1fr) auto; }
+.pro-it-ab dd { white-space: nowrap; }
