@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-29-comissoes-appbarber', date: '2026-12-29', title: 'Comissões com o mês inteiro', items: [
+    ['correcao', 'A tela Comissões do profissional agora soma também os dias que vieram da AppBarber (antes da agenda própria), calculados pelo faturamento importado com as mesmas regras. Assim dá para ver o mês completo desde o dia 1º. No Analítico, cada dia da AppBarber aparece com os serviços, o faturamento e a comissão.'],
+  ] },
   { id: '2026-12-29-perf-lider', date: '2026-12-29', title: 'Líder vê os próprios números', items: [
     ['correcao', 'Quem tem acesso de líder ou gerente de área agora vê em Minha performance a própria Temporada e o Seu ganho no mês, antes dos números da área.'],
   ] },
