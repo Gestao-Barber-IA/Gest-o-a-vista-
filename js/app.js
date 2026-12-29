@@ -11105,6 +11105,40 @@ Content-Type: application/json</pre>
   }
   // Comanda: lupa para achar o serviço, produto ou plano pelo nome (filtra a lista sem redesenhar).
   const agCmdBusca = (t, n) => n ? `<label class="cmd-busca">${icon('search')}<input class="input" type="search" data-cmd-busca placeholder="Buscar ${t} pelo nome…" aria-label="Buscar ${t}" autocomplete="off" enterkeyhint="done"></label><p class="muted cmd-busca-0" hidden>Nenhum ${t} com esse nome.</p>` : '';
+  // Depois de vender o plano na comanda: card para marcar as próximas sessões. Só os dias do plano (seg a qui), até o prazo,
+  // e só os dias e horários em que a agenda do profissional está aberta (folga, bloqueio e horário ocupado ficam de fora).
+  function pacAgLivres(P) {
+    const a = ui.ag, D = P.d, passo = Math.max(5, Number(a.cfg.passo) || 20), dur = Number(D.dur) || 40, dias = (D.dias || []).map(Number);
+    const pr = agProfs(a.profs).find(x => x.b.id === P.bid), out = []; if (!pr) return out;
+    const oc = (D.ocupado || []).map(([i, f]) => [new Date(i), new Date(f)]), d0 = new Date(); d0.setDate(d0.getDate() + 1);
+    const fim = D.validade || iso(new Date(Date.now() + 35 * 864e5));
+    for (const t = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate()); iso(t) <= fim; t.setDate(t.getDate() + 1)) {
+      const d = iso(t); if (dias.length && !dias.includes(t.getDay())) continue;
+      const fx = agFaixasDia(pr.p, d).map(([u, v]) => [hmMin(u), hmMin(v)]).sort((q, w) => q[0] - w[0]); if (!fx.length) continue;
+      const occ = oc.filter(([i, f]) => iso(i) <= d && iso(f) >= d).map(([i, f]) => [iso(i) < d ? 0 : agMinOf(i), iso(f) > d ? 1440 : agMinOf(f)]), l = [];
+      for (const [x, y] of fx) for (let m = x; m + dur <= y; m += passo) if (!occ.some(([u, v]) => m < v && m + dur > u)) l.push(m);
+      if (l.length) out.push({ d, l });
+    }
+    return out;
+  }
+  function pacAgCard() {
+    const a = ui.ag, P = a.pacAg, wd = d => fromIso(d).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '');
+    const topo = `<div class="cmd-pick cmd-plano pac-agc"><b>${icon('clock')} Marcar as próximas sessões · ${esc(P.nome)}</b>`;
+    if (P.err) return `${topo}<p class="form-msg">${esc(P.err)}</p><div class="btn-row"><button type="button" class="btn btn-sm" data-action="pacAgFechar">Fechar</button></div></div>`;
+    if (!P.d) { if (!P.busy) { P.busy = true; PAC().livre(P.vid, P.bid).then(d => { P.d = d; P.busy = false; render(); }).catch(err => { P.err = agErro(err); P.busy = false; render(); }); }
+      return `${topo}<p class="muted">Buscando os horários livres…</p></div>`; }
+    const D = P.d, falta = Number(D.faltam) || 0, profs = agProfs(a.profs).filter(x => !isRecep(x.b.id)), livres = pacAgLivres(P);
+    const sel = livres.find(x => x.d === P.dia) || null;
+    const marc = (D.marcadas || []).map(x => `<li>${icon('check')} ${wd(iso(new Date(x.inicio)))} às ${new Date(x.inicio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · ${esc(String((barberById(x.barber_id) || {}).name || '').split(' ')[0])}</li>`).join('');
+    return `${topo}<small class="muted">${D.sessoes} sessões${D.validade ? `, usar até ${dBR(D.validade)}` : ''} · ${esc(D.servico || '')} (${D.dur} min). ${falta ? `Falta${falta > 1 ? 'm' : ''} marcar <b>${falta}</b>.` : '<b>Todas as sessões estão marcadas.</b>'}</small>
+      ${marc ? `<ul class="pac-agc-m">${marc}</ul>` : ''}
+      ${falta ? `<label class="field"><span>Profissional</span><select class="input" data-change="pacAgProf">${profs.map(x => `<option value="${esc(x.b.id)}" ${x.b.id === P.bid ? 'selected' : ''}>${esc(x.b.name)}</option>`).join('')}</select></label>
+      ${livres.length ? `<p class="section-note">Dias com a agenda aberta (os dias de folga não aparecem). Escolha o dia e depois o horário:</p>
+        <div class="cmd-chips pac-agc-d">${livres.map(x => `<button type="button" class="cmd-chip${x.d === P.dia ? ' on' : ''}" data-action="pacAgDia" data-d="${x.d}" aria-pressed="${x.d === P.dia}">${wd(x.d)}</button>`).join('')}</div>
+        ${sel ? `<div class="ag-lv-h pac-agc-h">${sel.l.map(m => `<button type="button" class="ag-lv-b" data-action="pacAgHora" data-d="${sel.d}" data-m="${m}">${agHm(m)}</button>`).join('')}</div>` : ''}`
+        : '<p class="muted">Nenhum horário livre com este profissional até o fim do plano. Escolha outro profissional.</p>'}` : ''}
+      <div class="btn-row"><button type="button" class="btn btn-sm${falta ? '' : ' btn-primary'}" data-action="pacAgFechar">${falta ? 'Marcar depois' : `${icon('check')} Pronto`}</button></div></div>`;
+  }
   // Comanda: vender um plano mensal ao cliente. O valor do plano entra no caixa agora e o atendimento de hoje vira a 1ª sessão (R$ 0).
   function agCmdPlano(c, e) {
     const a = ui.ag;
@@ -11197,6 +11231,7 @@ Content-Type: application/json</pre>
     const pick = c.add === 'sv' ? `<div class="cmd-pick"><b>Adicionar serviço</b>${agCmdBusca('serviço', servs.length)}<div class="cmd-pick-l">${servs.map(s => `<button type="button" class="cmd-op" data-action="agCmdPick" data-t="sv" data-id="${esc(s.id)}" data-n="${esc(s.nome)}"><span>${esc(s.nome)}</span><b class="num">${money2(Number(s.preco) || 0)}</b></button>`).join('') || '<p class="muted">Nenhum serviço cadastrado.</p>'}</div></div>`
       : c.add === 'pr' ? `<div class="cmd-pick"><b>Adicionar produto</b>${agCmdBusca('produto', prods.length)}<div class="cmd-pick-l">${prods.map(p => `<button type="button" class="cmd-op" data-action="agCmdPick" data-t="pr" data-id="${esc(p.id)}" data-n="${esc(p.nome)}"><span>${esc(p.nome)}${est(p) ? ` <small class="muted">· ${est(p)}</small>` : ''}</span><b class="num">${money2(Number(p.preco) || 0)}</b></button>`).join('') || `<p class="muted">Nenhum produto cadastrado.${agDono() ? ' Cadastre em Agenda › Configurar › Vendas no agendamento.' : ''}</p>`}</div></div>`
       : c.add === 'pl' ? agCmdPlano(c, e) : '';
+    const pacAg = a.pacAg && a.pacAg.ag === e.id ? pacAgCard() : '';
     const chip = (k, t, cls) => `<button type="button" class="cmd-chip ${cls}${(k === 'pr' || k === 'sv' || k === 'pl') && c.add === k ? ' on' : ''}" data-action="agCmdChip" data-k="${k}">+ ${t}</button>`;
     const ordem = partes.length > 1 ? [...partes.map((x, i) => i).filter(i => i && !partes[i].sinal), 0, ...partes.map((x, i) => i).filter(i => partes[i].sinal)] : [0];
     const parte = (x, i) => x.sinal ? `<div class="cmd-parte cmd-sinal"><div class="cmd-parte-h"><b>💵 Sinal já pago no Pix</b><b class="num">${money2(x.valor)}</b></div><small class="muted">Recebido antes do atendimento: entra no caixa como Pix ao finalizar.</small></div>` : `<div class="cmd-parte${i ? '' : ' cmd-resto-p'}">${partes.length > 1 ? `<div class="cmd-parte-h"><b>Pagamento ${(ordem.indexOf(i) + 1) || 1}</b>${i ? `<button type="button" class="link-btn" data-action="agCmdParteDel" data-i="${i}">Tirar</button>` : '<small class="muted">o resto fica aqui</small>'}</div>` : ''}
@@ -11223,7 +11258,7 @@ Content-Type: application/json</pre>
           ${s && resta ? `<button type="button" class="btn btn-sm btn-primary" data-action="pacCmdUsar" data-id="${esc(v.id)}" data-max="${n + 1}">${icon('check')} Usar ${n ? 'mais 1 sessão' : 'sessão'} no ${esc(s.nome)}</button>`
             : combo >= 0 ? `<button type="button" class="btn btn-sm" data-action="pacCmdSeparar" data-i="${combo}" data-ids="${esc(partes.map(y => y.id).join(','))}">${icon('scissors')} Separar em ${esc(partes.map(y => y.nome).join(' + '))}</button>`
             : n ? '' : !resta ? '<small class="muted">Sem sessões restantes.</small>' : '<small class="muted">Nenhum serviço da comanda é coberto por este plano. Para o corte do filho, lance "+ serviço".</small>'}</div>`; }).join('')}
-      ${pick}
+      ${pacAg}${pick}
       <div class="cmd-bar">
         <div class="cmd-chips">${lanca && prods.length ? chip('pr', 'produto', 'cc-pr') : ''}${lanca ? chip('sv', 'serviço', 'cc-sv') : ''}${lanca ? chip('pl', 'plano mensal', 'cc-pl') : ''}${fin ? chip('pg', partes.filter(x => !x.sinal).length > 1 ? 'outra forma de pagamento' : 'dividir pagamento', 'cc-pg') : ''}${chip('desc', 'desconto', 'cc-de')}${fin ? chip('gor', 'gorjeta', 'cc-go') : ''}</div>
         ${!agDono() && ((agP('cm_preco') && agCmdPrecoMudou(c, e)) || (agP('cm_remover') && agCmdTirou(c, e))) ? `<div class="cmd-row cmd-just"><label class="field"><span>${icon('alert')} ${agCmdTirou(c, e) ? 'Por que tirou o item?' : 'Por que o valor mudou?'} <small class="muted">(obrigatório · o dono recebe o registro)</small></span><textarea class="input" name="preco_just" rows="2" maxlength="300" placeholder="Ex.: cliente mudou de ideia e fez só o corte; serviço lançado errado…">${esc(c.just || '')}</textarea></label></div>` : ''}
@@ -13937,6 +13972,13 @@ Content-Type: application/json</pre>
       if (!novos.length) return; c.sv.splice(i, 1, ...novos); render(); toast(`Separado em ${novos.map(x => x.nome).join(' + ')}. Agora use as sessões do plano.`, 2500, 'check');
     },
     pacCmdPlano(el) { agCmdLer(); const c = ui.ag.cmd; c.pl = el.dataset.id ? { id: el.dataset.id, forma: (c.pl || {}).forma || 'pix' } : null; render(); },
+    pacAgDia(el) { const P = ui.ag.pacAg; if (P) { P.dia = P.dia === el.dataset.d ? null : el.dataset.d; render(); } },
+    pacAgFechar() { ui.ag.pacAg = null; render(); },
+    pacAgHora(el) {
+      const a = ui.ag, P = a.pacAg; if (!P || P.salvando) return; const d = el.dataset.d, m = Number(el.dataset.m); P.salvando = true; el.disabled = true;
+      PAC().agendar(P.vid, P.bid, agAt(d, m)).then(() => { P.salvando = false; P.d = null; P.dia = null; a.diaCarregado = null; if (ui.pac) ui.pac.ok = false; toast(`Sessão marcada: ${dBR(d)} às ${agHm(m)}.`, 2500, 'check'); render(); })
+        .catch(err => { P.salvando = false; el.disabled = false; toast(agErro(err)); P.d = null; render(); });
+    },
     pacCmdPlForma(el) { agCmdLer(); const c = ui.ag.cmd; if (c.pl) c.pl.forma = el.dataset.f; render(); },
     pacCmdVender(el) {
       agCmdLer(); const a = ui.ag, e = a.edit, c = a.cmd; if (!e || !c.pl) return;
@@ -13945,6 +13987,7 @@ Content-Type: application/json</pre>
       PAC().vender({ pacote_id: m.id, cliente_id: e.cliente_id, barber_id: e.barber_id || null, forma, agendamento_id: e.id || null })
         .then(async r => { let s1 = false; if (cob && r && r.id) { try { await PAC().usar(r.id, e.barber_id || null, e.id); s1 = true; } catch (err) { toast(agErro(err)); } }
           c.pl = null; c.add = null; a.pacCli = {}; if (ui.pac) ui.pac.ok = false;
+          if (r && r.id && e.id) { const p0 = agProfs(a.profs).find(x => x.b.id === e.barber_id && !isRecep(x.b.id)); a.pacAg = { ag: e.id, vid: r.id, nome: m.nome, bid: p0 ? p0.b.id : ((agProfs(a.profs).find(x => !isRecep(x.b.id)) || {}).b || {}).id }; }
           toast(`Plano ${m.nome} vendido: ${money2(Number(m.preco) || 0)} no ${AG_FORMAS[forma] || forma}, lançado no caixa.${s1 ? ' Sessão 1 usada hoje.' : ''}`, 4500, 'check'); render(); })
         .catch(err => { el.disabled = false; toast(agErro(err)); });
     },
@@ -15966,6 +16009,7 @@ Content-Type: application/json</pre>
     rnProf(el) { ui.rnBid = el.value; ui.rnEd = null; ui.confirm = null; render(); },
     rnMes(el) { ui.rnYm = el.value; ui.rnEd = null; ui.confirm = null; render(); },
     agEncForm() { agLerForm(); ui.confirm = null; render(); },
+    pacAgProf(el) { const P = ui.ag.pacAg; if (P) { P.bid = el.value; P.d = null; P.dia = null; render(); } },
     agLivreSv(el) { ui.ag.livreSv = el.value || null; render(); },
     pacV(el) { pacVLer(el.form); render(); },
     wPrio(el) { // a prioridade preenche os pesos (somando 100)
