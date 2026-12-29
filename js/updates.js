@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-29-perf-ordem', date: '2026-12-29', title: 'Minha performance mais direta', items: [
+    ['melhoria', 'A Temporada do mês (nível, estrelas e quanto falta) agora é o primeiro card de Minha performance, logo abaixo do mês.'],
+    ['melhoria', '"Como seus pontos são calculados" fica recolhido; toque nele para abrir a explicação completa.'],
+  ] },
   { id: '2026-12-29-niveis-comemoracao', date: '2026-12-29', title: 'Comemoração de nível', items: [
     ['novo', 'Quando o profissional sobe de nível no mês, o app abre uma tela de comemoração com o brasão novo, as estrelas e quanto falta para o próximo nível. Do Ouro para cima, parabéns e quantos por cento dos barbeiros do Brasil ele já supera; abaixo do Ouro, uma mensagem para ir além.'],
     ['novo', 'Nos primeiros dias do mês, a tela de fechamento da temporada passada mostra o nível em que ele terminou. Se caiu de nível em relação ao mês anterior, a mensagem é mais firme, para ele voltar a subir.'],
