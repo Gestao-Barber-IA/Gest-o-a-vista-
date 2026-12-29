@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-29-luna-status', date: '2026-12-29', title: 'WhatsApp da atendente: status certo depois de reconectar', items: [
+    ['correcao', 'Depois de ler o QR code, o cartão do WhatsApp da atendente mostra Conectado em verde. Antes podia dizer desconectado, em vermelho, mesmo já conectado.'],
+  ] },
   { id: '2026-12-28-termos-cpf', date: '2026-12-28', title: 'Termos: recepção assina com CPF', items: [
     ['melhoria', 'Quem tem a função Recepcionista assina os Termos e Regras com o CPF (os profissionais parceiros continuam com o CNPJ). Em Contratos aparece o CPF no lugar do CNPJ.'],
   ] },

@@ -5968,12 +5968,17 @@ Content-Type: application/json</pre>
   let qrLib = null;
   const qrCarregar = () => qrLib || (qrLib = new Promise((ok, no) => { if (window.qrcode) return ok(window.qrcode); const sc = document.createElement('script'); sc.src = 'js/vendor/qrcode.js'; sc.onload = () => ok(window.qrcode); sc.onerror = () => { qrLib = null; no(new Error('qr')); }; document.head.appendChild(sc); }));
   const foneBonito = n => { const d = String(n || '').replace(/\D/g, ''), l = d.startsWith('55') && d.length >= 12 ? d.slice(2) : d; return l.length === 11 ? `(${l.slice(0, 2)}) ${l.slice(2, 7)}-${l.slice(7)}` : l.length === 10 ? `(${l.slice(0, 2)}) ${l.slice(2, 6)}-${l.slice(6)}` : d; };
+  // Número da atendente fora do ar: só quando o próprio status diz isso ("erro: … desconectado do servidor" ou começa com
+  // "desconectado"). Antes bastava a palavra aparecer no texto, e "… enquanto o WhatsApp estava desconectado foram
+  // respondidas" fazia a tela dizer que estava desconectada logo depois de reconectar.
+  const slOff = it => { const ia = String(it.ia_status || ''), cl = String(it.cl_status || '');
+    return /^desconectado/.test(ia) || /^erro\b[^]*desconectado do servidor/.test(ia) || /^desconectado/.test(cl); };
   // WhatsApp da Sofia (número dos clientes) conectado pelo app: o servidor gera o QR code e manda para esta tela.
   function sofiaQr(it, nome) {
     const est = it.cl_qr_estado || '', fazendo = ['pedido', 'qr'].includes(est);
     clearTimeout(ui.slQrT);
     if (fazendo && Cloud.enabled) ui.slQrT = setTimeout(() => { if (ui.intSec !== 'ia' || location.hash !== '#configuracoes') return; Cloud.integ.get().then(r => { if (r) { ui.integ = r; render(); } }).catch(() => {}); }, 3000);
-    const off = /desconectado/.test(String(it.ia_status || '')) || /^desconectado/.test(String(it.cl_status || ''));
+    const off = slOff(it);
     const qual = it.wa_proprio ? 'WhatsApp desta unidade' : it.cl_numero === 'principal' ? 'WhatsApp principal da barbearia' : '2º chip (número dos lembretes)';
     let qrHtml = '';
     if (est === 'qr' && it.cl_qr) {
@@ -5986,8 +5991,8 @@ Content-Type: application/json</pre>
         <p class="muted as-msg">O código muda sozinho a cada 20 segundos. Depois de ler, aguarde: esta tela mostra <b>Conectado</b>.</p></div>
         <div class="btn-row"><button class="btn btn-sm" type="button" data-action="slQrCancelar">Cancelar</button></div>`
       : est === 'pedido' ? `<p class="muted">${espera ? 'O servidor ainda não respondeu. Ele confere os pedidos a cada 5 segundos; se demorar mais de 2 minutos, ele pode estar desligado ou reiniciando.' : 'Gerando o QR code… (alguns segundos)'}</p><div class="btn-row"><button class="btn btn-sm" type="button" data-action="slQrCancelar">Cancelar</button></div>`
-      : `${it.cl_qr_msg && it.cl_qr_em && Date.now() - Date.parse(it.cl_qr_em) < 3600000 ? `<p class="form-msg">${esc(it.cl_qr_msg)}</p>` : ''}
-        <p class="muted">Número da ${esc(nome)}: <b>${qual}</b>. ${off ? 'Está <b>desconectado</b> do servidor: leia o QR code para ela voltar a responder.' : 'Use só se ela estiver desconectada: gerar um QR novo derruba a conexão atual até você ler o código.'}</p>
+      : `${it.cl_qr_msg && it.cl_qr_em && Date.now() - Date.parse(it.cl_qr_em) < 3600000 ? `<p class="form-msg ${est === 'ok' && !off ? 'ok' : 'err'}">${est === 'ok' && !off ? icon('check') + ' ' : ''}${esc(it.cl_qr_msg)}</p>` : ''}
+        <p class="muted">Número da ${esc(nome)}: <b>${qual}</b>. ${off ? 'Está <b>desconectado</b> do servidor: leia o QR code para ela voltar a responder.' : 'Está <b>conectado</b> e funcionando. Só gere um QR code novo se ela parar de responder: isso derruba a conexão atual até você ler o código.'}</p>
         <div class="btn-row"><button class="btn ${off ? 'btn-primary' : 'btn-sm'} ${!off && ui.confirm === 'slQr' ? 'btn-danger' : ''}" type="button" data-action="slQrConectar">${icon('phone')} ${!off && ui.confirm === 'slQr' ? 'Confirmar: gerar QR code novo' : 'Conectar pelo QR code'}</button></div>${!Cloud.enabled ? '<p class="muted as-msg">Na demonstração o QR code não é gerado.</p>' : ''}`;
     return `<div class="ia-rep"><h3 class="ia-rep-t">${icon('phone')} WhatsApp da ${esc(nome)}</h3>${corpo}</div>`;
   }
@@ -14112,7 +14117,7 @@ Content-Type: application/json</pre>
     },
     syncSis(el) { ui.syncSis = el.dataset.s || ''; render(); },
     slQrConectar() { const it = (Cloud.enabled ? ui.integ : state.integ) || {};
-      const off = /desconectado/.test(String(it.ia_status || '')) || /^desconectado/.test(String(it.cl_status || ''));
+      const off = slOff(it);
       if (!off && ui.confirm !== 'slQr') { ui.confirm = 'slQr'; return render(); }
       ui.confirm = null; qrCarregar().catch(() => {}); waAppSalvar({ cl_qr_estado: 'pedido', cl_qr: null, cl_qr_msg: null, cl_qr_em: new Date().toISOString() }); },
     slQrCancelar() { waAppSalvar({ cl_qr_estado: null, cl_qr: null, cl_qr_msg: null, cl_qr_em: new Date().toISOString() }); },
