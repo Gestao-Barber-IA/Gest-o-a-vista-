@@ -3698,7 +3698,7 @@
   }
   // Sem nuvem (demonstração): mesma conta pelos dados do aparelho.
   function nvLocal(ym) {
-    const bs = state.barbers.filter(b => !isRecep(b.id));
+    const bs = state.barbers.filter(b => !isRecep(b.id) && b.ranking !== false);
     const pessoas = bs.map(b => { const c = comFor(ym, b.id), com = c ? Math.round(c.total * 100) / 100 : 0;
       return { k: b.id, nome: b.name, foto: b.photo || null, ids: [b.id], ativo: b.active !== false, com, nivel: Math.floor(com / NV_DEGRAU), estrelas: Math.min(4, Math.floor((com - Math.floor(com / NV_DEGRAU) * NV_DEGRAU) / NV_STAR)) }; })
       .filter(p => p.ativo || p.com > 0).sort((a, b) => b.com - a.com);
