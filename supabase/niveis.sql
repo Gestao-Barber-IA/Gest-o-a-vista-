@@ -103,7 +103,7 @@ begin
   select p.barber_id into meu from profiles p where p.id = auth.uid();
   with g as (select nv_grupo(cid) id),
   bs as (select b.id, b.company_id, b.name, b.photo, b.active, nv_nome(b.name) k from barbers b join g on g.id = b.company_id
-    where coalesce(b.role, '') not ilike '%recep%' and b.name !~* 'recep'),
+    where coalesce(b.role, '') not ilike '%recep%' and b.name !~* 'recep' and b.ranking is distinct from false), -- fora do ranking (ex.: o dono) fica fora dos níveis
   com as (select c.barber_id, c.com from g, lateral nv_comissao(g.id, p_ym) c),
   pes as (
     select bs.k,
