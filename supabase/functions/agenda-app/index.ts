@@ -567,10 +567,10 @@ Deno.serve(async (req) => {
     const sc = (cfg.sinal || {}) as any, sinal = Number(ag.sinal_valor) > 0 ? { valor: Number(ag.sinal_valor), pix: String(sc.pix || "").slice(0, 120), titular: String(sc.titular || "").slice(0, 80) } : null;
     const dia = data === hoje ? "hoje" : data === somaDias(hoje, 1) ? "amanhã" : `${DIAS[new Date(data + "T12:00:00Z").getUTCDay()]}, ${data.split("-").reverse().slice(0, 2).join("/")}`;
     const brl = (v: number) => "R$ " + v.toFixed(2).replace(".", ",");
-    await db.from("wa_saida").insert({ company_id: empresa, fone: cli.fone, texto: `✅ Horário marcado na ${co.name}!\n${dia} às ${d.hora.replace(":", "h")} com ${String(p.nome).split(" ")[0]} (${linhas.map((s: any) => s.nome).join(" + ")}).` +
+    await db.from("wa_saida").insert({ company_id: empresa, fone: cli.fone, texto: `✅ Horário marcado na ${co.name}${co.settings?.unidadeNome && !String(co.name).includes(co.settings.unidadeNome) ? `, unidade *${co.settings.unidadeNome}*` : ""}!\n${dia} às ${d.hora.replace(":", "h")} com ${String(p.nome).split(" ")[0]} (${linhas.map((s: any) => s.nome).join(" + ")}).` +
       (o.produtos.length ? `\n🛍️ Reservado para você: ${o.produtos.map((x: any) => (x.qtd > 1 ? x.qtd + "x " : "") + x.nome).join(", ")}.` : "") + `\nTotal: ${brl(o.total)}${o.desconto || o.credito ? ` (já com ${[o.desconto ? "cupom" : "", o.credito ? "crédito" : ""].filter(Boolean).join(" e ")})` : ""}.` +
       (o.ganho ? `\n💰 Você ganha ${brl(o.ganho)} de cashback depois do atendimento.` : "") +
-      (sinal ? `\n\n💲 *Sinal para garantir o horário:* ${brl(sinal.valor)} no Pix${sinal.pix ? `\nChave Pix: *${sinal.pix}*${sinal.titular ? ` (${sinal.titular})` : ""}` : ""}\nO valor é descontado no dia do atendimento. Mande o comprovante respondendo esta mensagem.` : "") + `\nChegue com ${Number(cfg.chegar_antes) || 10} minutos de antecedência. Te esperamos! 😊` });
+      (sinal ? `\n\n💲 *Sinal para garantir o horário:* ${brl(sinal.valor)} no Pix${sinal.pix ? `\nChave Pix: *${sinal.pix}*${sinal.titular ? ` (${sinal.titular})` : ""}` : ""}\nO valor é descontado no dia do atendimento. Mande o comprovante respondendo esta mensagem.` : "") + (cfg.endereco ? `\n📍 Endereço: *${String(cfg.endereco).slice(0, 200)}*` : "") + `\nChegue com ${Number(cfg.chegar_antes) || 10} minutos de antecedência. Te esperamos! 😊` });
     return json({ ok: true, id: ag.id, profissional: p.nome, data, hora: d.hora, total: o.total, cashback: o.ganho, duracao: o.durTotal, sinal });
   }
 
