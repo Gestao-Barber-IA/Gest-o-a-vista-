@@ -5032,13 +5032,11 @@ html[data-theme="light"] .hx-gold, html[data-theme="light"] .hx-chip.on small { 
 .av-nv3 { --nvg: linear-gradient(135deg, #ffffff, #b9bcc2 55%, #6f7379); }
 .av-nv4 { --nvg: linear-gradient(135deg, #ffffff, #a9b0ba 55%, #5d646e); }
 .av-nv5 { --nvg: linear-gradient(135deg, #fff1a8, #e0a91f 55%, #8a5d05); box-shadow: 0 0 8px rgba(224, 169, 31, .45); }
-.av-nv6 { --nvg: conic-gradient(from 30deg, #8fb0ff, #2457e0, #0b2470, #2457e0, #8fb0ff); box-shadow: 0 0 9px rgba(36, 87, 224, .5); }
-.av-nv7 { --nvg: conic-gradient(from 30deg, #8ff0c2, #13a86b, #05512f, #13a86b, #8ff0c2); box-shadow: 0 0 9px rgba(19, 168, 107, .5); }
-.av-nv8 { --nvg: conic-gradient(from 30deg, #ff8f9c, #d6122f, #6b0614, #d6122f, #ff8f9c); box-shadow: 0 0 10px rgba(214, 18, 47, .5); }
-.av-nv9 { --nvg: conic-gradient(from 0deg, #e6f4ff, #6fb7ff, #ffffff, #1f5fa8, #e6f4ff); box-shadow: 0 0 12px rgba(111, 183, 255, .6); }
-.av-nv10 { --nvg: conic-gradient(from 0deg, #ffe0e4, #ff4357, #ffffff, #8e0b19, #ffe0e4); box-shadow: 0 0 12px rgba(255, 67, 87, .6); }
-.av-nv11 { --nvg: conic-gradient(from 0deg, #fff8d6, #ffcf33, #ffffff, #a77707, #fff8d6); box-shadow: 0 0 14px rgba(255, 207, 51, .7); animation: nv-pulso 2.6s ease-in-out infinite; }
-@keyframes nv-pulso { 50% { box-shadow: 0 0 22px rgba(255, 207, 51, .95); } }
+.av-orn { position: relative; display: inline-grid; place-items: center; width: var(--s, 44px); height: var(--s, 44px); flex: none; }
+.av-orn-svg { position: absolute; left: -16%; top: -16%; width: 132%; height: 132%; overflow: visible; pointer-events: none; filter: drop-shadow(0 0 4px rgba(0, 0, 0, .55)); }
+.av-orn-luz { transform-origin: 50px 50px; animation: av-luz 4s linear infinite; }
+.av-nv11 .av-orn-svg { filter: drop-shadow(0 0 6px rgba(255, 207, 51, .75)); }
+@keyframes av-luz { to { transform: rotate(360deg); } }
 .nv-brasao { flex: none; color: var(--muted); overflow: visible; }
 .nv-brilho { filter: drop-shadow(0 0 6px rgba(255, 255, 255, .35)); }
 .nv-b11 { filter: drop-shadow(0 0 10px rgba(255, 207, 51, .7)); }
@@ -5076,4 +5074,4 @@ html[data-theme="light"] .hx-gold, html[data-theme="light"] .hx-chip.on small { 
 .nv-pes b { font-size: .85rem; }
 .nv-pes small { font-size: .72rem; color: var(--muted); line-height: 1.1; }
 .nv-pes .nv-stars { font-size: .8rem; }
-@media (prefers-reduced-motion: reduce) { .av-nv11 { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .av-orn-luz { animation: none; } }

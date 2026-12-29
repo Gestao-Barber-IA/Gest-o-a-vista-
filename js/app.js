@@ -306,6 +306,7 @@
     const name = b?.name || '?';
     const ini = name.split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]).join('').toUpperCase();
     const inner = b?.photo ? `<img src="${esc(b.photo)}" alt="">` : esc(ini), nv = b?.id ? nvMoldura(b.id) : 0;
+    if (nv >= 6) return `<span class="av-orn av-nv${nv}" style="--s:${size}px" aria-hidden="true" title="${esc(NV[nv - 1][0])}"><span class="avatar" style="--s:${size}px">${inner}</span>${nvOrnamento(nv)}</span>`;
     return `<span class="avatar${nv ? ' av-nv av-nv' + nv : ''}" style="--s:${size}px" aria-hidden="true"${nv ? ` title="${esc(NV[nv - 1][0])}"` : ''}>${inner}</span>`;
   }
   function companyAvatar(size = 40) {
@@ -3777,6 +3778,26 @@
       <path d="${f}" fill="url(#${id}i)" transform="translate(50 50) scale(.8) translate(-50 -50)" stroke="${mol[0]}" stroke-opacity=".9" stroke-width="2"/>
       <g clip-path="url(#${id}c)"><path d="M-10-10H110L-10 46z" fill="url(#${id}h)" opacity=".5"/></g>
       ${tipo === 'metal' ? `<g transform="translate(50 ${n === 4 ? 54 : 52}) scale(${n === 3 ? 1.25 : n === 4 ? .95 : 1})">${ferr[NV_FERR[n - 1]]}</g>` : tipo === 'gema' ? gema : diamante}${faixa}${coroa}</svg>`;
+  }
+  // Moldura ornamentada (Safira para cima): aro de metal espelhado, filete na cor da pedra, a pedra do nível embaixo,
+  // cravos laterais a partir do Rubi, coroa nos diamantes Vermelho e Dourado e um brilho que gira em volta do aro.
+  function nvOrnamento(n) {
+    if (!(n >= 6)) return '';
+    const id = 'nvo' + (++nvSeq), [, cl, cm, cd] = NV[n - 1], mol = n === 9 ? ['#ffffff', '#b8c3cf', '#5b6673'] : ['#fff3b0', '#e2b13c', '#7a5408'];
+    const pedra = (x, y, s) => n >= 9
+      ? `<g transform="translate(${x} ${y}) scale(${s})"><path d="M-8-4-5-8h10l3 4L0 9z" fill="url(#${id}g)" stroke="${cd}" stroke-width=".8"/><path d="M-8-4h16M-2-4 0 9 2-4" stroke="#fff" stroke-opacity=".75" stroke-width=".6" fill="none"/></g>`
+      : `<g transform="translate(${x} ${y}) scale(${s})"><path d="M0-8 7-3 5 7H-5L-7-3z" fill="url(#${id}g)" stroke="${cd}" stroke-width=".8"/><path d="M-7-3h14M0-8-3-3 0 7 3-3z" stroke="#fff" stroke-opacity=".6" stroke-width=".5" fill="none"/></g>`;
+    const raios = n === 11 ? `<g opacity=".9">${Array.from({ length: 24 }, (_, i) => { const a = i * 15 * Math.PI / 180, r1 = 50, r2 = i % 2 ? 56 : 61; return `<path d="M${50 + r1 * Math.cos(a - .05)} ${50 + r1 * Math.sin(a - .05)}L${50 + r2 * Math.cos(a)} ${50 + r2 * Math.sin(a)}L${50 + r1 * Math.cos(a + .05)} ${50 + r1 * Math.sin(a + .05)}z" fill="${mol[1]}"/>`; }).join('')}</g>` : '';
+    const coroa = n >= 10 ? `<g transform="translate(50 -0.5) scale(.66)"><path d="M-17 4-20-12-9-3 0-16 9-3 20-12 17 4z" fill="url(#${id}a)" stroke="${mol[2]}" stroke-width="1.3"/><rect x="-17" y="3" width="34" height="5" rx="1.5" fill="url(#${id}a)" stroke="${mol[2]}"/><circle cy="-16" r="2.6" fill="${cl}"/></g>` : '';
+    const cravos = n >= 8 ? pedra(2.6, 50, .6) + pedra(97.4, 50, .6) : '';
+    return `<svg class="av-orn-svg" viewBox="-8 -8 116 116" aria-hidden="true"><defs>
+      <linearGradient id="${id}a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${mol[0]}"/><stop offset=".3" stop-color="${mol[1]}"/><stop offset=".48" stop-color="${mol[2]}"/><stop offset=".52" stop-color="#ffffff"/><stop offset=".75" stop-color="${mol[1]}"/><stop offset="1" stop-color="${mol[2]}"/></linearGradient>
+      <linearGradient id="${id}p" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${cl}"/><stop offset=".3" stop-color="${cm}"/><stop offset=".47" stop-color="${cd}"/><stop offset=".5" stop-color="${cl}"/><stop offset=".53" stop-color="#ffffff"/><stop offset=".75" stop-color="${cm}"/><stop offset="1" stop-color="${cd}"/></linearGradient>
+      <linearGradient id="${id}g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${cl}"/><stop offset=".5" stop-color="${cm}"/><stop offset="1" stop-color="${cd}"/></linearGradient></defs>
+      ${raios}<circle cx="50" cy="50" r="48.6" fill="none" stroke="url(#${id}a)" stroke-width="2.4"/>
+      <circle cx="50" cy="50" r="46.6" fill="none" stroke="url(#${id}p)" stroke-width="5.4"/><circle cx="50" cy="50" r="44.1" fill="none" stroke="url(#${id}a)" stroke-width="1.4"/>
+      <circle class="av-orn-luz" cx="50" cy="50" r="46.6" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="12 300" opacity=".9"/>
+      ${cravos}${pedra(50, 98, n >= 9 ? 1.05 : 1)}${coroa}</svg>`;
   }
   const nvEstrelas = (e, n) => `<span class="nv-stars" aria-label="${e} de 4 estrelas">${[0, 1, 2, 3].map(i => `<i class="${i < e ? 'on' : ''}">★</i>`).join('')}</span>`;
   const NV_MED = { fat: ['Maior faturamento no mês', 'wallet', '#f5c542'], cli: ['Mais clientes atendidos', 'users', '#6fb7ff'], prod: ['Mais produtos vendidos', 'gift', '#13a86b'], planos: ['Mais planos vendidos', 'diamond', '#c46bff'] };
