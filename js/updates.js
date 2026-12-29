@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-29-perf-periodo', date: '2026-12-29', title: 'Minha performance: escolher o período na reta final do mês', items: [
+    ['correcao', 'Com o pódio guardado (reta final do mês), a tela Minha performance mostrava só as setas e ficava presa no período escolhido antes (ex.: Semana). Agora tem os botões Dia, Semana e Mês, e no Mês aparece o faturamento do mês inteiro.'],
+  ] },
   { id: '2026-12-29-planos-por-profissional', date: '2026-12-29', title: 'Planos vendidos por profissional', items: [
     ['novo', 'Em Planos mensais › Vendidos, as fotos dos profissionais aparecem no topo com quantos planos cada um tem. Toque na foto para ver só os clientes dele, ou em Todos.'],
     ['melhoria', 'Filtro Ativos ou Inativos (encerrados e cancelados). A lista vem do maior plano para o menor: Premium, Executivo, Elite e Essencial, com o total de cada tipo.'],

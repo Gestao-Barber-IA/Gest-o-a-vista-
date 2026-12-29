@@ -3704,7 +3704,7 @@
     if (!b) return `<div class="card empty">${icon('users')}<h2>Barbeiro não encontrado</h2><p>Ele pode ter sido removido da equipe.</p></div>`;
     const R = computeRanking(state, range());
     const dk = isGestor(user) ? null : darkFor(range());
-    if (dk) return `${periodNav()}${noteHowCard()}${suspenseCard(dk)}${earnCard(b.id, range().start.slice(0, 7), user)}${ownNumbers(R, b.id, ui.period === 'mes' ? range().start.slice(0, 7) : null)}`;
+    if (dk) return `${periodBar()}${noteHowCard()}${suspenseCard(dk)}${earnCard(b.id, range().start.slice(0, 7), user)}${ownNumbers(R, b.id, ui.period === 'mes' ? range().start.slice(0, 7) : null)}`;
     // Compara com o mesmo número de dias do período anterior, para não punir o período em andamento.
     const cur = range(), prevR = range(ui.offset - 1);
     if (ui.offset === 0) {
