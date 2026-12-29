@@ -4335,7 +4335,13 @@ ${rows.length ? '' : emptyBarbers()}
 
   function pagePerformance(user) {
     if (isGestor(user)) return pagePerfCasa() + (user.barberId && barberById(user.barberId) ? `<h2 class="section-title">${icon('scissors')} Meus números como profissional</h2>${perfFor(user.barberId, user)}` : '');
-    if (hasGrants(user)) return pagePerfCasa(new Set([...areaIds(user, ['gestor', 'membro']), user.barberId].filter(Boolean)));
+    if (hasGrants(user)) {
+      // Líder/gerente de área: primeiro os próprios números (temporada, ganho), depois a área que ele acompanha.
+      const area = () => pagePerfCasa(new Set([...areaIds(user, ['gestor', 'membro']), user.barberId].filter(Boolean)));
+      if (!user.barberId || !barberById(user.barberId)) return area();
+      if (darkFor(range())) return perfFor(user.barberId, user); // suspense do fim do mês: só os próprios números
+      return `${perfFor(user.barberId, user)}<h2 class="section-title">${icon('users')} Minha área</h2>${area()}`;
+    }
     return user.barberId ? perfFor(user.barberId, user) : `<div class="card muted">Seu cadastro ainda não está ligado a um barbeiro. Fale com o gestor.</div>`;
   }
 
