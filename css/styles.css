@@ -5102,3 +5102,12 @@ html[data-theme="light"] .hx-gold, html[data-theme="light"] .hx-chip.on small { 
 .nv-cel-acts { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 10px; animation: nv-cel-up .5s 1.4s ease-out both; }
 @keyframes nv-cel-up { from { transform: translateY(12px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .nv-cel, .nv-cel *, .nv-cel-luz { animation: none !important; } }
+/* "Como seus pontos são calculados" recolhido: abre ao tocar */
+.how-card > .how-sum { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.how-card > .how-sum::-webkit-details-marker { display: none; }
+.how-card > .how-sum .section-title { margin: 0; }
+.how-card:not([open]) { padding-top: 14px; padding-bottom: 14px; }
+.how-sum-r { display: inline-flex; align-items: center; gap: 4px; flex: none; color: var(--accent); font-size: .85rem; font-weight: 600; }
+.how-sum-r .ico { width: 18px; height: 18px; transition: transform .2s; }
+.how-card[open] .how-sum-r .ico { transform: rotate(180deg); }
+.how-card[open] > .how-sum { margin-bottom: 10px; }

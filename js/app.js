@@ -3932,19 +3932,20 @@
     if (['planos', 'retAnt', 'fidNov', 'fid'].includes(i.key)) return 'cli';
     return 'prod';
   }
+  document.addEventListener('toggle', e => { const d = e.target; if (d && d.classList && d.classList.contains('how-card')) { ui.howOpen = d.open; const t = d.querySelector('.how-sum-t'); if (t) t.textContent = d.open ? 'Fechar' : 'Ver'; } }, true);
   function noteHowCard() {
     const list = pctOf().filter(([, p]) => p > 0).sort((a, b) => b[1] - a[1]);
     if (!list.length) return '';
     const max = Math.max(...list.map(([, p]) => p));
-    return `<section class="section card how-card">
-      <h2 class="section-title">${icon('chart')} Como seus pontos são calculados</h2>
+    return `<details class="section card how-card" ${ui.howOpen ? 'open' : ''}>
+      <summary class="how-sum"><h2 class="section-title">${icon('chart')} Como seus pontos são calculados</h2><span class="how-sum-r"><span class="how-sum-t">${ui.howOpen ? 'Fechar' : 'Ver'}</span>${icon('down')}</span></summary>
       <p class="section-note">Sua pontuação vai até <b>100 pontos</b>. Cada indicador vale até os pontos abaixo: quem está em 1º no indicador ganha todos e os outros ganham a porcentagem do que o 1º fez (quem fez 70% do líder ganha 70% dos pontos). Em Retenção e Fidelização, com poucos clientes você fica de fora do indicador e a sua nota usa só os outros.</p>
       ${HOW_GROUPS.map(([gk, gl, gi, gd]) => { const its = list.filter(([i]) => howGroup(i) === gk); if (!its.length) return '';
         const tot = its.reduce((x, [, p]) => x + p, 0);
         return `<div class="how-grp"><div class="how-gh">${icon(gi)}<span><b>${gl}</b><small>${gd}</small></span><b class="num how-gt">${tot} pts</b></div>
           <ul class="how-list">${its.map(([i, p]) => `<li><span class="how-n">${esc(i.label)}</span><span class="how-bar"><i style="width:${Math.max(4, p / max * 100)}%"></i></span><b class="num">${p} pts</b></li>`).join('')}</ul></div>`; }).join('')}
       <a class="how-link" href="#ajuda">${icon('help')} Entenda Destaque e MVP</a>
-    </section>`;
+    </details>`;
   }
   function perfFor(barberId, user) {
     if (!seeNum(barberId)) return `<div class="card empty">${icon('lock')}<h2>Números reservados</h2><p>Você vê o ranking com os números de todos, e a performance detalhada só a sua.</p><a class="btn" href="#performance">Ver minha performance</a></div>`;
@@ -3999,6 +4000,7 @@
     }).join('') + cmdOwnCard(row, R);
 
     return `${picker}${periodNav()}
+      ${nvCard(b.id, user)}
       ${noteHowCard()}
       <div class="card">
         <div class="perf-head">${avatar(b, 72)}<div><h2>${esc(b.name)} ${titleChip(R, b.id)}</h2><p class="muted" style="margin:2px 0 0">${esc(goal)}</p></div></div>
@@ -4009,7 +4011,6 @@
           <div class="stat"><span>Faturamento</span><b class="num">${money0(row.sums.fat)}</b></div>
         </div>
       </div>
-      ${nvCard(b.id, user)}
       ${earnCard(b.id, ui.period === 'mes' ? range().start.slice(0, 7) : curYm(), user)}
       <section class="section"><h2 class="section-title">Indicadores ${tip('score')}</h2><div class="ind-grid">${cards}</div></section>
       ${fatHistory(b.id)}
