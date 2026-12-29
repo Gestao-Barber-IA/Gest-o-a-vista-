@@ -5037,6 +5037,10 @@ html[data-theme="light"] .hx-gold, html[data-theme="light"] .hx-chip.on small { 
 .av-orn-luz { transform-origin: 50px 50px; animation: av-luz 4s linear infinite; }
 .av-nv11 .av-orn-svg { filter: drop-shadow(0 0 6px rgba(255, 207, 51, .75)); }
 @keyframes av-luz { to { transform: rotate(360deg); } }
+.av-aura { transform-origin: 50px 50px; animation: av-aura 2.4s ease-in-out infinite; }
+@keyframes av-aura { 50% { opacity: .55; transform: scale(.96); } }
+.av-faisca { transform-box: fill-box; transform-origin: center; animation: av-faisca 2.8s ease-in-out infinite; }
+@keyframes av-faisca { 0%, 100% { opacity: .25; transform: scale(.6); } 40% { opacity: 1; transform: scale(1.15); } }
 .nv-brasao { flex: none; color: var(--muted); overflow: visible; }
 .nv-brilho { filter: drop-shadow(0 0 6px rgba(255, 255, 255, .35)); }
 .nv-b11 { filter: drop-shadow(0 0 10px rgba(255, 207, 51, .7)); }
@@ -5074,4 +5078,4 @@ html[data-theme="light"] .hx-gold, html[data-theme="light"] .hx-chip.on small { 
 .nv-pes b { font-size: .85rem; }
 .nv-pes small { font-size: .72rem; color: var(--muted); line-height: 1.1; }
 .nv-pes .nv-stars { font-size: .8rem; }
-@media (prefers-reduced-motion: reduce) { .av-orn-luz { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .av-orn-luz, .av-aura, .av-faisca { animation: none; } }

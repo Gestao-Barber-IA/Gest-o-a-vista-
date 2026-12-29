@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-29-niveis-visual', date: '2026-12-29', title: 'Níveis: brasões e molduras novos', items: [
+    ['melhoria', 'Brasões novos, em metal espelhado, cada nível com um formato. Nos metais, uma ferramenta de barbeiro no centro (pente, pincel, navalha, máquina e tesoura); nas pedras e diamantes, a pedra lapidada; asas, coroa e raios vão aparecendo conforme o nível sobe.'],
+    ['melhoria', 'Da Safira para cima, a foto do profissional ganha moldura de joia: aro na cor da pedra, a pedra embaixo e um brilho girando. Rubi e diamantes com pedras nas laterais, Diamante Vermelho com coroa e Diamante Dourado com aura de luz e faíscas.'],
+  ] },
   { id: '2026-12-29-niveis', date: '2026-12-29', title: 'Níveis da temporada e medalhas de recorde', items: [
     ['novo', 'Cada mês é uma temporada. Pela comissão do mês, o profissional sobe de nível: Bronze a partir de R$ 1.000 e um nível a cada R$ 1.000 (Bronze, Titânio, Platina, Prata, Ouro, Safira, Esmeralda, Rubi, Diamante Azul, Diamante Vermelho e Diamante Dourado). A cada R$ 250 ganha uma estrela; 4 estrelas sobem o nível. No dia 1º tudo recomeça.'],
     ['novo', 'Em Minha performance, o card da Temporada mostra o brasão, as estrelas, quanto falta para a próxima estrela e o próximo nível, a trilha de todos os níveis e o nível alcançado na temporada passada.'],
