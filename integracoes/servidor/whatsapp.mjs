@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const VERSAO = "16.87";
+const VERSAO = "16.88";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const arg = (n) => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || "") : null; };
 // Papel do número: "equipe" (lembrete do checklist, chip 1) ou "clientes" (lembrete de agendamento, chip 2).
@@ -478,7 +478,8 @@ async function lembretesClientes(e, hoje) {
       .replace(/\{endereco\}/g, e.endereco || "").replace(/^[ \t]*📍?[ \t]*$\n?/gm, "").replace(/\n{3,}/g, "\n\n");
     // Profissional que mudou de unidade há pouco: o lembrete avisa onde ele atende agora.
     const mud = (e.mudancas || []).find((x) => x.mudou && b.profs.some((p) => mesmoProf(p, x.nome)));
-    if (mud) texto += `\n\n📍 Atenção: ${primeiro(mud.nome)} agora atende na nossa unidade ${mud.unidade}${mud.endereco && !texto.includes(mud.endereco) ? `: ${mud.endereco}` : " (endereço acima)"}.`;
+    // Vem PRIMEIRO, em destaque: no fim da mensagem o cliente não lia e ia na unidade antiga.
+    if (mud) texto = `⚠️ *ATENÇÃO: MUDANÇA DE ENDEREÇO* ⚠️\n${primeiro(mud.nome)} agora atende na nossa unidade *${mud.unidade}*${mud.endereco ? `:\n📍 *${mud.endereco}*` : "."}${mud.mapa ? `\n🗺️ ${mud.mapa}` : ""}\nSeu horário de hoje é *nesse endereço*, não na unidade antiga.\n\n` + texto;
     // Primeira mensagem para o cliente neste número (sem conversa recente e sem pedido nos últimos 90 dias): pede para
     // salvar o contato. Contato salvo quase nunca vira denúncia, o que protege o número.
     const fk = so(b.fone).length <= 11 ? "55" + so(b.fone) : so(b.fone);
