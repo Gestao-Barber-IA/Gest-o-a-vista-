@@ -5018,3 +5018,9 @@ html[data-theme="light"] .hx-gold, html[data-theme="light"] .hx-chip.on small { 
 .pac-agc .pac-agc-m { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 4px; font-size: .9em; }
 .pac-agc .pac-agc-m li { display: flex; align-items: center; gap: 6px; }
 .pac-desf { margin-top: 8px; padding: 10px; border: 1px solid var(--danger, #c0392b); border-radius: 10px; }
+/* Planos vendidos por profissional */
+.pac-pros .tm-car { flex-basis: 112px; padding: 12px 8px; gap: 4px; }
+.pac-pros .tm-car b { font-size: .92rem; }
+.pac-pro-todos { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2, rgba(255,255,255,.06)); border: 1px solid var(--line); }
+.pac-pro-todos svg { width: 26px; height: 26px; }
+.pac-tipos { margin: 6px 0 10px; font-size: .92rem; color: var(--muted, inherit); }
