@@ -5017,3 +5017,4 @@ html[data-theme="light"] .hx-gold, html[data-theme="light"] .hx-chip.on small { 
 .pac-agc .pac-agc-h { margin: 4px 0 8px; }
 .pac-agc .pac-agc-m { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 4px; font-size: .9em; }
 .pac-agc .pac-agc-m li { display: flex; align-items: center; gap: 6px; }
+.pac-desf { margin-top: 8px; padding: 10px; border: 1px solid var(--danger, #c0392b); border-radius: 10px; }

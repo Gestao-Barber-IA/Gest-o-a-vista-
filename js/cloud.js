@@ -404,6 +404,7 @@
     usar: async (v, b, ag, max) => RPC('pac_usar', { p_venda: v, p_barber: b || null, p_ag: ag || null, ...(max > 1 ? { p_max: max } : {}) }),
     desfazer: async id => RPC('pac_desfazer', { p_uso: id }),
     cancelar: async id => RPC('pac_cancelar', { p_venda: id }),
+    desfazerVenda: async (id, motivo) => RPC('pac_desfazer_venda', { p_venda: id, p_motivo: motivo }),
     cliente: async (cl, ag) => (await RPC('pac_cliente', { p_cliente: cl, p_ag: ag || null })) || [],
     agenda: async ids => (await RPC('pac_agenda', { p_vendas: ids })) || [],
     agendar: async (v, b, ini, nome) => RPC('pac_agendar', { p_venda: v, p_barber: b, p_inicio: ini, p_nome: nome || null }),

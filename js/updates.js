@@ -2,6 +2,11 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-29-plano-desfazer', date: '2026-12-29', title: 'Desfazer a venda de um plano lançado errado', items: [
+    ['novo', 'Botão Desfazer venda na comanda (logo depois de vender) e em Planos mensais › Vendidos. É preciso escrever o motivo, que fica registrado no histórico.'],
+    ['novo', 'Desfaz tudo de uma vez: tira o valor do caixa, volta o preço normal do serviço na comanda e desmarca as próximas sessões do plano.'],
+    ['melhoria', 'A recepção pode desfazer só no mesmo dia da venda e com o caixa ainda aberto. Depois disso, só o dono ou a gerência.'],
+  ] },
   { id: '2026-12-29-plano-marcar-sessoes', date: '2026-12-29', title: 'Vendeu o plano: já marca as próximas sessões', items: [
     ['novo', 'Na comanda, depois de tocar em Vender plano, abre um card para marcar as próximas sessões do cliente na hora.'],
     ['novo', 'O card mostra só os dias do plano (segunda a quinta), até o prazo, e só os dias e horários em que a agenda do profissional está aberta: folga, bloqueio e horário ocupado não aparecem.'],
