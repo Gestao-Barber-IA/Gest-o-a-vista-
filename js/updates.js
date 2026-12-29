@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-29-planos-por-profissional', date: '2026-12-29', title: 'Planos vendidos por profissional', items: [
+    ['novo', 'Em Planos mensais › Vendidos, as fotos dos profissionais aparecem no topo com quantos planos cada um tem. Toque na foto para ver só os clientes dele, ou em Todos.'],
+    ['melhoria', 'Filtro Ativos ou Inativos (encerrados e cancelados). A lista vem do maior plano para o menor: Premium, Executivo, Elite e Essencial, com o total de cada tipo.'],
+  ] },
   { id: '2026-12-29-plano-desfazer', date: '2026-12-29', title: 'Desfazer a venda de um plano lançado errado', items: [
     ['novo', 'Botão Desfazer venda na comanda (logo depois de vender) e em Planos mensais › Vendidos. É preciso escrever o motivo, que fica registrado no histórico.'],
     ['novo', 'Desfaz tudo de uma vez: tira o valor do caixa, volta o preço normal do serviço na comanda e desmarca as próximas sessões do plano.'],

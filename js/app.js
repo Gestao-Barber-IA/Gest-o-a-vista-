@@ -10916,8 +10916,17 @@ Content-Type: application/json</pre>
   }
   function pacVendas(dono) {
     const P = ui.pac, f = P.filtro, ativos = P.modelos.filter(m => m.ativo !== false);
-    const lista = P.vendas.filter(v => f === 'todos' || (f === 'ativo' ? pacSit(v) === 'ativo' : f === 'fim' ? ['esgotado', 'vencido'].includes(pacSit(v)) : pacSit(v) === 'cancelado'));
-    const cnt = k => P.vendas.filter(v => k === 'ativo' ? pacSit(v) === 'ativo' : k === 'fim' ? ['esgotado', 'vencido'].includes(pacSit(v)) : pacSit(v) === 'cancelado').length;
+    // Filtro: ativos ou inativos (encerrados e cancelados); por profissional (fotos no topo, como no Checklist) ou todos.
+    // Ordem: do maior plano para o menor (Premium, Executivo, Elite, Essencial, outros), depois o nome do cliente.
+    const noF = (v, k) => (k === 'ativo') === (pacSit(v) === 'ativo'), fk = f === 'ativo' ? 'ativo' : 'inativo';
+    const rank = v => { const n = String(v.nome || '').toLowerCase(); return /premium/.test(n) ? 0 : /executivo/.test(n) ? 1 : /elite/.test(n) ? 2 : /essencial/.test(n) ? 3 : 4; };
+    const doF = P.vendas.filter(v => noF(v, fk)), proIds = new Set(doF.map(v => v.barber_id).filter(Boolean));
+    const pros = state.barbers.filter(b => proIds.has(b.id) || (b.active !== false && !isRecep(b.id)));
+    if (P.pro && !pros.some(b => b.id === P.pro)) P.pro = null;
+    const lista = doF.filter(v => !P.pro || v.barber_id === P.pro)
+      .sort((x, y) => rank(x) - rank(y) || (Number(y.preco) || 0) - (Number(x.preco) || 0) || String(x.cliente_nome || '').localeCompare(String(y.cliente_nome || ''), 'pt-BR'));
+    const cnt = k => P.vendas.filter(v => noF(v, k) && (!P.pro || v.barber_id === P.pro)).length, nPro = id => doF.filter(v => !id || v.barber_id === id).length;
+    const tipos = [['Premium', 0], ['Executivo', 1], ['Elite', 2], ['Essencial', 3], ['Outros', 4]].map(([t, r]) => [t, lista.filter(v => rank(v) === r).length]).filter(x => x[1]);
     const V = P.venda, servs = (ui.ag || {}).servicos || [], sN = id => (servs.find(s => s.id === id) || {}).nome || '';
     const profs = state.barbers.filter(b => b.active !== false && !isRecep(b.id));
     let vender = '';
@@ -10957,7 +10966,7 @@ Content-Type: application/json</pre>
     const card = v => { const s = pacSit(v), pct = Math.round(v.usadas / v.sessoes * 100), h = P.hist === v.id, u = P.usar === v.id, la = agsDe(v);
       const pend = la.filter(a => ['agendado', 'confirmado', 'chegou'].includes(a.status) && !a.usada), sem = Math.max(0, v.sessoes - v.usadas - pend.length), A = P.agendar === v.id;
       const stA = a => a.usada ? (a.status === 'finalizado' ? '✓' : a.status === 'faltou' ? 'falta (contou)' : 'contou') : a.status === 'faltou' ? 'falta' : a.status === 'cancelado' ? 'desmarcou' : '';
-      return `<li class="pac-v pac-${s}"><div class="pac-v-h"><div><b>${esc(v.cliente_nome || 'Cliente')}</b><small class="muted">${esc(v.nome)} · vendido em ${dBR(v.vendido_em)}${Number(v.preco) ? ' · ' + money2(Number(v.preco)) : ''}${v.validade ? ` · ${s === 'vencido' ? 'venceu' : 'usar até'} ${dBR(v.validade)}` : ''}</small></div>
+      return `<li class="pac-v pac-${s}"><div class="pac-v-h"><div><b>${esc(v.cliente_nome || 'Cliente')}</b><small class="muted">${esc(v.nome)}${v.barber_id && !P.pro ? ` · ${esc(String((barberById(v.barber_id) || {}).name || '').split(' ')[0])}` : ''} · vendido em ${dBR(v.vendido_em)}${Number(v.preco) ? ' · ' + money2(Number(v.preco)) : ''}${v.validade ? ` · ${s === 'vencido' ? 'venceu' : 'usar até'} ${dBR(v.validade)}` : ''}</small></div>
           <span class="chip ${s === 'ativo' ? 'chip-ok' : s === 'cancelado' ? '' : 'chip-warn'}">${{ ativo: 'Ativo', esgotado: 'Usado', vencido: 'Vencido', cancelado: 'Cancelado' }[s]}</span></div>
         <div class="pac-bar"><span class="ag-barra${pct >= 100 ? ' ok' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="${v.sessoes}" aria-valuenow="${v.usadas}"><i style="width:${pct}%"></i></span><b class="num">${v.usadas} de ${v.sessoes}</b><small class="muted">${v.sessoes - v.usadas} restante${v.sessoes - v.usadas === 1 ? '' : 's'}</small></div>
         ${la.length ? `<ul class="pac-ags">${la.map(a => `<li class="${a.usada ? 'ok' : ['faltou', 'cancelado'].includes(a.status) ? 'off' : ''}"><span>${a.n ? ordN(a.n) : '·'}</span>${new Date(a.inicio).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })} ${new Date(a.inicio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · ${esc(((barberById(a.barber_id) || {}).name || '').split(' ')[0])}${a.nome && a.nome !== v.cliente_nome ? ` · <b>${esc(nbPn(a.nome))}</b>` : ''}${stA(a) ? ` <small>${stA(a)}</small>` : ''}</li>`).join('')}</ul>` : ''}
@@ -10976,8 +10985,10 @@ Content-Type: application/json</pre>
             <button class="link-btn ${ui.confirm === 'pu' + x.id ? 'neg' : ''}" data-action="pacDesfazer" data-id="${esc(x.id)}">${ui.confirm === 'pu' + x.id ? 'Confirmar' : 'Desfazer'}</button></li>`).join('')}</ul>` : '<p class="muted">Nenhuma sessão usada ainda.</p>'}</div>` : ''}</li>`; };
     return `<section class="section card"><div class="cad-cli-top"><h2 class="section-title">${icon('diamond')} Planos vendidos</h2>${V ? '' : `<button class="btn btn-sm btn-primary" data-action="pacNovaVenda">${icon('plus')} Vender plano</button>`}</div>
       ${vender}
-      <div class="seg cad-filtro" role="group" aria-label="Filtro">${[['ativo', 'Ativos'], ['fim', 'Encerrados'], ['cancelado', 'Cancelados']].map(([k, t]) => `<button type="button" class="${f === k ? 'on' : ''}" data-action="pacFiltro" data-f="${k}">${t} <span class="cx-n">${cnt(k)}</span></button>`).join('')}</div>
-      ${lista.length ? `<ul class="pac-list">${lista.map(card).join('')}</ul>` : `<p class="muted">${f === 'ativo' ? 'Nenhum plano ativo.' : 'Nada aqui.'}</p>`}</section>`;
+      <div class="tm-carousel pac-pros" role="list" aria-label="Planos por profissional"><button type="button" class="tm-car${P.pro ? '' : ' on'}" role="listitem" data-action="pacPro" data-id="" aria-pressed="${!P.pro}"><span class="pac-pro-todos">${icon('users')}</span><b>Todos</b><span class="muted num">${nPro('')} plano${nPro('') === 1 ? '' : 's'}</span></button>${pros.map(b => `<button type="button" class="tm-car${P.pro === b.id ? ' on' : ''}" role="listitem" data-action="pacPro" data-id="${esc(b.id)}" aria-pressed="${P.pro === b.id}">${avatar(b, 56)}<b>${esc(String(b.name || '').split(' ')[0])}</b><span class="muted num">${nPro(b.id)} plano${nPro(b.id) === 1 ? '' : 's'}</span></button>`).join('')}</div>
+      <div class="seg cad-filtro" role="group" aria-label="Filtro">${[['ativo', 'Ativos'], ['inativo', 'Inativos']].map(([k, t]) => `<button type="button" class="${fk === k ? 'on' : ''}" data-action="pacFiltro" data-f="${k}">${t} <span class="cx-n">${cnt(k)}</span></button>`).join('')}</div>
+      ${tipos.length ? `<p class="pac-tipos">${P.pro ? `<b>${esc((barberById(P.pro) || {}).name || '')}</b> · ` : ''}${tipos.map(([t, n]) => `${t}: <b class="num">${n}</b>`).join(' · ')}</p>` : ''}
+      ${lista.length ? `<ul class="pac-list">${lista.map(card).join('')}</ul>` : `<p class="muted">${fk === 'ativo' ? 'Nenhum plano ativo' : 'Nenhum plano inativo'}${P.pro ? ' com este profissional' : ''}.</p>`}</section>`;
   }
   // Ficha do horário: plano do cliente e o botão para usar a sessão neste atendimento.
   // Planos ativos do cliente deste horário (null enquanto carrega).
@@ -14116,6 +14127,7 @@ Content-Type: application/json</pre>
     cadMais() { cadCliCarregar(true); render(); },
     pacTab(el) { ui.pac.tab = el.dataset.t; ui.pac.edit = null; render(); },
     pacFiltro(el) { ui.pac.filtro = el.dataset.f; render(); },
+    pacPro(el) { ui.pac.pro = el.dataset.id || null; render(); },
     pacModeloEditar(el) { ui.pac.edit = el.dataset.id || null; render(); },
     pacNovaVenda() { ui.pac.venda = ui.pac.venda ? null : { res: [], trocas: [] }; render(); },
     pacCliTrocar() { if (ui.pac.venda) { ui.pac.venda.cli = null; ui.pac.venda.res = []; } render(); },
