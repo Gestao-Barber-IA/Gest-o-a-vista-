@@ -5079,3 +5079,26 @@ html[data-theme="light"] .hx-gold, html[data-theme="light"] .hx-chip.on small { 
 .nv-pes small { font-size: .72rem; color: var(--muted); line-height: 1.1; }
 .nv-pes .nv-stars { font-size: .8rem; }
 @media (prefers-reduced-motion: reduce) { .av-orn-luz, .av-aura, .av-faisca { animation: none; } }
+/* Comemoração de nível */
+.nv-cel { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; padding: 20px; background: radial-gradient(circle at 50% 38%, rgba(255, 200, 61, .18), rgba(6, 6, 10, .94) 60%); backdrop-filter: blur(4px); animation: nv-cel-in .35s ease-out; }
+.nv-cel.sai { animation: nv-cel-in .25s ease-in reverse forwards; }
+.nv-cel-firme { background: radial-gradient(circle at 50% 38%, rgba(255, 67, 87, .2), rgba(6, 6, 10, .95) 60%); }
+@keyframes nv-cel-in { from { opacity: 0; } }
+.nv-cel-box { width: min(420px, 100%); display: grid; justify-items: center; gap: 8px; text-align: center; color: #f4f4f6; }
+.nv-cel-sub { font-size: .78rem; letter-spacing: .18em; text-transform: uppercase; opacity: .7; }
+.nv-cel-brasao { position: relative; display: grid; place-items: center; animation: nv-cel-pop .9s cubic-bezier(.2, 1.4, .4, 1) both; }
+.nv-cel-brasao .nv-brasao { position: relative; z-index: 1; }
+.nv-cel-luz { position: absolute; width: 260px; height: 260px; border-radius: 50%; background: repeating-conic-gradient(from 0deg, rgba(255, 220, 120, .28) 0 8deg, transparent 8deg 22deg); -webkit-mask: radial-gradient(circle, #000 30%, transparent 70%); mask: radial-gradient(circle, #000 30%, transparent 70%); animation: av-luz 14s linear infinite; }
+.nv-cel-firme .nv-cel-luz { background: repeating-conic-gradient(from 0deg, rgba(255, 90, 100, .22) 0 8deg, transparent 8deg 22deg); }
+@keyframes nv-cel-pop { 0% { transform: scale(.2) rotate(-12deg); opacity: 0; } 60% { opacity: 1; } 100% { transform: none; } }
+.nv-cel-nivel { font-family: var(--font-display); font-size: 1.9rem; line-height: 1; animation: nv-cel-up .5s .6s ease-out both; }
+.nv-cel-stars { font-size: 1.7rem; gap: 6px; }
+.nv-cel-stars i { animation: nv-cel-star .45s ease-out both; }
+@keyframes nv-cel-star { 0% { transform: scale(0); opacity: 0; } 70% { transform: scale(1.4); } 100% { transform: none; opacity: 1; } }
+.nv-cel-tit { margin: 10px 0 0; font-size: 1.25rem; line-height: 1.25; animation: nv-cel-up .5s 1.1s ease-out both; }
+.nv-cel-msg { margin: 0; font-size: .98rem; line-height: 1.5; opacity: .92; animation: nv-cel-up .5s 1.25s ease-out both; }
+.nv-cel-firme .nv-cel-tit { color: #ff8a95; }
+.nv-cel-fonte { opacity: .55; font-size: .72rem; }
+.nv-cel-acts { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 10px; animation: nv-cel-up .5s 1.4s ease-out both; }
+@keyframes nv-cel-up { from { transform: translateY(12px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .nv-cel, .nv-cel *, .nv-cel-luz { animation: none !important; } }

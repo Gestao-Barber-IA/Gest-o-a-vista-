@@ -3849,6 +3849,74 @@
       <div class="nv-recs">${recs.map(r => { const p = (d.pessoas || []).find(x => x.k === r.k) || { nome: r.nome, ids: [] }; return `<div class="nv-rec">${nvMedalha(r.ind, 58)}<div><small>${esc(NV_MED[r.ind][0])}</small><b>${esc(r.nome || p.nome)}</b><span class="num">${esc(nvValRec(r.ind, Number(r.v)))} · ${esc(ymLabel(r.ym))}</span></div></div>`; }).join('')}</div>` : ''}
     </section>`;
   }
+  // ---------- Comemoração de nível ----------
+  // Subiu de nível no mês: tela cheia com o brasão novo. Começo do mês (dias 1 a 7): fechamento da temporada passada.
+  // Ouro para cima: parabéns. Abaixo: motivação para ir além. Caiu de nível de um mês para o outro: mensagem firme.
+  // Quanto dos barbeiros do Brasil ganha menos (renda com comissão, IBGE/PNAD Contínua out/2025 a set/2026).
+  const NV_BR = { 5: 91, 6: 94, 7: 96, 8: 97, 9: 97, 10: 98, 11: 98 };
+  const nvMes = ym => ymLabel(ym).split(' ')[0].toLowerCase();
+  function nvCelebrar() {
+    const u = currentUser(); if (!u || !u.barberId || document.querySelector('.nv-cel')) return;
+    const ym = curYm(), d = ui.nv && ui.nv[ym]; if (!d || d.carregando) return;
+    const k = 'gbia.nv.' + u.id + '.', ls = (c, v) => { try { if (v === undefined) return localStorage.getItem(k + c); localStorage.setItem(k + c, String(v)); } catch (e) { return null; } };
+    const b = barberById(u.barberId), nome = b ? b.name.split(/\s+/)[0] : '';
+    // Fechamento da temporada passada (só nos primeiros dias do mês, uma vez).
+    const pv = ymPrev(ym);
+    if (Number(iso(new Date()).slice(8)) <= 7 && !ls('temp.' + pv)) {
+      const dp = nvLoad(pv); if (dp.carregando) return;
+      const p = nvPessoa(u.barberId, pv);
+      if (p) {
+        const dpp = nvLoad(ymPrev(pv)); if (dpp.carregando) return;
+        const pp = nvPessoa(u.barberId, ymPrev(pv)), n = Math.min(NV.length, Number(p.nivel) || 0), na = pp ? Math.min(NV.length, Number(pp.nivel) || 0) : null;
+        const e = n >= NV.length ? 4 : Number(p.estrelas) || 0, prox = NV[Math.min(NV.length - 1, Math.max(n, 4))][0];
+        ls('temp.' + pv, 1); ls(ym, Math.max(Number(ls(ym)) || 0, 0));
+        let titulo, msg, tom;
+        if (na != null && n < na) {
+          tom = 'firme'; titulo = `${nome}, você desceu para ${nvNome(n)}`;
+          msg = `Em ${nvMes(ymPrev(pv))} você foi <b>${esc(NV[na - 1][0])}</b> e em ${nvMes(pv)} fechou no <b>${esc(nvNome(n))}</b>. Você já provou que chega lá, então não aceite menos. A temporada nova começou do zero: volte para o <b>${esc(NV[na - 1][0])}</b> e passe dele. Comece forte desde a primeira semana, agenda cheia e cada cliente bem atendido.`;
+        } else if (n >= 5) {
+          tom = 'ouro'; titulo = `Parabéns, ${nome}! Temporada de ${nvMes(pv)} fechada no ${nvNome(n)}`;
+          msg = `${na != null && n > na ? `Você subiu do <b>${esc(nvNome(na))}</b> para o <b>${esc(nvNome(n))}</b>. ` : ''}Com esse resultado você ganha mais do que <b>${NV_BR[n]}% dos barbeiros do Brasil</b>. A temporada nova já começou: ${n < NV.length ? `agora o alvo é o <b>${esc(NV[n][0])}</b>.` : 'mantenha o topo.'}`;
+        } else {
+          tom = 'sobe'; titulo = n >= 1 ? `Temporada de ${nvMes(pv)} fechada no ${nvNome(n)}` : `Temporada de ${nvMes(pv)} encerrada`;
+          msg = `${na != null && n > na ? `Você subiu do <b>${esc(nvNome(na))}</b> para o <b>${esc(nvNome(n))}</b>, isso é evolução. ` : ''}Você pode ir além. A temporada nova começou do zero e o <b>${esc(prox)}</b> está ao seu alcance: agenda cheia, cliente que volta e um produto em cada atendimento fazem a diferença.`;
+        }
+        return nvCelShow({ n, e, titulo, msg, tom, sub: `Temporada de ${nvMes(pv)}` });
+      }
+      ls('temp.' + pv, 1);
+    }
+    // Subiu de nível neste mês.
+    const p = nvPessoa(u.barberId, ym); if (!p) return;
+    const n = Math.min(NV.length, Number(p.nivel) || 0), visto = ls(ym);
+    if (n >= 1 && (visto == null || n > Number(visto))) {
+      ls(ym, n);
+      const e = n >= NV.length ? 4 : Number(p.estrelas) || 0, falta = p.com != null && n < NV.length ? (n + 1) * NV_DEGRAU - p.com : null;
+      const titulo = n >= 5 ? `Parabéns, ${nome}! Você chegou ao ${nvNome(n)}` : `Boa, ${nome}! Você subiu para ${nvNome(n)}`;
+      const msg = n >= 5
+        ? `Na temporada de ${nvMes(ym)} você já ganha mais do que <b>${NV_BR[n]}% dos barbeiros do Brasil</b>. ${n < NV.length ? `O próximo é o <b>${esc(NV[n][0])}</b>${falta != null ? `: faltam <b>${money0(Math.max(0, falta))}</b>` : ''}.` : 'Você está no nível máximo. Agora é manter o topo.'}`
+        : `Esse é só o começo. ${falta != null ? `Faltam <b>${money0(Math.max(0, falta))}</b> para o <b>${esc(NV[n][0])}</b>` : `O próximo é o <b>${esc(NV[n][0])}</b>`} e o Ouro está ao seu alcance. Você pode ir muito além: cada atendimento conta.`;
+      return nvCelShow({ n, e, titulo, msg, tom: n >= 5 ? 'ouro' : 'sobe', sub: `Temporada de ${nvMes(ym)}` });
+    }
+    if (visto == null) ls(ym, n);
+  }
+  function nvCelShow({ n, e, titulo, msg, tom, sub }) {
+    const el = document.createElement('div');
+    el.className = `nv-cel nv-cel-${tom} nv-t${n}`; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', titulo);
+    el.innerHTML = `<div class="nv-cel-box">
+      <span class="nv-cel-sub">${esc(sub)}</span>
+      <div class="nv-cel-brasao"><span class="nv-cel-luz"></span>${nvBrasao(n, 190)}</div>
+      <b class="nv-cel-nivel">${esc(nvNome(n))}</b>
+      ${n >= 1 ? `<span class="nv-stars nv-cel-stars">${[0, 1, 2, 3].map(i => `<i class="${i < e ? 'on' : ''}" style="animation-delay:${(0.9 + i * 0.25).toFixed(2)}s">★</i>`).join('')}</span>` : ''}
+      <h2 class="nv-cel-tit">${esc(titulo)}</h2>
+      <p class="nv-cel-msg">${msg}</p>
+      ${NV_BR[n] && tom !== 'firme' ? '<small class="nv-cel-fonte">Renda com comissão. Fonte: IBGE, PNAD Contínua.</small>' : ''}
+      <div class="nv-cel-acts"><button type="button" class="btn btn-primary" data-k="ok">${tom === 'firme' ? 'Bora subir' : 'Continuar'}</button><button type="button" class="btn" data-k="ver">Ver minha temporada</button></div>
+    </div>`;
+    const fechar = () => { el.classList.add('sai'); setTimeout(() => el.remove(), 250); };
+    el.addEventListener('click', ev => { const k = ev.target.closest('[data-k]'); if (k && k.dataset.k === 'ver') { fechar(); location.hash = 'performance'; } else if (k || ev.target === el) fechar(); });
+    document.body.appendChild(el);
+    const bt = el.querySelector('[data-k="ok"]'); if (bt) setTimeout(() => bt.focus(), 50);
+  }
   // Minha performance › "Como seus pontos são calculados": até quantos pontos (de 100) vale cada indicador (pesos do dono).
   // Grupos do cartão "Como seus pontos são calculados".
   const HOW_GROUPS = [
@@ -13239,6 +13307,7 @@ Content-Type: application/json</pre>
     if (route !== 'time') ui.profSel = null;
     const alias = { empresa: 'empresa', integracao: 'integracao', creditos: 'integracao', horarios: 'indicadores' };
     if (route === 'creditos') ui.intSec = 'sync'; else if (route === 'integracao' && h === 'integracao' && ui.cfgTab !== 'integracao') ui.intSec = '';
+    setTimeout(() => { try { nvCelebrar(); } catch (e) { console.warn("nvCelebrar", e); } }, 600);
     setTimeout(() => document.querySelectorAll('.nv-trilha').forEach(t => { const a = t.querySelector('.atual'); if (a && !t.dataset.ok) { t.dataset.ok = 1; t.scrollLeft = a.offsetLeft - t.offsetLeft - (t.clientWidth - a.clientWidth) / 2; } }), 0);
     if (route === 'horarios') setTimeout(() => { const el = document.getElementById('horarios'); if (el) el.scrollIntoView({ block: 'start' }); }, 450);
     if (alias[route]) { ui.cfgTab = alias[route]; route = 'configuracoes'; }

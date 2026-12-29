@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-29-niveis-comemoracao', date: '2026-12-29', title: 'Comemoração de nível', items: [
+    ['novo', 'Quando o profissional sobe de nível no mês, o app abre uma tela de comemoração com o brasão novo, as estrelas e quanto falta para o próximo nível. Do Ouro para cima, parabéns e quantos por cento dos barbeiros do Brasil ele já supera; abaixo do Ouro, uma mensagem para ir além.'],
+    ['novo', 'Nos primeiros dias do mês, a tela de fechamento da temporada passada mostra o nível em que ele terminou. Se caiu de nível em relação ao mês anterior, a mensagem é mais firme, para ele voltar a subir.'],
+  ] },
   { id: '2026-12-29-niveis-visual', date: '2026-12-29', title: 'Níveis: brasões e molduras novos', items: [
     ['melhoria', 'Brasões novos, em metal espelhado, cada nível com um formato. Nos metais, uma ferramenta de barbeiro no centro (pente, pincel, navalha, máquina e tesoura); nas pedras e diamantes, a pedra lapidada; asas, coroa e raios vão aparecendo conforme o nível sobe.'],
     ['melhoria', 'Da Safira para cima, a foto do profissional ganha moldura de joia: aro na cor da pedra, a pedra embaixo e um brilho girando. Rubi e diamantes com pedras nas laterais, Diamante Vermelho com coroa e Diamante Dourado com aura de luz e faíscas.'],
