@@ -520,9 +520,9 @@ Deno.serve(async (req) => {
         const la = await unidadeInfo(oid);
         const inativosLa = new Set(la.barbers.filter((b: any) => !b.active).map((b: any) => normNome(b.name)));
         for (const b of la.barbers.filter((x: any) => x.active && !ativosAqui.has(normNome(x.name))))
-          out.push({ nome: b.name, unidade: la.nome, endereco: la.endereco, mapa: la.mapa, link: la.link, dias: diasDe(la.horarios.get(b.id)), mudou: inativosAqui.has(normNome(b.name)) && recente(b), aqui: false });
+          out.push({ nome: b.name, unidade: la.nome, endereco: la.endereco, mapa: la.mapa, link: la.link, dias: diasDe(la.horarios.get(b.id)), mudou: inativosAqui.has(normNome(b.name)) && recente(b), aqui: false, de: aqui.nome });
         for (const b of aqui.barbers.filter((x: any) => x.active && inativosLa.has(normNome(x.name)) && recente(x)))
-          out.push({ nome: b.name, unidade: aqui.nome, endereco: aqui.endereco, mapa: aqui.mapa, link: aqui.link, dias: "", mudou: true, aqui: true });
+          out.push({ nome: b.name, unidade: aqui.nome, endereco: aqui.endereco, mapa: aqui.mapa, link: aqui.link, dias: "", mudou: true, aqui: true, de: la.nome });
       }
       return { unidade: aqui.nome, endereco: aqui.endereco, mapa: aqui.mapa, irmas: await Promise.all(ir.map(async (x) => { const u = await unidadeInfo(x); return { nome: u.nome, endereco: u.endereco, mapa: u.mapa, link: u.link }; })), lista: out.slice(0, 40) };
     }
