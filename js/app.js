@@ -9211,6 +9211,23 @@ Content-Type: application/json</pre>
       <p class="pg-falta"><span>${e.its.length && falta <= 0.005 ? 'Quinzena paga' : 'A receber'}</span><b class="num">${money2(Math.max(0, falta))}</b></p>`}
     </section>`;
   }
+  // Dias que vieram da AppBarber (faturamento importado) num período, com a comissão pelas mesmas regras do comFor:
+  // % de cada serviço pelo nome (sem detalhe, o % do profissional) e % de produto sobre o valor dos produtos.
+  function comImpDias(bid, ini, fim, c = comCfg()) {
+    const imp = (state.entries || []).filter(e => e.barberId === bid && e.date >= ini && e.date <= fim && e.source && e.source !== 'agenda' && e.source !== 'manual' && Number(e.fat) > 0);
+    if (imp.length && !ui.cmCat) { ui.cmCat = { carregando: true }; Promise.all([AG().servicos().catch(() => []), AG().prods().catch(() => [])]).then(([sv, pr]) => { ui.cmCat = { sv: sv || [], pr: pr || [] }; render(); }); }
+    const pct = Number(c.pctBy[bid] > 0 ? c.pctBy[bid] : c.pct) || 0, r2 = v => Math.round(v * 100) / 100;
+    const nSv = n => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^[\d.\s]+/, '').replace(/&/g, 'e').replace(/[^a-z0-9]+/g, ' ').trim();
+    const pNome = new Map(((ui.cmCat || {}).sv || []).filter(x => c.svcPct[x.id] > 0).map(x => [nSv(x.nome), Number(c.svcPct[x.id])]));
+    return imp.sort((a, b) => a.date.localeCompare(b.date)).map(e => {
+      const svs = e.svc && typeof e.svc === 'object' ? Object.entries(e.svc).filter(([, v]) => Array.isArray(v)) : [], soma = svs.reduce((t, [, v]) => t + (Number(v[1]) || 0), 0);
+      const prodV = Number(e.prodV) || 0, servV = Number(e.fat) - (c.prodPct > 0 ? prodV : 0), f = soma > 0 ? servV / soma : 0;
+      const itens = soma > 0 ? svs.map(([n, v]) => { const p = pNome.get(nSv(n)) || pct, base = (Number(v[1]) || 0) * f; return { nome: String(n).replace(/^[\d.\s]+/, ''), qtd: Number(v[0]) || 0, base: r2(base), pct: p, v: r2(base * p / 100) }; }) : [];
+      const sv = soma > 0 ? r2(svs.reduce((t, [n, v]) => t + (Number(v[1]) || 0) * f * (pNome.get(nSv(n)) || pct) / 100, 0)) : r2(servV * pct / 100);
+      const pr = r2(c.prodPct > 0 ? prodV * c.prodPct / 100 : (Number(e.prod) || 0) * c.prod);
+      return { date: e.date, fat: r2(Number(e.fat)), sv, pr, prodV: r2(prodV), prodQ: Number(e.prod) || 0, itens };
+    });
+  }
   function agProComissoes() {
     const a = ui.ag, hoje = iso(new Date()), m0 = hoje.slice(0, 8) + '01', c = a.proCom = a.proCom || { ini: m0, fim: hoje, modo: 'sint' };
     if (!c.dados && !c.carregando) { c.carregando = true;
@@ -9221,17 +9238,28 @@ Content-Type: application/json</pre>
     if (c.carregando) return top + '<p class="muted pro-pad">Carregando…</p>';
     if (c.dados && c.dados.erro) return top + `<p class="form-msg err pro-pad">${esc(c.dados.erro)}</p>`;
     if (!comOn()) return top + '<p class="muted pro-pad">As regras de comissão ainda não foram configuradas pelo gestor.</p>';
-    const cf = comCfg(), l = ((c.dados || {}).comandas || []).map(x => ({ x, r: cmCalc(x, cf) })), r2 = v => Math.round(v * 100) / 100;
-    const fat = r2(l.reduce((t, v) => t + v.r.valor, 0)), sv = r2(l.reduce((t, v) => t + v.r.comSv, 0)), pr = r2(l.reduce((t, v) => t + v.r.comPr, 0)), gj = r2(l.reduce((t, v) => t + v.r.gorj, 0)), tot = r2(sv + pr + gj);
+    // Dias da AppBarber (antes da agenda própria) entram pelo faturamento importado; num dia com os dois vale o importado,
+    // menos as comandas que ficaram abertas na AppBarber e foram finalizadas aqui (ab 'aberta:…'), como no comFor.
+    const cf = comCfg(), imp = comImpDias(agProMeu(), c.ini, c.fim, cf), diasImp = new Set(imp.map(d => d.date));
+    const l = ((c.dados || {}).comandas || []).filter(x => !diasImp.has(iso(new Date(x.inicio))) || /^aberta:/.test(String(x.ab || ''))).map(x => ({ x, r: cmCalc(x, cf) })), r2 = v => Math.round(v * 100) / 100;
+    const sI = k => imp.reduce((t, d) => t + d[k], 0);
+    const fat = r2(l.reduce((t, v) => t + v.r.valor, 0) + sI('fat')), sv = r2(l.reduce((t, v) => t + v.r.comSv, 0) + sI('sv')), pr = r2(l.reduce((t, v) => t + v.r.comPr, 0) + sI('pr')), gj = r2(l.reduce((t, v) => t + v.r.gorj, 0)), tot = r2(sv + pr + gj);
+    const subCom = [l.length ? `${l.length} comanda${l.length === 1 ? '' : 's'}` : '', imp.length ? `${imp.length} dia${imp.length === 1 ? '' : 's'} da AppBarber` : ''].filter(Boolean).join(' + ') || '0 comandas';
     const tile = (t, v, cl, sub) => `<div class="pro-tile ${cl}"><small>${t}</small><b class="num">${money2(v)}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
-    const resumo = `<h3 class="pro-sub">Totais</h3><div class="pro-tiles">${tile('Comissão', tot, 'pro-t-ok', `${l.length} comanda${l.length === 1 ? '' : 's'}`)}${tile('Faturamento', fat, 'pro-t-a')}${tile('Serviços', sv, 'pro-t-b')}${pr ? tile('Produtos', pr, 'pro-t-c') : ''}${gj ? tile('Gorjetas', gj, 'pro-t-c') : ''}</div>
+    const resumo = `<h3 class="pro-sub">Totais</h3><div class="pro-tiles">${tile('Comissão', tot, 'pro-t-ok', subCom)}${tile('Faturamento', fat, 'pro-t-a')}${tile('Serviços', sv, 'pro-t-b')}${pr ? tile('Produtos', pr, 'pro-t-c') : ''}${gj ? tile('Gorjetas', gj, 'pro-t-c') : ''}</div>
+      ${imp.length ? `<p class="section-note pro-pad">Os dias ${new Date(imp[0].date + 'T12:00').toLocaleDateString('pt-BR').slice(0, 5)} a ${new Date(imp[imp.length - 1].date + 'T12:00').toLocaleDateString('pt-BR').slice(0, 5)} vieram da AppBarber: a comissão desses dias é calculada pelo faturamento importado, com as mesmas regras. Bônus e ajustes aparecem no fechamento.</p>` : ''}
       ${(c.dados || {}).oficial === false ? '<p class="section-note pro-pad">Prévia: a agenda oficial desta unidade ainda é a da AppBarber.</p>' : ''}`;
     if (c.modo !== 'anal') return top + resumo;
     const pg = x => agPartes(x.pagamento || {}, Number(x.valor) || 0).map(p => AG_FORMAS[p.forma] || p.forma).filter(Boolean).join(' + ') || '—';
     const itens = l.slice().reverse().flatMap(({ x, r }) => r.its.map(i => `<div class="pro-it"><div class="pro-it-h"><b>${esc(i.nome)}</b><small>${new Date(x.inicio).toLocaleDateString('pt-BR')} ${agHm(agMinOf(x.inicio))}</small></div>
       <dl><dt>Cliente</dt><dd>${esc(x.cliente_nome || 'Cliente')}</dd><dt>Valor item</dt><dd>${money2(i.preco)}</dd><dt>Base</dt><dd>${money2(i.base)}</dd><dt>Comissão</dt><dd><b>${i.fixo ? 'fixo' : nf1.format(i.pct) + '%'}</b></dd><dt>Pagamento</dt><dd>${esc(pg(x))}</dd><dt>Valor</dt><dd class="pro-ok">${money2(i.v)}</dd></dl></div>`)
       .concat(r.gorj ? [`<div class="pro-it"><div class="pro-it-h"><b>Gorjeta</b><small>${new Date(x.inicio).toLocaleDateString('pt-BR')}</small></div><dl><dt>Cliente</dt><dd>${esc(x.cliente_nome || 'Cliente')}</dd><dt>Valor</dt><dd class="pro-ok">${money2(r.gorj)}</dd></dl></div>`] : []));
-    return top + (itens.length ? itens.join('') : '<p class="muted pro-pad">Nenhuma comanda finalizada no período.</p>') + resumo;
+    const dataBr = d => new Date(d + 'T12:00').toLocaleDateString('pt-BR');
+    const itImp = imp.slice().reverse().map(d => `<div class="pro-it"><div class="pro-it-h"><b>Atendimentos do dia (AppBarber)</b><small>${dataBr(d.date)}</small></div>
+      <dl>${d.itens.map(i => `<dt>${esc(i.nome)}${i.qtd > 1 ? ` (${i.qtd}x)` : ''}</dt><dd>${money2(i.base)} · ${nf1.format(i.pct)}%</dd>`).join('')}
+      ${d.prodV ? `<dt>Produtos</dt><dd>${money2(d.prodV)}</dd>` : ''}<dt>Faturamento</dt><dd>${money2(d.fat)}</dd><dt>Comissão</dt><dd class="pro-ok">${money2(r2(d.sv + d.pr))}</dd></dl></div>`);
+    const todos = itens.concat(itImp);
+    return top + (todos.length ? todos.join('') : '<p class="muted pro-pad">Nenhuma comanda finalizada no período.</p>') + resumo;
   }
   // Clientes de plano do profissional: ativos (com sessões e dentro da validade) e, ao tocar, os que não renovaram.
   function agProPlanosCard(bid) {
