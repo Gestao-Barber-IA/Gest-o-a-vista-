@@ -2,6 +2,11 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-29-plano-marcar-sessoes', date: '2026-12-29', title: 'Vendeu o plano: já marca as próximas sessões', items: [
+    ['novo', 'Na comanda, depois de tocar em Vender plano, abre um card para marcar as próximas sessões do cliente na hora.'],
+    ['novo', 'O card mostra só os dias do plano (segunda a quinta), até o prazo, e só os dias e horários em que a agenda do profissional está aberta: folga, bloqueio e horário ocupado não aparecem.'],
+    ['melhoria', 'Dá para trocar o profissional no card. Cada horário tocado já fica marcado na agenda como sessão do plano.'],
+  ] },
   { id: '2026-12-29-recepcao-duas-unidades', date: '2026-12-29', title: 'Recepção agenda nas duas unidades', items: [
     ['novo', 'A recepção de uma unidade pode trocar para a outra pelo seletor de unidade (como o dono) e agendar clientes lá.'],
     ['melhoria', 'Na outra unidade ela não fecha o caixa (o botão Fechar caixa não aparece) e não conta como recepção presente, para os profissionais de lá continuarem finalizando as próprias comandas quando a recepção de lá não está.'],
