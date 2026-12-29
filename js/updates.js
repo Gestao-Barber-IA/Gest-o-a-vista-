@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-29-perf-lider', date: '2026-12-29', title: 'Líder vê os próprios números', items: [
+    ['correcao', 'Quem tem acesso de líder ou gerente de área agora vê em Minha performance a própria Temporada e o Seu ganho no mês, antes dos números da área.'],
+  ] },
   { id: '2026-12-29-perf-ordem', date: '2026-12-29', title: 'Minha performance mais direta', items: [
     ['melhoria', 'A Temporada do mês (nível, estrelas e quanto falta) agora é o primeiro card de Minha performance, logo abaixo do mês.'],
     ['melhoria', '"Como seus pontos são calculados" fica recolhido; toque nele para abrir a explicação completa.'],
