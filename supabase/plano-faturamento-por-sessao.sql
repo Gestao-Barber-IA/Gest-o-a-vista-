@@ -24,7 +24,7 @@ begin
        -- Plano mensal: cada sessão feita fatura preço ÷ sessões para quem atendeu (a venda em si não entra no faturamento).
        -- Planos vendidos na AppBarber (regras.fat_venda) já entraram inteiros no dia da venda: as sessões deles ficam a R$ 0.
        pac as (select coalesce(sum(round(v.preco / nullif(v.sessoes, 0), 2)), 0) v from public.ag_pacote_usos u join ag on ag.id = u.agendamento_id
-              join public.ag_pacote_vendas v on v.id = u.venda_id where not coalesce((v.regras->>'fat_venda')::boolean, false))
+              join public.ag_pacote_vendas v on v.id = u.venda_id where not coalesce((v.regras->>'fat_venda')::boolean, false) and p_dia >= date '2026-12-23')  -- até 22/12 o faturamento veio da AppBarber
   select jsonb_strip_nulls(jsonb_build_object(
       'fat', round((select sum(valor) from ag) + (select v from pac), 2),
       'pacV', nullif(round((select v from pac), 2), 0),
