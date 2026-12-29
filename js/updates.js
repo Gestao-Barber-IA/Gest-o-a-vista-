@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-29-recepcao-duas-unidades', date: '2026-12-29', title: 'Recepção agenda nas duas unidades', items: [
+    ['novo', 'A recepção de uma unidade pode trocar para a outra pelo seletor de unidade (como o dono) e agendar clientes lá.'],
+    ['melhoria', 'Na outra unidade ela não fecha o caixa (o botão Fechar caixa não aparece) e não conta como recepção presente, para os profissionais de lá continuarem finalizando as próprias comandas quando a recepção de lá não está.'],
+  ] },
   { id: '2026-12-29-luna-status', date: '2026-12-29', title: 'WhatsApp da atendente: status certo depois de reconectar', items: [
     ['correcao', 'Depois de ler o QR code, o cartão do WhatsApp da atendente mostra Conectado em verde. Antes podia dizer desconectado, em vermelho, mesmo já conectado.'],
   ] },
