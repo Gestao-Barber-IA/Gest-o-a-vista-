@@ -2,6 +2,13 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-29-niveis', date: '2026-12-29', title: 'Níveis da temporada e medalhas de recorde', items: [
+    ['novo', 'Cada mês é uma temporada. Pela comissão do mês, o profissional sobe de nível: Bronze a partir de R$ 1.000 e um nível a cada R$ 1.000 (Bronze, Titânio, Platina, Prata, Ouro, Safira, Esmeralda, Rubi, Diamante Azul, Diamante Vermelho e Diamante Dourado). A cada R$ 250 ganha uma estrela; 4 estrelas sobem o nível. No dia 1º tudo recomeça.'],
+    ['novo', 'Em Minha performance, o card da Temporada mostra o brasão, as estrelas, quanto falta para a próxima estrela e o próximo nível, a trilha de todos os níveis e o nível alcançado na temporada passada.'],
+    ['novo', 'A foto de cada profissional ganha a moldura do nível em que ele está no mês, em todas as telas do sistema.'],
+    ['novo', 'Medalhas de recorde: maior faturamento, mais clientes atendidos, mais produtos vendidos e mais planos vendidos num mês, de todos os tempos e nas duas unidades. A medalha fica no perfil de quem detém o recorde e aparece para toda a equipe em Performance da equipe.'],
+    ['melhoria', 'O valor da comissão aparece só para o próprio profissional e para a gestão; os outros veem apenas o nível e as estrelas.'],
+  ] },
   { id: '2026-12-29-pg-comissao', date: '2026-12-29', title: 'Pagamento: lançamento de comissão a receber', items: [
     ['novo', 'Em Pagamentos, novo tipo de lançamento "Comissão a receber (ficou faltando)", para comissão que não entrou no pagamento certo (ex.: comanda finalizada depois). Soma no pagamento como comissão, não como bônus.'],
   ] },
