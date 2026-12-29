@@ -305,8 +305,8 @@
   function avatar(b, size = 44) {
     const name = b?.name || '?';
     const ini = name.split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]).join('').toUpperCase();
-    const inner = b?.photo ? `<img src="${esc(b.photo)}" alt="">` : esc(ini);
-    return `<span class="avatar" style="--s:${size}px" aria-hidden="true">${inner}</span>`;
+    const inner = b?.photo ? `<img src="${esc(b.photo)}" alt="">` : esc(ini), nv = b?.id ? nvMoldura(b.id) : 0;
+    return `<span class="avatar${nv ? ' av-nv av-nv' + nv : ''}" style="--s:${size}px" aria-hidden="true"${nv ? ` title="${esc(NV[nv - 1][0])}"` : ''}>${inner}</span>`;
   }
   function companyAvatar(size = 40) {
     return avatar({ name: state.company.name, photo: state.company.logo }, size);
@@ -3531,8 +3531,9 @@
     if (!isGestor(user) && user.barberId && !seeNum(ui.teamBarber)) ui.teamBarber = user.barberId;
     if (!barberById(ui.teamBarber)) ui.teamBarber = monthR(ym).rows[0]?.barber.id;
     const w = darkFor(monthRange(ym));
-    if (w) return `${monthPicker(ym, user)}${suspenseCard(w)}${ownNumbers(monthR(ym), user.barberId, ym)}`;
+    if (w) return `${monthPicker(ym, user)}${nvEquipe()}${suspenseCard(w)}${ownNumbers(monthR(ym), user.barberId, ym)}`;
     return `${monthPicker(ym, user)}
+      ${nvEquipe()}
       <div id="tm-prof" class="tm-block">${profTable(ym)}</div>
       <div id="tm-insights" class="tm-block">${ui.profSel ? teamInsights(ui.profSel, ym) : ''}</div>
       <div id="tm-cmp" class="tm-block">${compareCard(ym)}</div>
@@ -3669,6 +3670,119 @@
       <p class="muted earn-note">Valor estimado pelos números lançados no sistema; o valor final é o do fechamento do mês.</p>
     </section>`;
   }
+  // ---------- Níveis (temporada = mês) e medalhas de recorde ----------
+  // Nível pela comissão do mês (RPC nv_painel, unidades juntas): Bronze a partir de R$ 1.000 e um nível a cada R$ 1.000;
+  // uma estrela a cada R$ 250 (4 estrelas = sobe de nível). A moldura da foto segue o nível do mês atual.
+  const NV = [
+    ['Bronze', '#e8a66b', '#b4672e', '#6e3a14', 'metal'], ['Titânio', '#c4c9d1', '#7e848d', '#41464d', 'metal'],
+    ['Platina', '#f4f4f2', '#b9bcc2', '#6f7379', 'metal'], ['Prata', '#f2f4f7', '#a9b0ba', '#5d646e', 'metal'],
+    ['Ouro', '#ffe58a', '#e0a91f', '#8a5d05', 'metal'], ['Safira', '#8fb0ff', '#2457e0', '#0b2470', 'gema'],
+    ['Esmeralda', '#8ff0c2', '#13a86b', '#05512f', 'gema'], ['Rubi', '#ff8f9c', '#d6122f', '#6b0614', 'gema'],
+    ['Diamante Azul', '#e6f4ff', '#6fb7ff', '#1f5fa8', 'diamante'], ['Diamante Vermelho', '#ffe0e4', '#ff4357', '#8e0b19', 'diamante'],
+    ['Diamante Dourado', '#fff8d6', '#ffcf33', '#a77707', 'diamante'],
+  ];
+  const NV_STAR = 250, NV_DEGRAU = 1000;
+  const nvNivelDe = com => Math.min(NV.length, Math.floor((Number(com) || 0) / NV_DEGRAU));
+  const nvEstrelasDe = com => { const n = nvNivelDe(com); return n >= NV.length ? 4 : Math.min(4, Math.floor(((Number(com) || 0) - n * NV_DEGRAU) / NV_STAR)); };
+  const nvNome = n => n >= 1 ? NV[n - 1][0] : 'Rumo ao Bronze';
+  const ymPrev = ym => { const [y, m] = ym.split('-').map(Number); return iso(new Date(y, m - 2, 1)).slice(0, 7); };
+  function nvLoad(ym) {
+    ui.nv = ui.nv || {}; const v = ui.nv[ym];
+    if (v && v.local) return (ui.nv[ym] = nvLocal(ym));
+    if (v && !(v.em && Date.now() - v.em > 10 * 60e3)) return v; // atualiza a cada 10 min (sem piscar a tela)
+    if (!Cloud.enabled || !Cloud.nvPainel) return (ui.nv[ym] = nvLocal(ym));
+    if (v) v.em = Date.now(); else ui.nv[ym] = { carregando: true, pessoas: [], recordes: [] };
+    Cloud.nvPainel(ym).then(d => { ui.nv[ym] = { pessoas: [], recordes: [], ...(d || {}), em: Date.now() }; render(); })
+      .catch(() => { if (!v) ui.nv[ym] = { erro: true, pessoas: [], recordes: [], em: Date.now() }; });
+    return ui.nv[ym];
+  }
+  // Sem nuvem (demonstração): mesma conta pelos dados do aparelho.
+  function nvLocal(ym) {
+    const bs = state.barbers.filter(b => !isRecep(b.id));
+    const pessoas = bs.map(b => { const c = comFor(ym, b.id), com = c ? Math.round(c.total * 100) / 100 : 0;
+      return { k: b.id, nome: b.name, foto: b.photo || null, ids: [b.id], ativo: b.active !== false, com, nivel: Math.floor(com / NV_DEGRAU), estrelas: Math.min(4, Math.floor((com - Math.floor(com / NV_DEGRAU) * NV_DEGRAU) / NV_STAR)) }; })
+      .filter(p => p.ativo || p.com > 0).sort((a, b) => b.com - a.com);
+    const mm = new Map();
+    for (const e of state.entries || []) { if (e.source === 'ret' || e.source === 'auto' || !bs.some(b => b.id === e.barberId)) continue;
+      const k = e.barberId + '|' + e.date.slice(0, 7), m = mm.get(k) || { k: e.barberId, ym: e.date.slice(0, 7), fat: 0, cli: 0, prod: 0, planos: 0 };
+      for (const f of ['fat', 'cli', 'prod', 'planos']) m[f] += Number(e[f]) || 0; mm.set(k, m); }
+    const recordes = Object.keys(NV_MED).map(ind => { const best = [...mm.values()].filter(m => m[ind] > 0).sort((a, b) => b[ind] - a[ind] || a.ym.localeCompare(b.ym))[0];
+      return best && { ind, k: best.k, ym: best.ym, v: best[ind], nome: (barberById(best.k) || {}).name }; }).filter(Boolean);
+    return { ym, pessoas, recordes, local: true };
+  }
+  // Pessoa do painel pelo barber_id (a mesma pessoa pode ter um cadastro em cada unidade).
+  function nvPessoa(bid, ym = curYm()) {
+    const d = ui.nv && ui.nv[ym]; if (!d || !d.pessoas) return null;
+    return d.pessoas.find(p => (p.ids || []).includes(bid)) || null;
+  }
+  // Moldura da foto: nível do mês atual (só quando o painel do mês já foi carregado).
+  function nvMoldura(bid) { if (!bid) return 0; const p = nvPessoa(bid); return p ? Math.min(NV.length, Number(p.nivel) || 0) : 0; }
+  let nvSeq = 0;
+  // Brasão original: escudo com um lingote (metais), uma gema lapidada (Safira, Esmeralda, Rubi) ou um diamante com coroa.
+  function nvBrasao(n, size = 64) {
+    const id = 'nvg' + (++nvSeq);
+    if (!(n >= 1)) return `<svg class="nv-brasao nv-b0" width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 6 88 20v28c0 24-17 38-38 46C29 86 12 72 12 48V20z" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="4" stroke-dasharray="7 6"/><text x="50" y="62" text-anchor="middle" font-size="30" font-weight="700" fill="currentColor" fill-opacity=".4">?</text></svg>`;
+    const [, cl, cm, cd, tipo] = NV[n - 1];
+    const escudo = `<path d="M50 5 90 19v29c0 25-18 40-40 48C28 88 10 73 10 48V19z" fill="url(#${id}e)" stroke="${cd}" stroke-width="2.5"/><path d="M50 13 82 24v24c0 20-14 32-32 39C32 80 18 68 18 48V24z" fill="url(#${id}f)" opacity=".9"/>`;
+    const lingote = `<path d="M24 66 34 46h32l10 20z" fill="url(#${id}m)" stroke="${cd}" stroke-width="1.6"/><path d="M34 46h32l-4 7H38z" fill="${cl}" opacity=".85"/><path d="M28 60h44" stroke="${cl}" stroke-opacity=".5" stroke-width="1.4"/>`;
+    const gema = `<path d="M50 28 70 42 62 70H38L30 42z" fill="url(#${id}m)" stroke="${cd}" stroke-width="1.6"/><path d="M30 42h40M50 28l-8 14 8 28 8-28z" fill="none" stroke="${cl}" stroke-opacity=".75" stroke-width="1.3"/><path d="M42 42 50 28l8 14z" fill="${cl}" opacity=".55"/>`;
+    const diamante = `<path d="M32 40h36l8 9-26 26-26-26z" fill="url(#${id}m)" stroke="${cd}" stroke-width="1.6"/><path d="M32 40l6 9h24l6-9M38 49l12 26 12-26M24 49h52M44 40l-6 9M56 40l6 9" fill="none" stroke="${cl}" stroke-opacity=".8" stroke-width="1.2"/>
+      <path d="M36 30 42 22l8 7 8-7 6 8z" fill="${cm}" stroke="${cd}" stroke-width="1.4"/><circle cx="50" cy="20" r="2.6" fill="${cl}"/>`;
+    const raios = n >= NV.length ? `<g stroke="${cm}" stroke-width="2.2" stroke-linecap="round" opacity=".85"><path d="M50 0v-6M8 14l-6-4M92 14l6-4M2 46h-6M98 46h6"/></g>` : '';
+    return `<svg class="nv-brasao nv-b${n}${tipo === 'diamante' ? ' nv-brilho' : ''}" width="${size}" height="${size}" viewBox="-8 -8 116 116" aria-hidden="true">
+      <defs><linearGradient id="${id}e" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${cl}"/><stop offset=".5" stop-color="${cm}"/><stop offset="1" stop-color="${cd}"/></linearGradient>
+      <radialGradient id="${id}f" cx=".5" cy=".35" r=".75"><stop offset="0" stop-color="#ffffff" stop-opacity=".18"/><stop offset="1" stop-color="${cd}" stop-opacity=".85"/></radialGradient>
+      <linearGradient id="${id}m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${cl}"/><stop offset=".55" stop-color="${cm}"/><stop offset="1" stop-color="${cd}"/></linearGradient></defs>
+      ${raios}${escudo}${tipo === 'metal' ? lingote : tipo === 'gema' ? gema : diamante}</svg>`;
+  }
+  const nvEstrelas = (e, n) => `<span class="nv-stars" aria-label="${e} de 4 estrelas">${[0, 1, 2, 3].map(i => `<i class="${i < e ? 'on' : ''}">★</i>`).join('')}</span>`;
+  const NV_MED = { fat: ['Maior faturamento no mês', 'wallet', '#f5c542'], cli: ['Mais clientes atendidos', 'users', '#6fb7ff'], prod: ['Mais produtos vendidos', 'gift', '#13a86b'], planos: ['Mais planos vendidos', 'diamond', '#c46bff'] };
+  function nvMedalha(ind, size = 54) {
+    const [, ic, cor] = NV_MED[ind] || ['', 'medal', '#f5c542'], id = 'nvm' + (++nvSeq);
+    return `<span class="nv-med" style="--mc:${cor};--ms:${size}px"><svg width="${size}" height="${size}" viewBox="0 0 60 60" aria-hidden="true">
+      <path d="M18 2h10l6 16H24zM42 2H32l-6 16h10z" fill="${cor}" opacity=".75"/><defs><radialGradient id="${id}" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset=".35" stop-color="${cor}"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient></defs>
+      <circle cx="30" cy="38" r="19" fill="url(#${id})" stroke="${cor}" stroke-width="2"/><circle cx="30" cy="38" r="14" fill="none" stroke="#fff" stroke-opacity=".45" stroke-dasharray="2 3"/></svg><span class="nv-med-ic">${icon(ic)}</span></span>`;
+  }
+  const nvValRec = (ind, v) => ind === 'fat' ? money0(v) : nf0.format(v) + (ind === 'cli' ? ' clientes' : ind === 'prod' ? ' produtos' : v === 1 ? ' plano' : ' planos');
+  // Card da temporada (Minha performance): brasão, estrelas, quanto falta, a trilha dos níveis e a temporada passada.
+  function nvCard(bid, user) {
+    const ym = curYm(), d = nvLoad(ym), dp = nvLoad(ymPrev(ym));
+    if (d.carregando) return `<section class="section card nv-card"><h2 class="section-title">${icon('trophy')} Temporada</h2><p class="muted">Carregando…</p></section>`;
+    const p = nvPessoa(bid, ym); if (!p) return '';
+    const n = Math.min(NV.length, Number(p.nivel) || 0), e = n >= NV.length ? 4 : Number(p.estrelas) || 0, com = p.com, me = user && user.barberId === bid;
+    const [yy, mo] = ym.split('-').map(Number), diasF = Math.max(0, Math.round((new Date(yy, mo, 0) - fromIso(iso(new Date()))) / 86400000));
+    let falta = '';
+    if (com != null && n < NV.length) {
+      const prox = n * NV_DEGRAU + (e + 1) * NV_STAR, fNv = (n + 1) * NV_DEGRAU - com;
+      falta = `<p class="nv-falta">${e < 3 ? `Faltam <b>${money0(Math.max(0, prox - com))}</b> para a próxima estrela e ` : 'Falta '}<b>${money0(Math.max(0, fNv))}</b> para ${esc(NV[n][0])}.</p>
+        <div class="nv-bar" role="progressbar" aria-valuemin="0" aria-valuemax="1000" aria-valuenow="${Math.round(com - n * NV_DEGRAU)}"><i style="width:${Math.max(2, Math.min(100, (com - n * NV_DEGRAU) / NV_DEGRAU * 100))}%"></i></div>`;
+    } else if (n >= NV.length) falta = `<p class="nv-falta">Nível máximo da temporada.</p>`;
+    const pp = nvPessoa(bid, ymPrev(ym)), np = pp ? Math.min(NV.length, Number(pp.nivel) || 0) : 0;
+    const meds = (d.recordes || []).filter(r => r.k === p.k);
+    return `<section class="section card nv-card nv-t${n}">
+      <div class="nv-head"><h2 class="section-title">${icon('trophy')} Temporada de ${esc(ymLabel(ym).split(' ')[0].toLowerCase())}</h2><span class="chip chip-soft">${diasF ? `termina em ${diasF} dia${diasF === 1 ? '' : 's'}` : 'termina hoje'}</span></div>
+      <div class="nv-main">${nvBrasao(n, 104)}<div class="nv-info"><b class="nv-nome">${esc(nvNome(n))}</b>${n >= 1 ? nvEstrelas(e) : ''}
+        ${com != null ? `<p class="nv-com">${money2(com)} de comissão no mês</p>` : ''}${falta}</div></div>
+      <div class="nv-trilha" role="list">${NV.map((x, i) => `<div class="nv-deg${i + 1 === n ? ' atual' : i + 1 < n ? ' feito' : ''}" role="listitem">${nvBrasao(i + 1, 46)}<small>${esc(x[0])}</small><span class="num">${money0((i + 1) * NV_DEGRAU)}${i + 1 === NV.length ? '+' : ''}</span></div>`).join('')}</div>
+      ${pp ? `<p class="nv-passada">${nvBrasao(np, 28)}<span>${me ? 'Você alcançou' : 'Alcançou'} <b>${esc(np ? NV[np - 1][0] : 'nível nenhum')}</b>${np ? ' ' + '★'.repeat(np >= NV.length ? 4 : Number(pp.estrelas) || 0) : ''} na temporada passada (${esc(ymLabel(ymPrev(ym)))}).</span></p>` : dp.carregando ? '' : ''}
+      ${meds.length ? `<div class="nv-meds-own"><h3>${icon('medal')} Medalhas de recorde</h3><div class="nv-meds-l">${meds.map(r => `<div class="nv-med-it">${nvMedalha(r.ind, 50)}<span><b>${esc(NV_MED[r.ind][0])}</b><small>${esc(nvValRec(r.ind, r.v))} em ${esc(ymLabel(r.ym))}</small></span></div>`).join('')}</div></div>` : ''}
+      <p class="muted nv-nota">A temporada é o mês: todo dia 1º o nível recomeça. Bronze a partir de ${money0(NV_DEGRAU)} de comissão, um nível a cada ${money0(NV_DEGRAU)} e uma estrela a cada ${money0(NV_STAR)}.</p>
+    </section>`;
+  }
+  // Para toda a equipe (Performance da equipe): os níveis da temporada e os recordistas da barbearia.
+  function nvEquipe() {
+    const ym = curYm(), d = nvLoad(ym);
+    if (d.carregando || d.erro) return '';
+    const ps = (d.pessoas || []).filter(p => p.ativo !== false).slice().sort((a, b) => (Number(b.nivel) || 0) - (Number(a.nivel) || 0) || (Number(b.estrelas) || 0) - (Number(a.estrelas) || 0) || String(a.nome).localeCompare(b.nome, 'pt-BR'));
+    const av = p => { const bb = barberById((p.ids || []).find(i => barberById(i))) || { id: (p.ids || [])[0], name: p.nome, photo: p.foto }; return avatar({ ...bb, photo: bb.photo || p.foto, name: p.nome }, 56); };
+    const recs = Object.keys(NV_MED).map(k => (d.recordes || []).find(r => r.ind === k)).filter(Boolean);
+    return `<section class="section card nv-equipe">
+      <h2 class="section-title">${icon('trophy')} Níveis da temporada · ${esc(ymLabel(ym))}</h2>
+      <div class="tm-carousel nv-car">${ps.map(p => { const n = Math.min(NV.length, Number(p.nivel) || 0); return `<div class="nv-pes">${av(p)}${nvBrasao(n, 40)}<b>${first(p.nome)}</b><small>${esc(nvNome(n))}</small>${n >= 1 ? nvEstrelas(n >= NV.length ? 4 : Number(p.estrelas) || 0) : ''}</div>`; }).join('')}</div>
+      ${recs.length ? `<h3 class="nv-rec-t">${icon('medal')} Recordes da barbearia</h3><p class="muted nv-nota">O melhor mês de todos os tempos em cada indicador, na barbearia toda (todas as unidades). A medalha fica com quem detém o recorde.</p>
+      <div class="nv-recs">${recs.map(r => { const p = (d.pessoas || []).find(x => x.k === r.k) || { nome: r.nome, ids: [] }; return `<div class="nv-rec">${nvMedalha(r.ind, 58)}<div><small>${esc(NV_MED[r.ind][0])}</small><b>${esc(r.nome || p.nome)}</b><span class="num">${esc(nvValRec(r.ind, Number(r.v)))} · ${esc(ymLabel(r.ym))}</span></div></div>`; }).join('')}</div>` : ''}
+    </section>`;
+  }
   // Minha performance › "Como seus pontos são calculados": até quantos pontos (de 100) vale cada indicador (pesos do dono).
   // Grupos do cartão "Como seus pontos são calculados".
   const HOW_GROUPS = [
@@ -3704,7 +3818,7 @@
     if (!b) return `<div class="card empty">${icon('users')}<h2>Barbeiro não encontrado</h2><p>Ele pode ter sido removido da equipe.</p></div>`;
     const R = computeRanking(state, range());
     const dk = isGestor(user) ? null : darkFor(range());
-    if (dk) return `${periodBar()}${noteHowCard()}${suspenseCard(dk)}${earnCard(b.id, range().start.slice(0, 7), user)}${ownNumbers(R, b.id, ui.period === 'mes' ? range().start.slice(0, 7) : null)}`;
+    if (dk) return `${periodBar()}${nvCard(b.id, user)}${noteHowCard()}${suspenseCard(dk)}${earnCard(b.id, range().start.slice(0, 7), user)}${ownNumbers(R, b.id, ui.period === 'mes' ? range().start.slice(0, 7) : null)}`;
     // Compara com o mesmo número de dias do período anterior, para não punir o período em andamento.
     const cur = range(), prevR = range(ui.offset - 1);
     if (ui.offset === 0) {
@@ -3761,6 +3875,7 @@
           <div class="stat"><span>Faturamento</span><b class="num">${money0(row.sums.fat)}</b></div>
         </div>
       </div>
+      ${nvCard(b.id, user)}
       ${earnCard(b.id, ui.period === 'mes' ? range().start.slice(0, 7) : curYm(), user)}
       <section class="section"><h2 class="section-title">Indicadores ${tip('score')}</h2><div class="ind-grid">${cards}</div></section>
       ${fatHistory(b.id)}
@@ -3997,7 +4112,7 @@
     const R = monthR(ym);
     const dk = darkFor(monthRange(ym));
     if (dk) return `<div class="card tm-month"><label class="field"><span class="tm-eyebrow">Mês</span>
-        <select class="input" id="pc-month" data-change="teamMonth">${monthOptions(ym)}</select></label></div>${suspenseCard(dk)}${ownNumbers(R, (currentUser() || {}).barberId, ym)}`;
+        <select class="input" id="pc-month" data-change="teamMonth">${monthOptions(ym)}</select></label></div>${scope ? '' : nvEquipe()}${suspenseCard(dk)}${ownNumbers(R, (currentUser() || {}).barberId, ym)}`;
     const vis = k => GB.visibleInds(state).some(i => i.key === k);
     const T = houseTotals(ym, scope), { rows, gone, all, has, sum, agend, fat, cli, ocups } = T;
     // Metas da empresa (só o dono define; valem para todos os meses).
@@ -4059,6 +4174,7 @@
         ${has && !scope ? `<button class="btn btn-sm pc-print-btn" data-action="repOpen" data-ym="${ym}">${icon('file')} Painel do mês</button>` : ''}</div>
       <div class="pc-print-head"><b>${esc(state.company.name || '')}</b><span>Relatório de performance ${scope ? 'da área' : 'da empresa'} · ${esc(cap(monthRange(ym).label))}</span><small>Gerado em ${new Date().toLocaleDateString('pt-BR')}</small></div>
       ${goalForm}
+      ${scope ? '' : nvEquipe()}
       ${has ? '' : `<div class="pc-empty">Nenhum dado lançado ainda. Assim que você cadastrar profissionais e lançar as métricas do mês, os totais e o comparativo aparecem aqui automaticamente.</div>`}
       <section class="section card pc-totals">
         ${stat('Faturamento total', money0(fat), 'fat', fat)}
@@ -13057,11 +13173,13 @@ Content-Type: application/json</pre>
     if (route !== 'time') ui.profSel = null;
     const alias = { empresa: 'empresa', integracao: 'integracao', creditos: 'integracao', horarios: 'indicadores' };
     if (route === 'creditos') ui.intSec = 'sync'; else if (route === 'integracao' && h === 'integracao' && ui.cfgTab !== 'integracao') ui.intSec = '';
+    setTimeout(() => document.querySelectorAll('.nv-trilha').forEach(t => { const a = t.querySelector('.atual'); if (a && !t.dataset.ok) { t.dataset.ok = 1; t.scrollLeft = a.offsetLeft - t.offsetLeft - (t.clientWidth - a.clientWidth) / 2; } }), 0);
     if (route === 'horarios') setTimeout(() => { const el = document.getElementById('horarios'); if (el) el.scrollIntoView({ block: 'start' }); }, 450);
     if (alias[route]) { ui.cfgTab = alias[route]; route = 'configuracoes'; }
     if (route === 'gestao-visual') route = 'inicio';
     if (route === 'apresentacao') { renderTV(); return; }
     document.documentElement.classList.remove('tv-motion', 'tv-lite');
+    if (user) nvLoad(curYm()); // moldura da foto (nível do mês) em todas as telas
     let page, title;
     if (route.startsWith('perfil-')) {
       const id = route.slice(7);
