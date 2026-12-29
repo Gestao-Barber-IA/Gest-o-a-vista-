@@ -17,6 +17,9 @@ declare cid uuid := public.my_company(); v cx_caixas; t jsonb; v_esp numeric; v_
 
 begin
   if not public.cx_pode() then raise exception 'perm_negada: fechar o caixa' using errcode = '42501'; end if;
+  -- Recepção que só ajuda nesta unidade (cadastro da outra unidade): agenda e lança, mas não fecha o caixa daqui.
+  if not public.is_gestor() and coalesce((public.perm_minhas()->>'cx_fechar')::boolean, true) is false then
+    raise exception 'perm_negada: fechar o caixa desta unidade (só a recepção da unidade ou o gestor)' using errcode = '42501'; end if;
   if v_tr is not null and (v_tr < 0 or v_tr > v_cont) then raise exception 'troco_invalido'; end if;
   select * into v from cx_caixas where company_id = cid and status = 'aberto' for update;
   if not found then raise exception 'caixa_nao_aberto'; end if;

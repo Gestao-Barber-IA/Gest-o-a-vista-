@@ -9802,6 +9802,8 @@ Content-Type: application/json</pre>
     const [ini, fim] = cxIntervalo();
     const tarefas = [Cloud.cx.periodo(ini, fim), Cloud.ag.prods().catch(() => []), Cloud.cx.alertas().catch(() => ({}))];
     if (c.tab === 'estoque' || c.estMovs) tarefas.push(Cloud.est.movs().catch(() => []));
+    // Recepção de outra unidade (ajuda a agendar aqui) não fecha o caixa desta unidade: o botão some (o banco também barra).
+    Cloud.perm.agora().then(p => { const nf = !!(p && !p.dono && p.cx_fechar === false); if (c.semFechar !== nf) { c.semFechar = nf; render(); } }).catch(() => {});
     Promise.all(tarefas).then(async ([dados, prods, al, movs]) => {
       // Caixa aberto num dia anterior: traz os lançamentos desde a abertura.
       const ab = dados.aberto, d0 = ab ? iso(new Date(ab.aberto_em)) : null;
@@ -9868,7 +9870,7 @@ Content-Type: application/json</pre>
         ${cxKpi('Comandas', money2(Number(t.comandas) || 0), `${t.n_comandas || 0} atendimento${t.n_comandas === 1 ? '' : 's'}${t.n_comandas ? ' · ticket ' + money2(t.comandas / t.n_comandas) : ''}`)}${cxKpi('Saídas', money2(Number(t.saidas) || 0), '', 'cx-saida')}${Number(t.gorjetas) ? cxKpi('Gorjetas', money2(Number(t.gorjetas)), 'já somadas nas formas; são dos profissionais') : ''}${Number(t.gorjetas_casa) ? cxKpi('Gorjetas da barbearia', money2(Number(t.gorjetas_casa)), 'já somadas nas formas; ficam com a casa') : ''}</div>
       <div class="btn-row cx-acoes"><button class="btn btn-sm cx-ent" type="button" data-action="cxForm" data-t="entrada">${icon('plus')} Entrada</button><button class="btn btn-sm cx-sai" type="button" data-action="cxForm" data-t="saida">${icon('dash')} Despesa</button>
         <button class="btn btn-sm" type="button" data-action="cxForm" data-t="sangria">${icon('download')} Sangria</button><button class="btn btn-sm" type="button" data-action="cxForm" data-t="suprimento">${icon('upload')} Suprimento</button>
-        <button class="btn btn-sm btn-primary" type="button" data-action="cxForm" data-t="fechar">${icon('lock')} Fechar caixa</button></div>
+        ${c.semFechar ? `<span class="muted cx-sem-fechar">${icon('lock')} O fechamento deste caixa é feito pela recepção da unidade ou pelo gestor.</span>` : `<button class="btn btn-sm btn-primary" type="button" data-action="cxForm" data-t="fechar">${icon('lock')} Fechar caixa</button>`}</div>
       ${c.form === 'fechar' ? `<form class="form cx-form" data-form="cxFechar" novalidate><h3 class="ag-sub">Fechar o caixa</h3>
         <p class="section-note">${icon('lock')} <b>Fechamento cego:</b> conte o dinheiro da gaveta com calma e digite abaixo. O sistema só mostra se bateu depois. Pix e cartão entram pelo que foi lançado nas comandas.</p>
         ${c.precisaMotivo ? `<p class="form-msg err">${icon('alert')} A contagem não bateu com o sistema. Conte de novo; se mesmo assim não bater, escreva o motivo para fechar.</p>` : ''}
