@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-29-pg-comissao', date: '2026-12-29', title: 'Pagamento: lançamento de comissão a receber', items: [
+    ['novo', 'Em Pagamentos, novo tipo de lançamento "Comissão a receber (ficou faltando)", para comissão que não entrou no pagamento certo (ex.: comanda finalizada depois). Soma no pagamento como comissão, não como bônus.'],
+  ] },
   { id: '2026-12-29-perf-periodo', date: '2026-12-29', title: 'Minha performance: escolher o período na reta final do mês', items: [
     ['correcao', 'Com o pódio guardado (reta final do mês), a tela Minha performance mostrava só as setas e ficava presa no período escolhido antes (ex.: Semana). Agora tem os botões Dia, Semana e Mês, e no Mês aparece o faturamento do mês inteiro.'],
   ] },
