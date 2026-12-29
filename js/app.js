@@ -8684,6 +8684,10 @@ Content-Type: application/json</pre>
     if (/pacote_esgotado/.test(m)) return 'Esse plano não tem mais sessões.';
     if (/caixa_fechado/.test(m)) return 'O caixa de hoje ainda não foi aberto. Abra o caixa (menu Caixa › Abrir caixa) e depois finalize. Os itens da comanda ficaram salvos.';
     x = m.match(/caixa_de_ontem:\s*([\d/]+)/); if (x) return `O caixa aberto é do dia ${x[1]}. Feche esse caixa e abra o de hoje (menu Caixa) para finalizar. Os itens da comanda ficaram salvos.`;
+    if (/pacote_motivo/.test(m)) return 'Escreva o motivo para desfazer a venda do plano.';
+    if (/pacote_ja_desfeito/.test(m)) return 'Esta venda de plano já foi desfeita.';
+    if (/pacote_desfazer_dia/.test(m)) return 'A recepção só pode desfazer a venda no mesmo dia. Peça ao dono ou à gerência.';
+    if (/pacote_desfazer_caixa/.test(m)) return 'O caixa em que o plano foi lançado já foi fechado. Peça ao dono ou à gerência para desfazer.';
     if (/pacote_ja_usado/.test(m)) return 'Já foi usada uma sessão deste plano neste horário.';
     if (/pacote_invalido/.test(m)) return 'Plano não encontrado ou fora de venda.';
     x = m.match(/pacote_conflito:\s*(\d+)/); if (x) return `A ${x[1]}ª sessão bate com outro cliente desse profissional. Troque o dia ou o horário dela.`;
@@ -10961,7 +10965,7 @@ Content-Type: application/json</pre>
         <div class="btn-row">${s === 'ativo' && sem > 0 ? `<button class="btn btn-sm" data-action="pacAgendarAbrir" data-id="${esc(v.id)}">${icon('clock')} Agendar sessão</button>` : ''}
           ${s === 'ativo' && !pend.length ? `<button class="btn btn-sm ${u ? '' : 'btn-primary'}" data-action="pacUsarAbrir" data-id="${esc(v.id)}">${icon('check')} Usar sessão</button>` : ''}
           <button class="btn btn-sm" data-action="pacHist" data-id="${esc(v.id)}">${icon('clock')} ${h ? 'Fechar histórico' : 'Histórico'}</button>
-          ${dono && v.status !== 'cancelado' ? `<button class="btn btn-sm ${ui.confirm === 'pc' + v.id ? 'btn-danger' : ''}" data-action="pacCancelar" data-id="${esc(v.id)}">${ui.confirm === 'pc' + v.id ? 'Confirmar cancelamento' : 'Cancelar venda'}</button>` : ''}</div>
+          ${v.status !== 'cancelado' && (dono || iso(new Date(v.vendido_em)) === todayIso()) ? pacDesfBtn(v.id) : ''}</div>${v.status !== 'cancelado' ? pacDesfForm(v.id) : ''}
         ${A ? `<form class="form pac-usar" data-form="pacAgendar" data-id="${esc(v.id)}" novalidate><div class="grid-2"><label class="field"><span>Profissional</span><select class="input" name="b">${profs.map(b => `<option value="${esc(b.id)}" ${b.id === (pend[0] || la[la.length - 1] || {}).barber_id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
           <label class="field"><span>Dia</span><input class="input" type="date" name="d" min="${todayIso()}" ${v.validade ? `max="${v.validade}"` : ''}></label><label class="field"><span>Horário</span><input class="input" type="time" name="h" step="300"></label>
           ${pacR(v).pessoa2 ? `<label class="field"><span>Para quem</span><select class="input" name="quem"><option value="">${esc(v.cliente_nome || 'Responsável')}</option><option value="${esc(pacR(v).pessoa2.nome)}">${esc(pacR(v).pessoa2.nome)}</option></select></label>` : ''}</div>
@@ -11105,6 +11109,11 @@ Content-Type: application/json</pre>
   }
   // Comanda: lupa para achar o serviço, produto ou plano pelo nome (filtra a lista sem redesenhar).
   const agCmdBusca = (t, n) => n ? `<label class="cmd-busca">${icon('search')}<input class="input" type="search" data-cmd-busca placeholder="Buscar ${t} pelo nome…" aria-label="Buscar ${t}" autocomplete="off" enterkeyhint="done"></label><p class="muted cmd-busca-0" hidden>Nenhum ${t} com esse nome.</p>` : '';
+  // Desfazer a venda de um plano lançado errado: pede o motivo (fica no histórico e na venda).
+  const pacDesfBtn = id => `<button type="button" class="btn btn-sm${ui.pacDesf === id ? ' on' : ''}" data-action="pacDesfAbrir" data-id="${esc(id)}">${icon('x')} Desfazer venda</button>`;
+  const pacDesfForm = id => ui.pacDesf !== id ? '' : `<div class="pac-desf"><label class="field"><span>Motivo para desfazer a venda *</span><textarea class="input" id="pac-desf-mot" rows="2" maxlength="300" placeholder="Ex.: lancei o plano no cliente errado"></textarea></label>
+    <small class="muted">Desfaz tudo: tira o valor do caixa (se o caixa ainda estiver aberto), volta o preço normal dos serviços na comanda aberta e desmarca as próximas sessões do plano.</small>
+    <div class="btn-row"><button type="button" class="btn btn-sm btn-danger" data-action="pacDesfOk" data-id="${esc(id)}">${icon('check')} Confirmar e desfazer</button><button type="button" class="btn btn-sm" data-action="pacDesfAbrir" data-id="${esc(id)}">Voltar</button></div></div>`;
   // Depois de vender o plano na comanda: card para marcar as próximas sessões. Só os dias do plano (seg a qui), até o prazo,
   // e só os dias e horários em que a agenda do profissional está aberta (folga, bloqueio e horário ocupado ficam de fora).
   function pacAgLivres(P) {
@@ -11124,7 +11133,7 @@ Content-Type: application/json</pre>
   function pacAgCard() {
     const a = ui.ag, P = a.pacAg, wd = d => fromIso(d).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '');
     const topo = `<div class="cmd-pick cmd-plano pac-agc"><b>${icon('clock')} Marcar as próximas sessões · ${esc(P.nome)}</b>`;
-    if (P.err) return `${topo}<p class="form-msg">${esc(P.err)}</p><div class="btn-row"><button type="button" class="btn btn-sm" data-action="pacAgFechar">Fechar</button></div></div>`;
+    if (P.err) return `${topo}<p class="form-msg">${esc(P.err)}</p><div class="btn-row"><button type="button" class="btn btn-sm" data-action="pacAgFechar">Fechar</button>${pacDesfBtn(P.vid)}</div>${pacDesfForm(P.vid)}</div>`;
     if (!P.d) { if (!P.busy) { P.busy = true; PAC().livre(P.vid, P.bid).then(d => { P.d = d; P.busy = false; render(); }).catch(err => { P.err = agErro(err); P.busy = false; render(); }); }
       return `${topo}<p class="muted">Buscando os horários livres…</p></div>`; }
     const D = P.d, falta = Number(D.faltam) || 0, profs = agProfs(a.profs).filter(x => !isRecep(x.b.id)), livres = pacAgLivres(P);
@@ -11137,7 +11146,7 @@ Content-Type: application/json</pre>
         <div class="cmd-chips pac-agc-d">${livres.map(x => `<button type="button" class="cmd-chip${x.d === P.dia ? ' on' : ''}" data-action="pacAgDia" data-d="${x.d}" aria-pressed="${x.d === P.dia}">${wd(x.d)}</button>`).join('')}</div>
         ${sel ? `<div class="ag-lv-h pac-agc-h">${sel.l.map(m => `<button type="button" class="ag-lv-b" data-action="pacAgHora" data-d="${sel.d}" data-m="${m}">${agHm(m)}</button>`).join('')}</div>` : ''}`
         : '<p class="muted">Nenhum horário livre com este profissional até o fim do plano. Escolha outro profissional.</p>'}` : ''}
-      <div class="btn-row"><button type="button" class="btn btn-sm${falta ? '' : ' btn-primary'}" data-action="pacAgFechar">${falta ? 'Marcar depois' : `${icon('check')} Pronto`}</button></div></div>`;
+      <div class="btn-row"><button type="button" class="btn btn-sm${falta ? '' : ' btn-primary'}" data-action="pacAgFechar">${falta ? 'Marcar depois' : `${icon('check')} Pronto`}</button>${pacDesfBtn(P.vid)}</div>${pacDesfForm(P.vid)}</div>`;
   }
   // Comanda: vender um plano mensal ao cliente. O valor do plano entra no caixa agora e o atendimento de hoje vira a 1ª sessão (R$ 0).
   function agCmdPlano(c, e) {
@@ -11231,7 +11240,8 @@ Content-Type: application/json</pre>
     const pick = c.add === 'sv' ? `<div class="cmd-pick"><b>Adicionar serviço</b>${agCmdBusca('serviço', servs.length)}<div class="cmd-pick-l">${servs.map(s => `<button type="button" class="cmd-op" data-action="agCmdPick" data-t="sv" data-id="${esc(s.id)}" data-n="${esc(s.nome)}"><span>${esc(s.nome)}</span><b class="num">${money2(Number(s.preco) || 0)}</b></button>`).join('') || '<p class="muted">Nenhum serviço cadastrado.</p>'}</div></div>`
       : c.add === 'pr' ? `<div class="cmd-pick"><b>Adicionar produto</b>${agCmdBusca('produto', prods.length)}<div class="cmd-pick-l">${prods.map(p => `<button type="button" class="cmd-op" data-action="agCmdPick" data-t="pr" data-id="${esc(p.id)}" data-n="${esc(p.nome)}"><span>${esc(p.nome)}${est(p) ? ` <small class="muted">· ${est(p)}</small>` : ''}</span><b class="num">${money2(Number(p.preco) || 0)}</b></button>`).join('') || `<p class="muted">Nenhum produto cadastrado.${agDono() ? ' Cadastre em Agenda › Configurar › Vendas no agendamento.' : ''}</p>`}</div></div>`
       : c.add === 'pl' ? agCmdPlano(c, e) : '';
-    const pacAg = a.pacAg && a.pacAg.ag === e.id ? pacAgCard() : '';
+    const pv = (a.pacVend || {})[e.id], pacAg = a.pacAg && a.pacAg.ag === e.id ? pacAgCard()
+      : pv ? `<div class="cmd-pick cmd-plano pac-agc"><small class="muted">Plano <b>${esc(pv.nome)}</b> vendido nesta comanda. Lançou errado?</small><div class="btn-row">${pacDesfBtn(pv.vid)}</div>${pacDesfForm(pv.vid)}</div>` : '';
     const chip = (k, t, cls) => `<button type="button" class="cmd-chip ${cls}${(k === 'pr' || k === 'sv' || k === 'pl') && c.add === k ? ' on' : ''}" data-action="agCmdChip" data-k="${k}">+ ${t}</button>`;
     const ordem = partes.length > 1 ? [...partes.map((x, i) => i).filter(i => i && !partes[i].sinal), 0, ...partes.map((x, i) => i).filter(i => partes[i].sinal)] : [0];
     const parte = (x, i) => x.sinal ? `<div class="cmd-parte cmd-sinal"><div class="cmd-parte-h"><b>💵 Sinal já pago no Pix</b><b class="num">${money2(x.valor)}</b></div><small class="muted">Recebido antes do atendimento: entra no caixa como Pix ao finalizar.</small></div>` : `<div class="cmd-parte${i ? '' : ' cmd-resto-p'}">${partes.length > 1 ? `<div class="cmd-parte-h"><b>Pagamento ${(ordem.indexOf(i) + 1) || 1}</b>${i ? `<button type="button" class="link-btn" data-action="agCmdParteDel" data-i="${i}">Tirar</button>` : '<small class="muted">o resto fica aqui</small>'}</div>` : ''}
@@ -13987,7 +13997,7 @@ Content-Type: application/json</pre>
       PAC().vender({ pacote_id: m.id, cliente_id: e.cliente_id, barber_id: e.barber_id || null, forma, agendamento_id: e.id || null })
         .then(async r => { let s1 = false; if (cob && r && r.id) { try { await PAC().usar(r.id, e.barber_id || null, e.id); s1 = true; } catch (err) { toast(agErro(err)); } }
           c.pl = null; c.add = null; a.pacCli = {}; if (ui.pac) ui.pac.ok = false;
-          if (r && r.id && e.id) { const p0 = agProfs(a.profs).find(x => x.b.id === e.barber_id && !isRecep(x.b.id)); a.pacAg = { ag: e.id, vid: r.id, nome: m.nome, bid: p0 ? p0.b.id : ((agProfs(a.profs).find(x => !isRecep(x.b.id)) || {}).b || {}).id }; }
+          if (r && r.id && e.id) { a.pacVend = { ...(a.pacVend || {}), [e.id]: { vid: r.id, nome: m.nome } }; const p0 = agProfs(a.profs).find(x => x.b.id === e.barber_id && !isRecep(x.b.id)); a.pacAg = { ag: e.id, vid: r.id, nome: m.nome, bid: p0 ? p0.b.id : ((agProfs(a.profs).find(x => !isRecep(x.b.id)) || {}).b || {}).id }; }
           toast(`Plano ${m.nome} vendido: ${money2(Number(m.preco) || 0)} no ${AG_FORMAS[forma] || forma}, lançado no caixa.${s1 ? ' Sessão 1 usada hoje.' : ''}`, 4500, 'check'); render(); })
         .catch(err => { el.disabled = false; toast(agErro(err)); });
     },
@@ -14116,6 +14126,22 @@ Content-Type: application/json</pre>
       const P = ui.pac, id = el.dataset.id; if (P.hist === id) { P.hist = null; render(); return; }
       P.hist = id; P.usos = null; render();
       PAC().usos(id).then(l => { if (P.hist === id) { P.usos = { vid: id, l: l || [] }; render(); } }).catch(e => toast(agErro(e)));
+    },
+    pacDesfAbrir(el) { const id = el.dataset.id; ui.pacDesf = ui.pacDesf === id ? null : id; render(); if (ui.pacDesf) setTimeout(() => { const t = document.getElementById('pac-desf-mot'); if (t) t.focus(); }, 50); },
+    pacDesfOk(el) {
+      const id = el.dataset.id, t = document.getElementById('pac-desf-mot'), mot = t ? t.value.trim() : '';
+      if (mot.length < 5) { toast('Escreva o motivo para desfazer a venda (pelo menos 5 letras).'); if (t) t.focus(); return; }
+      el.disabled = true;
+      PAC().desfazerVenda(id, mot).then(r => { r = r || {}; ui.pacDesf = null; const a = ui.ag;
+        if (a) { a.pacCli = {}; if (a.pacAg && a.pacAg.vid === id) a.pacAg = null; for (const k in a.pacVend || {}) if (a.pacVend[k].vid === id) delete a.pacVend[k]; a.diaCarregado = null; }
+        const m = ['Venda do plano desfeita.'];
+        if (r.caixa === 'estornado') m.push(`${money2(Number(r.valor) || 0)} retirado do caixa.`);
+        if (r.caixa === 'fechado') m.push('O caixa da venda já estava fechado: se devolveu o dinheiro, lance a saída no caixa de hoje.');
+        if (r.comandas) m.push('A comanda voltou ao preço normal.');
+        if (r.desmarcadas) m.push(`${r.desmarcadas} sessão${r.desmarcadas > 1 ? 'ões' : ''} desmarcada${r.desmarcadas > 1 ? 's' : ''} da agenda.`);
+        if (r.finalizadas) m.push(`${r.finalizadas} atendimento${r.finalizadas > 1 ? 's' : ''} já finalizado${r.finalizadas > 1 ? 's' : ''} com sessão do plano não foi alterado.`);
+        toast(m.join(' '), 6000, 'check'); if (ui.pac) { ui.pac.ok = false; if (ui.pac.modelos) pacCarregar(); } render(); })
+        .catch(err => { el.disabled = false; toast(agErro(err)); });
     },
     pacCancelar(el) {
       const id = el.dataset.id; if (ui.confirm !== 'pc' + id) { ui.confirm = 'pc' + id; render(); return; }
