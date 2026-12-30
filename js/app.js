@@ -1444,11 +1444,24 @@
       <label class="field"><span>Meta que libera o prêmio</span><select class="input" data-change="prizeField" data-k="k">${(ks.length ? ks : ['fat']).map(k => `<option value="${k}" ${(p.k || 'fat') === k ? 'selected' : ''}>${esc(HG_LABEL[k])}</option>`).join('')}</select></label>
     </fieldset>`;
   }
+  // Faturamento da meta geral: no servidor, soma todas as unidades da barbearia e todos os profissionais (dono e recepção
+  // inclusive). Sem nuvem (ou até carregar), usa o total desta unidade.
+  let mlDados = { key: '', v: null, t: 0 };
+  function metaVal(ym, k) {
+    const local = houseTotals(ym).vals[k] || 0;
+    if (k !== 'fat' || !Cloud.enabled || !Cloud.metaLojaFat) return local;
+    const r = monthRange(ym), key = (Cloud.companyId || '') + '|' + ym;
+    if (mlDados.key !== key || Date.now() - mlDados.t > 120000) {
+      const keep = mlDados.key === key ? mlDados.v : null; mlDados = { key, v: keep, t: Date.now() };
+      Cloud.metaLojaFat(r.start, r.end).then(v => { if (mlDados.key === key && v !== mlDados.v) { mlDados.v = v; render(); } }).catch(() => {});
+    }
+    return mlDados.v != null ? mlDados.v : local;
+  }
   function prizeCard(user) {
     const p = state.prize; if (!p || (!p.img && !p.t)) return '';
     const ym = curYm(), k = p.k || 'fat', goal = houseGoalsFor(ym)[k];
     if (!goal) return isGestor(user) ? `<div class="card pz-card pz-nogoal">${p.img ? `<div class="pz-img"><img src="${esc(p.img)}" alt=""></div>` : ''}<div class="pz-body"><p class="pz-eye">${icon('trophy')} Meta geral da loja</p><h2 class="pz-t">${esc(p.t || 'Prêmio')}</h2><p class="pz-note">Cadastre a meta de ${esc(HG_LABEL[k].toLowerCase())} do mês em Performance da empresa › Editar metas para mostrar o progresso.</p></div></div>` : '';
-    const v = houseTotals(ym).vals[k] || 0, pct = Math.max(0, Math.min(100, v / goal * 100)), done = v >= goal;
+    const v = metaVal(ym, k), pct = Math.max(0, Math.min(100, v / goal * 100)), done = v >= goal;
     const lbl = HG_LABEL[k].replace(' total', '').replace(' da casa', '');
     return `<section class="card pz-card ${done ? 'pz-done' : ''}">
       ${p.img ? `<div class="pz-img"><img src="${esc(p.img)}" alt="${esc(p.t || 'Prêmio')}"><span class="pz-badge">${icon('trophy')} Meta geral da loja</span></div>` : ''}
@@ -12778,7 +12791,7 @@ Content-Type: application/json</pre>
   function prizeData() {
     const p = state.prize; if (!p || !p.img) return null;
     const ym = curYm(), k = p.k || 'fat', goal = houseGoalsFor(ym)[k]; if (!goal) return null;
-    const v = houseTotals(ym).vals[k] || 0;
+    const v = metaVal(ym, k);
     return { p, k, goal, v, pct: Math.max(0, Math.min(100, v / goal * 100)), done: v >= goal, lbl: HG_LABEL[k].replace(' total', '').replace(' da casa', '') };
   }
   // Faixa fina embaixo do pódio: a meta sempre visível, sem dividir a atenção.

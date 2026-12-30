@@ -104,6 +104,7 @@
   };
   Cloud.trocarEmpresa = async cid => { const { error } = await c.rpc('trocar_empresa', { cid }); if (error) throw error; Cloud.unsubscribe(); Cloud.last = null; };
   Cloud.historicoMudanca = async (desde, ate) => { const { data, error } = await c.rpc('historico_mudanca', { desde, ate }); if (error) throw error; return data || {}; };
+  Cloud.metaLojaFat = async (desde, ate) => { const { data, error } = await c.rpc('meta_loja_fat', { desde, ate }); if (error) throw error; return Number(data) || 0; };
   Cloud.unidadesRanking = async (desde, ate) => { const { data, error } = await c.rpc('unidades_ranking', { desde, ate }); if (error) throw error; return data || {}; };
   Cloud.signOut = async () => { Cloud.unsubscribe(); Cloud.last = null; Cloud.profile = null; await c.auth.signOut(); Cloud.user = null; };
   Cloud.getInvite = async code => { const { data, error } = await c.rpc('get_invite', { p_code: code }); if (error) throw error; return data; };

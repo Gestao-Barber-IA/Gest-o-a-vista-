@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-30-meta-unidades', date: '2026-12-30', title: 'Meta geral soma as duas unidades', items: [
+    ['correcao', 'O faturamento da Meta geral da loja (Início e Tela da loja) agora soma as duas unidades e todos os profissionais, inclusive o dono. Antes contava só a unidade aberta.'],
+  ] },
   { id: '2026-12-30-plano-sem-alterar', date: '2026-12-30', title: 'Sessões do plano: só Desmarcar', items: [
     ['melhoria', 'Tiramos o botão Alterar das sessões do plano: para trocar o horário, toque em Desmarcar e escolha o novo dia na mesma tela.'],
   ] },
