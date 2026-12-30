@@ -5133,3 +5133,5 @@ html[data-theme="light"] .hx-gold, html[data-theme="light"] .hx-chip.on small { 
 @media (max-width: 520px) { .pac-sem-r { grid-template-columns: 1fr; } }
 .cmd-pacote > .cmd-pac-desf { flex: 1 1 100%; min-width: 0; flex-direction: row; justify-content: flex-end; }
 .cmd-pacote > .pac-desf { flex: 1 1 100%; }
+.pac-agc .pac-agc-m .pac-desm { margin-left: auto; color: var(--danger, #ff6b6b); font-size: .9em; background: none; border: 0; cursor: pointer; text-decoration: underline; padding: 2px 4px; }
+.pac-agc .pac-agc-m .pac-desm-all { margin-top: 4px; }
