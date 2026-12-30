@@ -122,7 +122,7 @@ begin
     group by 1, 2
   ),
   pv as (select bs.k, to_char(v.vendido_em at time zone 'America/Sao_Paulo', 'YYYY-MM') ym, count(*) n
-    from ag_pacote_vendas v join bs on bs.id = v.barber_id where coalesce(v.status, '') <> 'cancelada' group by 1, 2),
+    from ag_pacote_vendas v join bs on bs.id = v.barber_id where coalesce(v.status, '') not in ('cancelado', 'cancelada') group by 1, 2),
   mm as (select coalesce(m.k, pv.k) k, coalesce(m.ym, pv.ym) ym, coalesce(m.fat, 0) fat, coalesce(m.cli, 0) cli, coalesce(m.prod, 0) prod,
       coalesce(m.planos, 0) + coalesce(pv.n, 0) planos from mes m full join pv on pv.k = m.k and pv.ym = m.ym),
   rec as (
