@@ -52,12 +52,12 @@ begin
                where x.company_id = cid and x.status = 'finalizado' and coalesce(x.pago_em, x.fim) >= v.aberto_em and coalesce(x.pago_em, x.fim) < now() + interval '1 second')
     select coalesce(sum(pv) filter (where forma = 'dinheiro'), 0), coalesce(sum(pv) filter (where forma = 'pix'), 0),
            coalesce(sum(pv) filter (where forma = 'debito'), 0), coalesce(sum(pv) filter (where forma = 'credito'), 0),
-           count(*) filter (where forma = 'dinheiro'),
+           count(*) filter (where forma = 'dinheiro' and pv > 0),
            string_agg('• ' || to_char(inicio at time zone 'America/Sao_Paulo', 'DD/MM HH24:MI') || ' · ' || coalesce(nullif(trim(cliente_nome), ''), 'Cliente')
              || ' · ' || coalesce((select name from barbers where id = a.barber_id), '?') || ' · R$ ' || public.cx_brl(pv)
              || case when (pagamento->>'recebido') is not null and (pagamento->>'troco') is not null and (pagamento->>'troco')::numeric > 0
                      then ' (recebeu R$ ' || public.cx_brl((pagamento->>'recebido')::numeric) || ', troco R$ ' || public.cx_brl((pagamento->>'troco')::numeric) || ')' else '' end,
-             E'\n' order by inicio) filter (where forma = 'dinheiro')
+             E'\n' order by inicio) filter (where forma = 'dinheiro' and pv > 0)
       into c_din, c_pix, c_deb, c_cre, n_din, l_din from a;
     select coalesce(sum(valor) filter (where tipo = 'entrada' and forma = 'dinheiro'), 0), coalesce(sum(valor) filter (where tipo = 'saida' and forma = 'dinheiro'), 0),
            string_agg('• ' || to_char(em at time zone 'America/Sao_Paulo', 'DD/MM HH24:MI') || ' · ' || coalesce(nullif(trim(descricao), ''), categoria) || ' · ' || coalesce(por, '?')
