@@ -11587,14 +11587,16 @@ Content-Type: application/json</pre>
         ${Number(e.credito_usado) ? `<li class="cmd-ab"><span>Crédito de cashback</span><b class="num cx-neg">− ${money2(Number(e.credito_usado))}</b></li>` : ''}</ul>
       ${(() => { const d = Math.max(0, ...pacs.map(v => Number(pacR(v).desc_produtos) || 0)), br = [...new Set(pacs.map(v => pacR(v).brinde).filter(Boolean))];
         return d || br.length ? `<div class="cmd-benef">${icon('gift')}<div><b>Benefícios do plano</b>${d ? `<small>${nf0.format(d)}% de desconto nos produtos (já aplicado)</small>` : ''}${br.map(b => `<small>${esc(b)}</small>`).join('')}</div></div>` : ''; })()}
-      ${pacs.map(v => { const s = c.sv.find(x => pacCobre(v, x)), n = c.sv.filter(x => x.pacote === v.id).length, resta = v.usadas < v.sessoes;
+      ${pacs.map(v => { const desf = q => q.vendido_em && (q.status || 'ativo') !== 'cancelado' && (agDono() || iso(new Date(q.vendido_em)) === todayIso()) && !(pv && pv.vid === q.id) && !(a.pacAg && a.pacAg.vid === q.id);
+        const s = c.sv.find(x => pacCobre(v, x)), n = c.sv.filter(x => x.pacote === v.id).length, resta = v.usadas < v.sessoes;
         // Combo (ex.: "Barba e Corte Tradicional") com serviços do plano: separa para cada um contar uma sessão.
         const cob = (a.servicos || []).filter(x => (v.servicos || []).includes(x.id)), combo = !s && resta && (v.servicos || []).length ? c.sv.findIndex(x => !x.pacote && cob.filter(y => agSvcBase(x.nome).includes(agSvcBase(y.nome))).length >= 2) : -1;
         const partes = combo >= 0 ? cob.filter(y => agSvcBase(c.sv[combo].nome).includes(agSvcBase(y.nome))) : [];
         return `<div class="cmd-pacote">${icon('diamond')}<div><b>Plano ${esc(v.nome)}</b><small class="muted">${v.usadas} de ${v.sessoes} sessões usadas${v.validade ? ' · vale até ' + dBR(v.validade) : ''}${n ? ` · <b>${n} nesta comanda</b>` : ''}</small></div>
           ${s && resta ? `<button type="button" class="btn btn-sm btn-primary" data-action="pacCmdUsar" data-id="${esc(v.id)}" data-max="${n + 1}">${icon('check')} Usar ${n ? 'mais 1 sessão' : 'sessão'} no ${esc(s.nome)}</button>`
             : combo >= 0 ? `<button type="button" class="btn btn-sm" data-action="pacCmdSeparar" data-i="${combo}" data-ids="${esc(partes.map(y => y.id).join(','))}">${icon('scissors')} Separar em ${esc(partes.map(y => y.nome).join(' + '))}</button>`
-            : n ? '' : !resta ? '<small class="muted">Sem sessões restantes.</small>' : '<small class="muted">Nenhum serviço da comanda é coberto por este plano. Para o corte do filho, lance "+ serviço".</small>'}</div>`; }).join('')}
+            : n ? '' : !resta ? '<small class="muted">Sem sessões restantes.</small>' : '<small class="muted">Nenhum serviço da comanda é coberto por este plano. Para o corte do filho, lance "+ serviço".</small>'}
+          ${desf(v) ? `<div class="cmd-pac-desf">${pacDesfBtn(v.id)}</div>${pacDesfForm(v.id)}` : ''}</div>`; }).join('')}
       ${pacAg}${pick}
       <div class="cmd-bar">
         <div class="cmd-chips">${lanca && prods.length ? chip('pr', 'produto', 'cc-pr') : ''}${lanca ? chip('sv', 'serviço', 'cc-sv') : ''}${lanca ? chip('pl', 'plano mensal', 'cc-pl') : ''}${fin ? chip('pg', partes.filter(x => !x.sinal).length > 1 ? 'outra forma de pagamento' : 'dividir pagamento', 'cc-pg') : ''}${chip('desc', 'desconto', 'cc-de')}${fin ? chip('gor', 'gorjeta', 'cc-go') : ''}</div>
