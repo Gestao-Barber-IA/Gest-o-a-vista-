@@ -14333,7 +14333,7 @@ Content-Type: application/json</pre>
       const l = el.dataset.id === 'todas' ? (P.d.marcadas || []).filter(x => x.id) : (P.d.marcadas || []).filter(x => x.id === el.dataset.id);
       if (!l.length) return; P.salvando = true; el.disabled = true; let ok = 0;
       for (const x of l) { try { await PAC().desmarcar(x.id); ok++; } catch (err) { toast(agErro(err)); break; } }
-      P.salvando = false; P.d = null; P.dia = null; P.manual = false; a.diaCarregado = null; if (ui.pac) ui.pac.ok = false;
+      P.salvando = false; P.d = null; P.dia = null; P.alt = null; a.diaCarregado = null; if (ui.pac) ui.pac.ok = false;
       if (ok) toast(ok === 1 ? 'Sessão desmarcada. Escolha o novo horário.' : `${ok} sessões desmarcadas. Escolha os novos horários.`, 3500, 'check'); render();
     },
     pacAgAbrir(el) { const a = ui.ag, e = a.edit; if (!e) return; const p0 = agProfs(a.profs).find(x => x.b.id === e.barber_id && !isRecep(x.b.id));

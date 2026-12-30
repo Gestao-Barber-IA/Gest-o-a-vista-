@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-30-plano-desm-fica', date: '2026-12-30', title: 'Desmarcar continua na escolha por semana', items: [
+    ['correcao', 'Ao desmarcar uma sessão na escolha por semana, a tela continua na mesma lista de semanas (antes voltava para a sugestão).'],
+  ] },
   { id: '2026-12-30-plano-alterar', date: '2026-12-30', title: 'Alterar sessão do plano', items: [
     ['novo', 'Cada sessão marcada do plano agora tem Alterar, além de Desmarcar: toque, escolha o novo dia e horário (em qualquer semana livre) e a mesma sessão muda de lugar na agenda, sem precisar desmarcar e marcar de novo. Dá para trocar o profissional também.'],
   ] },
