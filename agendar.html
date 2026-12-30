@@ -372,10 +372,10 @@ body.sem-nav nav.bn { display:none; }
       // 1º passo: só o WhatsApp. Já é cliente (aqui ou na unidade irmã): só confirma o número. Novo: nome e sobrenome.
       if (!st.foneOk) {
         pinta(voltarBtn('tab', 'Início') + '<h1>Entre para agendar</h1><p class="sub">Digite o seu WhatsApp com DDD.</p>' + testeAviso() +
-          '<form id="ff" novalidate><label class="f"><span>WhatsApp com DDD</span><input class="in" name="fone" type="tel" inputmode="tel" autocomplete="tel-national" maxlength="16" placeholder="(11) 91234-5678" value="' + esc(st.fone ? foneFmt(st.fone) : '') + '" autofocus></label>' +
+          '<form id="ff" novalidate><label class="f"><span>WhatsApp com DDD</span><input class="in" name="fone" type="tel" inputmode="tel" autocomplete="tel-national" maxlength="20" placeholder="(11) 91234-5678" value="' + esc(st.fone ? foneFmt(st.fone) : '') + '" autofocus></label>' +
           '<p class="msg" role="alert"></p><button class="btn pri" type="submit">Continuar</button></form>');
         var ff = $('ff');
-        ff.fone.addEventListener('input', function (e) { e.target.value = foneFmt(e.target.value.replace(/\D/g, '').slice(0, 11)); });
+        ff.fone.addEventListener('input', function (e) { var d = e.target.value.replace(/\D/g, ''); if (/^\+?\s*55/.test(e.target.value.trim()) && d.length > 11) d = d.slice(2); else if (d.length > 11 && d.slice(0, 2) === '55') d = d.slice(2); d = d.replace(/^0+/, ''); e.target.value = foneFmt(d.slice(0, 11)); });
         ff.addEventListener('submit', function (e) { e.preventDefault(); var fone = ff.fone.value.replace(/\D/g, '');
           if (fone.length > 11 && fone.indexOf('55') === 0) fone = fone.slice(2);
           if (fone.length < 10 || fone.length > 11) return msg('Confira o WhatsApp com DDD.');
@@ -397,7 +397,7 @@ body.sem-nav nav.bn { display:none; }
         if (!cad && (!nome || !sob)) return msg('Informe o nome e o sobrenome.');
         st.nome = nome; st.sobrenome = sob; st.fone = fone;
         if (st.modo === 'zap') { [].forEach.call(f.querySelectorAll('button'), function (x) { x.disabled = true; }); msg('Preparando…', true);
-          return chamar('codigo_zap', { nome: nome, sobrenome: sob, fone: fone }).then(function (r) { st.zap = { numero: r.numero, texto: r.texto, chave: r.chave, em: Date.now() }; ir('zapconf'); })
+          return chamar('codigo_zap', { nome: nome, sobrenome: sob, fone: fone }).then(function (r) { st.zap = { numero: r.numero, texto: r.texto, chave: r.chave, em: Date.now() }; zapGuardar(); ir('zapconf'); })
             .catch(function (er) { [].forEach.call(f.querySelectorAll('button'), function (x) { x.disabled = false; }); if (er.status === 503) { st.modo = 'codigo'; msg('Essa opção não está disponível agora. Toque em "Receber código no WhatsApp".'); } else msg(er.message); }); }
         [].forEach.call(f.querySelectorAll('button'), function (x) { x.disabled = true; }); msg('Enviando o código…', true);
         chamar('codigo', { nome: nome, sobrenome: sob, fone: fone }).then(function () { st.enviadoEm = Date.now(); ir('codigo'); }).catch(function (er) { [].forEach.call(f.querySelectorAll('button'), function (x) { x.disabled = false; });
@@ -656,6 +656,12 @@ body.sem-nav nav.bn { display:none; }
     ir('servicos');
   }
   // Espera a confirmação pelo WhatsApp do cliente (consulta a cada 3 s enquanto a tela estiver aberta).
+  // O pedido de confirmação pelo WhatsApp fica guardado (15 min): se o navegador recarregar a página ao voltar do
+  // WhatsApp (comum no iPhone), ela volta para a tela de espera e continua sozinha.
+  var ZAPK = 'gbAgZap.' + (emp || slug || '');
+  function zapGuardar() { try { if (st.zap) localStorage.setItem(ZAPK, JSON.stringify({ z: st.zap, fone: st.fone, nome: st.nome, sobrenome: st.sobrenome })); else localStorage.removeItem(ZAPK); } catch (e) { /* segue */ } }
+  function zapRetomar() { try { var o = JSON.parse(localStorage.getItem(ZAPK) || 'null'); if (!o || !o.z || !o.z.chave || Date.now() - o.z.em > 15 * 60000) { localStorage.removeItem(ZAPK); return false; }
+    st.zap = o.z; st.fone = o.fone; st.nome = o.nome; st.sobrenome = o.sobrenome; st.zapAbriu = true; return true; } catch (e) { return false; } }
   function zapChecar() {
     clearTimeout(st.zapT); var z = st.zap; if (!z || tela !== 'zapconf') return;
     if (Date.now() - z.em > 15 * 60000) { msg('O tempo acabou. Toque em "Trocar número" para começar de novo.'); return; }
@@ -663,7 +669,7 @@ body.sem-nav nav.bn { display:none; }
     chamar('checar_zap', { fone: st.fone, chave: z.chave }).then(function (r) {
       if (tela !== 'zapconf' || st.zap !== z) return;
       if (r.pendente) { st.zapT = setTimeout(zapChecar, 3000); return; }
-      st.zap = null; msg('Número confirmado!', true); guardar(r.token);
+      st.zap = null; zapGuardar(); if (r.fone) st.fone = String(r.fone); msg('Número confirmado!', true); guardar(r.token);
       return posLogin(false);
     }).catch(function (er) { if (tela === 'zapconf') { if (er.status) msg(er.message); else st.zapT = setTimeout(zapChecar, 5000); } });
   }
@@ -722,12 +728,12 @@ body.sem-nav nav.bn { display:none; }
     if (a === 'sair') { chamar('sair').catch(function () {}); try { if (localStorage.getItem('gbAgTok') === token) localStorage.removeItem('gbAgTok'); } catch (e) { /* segue */ } guardar(''); eu = null; st = { aba: 'inicio', linkProf: st.linkProf, linkNome: st.linkNome, linkUn: st.linkUn }; return ir('inicio'); }
     if (a === 'sair_fluxo') return ir(st.aba || 'inicio');
     if (a === 'instalar') return instalar(true);
-    if (a === 'trocarFone') { st.foneOk = false; st.zap = null; st.temSenha = false; return ir('entrar'); }
+    if (a === 'trocarFone') { st.foneOk = false; st.zap = null; zapGuardar(); st.temSenha = false; return ir('entrar'); }
     if (a === 'esqueciSenha') { st.semSenha = true; return ir('entrar'); }
     if (a === 'senhaPular') { try { localStorage.setItem('gbAgSenhaNao:' + st.fone, String(Date.now())); } catch (e) { /* segue */ } var sg = st.posSenha; st.posSenha = null; return sg ? sg() : ir(st.aba || 'inicio'); }
     if (a === 'senhaPerfil') { st.senhaDoPerfil = true; st.posSenha = null; return ir('criarsenha'); }
     if (a === 'zapAbriu') { st.zapAbriu = true; msg('Esperando a sua mensagem chegar…', true); return; }
-    if (a === 'zapCodigo') { clearTimeout(st.zapT); st.zap = null; carregando('Enviando o código…');
+    if (a === 'zapCodigo') { clearTimeout(st.zapT); st.zap = null; zapGuardar(); carregando('Enviando o código…');
       return chamar('codigo', { nome: st.nome, sobrenome: st.sobrenome, fone: st.fone }).then(function () { st.enviadoEm = Date.now(); ir('codigo'); }).catch(function (er) { ir('entrar'); msg(er.message); }); }
     if (a === 'reenviar') { if (Date.now() - (st.enviadoEm || 0) < 60000) return msg('Aguarde 1 minuto para pedir outro código.');
       msg('Enviando…', true); return chamar('codigo', { nome: st.nome, sobrenome: st.sobrenome, fone: st.fone }).then(function () { st.enviadoEm = Date.now(); msg('Código reenviado.', true); }).catch(function (er) { msg(er.message); }); }
@@ -833,7 +839,7 @@ body.sem-nav nav.bn { display:none; }
     aplicarTema(r.tema);
     if (r.tema === 'auto' && window.matchMedia) { var mq = matchMedia('(prefers-color-scheme: light)'), muda = function () { aplicarTema('auto'); if (r.logo) aplicarCores(r.logo); }; if (mq.addEventListener) mq.addEventListener('change', muda); }
     if (r.logo) aplicarCores(r.logo);
-    if (!token) { ir('inicio'); if (direto) comecar({}); return; }
+    if (!token) { if (!DEMO && zapRetomar()) return ir('zapconf'); ir('inicio'); if (direto) comecar({}); return; }
     carregando();
     return carregarEu().then(function () { ir('inicio'); if (direto) comecar({}); }).catch(function (e) { if (e.status === 401) return ir('inicio'); ir('erro', { erro: e.message, voltar: 'tab' }); });
   }).catch(function (e) { ir('erro', { erro: e.message }); });

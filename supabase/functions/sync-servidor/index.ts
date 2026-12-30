@@ -1145,9 +1145,11 @@ ${pode ? `2. Só chame escolher_unidade quando tiver certeza da unidade que o cl
       if (ePend) { await reg("erro: " + ePend.message.slice(0, 120)); return json({ ok: false, motivo: "erro" }); }
       for (const c of pend || []) {
         if (c.codigo_hash !== await sha256(c.company_id + c.fone + cod)) continue;
-        if (!vars.has(String(c.fone))) { await reg("número diferente (pedido final " + String(c.fone).slice(-4) + ")"); return json({ ok: false, motivo: "fone_diferente" }); }
-        await db.from("ag_codigos").update({ confirmado_em: new Date().toISOString() }).eq("id", c.id);
-        await reg("confirmado");
+        // Veio de outro número (o cliente digitou errado na página): quem mandou a mensagem é o dono do WhatsApp que a
+        // página abriu com o código, então o acesso fica com o número que mandou (a página recebe o número certo).
+        const troca = !vars.has(String(c.fone));
+        await db.from("ag_codigos").update({ confirmado_em: new Date().toISOString(), ...(troca ? { fone: f.length === 10 && /[6-9]/.test(f[2]) ? f.slice(0, 2) + "9" + f.slice(2) : f } : {}) }).eq("id", c.id);
+        await reg(troca ? "confirmado com o número que mandou (digitado final " + String(c.fone).slice(-4) + ")" : "confirmado");
         const { data: e } = await db.from("companies").select("name, settings").eq("id", c.company_id).maybeSingle();
         return json({ ok: true, empresa: e ? e.name + (e.settings?.unidadeNome ? ` (${e.settings.unidadeNome})` : "") : "" });
       }
