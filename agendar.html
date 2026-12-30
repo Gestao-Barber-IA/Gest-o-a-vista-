@@ -400,7 +400,7 @@ body.sem-nav nav.bn { display:none; }
           return chamar('codigo_zap', { nome: nome, sobrenome: sob, fone: fone }).then(function (r) { st.zap = { numero: r.numero, texto: r.texto, chave: r.chave, em: Date.now() }; zapGuardar(); ir('zapconf'); })
             .catch(function (er) { [].forEach.call(f.querySelectorAll('button'), function (x) { x.disabled = false; }); if (er.status === 503) { st.modo = 'codigo'; msg('Essa opção não está disponível agora. Toque em "Receber código no WhatsApp".'); } else msg(er.message); }); }
         [].forEach.call(f.querySelectorAll('button'), function (x) { x.disabled = true; }); msg('Enviando o código…', true);
-        chamar('codigo', { nome: nome, sobrenome: sob, fone: fone }).then(function () { st.enviadoEm = Date.now(); ir('codigo'); }).catch(function (er) { [].forEach.call(f.querySelectorAll('button'), function (x) { x.disabled = false; });
+        chamar('codigo', { nome: nome, sobrenome: sob, fone: fone }).then(function () { st.enviadoEm = Date.now(); codGuardar(true); ir('codigo'); }).catch(function (er) { [].forEach.call(f.querySelectorAll('button'), function (x) { x.disabled = false; });
           // WhatsApp do salão fora do ar: o código não sai; a cliente pode marcar falando direto com o salão.
           var z = er.status === 503 && zap('Olá! Quero agendar um horário.' + (nome ? ' Sou ' + nome + ' ' + sob + '.' : '')), old = m.querySelector('.zap-falar'); if (old) old.remove();
           if (z) { msg('Não conseguimos enviar o código pelo WhatsApp agora. Tente em alguns minutos ou fale com a ' + (info.nome || 'equipe') + ':');
@@ -452,7 +452,7 @@ body.sem-nav nav.bn { display:none; }
       var f = $('fc'); f.cod.addEventListener('input', function () { f.cod.value = f.cod.value.replace(/\D/g, '').slice(0, 4); if (f.cod.value.length === 4) { if (f.requestSubmit) f.requestSubmit(); else f.querySelector('button').click(); } });
       f.addEventListener('submit', function (e) { e.preventDefault(); var c = f.cod.value; if (c.length !== 4) return msg('Digite os 4 números.');
         f.querySelector('button').disabled = true; msg('Conferindo…', true);
-        chamar('verificar', { fone: st.fone, codigo: c }).then(function (r) { guardar(r.token); return posLogin(false); })
+        chamar('verificar', { fone: st.fone, codigo: c }).then(function (r) { codGuardar(false); guardar(r.token); return posLogin(false); })
           .catch(function (er) { f.querySelector('button').disabled = false; f.cod.value = ''; msg(er.message); }); });
     },
     // ---------- Agendar ----------
@@ -660,6 +660,11 @@ body.sem-nav nav.bn { display:none; }
   // WhatsApp (comum no iPhone), ela volta para a tela de espera e continua sozinha.
   var ZAPK = 'gbAgZap.' + (emp || slug || '');
   function zapGuardar() { try { if (st.zap) localStorage.setItem(ZAPK, JSON.stringify({ z: st.zap, fone: st.fone, nome: st.nome, sobrenome: st.sobrenome })); else localStorage.removeItem(ZAPK); } catch (e) { /* segue */ } }
+  // Mesmo para o código de 4 números (10 min): quem sai para ler o código no WhatsApp e a página recarrega volta para digitar.
+  var CODK = 'gbAgCod.' + (emp || slug || '');
+  function codGuardar(on) { try { if (on) localStorage.setItem(CODK, JSON.stringify({ em: st.enviadoEm || Date.now(), fone: st.fone, nome: st.nome, sobrenome: st.sobrenome })); else localStorage.removeItem(CODK); } catch (e) { /* segue */ } }
+  function codRetomar() { try { var o = JSON.parse(localStorage.getItem(CODK) || 'null'); if (!o || !o.fone || Date.now() - o.em > 10 * 60000) { localStorage.removeItem(CODK); return false; }
+    st.fone = o.fone; st.nome = o.nome; st.sobrenome = o.sobrenome; st.enviadoEm = o.em; st.foneOk = true; return true; } catch (e) { return false; } }
   function zapRetomar() { try { var o = JSON.parse(localStorage.getItem(ZAPK) || 'null'); if (!o || !o.z || !o.z.chave || Date.now() - o.z.em > 15 * 60000) { localStorage.removeItem(ZAPK); return false; }
     st.zap = o.z; st.fone = o.fone; st.nome = o.nome; st.sobrenome = o.sobrenome; st.zapAbriu = true; return true; } catch (e) { return false; } }
   function zapChecar() {
@@ -728,15 +733,15 @@ body.sem-nav nav.bn { display:none; }
     if (a === 'sair') { chamar('sair').catch(function () {}); try { if (localStorage.getItem('gbAgTok') === token) localStorage.removeItem('gbAgTok'); } catch (e) { /* segue */ } guardar(''); eu = null; st = { aba: 'inicio', linkProf: st.linkProf, linkNome: st.linkNome, linkUn: st.linkUn }; return ir('inicio'); }
     if (a === 'sair_fluxo') return ir(st.aba || 'inicio');
     if (a === 'instalar') return instalar(true);
-    if (a === 'trocarFone') { st.foneOk = false; st.zap = null; zapGuardar(); st.temSenha = false; return ir('entrar'); }
+    if (a === 'trocarFone') { st.foneOk = false; st.zap = null; zapGuardar(); codGuardar(false); st.temSenha = false; return ir('entrar'); }
     if (a === 'esqueciSenha') { st.semSenha = true; return ir('entrar'); }
     if (a === 'senhaPular') { try { localStorage.setItem('gbAgSenhaNao:' + st.fone, String(Date.now())); } catch (e) { /* segue */ } var sg = st.posSenha; st.posSenha = null; return sg ? sg() : ir(st.aba || 'inicio'); }
     if (a === 'senhaPerfil') { st.senhaDoPerfil = true; st.posSenha = null; return ir('criarsenha'); }
     if (a === 'zapAbriu') { st.zapAbriu = true; msg('Esperando a sua mensagem chegar…', true); return; }
     if (a === 'zapCodigo') { clearTimeout(st.zapT); st.zap = null; zapGuardar(); carregando('Enviando o código…');
-      return chamar('codigo', { nome: st.nome, sobrenome: st.sobrenome, fone: st.fone }).then(function () { st.enviadoEm = Date.now(); ir('codigo'); }).catch(function (er) { ir('entrar'); msg(er.message); }); }
+      return chamar('codigo', { nome: st.nome, sobrenome: st.sobrenome, fone: st.fone }).then(function () { st.enviadoEm = Date.now(); codGuardar(true); ir('codigo'); }).catch(function (er) { ir('entrar'); msg(er.message); }); }
     if (a === 'reenviar') { if (Date.now() - (st.enviadoEm || 0) < 60000) return msg('Aguarde 1 minuto para pedir outro código.');
-      msg('Enviando…', true); return chamar('codigo', { nome: st.nome, sobrenome: st.sobrenome, fone: st.fone }).then(function () { st.enviadoEm = Date.now(); msg('Código reenviado.', true); }).catch(function (er) { msg(er.message); }); }
+      msg('Enviando…', true); return chamar('codigo', { nome: st.nome, sobrenome: st.sobrenome, fone: st.fone }).then(function () { st.enviadoEm = Date.now(); codGuardar(true); msg('Código reenviado.', true); }).catch(function (er) { msg(er.message); }); }
     if (a === 'novo') { if (st.linkProf) return comecar({}); if (info.unidades.length && !st.unidade) { st.lojaAba = 'servicos'; return ir('inicio_un'); } return comecar({}); }
     if (a === 'agServ') return comecar({ sel: [b.dataset.id] });
     if (a === 'agProf') return comecar({ prof: b.dataset.id });
@@ -839,7 +844,7 @@ body.sem-nav nav.bn { display:none; }
     aplicarTema(r.tema);
     if (r.tema === 'auto' && window.matchMedia) { var mq = matchMedia('(prefers-color-scheme: light)'), muda = function () { aplicarTema('auto'); if (r.logo) aplicarCores(r.logo); }; if (mq.addEventListener) mq.addEventListener('change', muda); }
     if (r.logo) aplicarCores(r.logo);
-    if (!token) { if (!DEMO && zapRetomar()) return ir('zapconf'); ir('inicio'); if (direto) comecar({}); return; }
+    if (!token) { if (!DEMO && zapRetomar()) return ir('zapconf'); if (!DEMO && codRetomar()) return ir('codigo'); ir('inicio'); if (direto) comecar({}); return; }
     carregando();
     return carregarEu().then(function () { ir('inicio'); if (direto) comecar({}); }).catch(function (e) { if (e.status === 401) return ir('inicio'); ir('erro', { erro: e.message, voltar: 'tab' }); });
   }).catch(function (e) { ir('erro', { erro: e.message }); });
