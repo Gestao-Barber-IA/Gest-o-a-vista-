@@ -313,11 +313,12 @@ Deno.serve(async (req) => {
   if (acao === "checar_zap") {
     const fone = foneBR(d.fone), chave = String(d.chave || "");
     if (!fone || !/^[0-9a-f]{48}$/.test(chave)) return erro("Pedido inválido. Comece de novo.");
-    const { data: c } = await db.from("ag_codigos").select("*").eq("company_id", empresa).eq("fone", fone).eq("modo", "zap").eq("chave_hash", await sha256(chave)).eq("usado", false).maybeSingle();
+    // Pela chave (só quem pediu tem): o número pode ter sido corrigido para o do WhatsApp que mandou a mensagem.
+    const { data: c } = await db.from("ag_codigos").select("*").eq("company_id", empresa).eq("modo", "zap").eq("chave_hash", await sha256(chave)).eq("usado", false).maybeSingle();
     if (!c) return erro("Pedido vencido. Comece de novo.");
     if (!c.confirmado_em) return new Date(c.expira).getTime() < Date.now() ? erro("O tempo acabou. Comece de novo.") : json({ ok: true, pendente: true });
     await db.from("ag_codigos").update({ usado: true }).eq("id", c.id);
-    return json({ ok: true, token: await abrirSessao(fone, c) });
+    return json({ ok: true, fone: c.fone, token: await abrirSessao(String(c.fone), c) });
   }
 
   if (!cli) return precisaLogin();
