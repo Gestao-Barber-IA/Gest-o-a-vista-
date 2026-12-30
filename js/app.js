@@ -11426,6 +11426,24 @@ Content-Type: application/json</pre>
     }
     return out;
   }
+  // Semana (segunda a domingo) de um dia ISO: a segunda-feira daquela semana.
+  const pacSeg = d => { const t = fromIso(d); t.setDate(t.getDate() - ((t.getDay() + 6) % 7)); return iso(t); };
+  // Sugestão das próximas sessões: uma por semana, no mesmo dia da semana e horário do atendimento de hoje (ref).
+  // Horário ocupado: o livre mais próximo no mesmo dia; folga nesse dia: o dia livre mais próximo da mesma semana.
+  function pacAgSugestao(livres, ref, falta, feitas) {
+    if (!falta || !livres.length) return [];
+    const r = ref ? new Date(ref) : null, rDow = r ? r.getDay() : fromIso(livres[0].d).getDay(), rMin = r ? agMinOf(r) : livres[0].l[0];
+    const sem = new Map(); for (const x of livres) { const k = pacSeg(x.d); if (!sem.has(k)) sem.set(k, []); sem.get(k).push(x); }
+    const out = [];
+    for (const [k, dias] of [...sem.entries()].sort((q, w) => q[0].localeCompare(w[0]))) {
+      if (out.length >= falta) break; if (feitas.has(k)) continue;
+      const dd = x => Math.abs(((fromIso(x.d).getDay() + 6) % 7) - ((rDow + 6) % 7));
+      const dia = dias.slice().sort((q, w) => dd(q) - dd(w) || q.d.localeCompare(w.d))[0];
+      const m = dia.l.slice().sort((q, w) => Math.abs(q - rMin) - Math.abs(w - rMin) || q - w)[0];
+      out.push({ d: dia.d, m, aj: dd(dia) > 0 || m !== rMin });
+    }
+    return out;
+  }
   function pacAgCard() {
     const a = ui.ag, P = a.pacAg, wd = d => fromIso(d).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '');
     const topo = `<div class="cmd-pick cmd-plano pac-agc"><b>${icon('clock')} Marcar as próximas sessões · ${esc(P.nome)}</b>`;
@@ -11433,14 +11451,27 @@ Content-Type: application/json</pre>
     if (!P.d) { if (!P.busy) { P.busy = true; PAC().livre(P.vid, P.bid).then(d => { P.d = d; P.busy = false; render(); }).catch(err => { P.err = agErro(err); P.busy = false; render(); }); }
       return `${topo}<p class="muted">Buscando os horários livres…</p></div>`; }
     const D = P.d, falta = Number(D.faltam) || 0, profs = agProfs(a.profs).filter(x => !isRecep(x.b.id)), livres = pacAgLivres(P);
-    const sel = livres.find(x => x.d === P.dia) || null;
-    const marc = (D.marcadas || []).map(x => `<li>${icon('check')} ${wd(iso(new Date(x.inicio)))} às ${new Date(x.inicio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · ${esc(String((barberById(x.barber_id) || {}).name || '').split(' ')[0])}</li>`).join('');
+    const ref = P.ref || (a.edit && a.edit.id === P.ag ? a.edit.inicio : null), refSeg = ref ? pacSeg(iso(new Date(ref))) : null;
+    const marcadas = D.marcadas || [], feitas = new Set([...(refSeg ? [refSeg] : []), ...marcadas.map(x => pacSeg(iso(new Date(x.inicio))))]);
+    const sug = P.manual ? [] : pacAgSugestao(livres, ref, falta, feitas); P.sug = sug;
+    const pnome = String((barberById(P.bid) || {}).name || '').split(' ')[0], dow = ref ? new Date(ref).toLocaleDateString('pt-BR', { weekday: 'long' }).replace('-feira', '') : '';
+    const marc = marcadas.map(x => `<li>${icon('check')} ${wd(iso(new Date(x.inicio)))} às ${new Date(x.inicio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · ${esc(String((barberById(x.barber_id) || {}).name || '').split(' ')[0])}</li>`).join('');
+    const bloco = sug.length ? `<div class="pac-sug"><b>Sugestão: ${ref ? `toda ${esc(dow)} às ${agHm(agMinOf(new Date(ref)))}` : 'uma sessão por semana'} com ${esc(pnome)}</b>
+        <ul>${sug.map(x => `<li class="${x.aj ? 'aj' : ''}">${icon(x.aj ? 'alert' : 'check')} ${wd(x.d)} · ${agHm(x.m)}${x.aj ? ' <small>(horário mais próximo livre)</small>' : ''}</li>`).join('')}</ul>
+        ${sug.length < falta ? `<small class="muted">Só ${sug.length === 1 ? 'há 1 semana' : `há ${sug.length} semanas`} com horário livre até o fim do plano; ${falta - sug.length === 1 ? 'a outra sessão fica' : 'as outras ficam'} para marcar depois.</small>` : ''}
+        <div class="btn-row"><button type="button" class="btn btn-sm btn-primary" data-action="pacAgSug">${icon('check')} Marcar ${sug.length === 1 ? 'a sessão' : `as ${sug.length} sessões`}</button><button type="button" class="btn btn-sm" data-action="pacAgManual">Escolher outros horários</button></div></div>` : '';
+    // Escolha manual: uma linha por semana, dias alinhados; semana que já tem sessão aparece com ✓.
+    const semanas = []; for (const x of livres) { const k = pacSeg(x.d); let w = semanas.find(q => q.k === k); if (!w) semanas.push(w = { k, l: [] }); w.l.push(x); }
+    const sel = livres.find(x => x.d === P.dia) || null, num = k => refSeg ? Math.round((fromIso(k) - fromIso(refSeg)) / 6048e5) + 1 : null;
+    const fimSem = k => { const t = fromIso(k); t.setDate(t.getDate() + 6); return t.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }); };
+    if (refSeg && !semanas.some(w => w.k === refSeg)) semanas.unshift({ k: refSeg, l: [], hoje: true });
+    const manual = `<div class="pac-sem">${semanas.map(w => `<div class="pac-sem-r${feitas.has(w.k) ? ' ok' : ''}"><span class="pac-sem-t">${feitas.has(w.k) ? icon('check') : ''}<b>${num(w.k) ? `Semana ${num(w.k)}` : 'Semana'}</b><small>${fromIso(w.k).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} a ${fimSem(w.k)}</small></span>
+        <div class="pac-sem-d">${w.hoje ? '<small class="muted pac-sem-hj">Sessão de hoje</small>' : ''}${w.l.map(x => `<button type="button" class="cmd-chip${x.d === P.dia ? ' on' : ''}" data-action="pacAgDia" data-d="${x.d}" aria-pressed="${x.d === P.dia}">${wd(x.d)}</button>`).join('')}</div></div>
+        ${sel && pacSeg(sel.d) === w.k ? `<div class="ag-lv-h pac-agc-h">${sel.l.map(m => `<button type="button" class="ag-lv-b" data-action="pacAgHora" data-d="${sel.d}" data-m="${m}">${agHm(m)}</button>`).join('')}</div>` : ''}`).join('')}</div>`;
     return `${topo}<small class="muted">${D.sessoes} sessões${D.validade ? `, usar até ${dBR(D.validade)}` : ''} · ${esc(D.servico || '')} (${D.dur} min). ${falta ? `Falta${falta > 1 ? 'm' : ''} marcar <b>${falta}</b>.` : '<b>Todas as sessões estão marcadas.</b>'}</small>
       ${marc ? `<ul class="pac-agc-m">${marc}</ul>` : ''}
       ${falta ? `<label class="field"><span>Profissional</span><select class="input" data-change="pacAgProf">${profs.map(x => `<option value="${esc(x.b.id)}" ${x.b.id === P.bid ? 'selected' : ''}>${esc(x.b.name)}</option>`).join('')}</select></label>
-      ${livres.length ? `<p class="section-note">Dias com a agenda aberta (os dias de folga não aparecem). Escolha o dia e depois o horário:</p>
-        <div class="cmd-chips pac-agc-d">${livres.map(x => `<button type="button" class="cmd-chip${x.d === P.dia ? ' on' : ''}" data-action="pacAgDia" data-d="${x.d}" aria-pressed="${x.d === P.dia}">${wd(x.d)}</button>`).join('')}</div>
-        ${sel ? `<div class="ag-lv-h pac-agc-h">${sel.l.map(m => `<button type="button" class="ag-lv-b" data-action="pacAgHora" data-d="${sel.d}" data-m="${m}">${agHm(m)}</button>`).join('')}</div>` : ''}`
+      ${livres.length ? (bloco || `<p class="section-note">Escolha o dia e depois o horário (só aparecem os dias com a agenda aberta):</p>${manual}${!P.manual ? '' : `<button type="button" class="btn btn-sm btn-link" data-action="pacAgManual">Voltar para a sugestão</button>`}`)
         : '<p class="muted">Nenhum horário livre com este profissional até o fim do plano. Escolha outro profissional.</p>'}` : ''}
       <div class="btn-row"><button type="button" class="btn btn-sm${falta ? '' : ' btn-primary'}" data-action="pacAgFechar">${falta ? 'Marcar depois' : `${icon('check')} Pronto`}</button>${pacDesfBtn(P.vid)}</div>${pacDesfForm(P.vid)}</div>`;
   }
@@ -14283,6 +14314,13 @@ Content-Type: application/json</pre>
     pacCmdPlano(el) { agCmdLer(); const c = ui.ag.cmd; c.pl = el.dataset.id ? { id: el.dataset.id, forma: (c.pl || {}).forma || 'pix' } : null; render(); },
     pacAgDia(el) { const P = ui.ag.pacAg; if (P) { P.dia = P.dia === el.dataset.d ? null : el.dataset.d; render(); } },
     pacAgFechar() { ui.ag.pacAg = null; render(); },
+    pacAgManual() { const P = ui.ag.pacAg; if (P) { P.manual = !P.manual; P.dia = null; render(); } },
+    async pacAgSug(el) {
+      const a = ui.ag, P = a.pacAg; if (!P || P.salvando || !(P.sug || []).length) return; const l = P.sug.slice(); P.salvando = true; el.disabled = true; let ok = 0;
+      for (const x of l) { try { await PAC().agendar(P.vid, P.bid, agAt(x.d, x.m)); ok++; } catch (err) { toast(`${dBR(x.d)} às ${agHm(x.m)}: ${agErro(err)}`); break; } }
+      P.salvando = false; P.d = null; P.dia = null; a.diaCarregado = null; if (ui.pac) ui.pac.ok = false;
+      if (ok) toast(`${ok === 1 ? 'Sessão marcada' : `${ok} sessões marcadas`}: ${l.slice(0, ok).map(x => `${dBR(x.d).slice(0, 5)} às ${agHm(x.m)}`).join(', ')}.`, 4000, 'check'); render();
+    },
     pacAgHora(el) {
       const a = ui.ag, P = a.pacAg; if (!P || P.salvando) return; const d = el.dataset.d, m = Number(el.dataset.m); P.salvando = true; el.disabled = true;
       PAC().agendar(P.vid, P.bid, agAt(d, m)).then(() => { P.salvando = false; P.d = null; P.dia = null; a.diaCarregado = null; if (ui.pac) ui.pac.ok = false; toast(`Sessão marcada: ${dBR(d)} às ${agHm(m)}.`, 2500, 'check'); render(); })
@@ -14296,7 +14334,7 @@ Content-Type: application/json</pre>
       PAC().vender({ pacote_id: m.id, cliente_id: e.cliente_id, barber_id: e.barber_id || null, forma, agendamento_id: e.id || null })
         .then(async r => { let s1 = false; if (cob && r && r.id) { try { await PAC().usar(r.id, e.barber_id || null, e.id); s1 = true; } catch (err) { toast(agErro(err)); } }
           c.pl = null; c.add = null; a.pacCli = {}; if (ui.pac) ui.pac.ok = false;
-          if (r && r.id && e.id) { a.pacVend = { ...(a.pacVend || {}), [e.id]: { vid: r.id, nome: m.nome } }; const p0 = agProfs(a.profs).find(x => x.b.id === e.barber_id && !isRecep(x.b.id)); a.pacAg = { ag: e.id, vid: r.id, nome: m.nome, bid: p0 ? p0.b.id : ((agProfs(a.profs).find(x => !isRecep(x.b.id)) || {}).b || {}).id }; }
+          if (r && r.id && e.id) { a.pacVend = { ...(a.pacVend || {}), [e.id]: { vid: r.id, nome: m.nome } }; const p0 = agProfs(a.profs).find(x => x.b.id === e.barber_id && !isRecep(x.b.id)); a.pacAg = { ag: e.id, ref: e.inicio || null, vid: r.id, nome: m.nome, bid: p0 ? p0.b.id : ((agProfs(a.profs).find(x => !isRecep(x.b.id)) || {}).b || {}).id }; }
           toast(`Plano ${m.nome} vendido: ${money2(Number(m.preco) || 0)} no ${AG_FORMAS[forma] || forma}, lançado no caixa.${s1 ? ' Sessão 1 usada hoje.' : ''}`, 4500, 'check'); render(); })
         .catch(err => { el.disabled = false; toast(agErro(err)); });
     },
