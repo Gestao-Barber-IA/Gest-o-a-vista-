@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-30-plano-taxa', date: '2026-12-30', title: 'Plano no cartão com a taxa da maquininha', items: [
+    ['novo', 'Na venda do plano mensal, o valor muda sozinho pela forma de pagamento: débito + 3%, crédito + 5%. Pix e dinheiro ficam com o valor normal. O valor com a taxa é o que entra no caixa.'],
+  ] },
   { id: '2026-12-30-caixa-plano', date: '2026-12-30', title: 'Caixa: comanda do plano não conta como dinheiro', items: [
     ['correcao', 'Comandas de R$ 0 (sessão paga no plano) não aparecem mais em "Dinheiro das comandas" no resumo do fechamento do caixa. Na tela do Caixa elas aparecem como "sem cobrança (plano)".'],
   ] },

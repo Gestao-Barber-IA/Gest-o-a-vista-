@@ -5145,3 +5145,4 @@ html[data-theme="light"] .hx-gold, html[data-theme="light"] .hx-chip.on small { 
 .pac-sem-ok .pac-acts .pac-desm, .pac-agc-m .pac-acts .pac-desm { margin-left: 0; }
 .pac-alt-t { flex-basis: 100%; color: var(--accent); font-weight: 600; }
 .pac-sem-ok .pac-alt-t + .pac-alt { margin-left: auto; }
+.cmd-plano .pac-taxa { display: block; color: var(--accent); font-weight: 600; margin: 2px 0 4px; }
