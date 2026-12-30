@@ -8947,6 +8947,9 @@ Content-Type: application/json</pre>
     if (/pacote_desfazer_caixa/.test(m)) return 'O caixa em que o plano foi lançado já foi fechado. Peça ao dono ou à gerência para desfazer.';
     if (/pacote_ja_usado/.test(m)) return 'Já foi usada uma sessão deste plano neste horário.';
     if (/pacote_invalido/.test(m)) return 'Plano não encontrado ou fora de venda.';
+    if (/sessao_em_uso/.test(m)) return 'Essa sessão já foi usada ou o cliente já chegou: não dá para desmarcar.';
+    if (/sessao_passada/.test(m)) return 'Esse horário já passou: não dá para desmarcar.';
+    if (/sessao_invalida/.test(m)) return 'Sessão do plano não encontrada. Atualize a agenda.';
     x = m.match(/pacote_conflito:\s*(\d+)/); if (x) return `A ${x[1]}ª sessão bate com outro cliente desse profissional. Troque o dia ou o horário dela.`;
     x = m.match(/pacote_idade:\s*(\d+)/); if (x) return `Este plano só pode ser dividido com quem tem até ${x[1]} anos.`;
     if (/pacote_pessoa/.test(m)) return 'Esta sessão só pode ser do responsável ou da pessoa informada na venda.';
@@ -10593,6 +10596,7 @@ Content-Type: application/json</pre>
       usar: async (vid, bid, ag, max) => { const v = L().vendas.find(x => x.id === vid); if (!v || v.usadas >= v.sessoes) throw new Error('Plano sem sessões.'); if (ag && L().usos.filter(u => u.venda_id === vid && u.agendamento_id === ag).length >= Math.max(1, Number(max) || 1)) throw new Error('pacote_ja_usado'); v.usadas++; L().usos.push({ id: nid(), venda_id: vid, em: new Date().toISOString(), barber_id: bid, agendamento_id: ag, por: (currentUser() || {}).name || '' }); save(); },
       desfazer: async id => { const u = L().usos.find(x => x.id === id); if (!u) return; L().usos = L().usos.filter(x => x.id !== id); const v = L().vendas.find(x => x.id === u.venda_id); if (v) v.usadas = Math.max(0, v.usadas - 1); save(); },
       cancelar: async vid => { const v = L().vendas.find(x => x.id === vid); if (v) { v.status = 'cancelado'; save(); } },
+      desmarcar: async ag => { const l = state.agLocal.ags, i = l.findIndex(x => x.id === ag); if (i >= 0) l.splice(i, 1); save(); return { ok: true }; },
       cliente: async (cid, ag) => { const A = ag ? ((state.agLocal || {}).ags || []).find(x => x.id === ag) : null;
         return L().vendas.filter(v => v.cliente_id === cid && v.status === 'ativo').map(v => { const u = ag ? L().usos.find(x => x.venda_id === v.id && x.agendamento_id === ag) : null, an = !!A && A.pacote_venda_id === v.id;
           return { ...v, valor_sessao: v.regras && v.regras.sem_comissao ? 0 : Math.round((Number(v.preco) || 0) / v.sessoes * 100) / 100, uso_id: u ? u.id : null, agendado_neste: an, usado_neste: !!u || an, usos_neste: ag ? L().usos.filter(x => x.venda_id === v.id && x.agendamento_id === ag).length : 0, sessao_n: u ? L().usos.filter(x => x.venda_id === v.id && x.em <= u.em).length : an ? A.pacote_sessao : null }; })
@@ -11455,7 +11459,8 @@ Content-Type: application/json</pre>
     const marcadas = D.marcadas || [], feitas = new Set([...(refSeg ? [refSeg] : []), ...marcadas.map(x => pacSeg(iso(new Date(x.inicio))))]);
     const sug = P.manual ? [] : pacAgSugestao(livres, ref, falta, feitas); P.sug = sug;
     const pnome = String((barberById(P.bid) || {}).name || '').split(' ')[0], dow = ref ? new Date(ref).toLocaleDateString('pt-BR', { weekday: 'long' }).replace('-feira', '') : '';
-    const marc = marcadas.map(x => `<li>${icon('check')} ${wd(iso(new Date(x.inicio)))} às ${new Date(x.inicio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · ${esc(String((barberById(x.barber_id) || {}).name || '').split(' ')[0])}</li>`).join('');
+    const marc = marcadas.map(x => `<li>${icon('check')} ${wd(iso(new Date(x.inicio)))} às ${new Date(x.inicio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · ${esc(String((barberById(x.barber_id) || {}).name || '').split(' ')[0])}${x.id ? ` <button type="button" class="btn-link pac-desm" data-action="pacAgDesm" data-id="${esc(x.id)}">Desmarcar</button>` : ''}</li>`).join('')
+      + (marcadas.filter(x => x.id).length > 1 ? `<li class="pac-desm-all"><button type="button" class="btn btn-sm" data-action="pacAgDesm" data-id="todas">${icon('x')} Desmarcar as ${marcadas.filter(x => x.id).length} sessões</button></li>` : '');
     const bloco = sug.length ? `<div class="pac-sug"><b>Sugestão: ${ref ? `toda ${esc(dow)} às ${agHm(agMinOf(new Date(ref)))}` : 'uma sessão por semana'} com ${esc(pnome)}</b>
         <ul>${sug.map(x => `<li class="${x.aj ? 'aj' : ''}">${icon(x.aj ? 'alert' : 'check')} ${wd(x.d)} · ${agHm(x.m)}${x.aj ? ' <small>(horário mais próximo livre)</small>' : ''}</li>`).join('')}</ul>
         ${sug.length < falta ? `<small class="muted">Só ${sug.length === 1 ? 'há 1 semana' : `há ${sug.length} semanas`} com horário livre até o fim do plano; ${falta - sug.length === 1 ? 'a outra sessão fica' : 'as outras ficam'} para marcar depois.</small>` : ''}
@@ -11596,7 +11601,7 @@ Content-Type: application/json</pre>
           ${s && resta ? `<button type="button" class="btn btn-sm btn-primary" data-action="pacCmdUsar" data-id="${esc(v.id)}" data-max="${n + 1}">${icon('check')} Usar ${n ? 'mais 1 sessão' : 'sessão'} no ${esc(s.nome)}</button>`
             : combo >= 0 ? `<button type="button" class="btn btn-sm" data-action="pacCmdSeparar" data-i="${combo}" data-ids="${esc(partes.map(y => y.id).join(','))}">${icon('scissors')} Separar em ${esc(partes.map(y => y.nome).join(' + '))}</button>`
             : n ? '' : !resta ? '<small class="muted">Sem sessões restantes.</small>' : '<small class="muted">Nenhum serviço da comanda é coberto por este plano. Para o corte do filho, lance "+ serviço".</small>'}
-          ${desf(v) ? `<div class="cmd-pac-desf">${pacDesfBtn(v.id)}</div>${pacDesfForm(v.id)}` : ''}</div>`; }).join('')}
+          ${!(a.pacAg && a.pacAg.vid === v.id) || desf(v) ? `<div class="cmd-pac-desf">${!(a.pacAg && a.pacAg.vid === v.id) ? `<button type="button" class="btn btn-sm" data-action="pacAgAbrir" data-id="${esc(v.id)}" data-n="${esc(v.nome)}">${icon('clock')} Próximas sessões</button>` : ''}${desf(v) ? pacDesfBtn(v.id) : ''}</div>${desf(v) ? pacDesfForm(v.id) : ''}` : ''}</div>`; }).join('')}
       ${pacAg}${pick}
       <div class="cmd-bar">
         <div class="cmd-chips">${lanca && prods.length ? chip('pr', 'produto', 'cc-pr') : ''}${lanca ? chip('sv', 'serviço', 'cc-sv') : ''}${lanca ? chip('pl', 'plano mensal', 'cc-pl') : ''}${fin ? chip('pg', partes.filter(x => !x.sinal).length > 1 ? 'outra forma de pagamento' : 'dividir pagamento', 'cc-pg') : ''}${chip('desc', 'desconto', 'cc-de')}${fin ? chip('gor', 'gorjeta', 'cc-go') : ''}</div>
@@ -14316,6 +14321,16 @@ Content-Type: application/json</pre>
     pacCmdPlano(el) { agCmdLer(); const c = ui.ag.cmd; c.pl = el.dataset.id ? { id: el.dataset.id, forma: (c.pl || {}).forma || 'pix' } : null; render(); },
     pacAgDia(el) { const P = ui.ag.pacAg; if (P) { P.dia = P.dia === el.dataset.d ? null : el.dataset.d; render(); } },
     pacAgFechar() { ui.ag.pacAg = null; render(); },
+    async pacAgDesm(el) {
+      const a = ui.ag, P = a.pacAg; if (!P || P.salvando || !P.d) return;
+      const l = el.dataset.id === 'todas' ? (P.d.marcadas || []).filter(x => x.id) : (P.d.marcadas || []).filter(x => x.id === el.dataset.id);
+      if (!l.length) return; P.salvando = true; el.disabled = true; let ok = 0;
+      for (const x of l) { try { await PAC().desmarcar(x.id); ok++; } catch (err) { toast(agErro(err)); break; } }
+      P.salvando = false; P.d = null; P.dia = null; P.manual = false; a.diaCarregado = null; if (ui.pac) ui.pac.ok = false;
+      if (ok) toast(ok === 1 ? 'Sessão desmarcada. Escolha o novo horário.' : `${ok} sessões desmarcadas. Escolha os novos horários.`, 3500, 'check'); render();
+    },
+    pacAgAbrir(el) { const a = ui.ag, e = a.edit; if (!e) return; const p0 = agProfs(a.profs).find(x => x.b.id === e.barber_id && !isRecep(x.b.id));
+      a.pacAg = { ag: e.id, ref: e.inicio || null, vid: el.dataset.id, nome: el.dataset.n || '', bid: p0 ? p0.b.id : ((agProfs(a.profs).find(x => !isRecep(x.b.id)) || {}).b || {}).id }; render(); },
     pacAgManual() { const P = ui.ag.pacAg; if (P) { P.manual = !P.manual; P.dia = null; render(); } },
     async pacAgSug(el) {
       const a = ui.ag, P = a.pacAg; if (!P || P.salvando || !(P.sug || []).length) return; const l = P.sug.slice(); P.salvando = true; el.disabled = true; let ok = 0;
