@@ -5131,3 +5131,5 @@ html[data-theme="light"] .hx-gold, html[data-theme="light"] .hx-chip.on small { 
 .pac-sem-d .cmd-chip { justify-content: center; width: 100%; white-space: nowrap; }
 .pac-sem-hj { align-self: center; }
 @media (max-width: 520px) { .pac-sem-r { grid-template-columns: 1fr; } }
+.cmd-pacote > .cmd-pac-desf { flex: 1 1 100%; min-width: 0; flex-direction: row; justify-content: flex-end; }
+.cmd-pacote > .pac-desf { flex: 1 1 100%; }
