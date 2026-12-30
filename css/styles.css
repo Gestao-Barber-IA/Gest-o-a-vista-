@@ -5114,3 +5114,20 @@ html[data-theme="light"] .hx-gold, html[data-theme="light"] .hx-chip.on small { 
 .pro-pct { margin-left: 4px; padding: 1px 6px; border-radius: 999px; background: rgba(255, 255, 255, .08); font-size: .78em; font-weight: 600; white-space: nowrap; opacity: .85; }
 .pro-it-ab dl { grid-template-columns: minmax(0, 1fr) auto; }
 .pro-it-ab dd { white-space: nowrap; }
+/* Marcar as próximas sessões do plano: sugestão pronta e escolha por semana */
+.pac-sug { margin: 8px 0; padding: 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--accent) 8%, transparent); display: grid; gap: 6px; }
+.pac-sug ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.pac-sug li { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.pac-sug li .ico { width: 16px; height: 16px; color: var(--ok, #3ccf7a); }
+.pac-sug li.aj .ico { color: #f5b942; }
+.pac-sug li small { font-weight: 400; opacity: .75; }
+.pac-sem { display: grid; gap: 8px; margin: 6px 0 8px; }
+.pac-sem-r { display: grid; grid-template-columns: 112px 1fr; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line, rgba(255,255,255,.08)); }
+.pac-sem-r.ok .pac-sem-t { color: var(--ok, #3ccf7a); }
+.pac-sem-t { display: block; line-height: 1.25; }
+.pac-sem-t .ico { width: 14px; height: 14px; vertical-align: -2px; margin-right: 3px; }
+.pac-sem-t small { display: block; opacity: .7; font-size: .78em; white-space: nowrap; }
+.pac-sem-d { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+.pac-sem-d .cmd-chip { justify-content: center; width: 100%; white-space: nowrap; }
+.pac-sem-hj { align-self: center; }
+@media (max-width: 520px) { .pac-sem-r { grid-template-columns: 1fr; } }

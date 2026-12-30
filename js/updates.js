@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-30-plano-sessoes', date: '2026-12-30', title: 'Marcar as sessões do plano em um clique', items: [
+    ['melhoria', 'Ao vender um plano, o sistema já sugere as próximas sessões no mesmo dia da semana e horário do atendimento de hoje, com o mesmo profissional, uma por semana. Um clique marca todas. Se o horário estiver ocupado, sugere o livre mais próximo e avisa.'],
+    ['melhoria', 'Para escolher outros dias, a lista agora é organizada por semana (Semana 2, Semana 3…), com a semana que já tem sessão marcada com ✓.'],
+  ] },
   { id: '2026-12-29-comissoes-appbarber', date: '2026-12-29', title: 'Comissões com o mês inteiro', items: [
     ['correcao', 'A tela Comissões do profissional agora soma também os dias que vieram da AppBarber (antes da agenda própria), calculados pelo faturamento importado com as mesmas regras. Assim dá para ver o mês completo desde o dia 1º. No Analítico, cada dia da AppBarber aparece com os serviços, o faturamento e a comissão.'],
   ] },
