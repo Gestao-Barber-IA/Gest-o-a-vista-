@@ -5146,3 +5146,12 @@ html[data-theme="light"] .hx-gold, html[data-theme="light"] .hx-chip.on small { 
 .pac-alt-t { flex-basis: 100%; color: var(--accent); font-weight: 600; }
 .pac-sem-ok .pac-alt-t + .pac-alt { margin-left: auto; }
 .cmd-plano .pac-taxa { display: block; color: var(--accent); font-weight: 600; margin: 2px 0 4px; }
+/* Detalhado por profissional: foto e nome ficam fixos à esquerda ao arrastar a tabela para o lado. */
+.pc-fixa th:first-child, .pc-fixa td:first-child { position: sticky; left: 0; z-index: 2; background: var(--surface); box-shadow: 6px 0 8px -6px rgba(0, 0, 0, .6); }
+.pc-fixa tbody tr:nth-child(even) td:first-child { background: var(--surface-2); }
+.pc-fixa tbody tr:hover td:first-child { background: var(--surface-3); }
+.pc-fixa tbody tr.on td:first-child { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
+@media (max-width: 640px) {
+  .pc-fixa th:first-child, .pc-fixa td:first-child { max-width: 132px; padding-right: 8px; }
+  .pc-fixa .td-who { gap: 8px; } .pc-fixa .td-who span { white-space: normal; line-height: 1.15; font-size: .92em; }
+}

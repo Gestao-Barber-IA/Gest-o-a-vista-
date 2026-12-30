@@ -2,6 +2,10 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-30-equipe-comissao', date: '2026-12-30', title: 'Performance da equipe: comissão e nome fixo', items: [
+    ['novo', 'Em Detalhado por profissional, nova coluna Comissão ao lado do Faturamento (comissão + planos + produtos + prêmios + bônus do mês), só para quem pode ver o ganho da equipe.'],
+    ['melhoria', 'A foto e o nome de cada profissional ficam fixos à esquerda ao arrastar a tabela para o lado.'],
+  ] },
   { id: '2026-12-30-plano-taxa', date: '2026-12-30', title: 'Plano no cartão com a taxa da maquininha', items: [
     ['novo', 'Na venda do plano mensal, o valor muda sozinho pela forma de pagamento: débito + 3%, crédito + 5%. Pix e dinheiro ficam com o valor normal. O valor com a taxa é o que entra no caixa.'],
   ] },
