@@ -10596,6 +10596,7 @@ Content-Type: application/json</pre>
       usar: async (vid, bid, ag, max) => { const v = L().vendas.find(x => x.id === vid); if (!v || v.usadas >= v.sessoes) throw new Error('Plano sem sessões.'); if (ag && L().usos.filter(u => u.venda_id === vid && u.agendamento_id === ag).length >= Math.max(1, Number(max) || 1)) throw new Error('pacote_ja_usado'); v.usadas++; L().usos.push({ id: nid(), venda_id: vid, em: new Date().toISOString(), barber_id: bid, agendamento_id: ag, por: (currentUser() || {}).name || '' }); save(); },
       desfazer: async id => { const u = L().usos.find(x => x.id === id); if (!u) return; L().usos = L().usos.filter(x => x.id !== id); const v = L().vendas.find(x => x.id === u.venda_id); if (v) v.usadas = Math.max(0, v.usadas - 1); save(); },
       cancelar: async vid => { const v = L().vendas.find(x => x.id === vid); if (v) { v.status = 'cancelado'; save(); } },
+      remarcar: async (ag, bid, ini) => { const x = state.agLocal.ags.find(y => y.id === ag); if (!x) throw new Error('sessao_invalida'); const d = new Date(x.fim) - new Date(x.inicio); x.barber_id = bid; x.inicio = new Date(ini).toISOString(); x.fim = new Date(new Date(ini).getTime() + d).toISOString(); save(); return { ok: true }; },
       desmarcar: async ag => { const l = state.agLocal.ags, i = l.findIndex(x => x.id === ag); if (i >= 0) l.splice(i, 1); save(); return { ok: true }; },
       cliente: async (cid, ag) => { const A = ag ? ((state.agLocal || {}).ags || []).find(x => x.id === ag) : null;
         return L().vendas.filter(v => v.cliente_id === cid && v.status === 'ativo').map(v => { const u = ag ? L().usos.find(x => x.venda_id === v.id && x.agendamento_id === ag) : null, an = !!A && A.pacote_venda_id === v.id;
@@ -11419,7 +11420,8 @@ Content-Type: application/json</pre>
   function pacAgLivres(P) {
     const a = ui.ag, D = P.d, passo = Math.max(5, Number(a.cfg.passo) || 20), dur = Number(D.dur) || 40, dias = (D.dias || []).map(Number);
     const pr = agProfs(a.profs).find(x => x.b.id === P.bid), out = []; if (!pr) return out;
-    const oc = (D.ocupado || []).map(([i, f]) => [new Date(i), new Date(f)]), d0 = new Date(); d0.setDate(d0.getDate() + 1);
+    const alt = P.alt ? (D.marcadas || []).find(x => x.id === P.alt) : null, altI = alt ? new Date(alt.inicio).getTime() : null;
+    const oc = (D.ocupado || []).filter(([i]) => !(altI && alt.barber_id === P.bid && new Date(i).getTime() === altI)).map(([i, f]) => [new Date(i), new Date(f)]), d0 = new Date(); d0.setDate(d0.getDate() + 1);
     const fim = D.validade || iso(new Date(Date.now() + 35 * 864e5));
     for (const t = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate()); iso(t) <= fim; t.setDate(t.getDate() + 1)) {
       const d = iso(t); if (dias.length && !dias.includes(t.getDay())) continue;
@@ -11456,10 +11458,11 @@ Content-Type: application/json</pre>
       return `${topo}<p class="muted">Buscando os horários livres…</p></div>`; }
     const D = P.d, falta = Number(D.faltam) || 0, profs = agProfs(a.profs).filter(x => !isRecep(x.b.id)), livres = pacAgLivres(P);
     const ref = P.ref || (a.edit && a.edit.id === P.ag ? a.edit.inicio : null), refSeg = ref ? pacSeg(iso(new Date(ref))) : null;
-    const marcadas = D.marcadas || [], feitas = new Set([...(refSeg ? [refSeg] : []), ...marcadas.map(x => pacSeg(iso(new Date(x.inicio))))]);
-    const sug = P.manual ? [] : pacAgSugestao(livres, ref, falta, feitas); P.sug = sug;
+    const marcadas = D.marcadas || [], feitas = new Set([...(refSeg ? [refSeg] : []), ...marcadas.filter(x => x.id !== P.alt).map(x => pacSeg(iso(new Date(x.inicio))))]);
+    if (P.alt && !marcadas.some(x => x.id === P.alt)) P.alt = null;
+    const sug = P.manual || P.alt ? [] : pacAgSugestao(livres, ref, falta, feitas); P.sug = sug;
     const pnome = String((barberById(P.bid) || {}).name || '').split(' ')[0], dow = ref ? new Date(ref).toLocaleDateString('pt-BR', { weekday: 'long' }).replace('-feira', '') : '';
-    const marc = marcadas.map(x => `<li>${icon('check')} ${wd(iso(new Date(x.inicio)))} às ${new Date(x.inicio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · ${esc(String((barberById(x.barber_id) || {}).name || '').split(' ')[0])}${x.id ? ` <button type="button" class="btn-link pac-desm" data-action="pacAgDesm" data-id="${esc(x.id)}">Desmarcar</button>` : ''}</li>`).join('')
+    const marc = marcadas.map(x => `<li>${icon('check')} ${wd(iso(new Date(x.inicio)))} às ${new Date(x.inicio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · ${esc(String((barberById(x.barber_id) || {}).name || '').split(' ')[0])}${x.id ? ` <span class="pac-acts"><button type="button" class="pac-alt" data-action="pacAgAlt" data-id="${esc(x.id)}">Alterar</button><button type="button" class="btn-link pac-desm" data-action="pacAgDesm" data-id="${esc(x.id)}">Desmarcar</button></span>` : ''}</li>`).join('')
       + (marcadas.filter(x => x.id).length > 1 ? `<li class="pac-desm-all"><button type="button" class="btn btn-sm" data-action="pacAgDesm" data-id="todas">${icon('x')} Desmarcar as ${marcadas.filter(x => x.id).length} sessões</button></li>` : '');
     const bloco = sug.length ? `<div class="pac-sug"><b>Sugestão: ${ref ? `toda ${esc(dow)} às ${agHm(agMinOf(new Date(ref)))}` : 'uma sessão por semana'} com ${esc(pnome)}</b>
         <ul>${sug.map(x => `<li class="${x.aj ? 'aj' : ''}">${icon(x.aj ? 'alert' : 'check')} ${wd(x.d)} · ${agHm(x.m)}${x.aj ? ' <small>(horário mais próximo livre)</small>' : ''}</li>`).join('')}</ul>
@@ -11473,13 +11476,13 @@ Content-Type: application/json</pre>
     // Na linha da semana: a sessão de hoje e as já marcadas, com dia, horário e profissional (e Desmarcar).
     const hm = t => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     const pacSemMarc = k => (k === refSeg ? `<span class="pac-sem-ok">${icon('check')} Hoje${ref ? ` às ${hm(ref)}` : ''} · sessão de hoje</span>` : '')
-      + marcadas.filter(x => pacSeg(iso(new Date(x.inicio))) === k).map(x => `<span class="pac-sem-ok">${icon('check')} ${wd(iso(new Date(x.inicio)))} às ${hm(x.inicio)} · ${esc(String((barberById(x.barber_id) || {}).name || '').split(' ')[0])}${x.id ? ` <button type="button" class="pac-desm" data-action="pacAgDesm" data-id="${esc(x.id)}">Desmarcar</button>` : ''}</span>`).join('');
+      + marcadas.filter(x => pacSeg(iso(new Date(x.inicio))) === k).map(x => `<span class="pac-sem-ok">${icon('check')} ${wd(iso(new Date(x.inicio)))} às ${hm(x.inicio)} · ${esc(String((barberById(x.barber_id) || {}).name || '').split(' ')[0])}${x.id ? (P.alt === x.id ? ` <small class="pac-alt-t">Alterando: escolha o novo dia e horário abaixo</small><button type="button" class="pac-alt" data-action="pacAgAlt" data-id="">Cancelar</button>` : ` <span class="pac-acts"><button type="button" class="pac-alt" data-action="pacAgAlt" data-id="${esc(x.id)}">Alterar</button><button type="button" class="pac-desm" data-action="pacAgDesm" data-id="${esc(x.id)}">Desmarcar</button></span>`) : ''}</span>`).join('');
     const manual = `<div class="pac-sem">${semanas.map(w => `<div class="pac-sem-r${feitas.has(w.k) ? ' ok' : ''}"><span class="pac-sem-t">${feitas.has(w.k) ? icon('check') : ''}<b>${num(w.k) ? `Semana ${num(w.k)}` : 'Semana'}</b><small>${fromIso(w.k).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} a ${fimSem(w.k)}</small></span>
         <div class="pac-sem-c">${pacSemMarc(w.k)}<div class="pac-sem-d">${(feitas.has(w.k) ? [] : w.l).map(x => `<button type="button" class="cmd-chip${x.d === P.dia ? ' on' : ''}" data-action="pacAgDia" data-d="${x.d}" aria-pressed="${x.d === P.dia}">${wd(x.d)}</button>`).join('')}</div></div></div>
         ${sel && pacSeg(sel.d) === w.k ? `<div class="ag-lv-h pac-agc-h">${sel.l.map(m => `<button type="button" class="ag-lv-b" data-action="pacAgHora" data-d="${sel.d}" data-m="${m}">${agHm(m)}</button>`).join('')}</div>` : ''}`).join('')}</div>`;
     return `${topo}<small class="muted">${D.sessoes} sessões${D.validade ? `, usar até ${dBR(D.validade)}` : ''} · ${esc(D.servico || '')} (${D.dur} min). ${falta ? `Falta${falta > 1 ? 'm' : ''} marcar <b>${falta}</b>.` : '<b>Todas as sessões estão marcadas.</b>'}</small>
-      ${marc && !(falta && livres.length && !bloco) ? `<ul class="pac-agc-m">${marc}</ul>` : ''}
-      ${falta ? `<label class="field"><span>Profissional</span><select class="input" data-change="pacAgProf">${profs.map(x => `<option value="${esc(x.b.id)}" ${x.b.id === P.bid ? 'selected' : ''}>${esc(x.b.name)}</option>`).join('')}</select></label>
+      ${marc && !((falta || P.alt) && livres.length && !bloco) ? `<ul class="pac-agc-m">${marc}</ul>` : ''}
+      ${falta || P.alt ? `<label class="field"><span>Profissional</span><select class="input" data-change="pacAgProf">${profs.map(x => `<option value="${esc(x.b.id)}" ${x.b.id === P.bid ? 'selected' : ''}>${esc(x.b.name)}</option>`).join('')}</select></label>
       ${livres.length ? (bloco || `<p class="section-note">Escolha o dia e depois o horário (só aparecem os dias com a agenda aberta):</p>${manual}${!P.manual ? '' : `<button type="button" class="btn btn-sm btn-link" data-action="pacAgManual">Voltar para a sugestão</button>`}`)
         : '<p class="muted">Nenhum horário livre com este profissional até o fim do plano. Escolha outro profissional.</p>'}` : ''}
       <div class="btn-row"><button type="button" class="btn btn-sm${falta ? '' : ' btn-primary'}" data-action="pacAgFechar">${falta ? 'Marcar depois' : `${icon('check')} Pronto`}</button>${pacDesfBtn(P.vid)}</div>${pacDesfForm(P.vid)}</div>`;
@@ -14335,7 +14338,8 @@ Content-Type: application/json</pre>
     },
     pacAgAbrir(el) { const a = ui.ag, e = a.edit; if (!e) return; const p0 = agProfs(a.profs).find(x => x.b.id === e.barber_id && !isRecep(x.b.id));
       a.pacAg = { ag: e.id, ref: e.inicio || null, vid: el.dataset.id, nome: el.dataset.n || '', bid: p0 ? p0.b.id : ((agProfs(a.profs).find(x => !isRecep(x.b.id)) || {}).b || {}).id }; render(); },
-    pacAgManual() { const P = ui.ag.pacAg; if (P) { P.manual = !P.manual; P.dia = null; render(); } },
+    pacAgManual() { const P = ui.ag.pacAg; if (P) { P.manual = P.alt ? false : !P.manual; P.alt = null; P.dia = null; render(); } },
+    pacAgAlt(el) { const P = ui.ag.pacAg; if (!P) return; P.alt = el.dataset.id || null; P.dia = null; if (P.alt) { P.manual = true; const x = ((P.d || {}).marcadas || []).find(y => y.id === P.alt); if (x && x.barber_id && x.barber_id !== P.bid) { P.bid = x.barber_id; P.d = null; } } render(); },
     async pacAgSug(el) {
       const a = ui.ag, P = a.pacAg; if (!P || P.salvando || !(P.sug || []).length) return; const l = P.sug.slice(); P.salvando = true; el.disabled = true; let ok = 0;
       for (const x of l) { try { await PAC().agendar(P.vid, P.bid, agAt(x.d, x.m)); ok++; } catch (err) { toast(`${dBR(x.d)} às ${agHm(x.m)}: ${agErro(err)}`); break; } }
@@ -14344,7 +14348,8 @@ Content-Type: application/json</pre>
     },
     pacAgHora(el) {
       const a = ui.ag, P = a.pacAg; if (!P || P.salvando) return; const d = el.dataset.d, m = Number(el.dataset.m); P.salvando = true; el.disabled = true;
-      PAC().agendar(P.vid, P.bid, agAt(d, m)).then(() => { P.salvando = false; P.d = null; P.dia = null; a.diaCarregado = null; if (ui.pac) ui.pac.ok = false; toast(`Sessão marcada: ${dBR(d)} às ${agHm(m)}.`, 2500, 'check'); render(); })
+      const alt = P.alt;
+      (alt ? PAC().remarcar(alt, P.bid, agAt(d, m)) : PAC().agendar(P.vid, P.bid, agAt(d, m))).then(() => { P.salvando = false; P.alt = null; P.d = null; P.dia = null; a.diaCarregado = null; if (ui.pac) ui.pac.ok = false; toast(`${alt ? 'Sessão alterada para' : 'Sessão marcada:'} ${dBR(d)} às ${agHm(m)}.`, 2500, 'check'); render(); })
         .catch(err => { P.salvando = false; el.disabled = false; toast(agErro(err)); P.d = null; render(); });
     },
     pacCmdPlForma(el) { agCmdLer(); const c = ui.ag.cmd; if (c.pl) c.pl.forma = el.dataset.f; render(); },

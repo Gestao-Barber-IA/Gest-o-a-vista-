@@ -5140,3 +5140,8 @@ html[data-theme="light"] .hx-gold, html[data-theme="light"] .hx-chip.on small { 
 .pac-sem-ok .ico { width: 15px; height: 15px; }
 .pac-sem-ok .pac-desm { margin-left: auto; color: var(--danger, #ff6b6b); font-size: .9em; font-weight: 600; background: none; border: 0; cursor: pointer; text-decoration: underline; padding: 2px 4px; }
 .pac-sem-d:empty { display: none; }
+.pac-acts { margin-left: auto; display: inline-flex; gap: 10px; align-items: center; }
+.pac-alt { color: var(--accent); font-size: .9em; font-weight: 600; background: none; border: 0; cursor: pointer; text-decoration: underline; padding: 2px 4px; }
+.pac-sem-ok .pac-acts .pac-desm, .pac-agc-m .pac-acts .pac-desm { margin-left: 0; }
+.pac-alt-t { flex-basis: 100%; color: var(--accent); font-weight: 600; }
+.pac-sem-ok .pac-alt-t + .pac-alt { margin-left: auto; }
