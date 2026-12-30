@@ -11470,11 +11470,15 @@ Content-Type: application/json</pre>
     const sel = livres.find(x => x.d === P.dia) || null, num = k => refSeg ? Math.round((fromIso(k) - fromIso(refSeg)) / 6048e5) + 1 : null;
     const fimSem = k => { const t = fromIso(k); t.setDate(t.getDate() + 6); return t.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }); };
     if (refSeg && !semanas.some(w => w.k === refSeg)) semanas.unshift({ k: refSeg, l: [], hoje: true });
+    // Na linha da semana: a sessão de hoje e as já marcadas, com dia, horário e profissional (e Desmarcar).
+    const hm = t => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    const pacSemMarc = k => (k === refSeg ? `<span class="pac-sem-ok">${icon('check')} Hoje${ref ? ` às ${hm(ref)}` : ''} · sessão de hoje</span>` : '')
+      + marcadas.filter(x => pacSeg(iso(new Date(x.inicio))) === k).map(x => `<span class="pac-sem-ok">${icon('check')} ${wd(iso(new Date(x.inicio)))} às ${hm(x.inicio)} · ${esc(String((barberById(x.barber_id) || {}).name || '').split(' ')[0])}${x.id ? ` <button type="button" class="pac-desm" data-action="pacAgDesm" data-id="${esc(x.id)}">Desmarcar</button>` : ''}</span>`).join('');
     const manual = `<div class="pac-sem">${semanas.map(w => `<div class="pac-sem-r${feitas.has(w.k) ? ' ok' : ''}"><span class="pac-sem-t">${feitas.has(w.k) ? icon('check') : ''}<b>${num(w.k) ? `Semana ${num(w.k)}` : 'Semana'}</b><small>${fromIso(w.k).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} a ${fimSem(w.k)}</small></span>
-        <div class="pac-sem-d">${w.hoje ? '<small class="muted pac-sem-hj">Sessão de hoje</small>' : ''}${w.l.map(x => `<button type="button" class="cmd-chip${x.d === P.dia ? ' on' : ''}" data-action="pacAgDia" data-d="${x.d}" aria-pressed="${x.d === P.dia}">${wd(x.d)}</button>`).join('')}</div></div>
+        <div class="pac-sem-c">${pacSemMarc(w.k)}<div class="pac-sem-d">${(feitas.has(w.k) ? [] : w.l).map(x => `<button type="button" class="cmd-chip${x.d === P.dia ? ' on' : ''}" data-action="pacAgDia" data-d="${x.d}" aria-pressed="${x.d === P.dia}">${wd(x.d)}</button>`).join('')}</div></div></div>
         ${sel && pacSeg(sel.d) === w.k ? `<div class="ag-lv-h pac-agc-h">${sel.l.map(m => `<button type="button" class="ag-lv-b" data-action="pacAgHora" data-d="${sel.d}" data-m="${m}">${agHm(m)}</button>`).join('')}</div>` : ''}`).join('')}</div>`;
     return `${topo}<small class="muted">${D.sessoes} sessões${D.validade ? `, usar até ${dBR(D.validade)}` : ''} · ${esc(D.servico || '')} (${D.dur} min). ${falta ? `Falta${falta > 1 ? 'm' : ''} marcar <b>${falta}</b>.` : '<b>Todas as sessões estão marcadas.</b>'}</small>
-      ${marc ? `<ul class="pac-agc-m">${marc}</ul>` : ''}
+      ${marc && !(falta && livres.length && !bloco) ? `<ul class="pac-agc-m">${marc}</ul>` : ''}
       ${falta ? `<label class="field"><span>Profissional</span><select class="input" data-change="pacAgProf">${profs.map(x => `<option value="${esc(x.b.id)}" ${x.b.id === P.bid ? 'selected' : ''}>${esc(x.b.name)}</option>`).join('')}</select></label>
       ${livres.length ? (bloco || `<p class="section-note">Escolha o dia e depois o horário (só aparecem os dias com a agenda aberta):</p>${manual}${!P.manual ? '' : `<button type="button" class="btn btn-sm btn-link" data-action="pacAgManual">Voltar para a sugestão</button>`}`)
         : '<p class="muted">Nenhum horário livre com este profissional até o fim do plano. Escolha outro profissional.</p>'}` : ''}

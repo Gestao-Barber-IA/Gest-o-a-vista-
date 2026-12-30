@@ -2,6 +2,9 @@
    A cada mudança publicada, acrescente uma entrada NO TOPO da lista, com a data e o que mudou,
    escrito para o dono da empresa (sem termos técnicos). Tipos: novo, melhoria, correcao. */
 window.GB_UPDATES = [
+  { id: '2026-12-30-plano-semana', date: '2026-12-30', title: 'Sessão marcada aparece na semana', items: [
+    ['melhoria', 'Na escolha por semana, a sessão marcada aparece na própria linha da semana, com dia, horário, profissional e Desmarcar. A semana de hoje mostra a sessão de hoje. Semanas já com sessão não mostram mais os outros dias, para não marcar duas na mesma semana.'],
+  ] },
   { id: '2026-12-30-plano-desmarcar', date: '2026-12-30', title: 'Desmarcar sessões do plano', items: [
     ['novo', 'Marcou as sessões do plano no horário errado? Em Marcar as próximas sessões, cada sessão tem Desmarcar (e Desmarcar todas). O horário sai da agenda sem desfazer a venda e sem avisar a lista de espera; depois é só escolher os novos dias.'],
     ['melhoria', 'Na comanda, o cartão do plano tem o botão Próximas sessões para abrir de novo a marcação a qualquer momento.'],
