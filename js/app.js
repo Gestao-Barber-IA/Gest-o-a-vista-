@@ -3216,8 +3216,14 @@
     const vis = k => GB.visibleInds(state).some(i => i.key === k);
     const rows = R.rows.filter(r => seeNum(r.barber.id)).sort((a, b) => b.sums.fat - a.sums.fat);
     if (!rows.length) return '';
+    // Comissão (ganho) de cada um ao lado do faturamento: comissão + planos + produtos + prêmios + bônus, para quem pode ver.
+    const u0 = currentUser(), verCom = comOn() && rows.some(r => earnCanSee(u0, r.barber.id));
+    if (verCom && isGestor(u0)) cmLoad(ym);
+    const ganho = bid => { if (!earnCanSee(u0, bid)) return '—'; const c = comFor(ym, bid), b = bonusAll().filter(v => v.barberId === bid && v.date.slice(0, 7) === ym && !bnOutro(v) && Number(v.valor) > 0).reduce((a2, v) => a2 + Number(v.valor), 0);
+      return c || b ? money0((c ? c.total : 0) + b) : '—'; };
     const cols = [
       ['Faturamento', r => money0(r.sums.fat), true],
+      ['Comissão', r => ganho(r.barber.id), verCom],
       ['Clientes', r => nf0.format(r.sums.cli), true],
       ['Serviços', r => nf0.format(r.sums.serv), true],
       ['Ticket médio', r => r.sums.cli + (r.sums.tkD || 0) > 0 ? money0(r.sums.fat / (r.sums.cli + (r.sums.tkD || 0))) : '—', vis('ticket')],
@@ -3230,7 +3236,7 @@
     return `<section class="section card">
         <h2 class="section-title">Detalhado por profissional</h2>
         <p class="section-note">Toque num profissional para ver o resumo dele; o faturamento por mês, a evolução e os pontos fortes e a melhorar ficam na performance completa.${all ? '' : ' Aparecem só os profissionais cujos números detalhados você pode ver.'}</p>
-        <div class="table-wrap"><table class="pc-table"><thead><tr><th>Profissional</th>${cols.map(c => `<th>${c[0]}${tip({ Faturamento: 'fat', Clientes: 'cli', Serviços: 'serv', 'Ticket médio': 'ticket', Ocupação: 'ocup', Produtos: 'prod', Planos: 'planos', 'Maior comanda': 'comanda' }[c[0]])}</th>`).join('')}<th>Pontos${tip('score')}</th></tr></thead><tbody>
+        <div class="table-wrap"><table class="pc-table pc-fixa"><thead><tr><th>Profissional</th>${cols.map(c => `<th>${c[0]}${tip({ Faturamento: 'fat', Comissão: '', Clientes: 'cli', Serviços: 'serv', 'Ticket médio': 'ticket', Ocupação: 'ocup', Produtos: 'prod', Planos: 'planos', 'Maior comanda': 'comanda' }[c[0]])}</th>`).join('')}<th>Pontos${tip('score')}</th></tr></thead><tbody>
           ${rows.map(r => `<tr class="${ui.profSel === r.barber.id ? 'on' : ''}" data-action="profPick" data-id="${esc(r.barber.id)}"><td><button type="button" class="td-who" data-action="profPick" data-id="${esc(r.barber.id)}" aria-expanded="${ui.profSel === r.barber.id}">${avatar(r.barber, 36)}<span>${esc(r.barber.name)}</span></button></td>
             ${cols.map(c => `<td>${c[1](r)}</td>`).join('')}<td class="td-score">${score(r.overall)}</td></tr>`).join('')}
         </tbody></table></div>
