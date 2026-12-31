@@ -327,17 +327,19 @@ async function boletimTexto(db: any, i: any, co: any, hoje: string, barbers: any
   if (itens.length) L.push(`🔮 *Ocupação ${am.split(": ")[0]}*: ${itens.join(", ")}`);
   // Meta do mês e previsão.
   const ym = hoje.slice(0, 7), st = co.settings || {}, metaM = ((st.houseGoalsM || {})[ym] || {}).fat, meta = Number(metaM > 1000 ? metaM : (st.houseGoals || {}).fat) || 0;
+  let mt: any = null; const nMeta = L.length;
   if (meta > 0) {
     const ini = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 1)); ini.setUTCDate(ini.getUTCDate() - 28);
     const { data: ent } = await db.from("entries").select("date, data").eq("company_id", i.company_id).gte("date", ini.toISOString().slice(0, 10)).lte("date", hoje).limit(20000);
     const fpd: Record<string, number> = {}; for (const e of ent || []) fpd[e.date] = (fpd[e.date] || 0) + (Number((e.data || {}).fat) || 0);
     const fech = Array.isArray((st.ocup || {}).closed) ? st.ocup.closed.map(Number) : [0];
     const pv = previsaoMes(fpd, i.fc_agenda || {}, hoje, fech), pct = Math.round(pv.prev / meta * 100), falta = meta - pv.real;
+    mt = { meta, real: pv.real, prev: pv.prev, dias: pv.diasAbertos };
     L.push(`🎯 *Meta do mês*: ${brl(pv.real)} de ${brl(meta)} (${Math.round(pv.real / meta * 100)}%) · previsão *${brl(pv.prev)}* (${pct}%)`);
     if (pv.prev < meta * 0.97 && falta > 0 && pv.diasAbertos > 0) L.push(`⚠️ Pela previsão faltam uns ${brl(meta - pv.prev)}. Para bater, são ${brl(falta / pv.diasAbertos)} por dia nos ${pv.diasAbertos} dia(s) que restam. Ideias: subir o limite da Agenda cheia automática, ligar mais convites de Retorno ou fazer uma campanha.`);
   }
   if (L.length === 1) L.push("Sem movimento registrado hoje.");
-  if (partes) return { linhas: L.slice(1), fat, cli, porB: [...porB.entries()].map(([b, v]) => [nomeB.get(b) || "?", v]), conv, nAg, vAg: soma(ag()),
+  if (partes) return { linhas: L.slice(1), metaN: mt ? L.length - nMeta : 0, mt, fat, cli, porB: [...porB.entries()].map(([b, v]) => [nomeB.get(b) || "?", v]), conv, nAg, vAg: soma(ag()),
     plF: n((x) => x.tipo === "plano_fechado"), semVaga: (L.find((l) => l.startsWith("🚫")) || "").match(/(\d+) cliente.*?(\d+) não marcaram/)?.slice(1).map(Number) || [0, 0] };
   L.push("", "Detalhes no app: Resultado da atendente IA.");
   return L.join("\n");
@@ -358,7 +360,11 @@ async function boletimJunto(db: any, i: any, co: any, hoje: string, barbers: any
   if (partes.length < 2) return boletimTexto(db, i, co, hoje, barbers, entries);
   const dt = new Date(hoje + "T12:00:00Z"), dia = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"][dt.getUTCDay()] + ", " + hoje.slice(8, 10) + "/" + hoje.slice(5, 7);
   const L: string[] = [`📊 *Boletim de hoje* (${dia}) · ${co.name}`];
-  for (const x of partes) L.push("", `🏠 *${x.nome.toUpperCase()}*`, ...x.p.linhas.filter((l: string) => l !== ""));
+  // Meta da loja compartilhada (todas as unidades com a mesma meta de faturamento): uma meta só, somando as unidades,
+  // no resumo geral (cada unidade sozinha não é comparada com a meta inteira).
+  const metas = partes.map((x) => x.p.mt && x.p.mt.meta), metaJunta = metas.every((m) => m && m === metas[0]);
+  for (const x of partes) { const ls = metaJunta && x.p.metaN ? x.p.linhas.slice(0, x.p.linhas.length - x.p.metaN) : x.p.linhas;
+    L.push("", `🏠 *${x.nome.toUpperCase()}*`, ...ls.filter((l: string) => l !== "")); }
   const s = (k: string) => partes.reduce((t, x) => t + (Number(x.p[k]) || 0), 0), fat = s("fat"), cli = s("cli");
   L.push("", "📈 *RESUMO GERAL* (" + partes.map((x) => x.nome).join(" + ") + ")");
   L.push(`💰 Faturamento: *${brl(fat)}*${cli ? ` · ${cli} cliente${cli > 1 ? "s" : ""} · ticket ${brl(fat / cli)}` : ""}`);
@@ -369,6 +375,12 @@ async function boletimJunto(db: any, i: any, co: any, hoje: string, barbers: any
   if (s("plF")) L.push(`💎 Planos fechados: ${s("plF")}`);
   const sv = partes.reduce((t, x) => [t[0] + x.p.semVaga[0], t[1] + x.p.semVaga[1]], [0, 0]);
   if (sv[0]) L.push(`🚫 Ficaram sem horário: ${sv[0]} cliente${sv[0] === 1 ? "" : "s"} · ${sv[1]} não marcaram outro`);
+  if (metaJunta) {
+    const meta = metas[0], real = partes.reduce((t, x) => t + x.p.mt.real, 0), prev = partes.reduce((t, x) => t + x.p.mt.prev, 0), dias = Math.max(...partes.map((x) => x.p.mt.dias || 0)), falta = meta - real;
+    L.push(`🎯 *Meta da loja* (${partes.map((x) => x.nome).join(" + ")}): ${brl(real)} de ${brl(meta)} (${Math.round(real / meta * 100)}%) · previsão *${brl(prev)}* (${Math.round(prev / meta * 100)}%)${real >= meta ? " · 🎉 meta batida!" : ""}`);
+    L.push(partes.map((x) => `• ${x.nome}: ${brl(x.p.mt.real)}`).join("\n"));
+    if (prev < meta * 0.97 && falta > 0 && dias > 0) L.push(`⚠️ Pela previsão faltam uns ${brl(meta - prev)}. Para bater, são ${brl(falta / dias)} por dia nos ${dias} dia(s) que restam.`);
+  }
   L.push("", "Detalhes no app: Resultado da atendente IA.");
   return L.join("\n");
 }
