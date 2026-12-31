@@ -35,7 +35,7 @@ a { color:var(--ac); }
 .ola .tx { flex:1; min-width:0; } .ola b { font-family:"Archivo",sans-serif; font-size:24px; display:block; line-height:1.1; } .ola b span { color:var(--ac); } .ola small { color:var(--muted); font-size:15px; }
 [hidden] { display:none !important; }
 .card { background:var(--s1); border:1px solid var(--line); border-radius:var(--r); padding:16px; margin-bottom:12px; }
-.aviso { background:color-mix(in srgb, var(--ac) 14%, var(--s1)); border:1px solid color-mix(in srgb, var(--ac) 40%, transparent); border-radius:14px; padding:10px 14px; margin-bottom:14px; font-size:15px; }
+.aviso[hidden] { display:none } .aviso { background:color-mix(in srgb, var(--ac) 14%, var(--s1)); border:1px solid color-mix(in srgb, var(--ac) 40%, transparent); border-radius:14px; padding:10px 14px; margin-bottom:14px; font-size:15px; }
 label.f { display:block; margin-bottom:14px; }
 label.f span { display:block; font-weight:600; margin-bottom:6px; font-size:15px; }
 input.in, textarea.in { width:100%; font:inherit; font-size:18px; color:var(--fg); background:var(--s2); border:1px solid var(--line); border-radius:14px; padding:13px 14px; outline:none; }
@@ -441,6 +441,7 @@ body.sem-nav nav.bn { display:none; }
         '<a class="btn pri" href="' + esc(zap(z.texto, z.numero)) + '" target="_blank" rel="noopener" data-a="zapAbriu">Abrir o WhatsApp e enviar</a>' +
         '<p class="msg ok zap-esp" role="status" aria-live="polite">' + (st.zapAbriu ? 'Esperando a sua mensagem chegar…' : '') + '</p>' +
         '<p class="sub centro">Depois de enviar, volte para esta página: ela continua sozinha.</p>' +
+        '<div class="aviso zap-dica"' + (Date.now() - z.em > 40000 ? '' : ' hidden') + '><b>Sua mensagem ainda não chegou.</b> Confira no WhatsApp se você apertou <b>enviar</b> (a seta verde) e se mandou do número <b>' + esc(foneFmt(st.fone)) + '</b>. Se preferir, <button class="lk" data-a="zapCodigo">receba um código de 4 números</button>.</div>' +
         '<p class="centro"><button class="lk" data-a="zapCodigo">Prefiro receber um código</button> · <button class="lk" data-a="trocarFone">Trocar número</button></p>');
       zapChecar();
     },
@@ -673,7 +674,7 @@ body.sem-nav nav.bn { display:none; }
     if (document.hidden) { st.zapT = setTimeout(zapChecar, 3000); return; }
     chamar('checar_zap', { fone: st.fone, chave: z.chave }).then(function (r) {
       if (tela !== 'zapconf' || st.zap !== z) return;
-      if (r.pendente) { st.zapT = setTimeout(zapChecar, 3000); return; }
+      if (r.pendente) { if (Date.now() - z.em > 40000) { var dc = document.querySelector('.zap-dica'); if (dc) dc.hidden = false; } st.zapT = setTimeout(zapChecar, 3000); return; }
       st.zap = null; zapGuardar(); if (r.fone) st.fone = String(r.fone); msg('Número confirmado!', true); guardar(r.token);
       return posLogin(false);
     }).catch(function (er) { if (tela === 'zapconf') { if (er.status) msg(er.message); else st.zapT = setTimeout(zapChecar, 5000); } });
